@@ -1,0 +1,87 @@
+package com.ditchoom.mqtt.v311
+
+/**
+ * Valid 3.1.1 packets, one hex string each, for fuzzers to mutate (the deterministic
+ * [Mqtt311FuzzTest] here; a Jazzer or libFuzzer run can load the same strings as seeds).
+ * Built by [V311Fixtures]; packets of 120 bytes or more are left out.
+ */
+object Mqtt311SeedCorpus {
+    val hex: List<String> =
+        listOf(
+            "101500044d515454040200000009636c69656e742d3030", // connect w0 c0 Clean
+            "101500044d515454040000000009636c69656e742d3030", // connect w0 c0 Resume
+            "101b00044d515454048200010009636c69656e742d3031000475736572", // connect w0 c1 Clean
+            "101b00044d515454048000010009636c69656e742d3031000475736572", // connect w0 c1 Resume
+            "102500044d51545404c200020009636c69656e742d303200047573657200080726456483a2c1e0", // connect w0 c2 Clean
+            "102500044d51545404c000020009636c69656e742d303200047573657200080726456483a2c1e0", // connect w0 c2 Resume
+            "101900044d51545404c200030009636c69656e742d303300000000", // connect w0 c3 Clean
+            "101900044d51545404c000030009636c69656e742d303300000000", // connect w0 c3 Resume
+            "101f00044d515454040603e80009636c69656e742d3130000677696c6c2f740000", // connect w1 c0 Clean
+            "101f00044d515454040403e80009636c69656e742d3130000677696c6c2f740000", // connect w1 c0 Resume
+            "102500044d515454048603e90009636c69656e742d3131000677696c6c2f740000000475736572", // connect w1 c1 Clean
+            "102500044d515454048403e90009636c69656e742d3131000677696c6c2f740000000475736572", // connect w1 c1 Resume
+            "102f00044d51545404c603ea0009636c69656e742d3132000677696c6c2f74000000047573657200080726456483a2c1e0", // connect w1 c2 Clean
+            "102f00044d51545404c403ea0009636c69656e742d3132000677696c6c2f74000000047573657200080726456483a2c1e0", // connect w1 c2 Resume
+            "102300044d51545404c603eb0009636c69656e742d3133000677696c6c2f74000000000000", // connect w1 c3 Clean
+            "102300044d51545404c403eb0009636c69656e742d3133000677696c6c2f74000000000000", // connect w1 c3 Resume
+            "102500044d515454042e07d00009636c69656e742d3230000777696c6c2fc3a900050726456483", // connect w2 c0 Clean
+            "102500044d515454042c07d00009636c69656e742d3230000777696c6c2fc3a900050726456483", // connect w2 c0 Resume
+            "102b00044d51545404ae07d10009636c69656e742d3231000777696c6c2fc3a900050726456483000475736572", // connect w2 c1 Clean
+            "102b00044d51545404ac07d10009636c69656e742d3231000777696c6c2fc3a900050726456483000475736572", // connect w2 c1 Resume
+            // connect w2 c2 Clean
+            "103500044d51545404ee07d20009636c69656e742d3232000777696c6c2fc3a90005072645648300047573657200080726456483a2c1e0",
+            // connect w2 c2 Resume
+            "103500044d51545404ec07d20009636c69656e742d3232000777696c6c2fc3a90005072645648300047573657200080726456483a2c1e0",
+            "102900044d51545404ee07d30009636c69656e742d3233000777696c6c2fc3a90005072645648300000000", // connect w2 c3 Clean
+            "102900044d51545404ec07d30009636c69656e742d3233000777696c6c2fc3a90005072645648300000000", // connect w2 c3 Resume
+            "101d00044d51545404160bb80009636c69656e742d33300001770003072645", // connect w3 c0 Clean
+            "101d00044d51545404140bb80009636c69656e742d33300001770003072645", // connect w3 c0 Resume
+            "102300044d51545404960bb90009636c69656e742d33310001770003072645000475736572", // connect w3 c1 Clean
+            "102300044d51545404940bb90009636c69656e742d33310001770003072645000475736572", // connect w3 c1 Resume
+            "102d00044d51545404d60bba0009636c69656e742d3332000177000307264500047573657200080726456483a2c1e0", // connect w3 c2 Clean
+            "102d00044d51545404d40bba0009636c69656e742d3332000177000307264500047573657200080726456483a2c1e0", // connect w3 c2 Resume
+            "102100044d51545404d60bbb0009636c69656e742d3333000177000307264500000000", // connect w3 c3 Clean
+            "102100044d51545404d40bbb0009636c69656e742d3333000177000307264500000000", // connect w3 c3 Resume
+            "100c00044d515454040200000000", // connect empty id
+            "20020000", // connack accepted
+            "20020100", // connack accepted session
+            "20020001", // connack refused 1
+            "20020002", // connack refused 2
+            "20020003", // connack refused 3
+            "20020004", // connack refused 4
+            "20020005", // connack refused 5
+            "20020006", // connack refused 6
+            "200200ff", // connack refused 255
+            "31150003612f620726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d0 Retained
+            "30150003612f620726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d0 NotRetained
+            "33170003612f62000a0726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d1 Retained
+            "32170003612f62000a0726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d1 NotRetained
+            "3b170003612f62ffff0726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d2 Retained
+            "3a170003612f62ffff0726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d2 NotRetained
+            "35170003612f6200010726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d3 Retained
+            "34170003612f6200010726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d3 NotRetained
+            "3d170003612f62000a0726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d4 Retained
+            "3c170003612f62000a0726456483a2c1e0ff1e3d5c7b9ab9d8", // publish d4 NotRetained
+            "3003000174", // publish empty payload
+            "3011000be697a5e69cac2ff09f988007264564", // publish utf8 topic
+            "40021234", // ack PubAck
+            "4002ffff", // ack PubAck max
+            "50021234", // ack PubRec
+            "5002ffff", // ack PubRec max
+            "62021234", // ack PubRel
+            "6202ffff", // ack PubRel max
+            "70021234", // ack PubComp
+            "7002ffff", // ack PubComp max
+            "b0021234", // ack UnsubAck
+            "b002ffff", // ack UnsubAck max
+            "8208000a0003612f6201", // subscribe one
+            "821500020001230000052b2f2b2f78010004612fc3a902", // subscribe many
+            "9003000a01", // suback one
+            "9006000a00028042", // suback many
+            "a207000a0003612f62", // unsubscribe one
+            "a20f012c0003612f620003632f2b000123", // unsubscribe many
+            "c000", // empty PingReq
+            "d000", // empty PingResp
+            "e000", // empty Disconnect
+        )
+}

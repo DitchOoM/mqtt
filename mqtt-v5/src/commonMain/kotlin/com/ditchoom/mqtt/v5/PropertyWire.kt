@@ -12,6 +12,7 @@ import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.TextKind
 import com.ditchoom.mqtt.core.VariableByteInteger
 import com.ditchoom.mqtt.core.WireField
+import kotlin.jvm.JvmInline
 
 /** Where a property block sits; decides which identifiers may appear (§2.2.2.2). */
 internal enum class Host(
@@ -179,23 +180,27 @@ internal object Discard : PropertySink
 
 internal object PropertyReader {
     /**
-     * Reads the property block (its length, then the properties) at absolute [at], ending no later
-     * than [end]. Validates identifiers, hosts, repeats and values; hands each to [sink]. Answers
-     * the index just past the block.
+     * Reads the property block (its length, then the properties) at absolute [lengthAt], ending no
+     * later than [end], the body's end. Validates identifiers, hosts, repeats and values; hands each
+     * to [sink]. Answers the index just past the block. A block past [end] is a
+     * [DecodeFailure.LengthMismatch] counted from [bodyStart], like every other body field.
      */
     fun read(
         input: ReadBuffer,
-        at: Int,
+        bodyStart: Int,
+        lengthAt: Int,
         end: Int,
         host: Host,
         sink: PropertySink,
     ): Int {
         val type = host.type
-        val lengthRead = VariableByteInteger.read(input, at, end, WireField.PropertyLength)
-        if (lengthRead < 0) mismatch(type, WireField.PropertyLength, end - at, (-lengthRead).toInt())
-        var i = at + VariableByteInteger.lengthOf(lengthRead)
+        val lengthRead = VariableByteInteger.read(input, lengthAt, end, WireField.PropertyLength)
+        if (lengthRead < 0) mismatch(type, WireField.PropertyLength, end - bodyStart, lengthAt - bodyStart + (-lengthRead).toInt())
+        var i = lengthAt + VariableByteInteger.lengthOf(lengthRead)
         val blockEnd = i + VariableByteInteger.valueOf(lengthRead)
-        if (blockEnd > end) mismatch(type, WireField.PropertyLength, end - at, blockEnd - at)
+        if (blockEnd > end) mismatch(type, WireField.PropertyLength, end - bodyStart, blockEnd - bodyStart)
+        // Past here a property overruns the block: counted from the block's first byte, against its Property Length.
+        val at = i
         var seen = 0L
         var hasAuthData = false
         var hasAuthMethod = false
@@ -312,91 +317,92 @@ internal object PropertyReader {
     ): Nothing = throw MqttDecodeException(DecodeFailure.LengthMismatch(type, field, declared, consumed))
 }
 
-/** Sizes then writes one property block; each `add…` both counts (first pass) and writes (second pass). */
-internal class PropertyWriter internal constructor(
+/**
+ * Sizes, then writes, one property block. Each call answers the bytes it adds; with a null `out`
+ * it only counts. A value class over the buffer, so neither pass allocates.
+ */
+@JvmInline
+internal value class PropertyWriter internal constructor(
     private val out: WriteBuffer?,
 ) {
-    var bytes: Int = 0
-        private set
-
     fun byte(
         id: Int,
         value: Int,
-    ) {
-        bytes += 2
+    ): Int {
         out?.run {
             writeByte(id.toByte())
             writeByte(value.toByte())
         }
+        return 2
     }
 
     fun two(
         id: Int,
         value: Int,
-    ) {
-        bytes += 3
+    ): Int {
         out?.run {
             writeByte(id.toByte())
             writeShort(value.toShort())
         }
+        return 3
     }
 
     fun four(
         id: Int,
         value: Long,
-    ) {
-        bytes += 5
+    ): Int {
         out?.run {
             writeByte(id.toByte())
             writeInt(value.toInt())
         }
+        return 5
     }
 
     fun vbi(
         id: Int,
         value: Int,
-    ) {
-        bytes += 1 + VariableByteInteger.size(value)
+    ): Int {
         out?.run {
             writeByte(id.toByte())
             VariableByteInteger.write(this, value)
         }
+        return 1 + VariableByteInteger.size(value)
     }
 
     fun text(
         id: Int,
         text: String,
         kind: TextKind,
-    ) {
+    ): Int {
         val size = MqttText.size(text, Prop.field(id), kind)
-        bytes += 3 + size
         out?.run {
             writeByte(id.toByte())
             MqttText.write(this, text, size)
         }
+        return 3 + size
     }
 
     fun text(
         id: Int,
         property: TextProperty,
         kind: TextKind,
-    ) {
-        if (property is TextProperty.Present) text(id, property.text, kind)
-    }
+    ): Int = if (property is TextProperty.Present) text(id, property.text, kind) else 0
 
     fun binary(
         id: Int,
         property: BinaryProperty,
-    ) {
-        if (property !is BinaryProperty.Present) return
-        bytes += 3 + MqttText.binarySize(property.bytes, Prop.field(id))
+    ): Int {
+        if (property !is BinaryProperty.Present) return 0
+        val size = MqttText.binarySize(property.bytes, Prop.field(id))
         out?.run {
             writeByte(id.toByte())
             MqttText.writeBinary(this, property.bytes)
         }
+        return 3 + size
     }
 
-    fun user(properties: UserProperties) {
+    fun user(properties: UserProperties): Int {
+        var bytes = 0
         for (k in 0 until properties.size) {
             val name = MqttText.size(properties.name(k), WireField.UserPropertyName, TextKind.Plain)
             val value = MqttText.size(properties.value(k), WireField.UserPropertyValue, TextKind.Plain)
@@ -407,29 +413,30 @@ internal class PropertyWriter internal constructor(
                 MqttText.write(this, properties.value(k), value)
             }
         }
+        return bytes
     }
 
-    fun authentication(authentication: Authentication) {
+    fun authentication(authentication: Authentication): Int =
         if (authentication is Authentication.Method) {
-            text(Prop.AUTH_METHOD, authentication.method, TextKind.Plain)
-            binary(Prop.AUTH_DATA, authentication.data)
+            text(Prop.AUTH_METHOD, authentication.method, TextKind.Plain) + binary(Prop.AUTH_DATA, authentication.data)
+        } else {
+            0
         }
-    }
 
     fun interval(
         id: Int,
         interval: Interval,
-    ) = interval.fold({}, { four(id, it) })
+    ): Int = interval.fold({ 0 }, { four(id, it) })
 
     companion object {
         /** Content bytes of the block [write] writes, without its length prefix. */
-        inline fun size(write: PropertyWriter.() -> Unit): Int = PropertyWriter(null).apply(write).bytes
+        inline fun size(write: PropertyWriter.() -> Int): Int = PropertyWriter(null).write()
 
         /** Writes the length prefix ([contentBytes] from [size]) and the block. */
         inline fun write(
             out: WriteBuffer,
             contentBytes: Int,
-            write: PropertyWriter.() -> Unit,
+            write: PropertyWriter.() -> Int,
         ) {
             VariableByteInteger.write(out, contentBytes)
             PropertyWriter(out).write()

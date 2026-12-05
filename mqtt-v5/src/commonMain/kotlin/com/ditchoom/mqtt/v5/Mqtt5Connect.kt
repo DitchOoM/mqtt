@@ -213,13 +213,15 @@ class Mqtt5Connect private constructor(
             if (!willFlag && (willQos != 0 || willRetain)) throw MqttDecodeException(DecodeFailure.WillFlagsWithoutWill)
             val keepAlive = KeepAlive.unchecked(r.short(WireField.KeepAlive))
             val propertySink = ConnectProperties.Sink()
-            val afterProperties = PropertyReader.read(input, r.at, end, Host.Connect, propertySink)
+            val propertiesAt = r.at
+            val afterProperties = PropertyReader.read(input, start, propertiesAt, end, Host.Connect, propertySink)
             r.sub(afterProperties - r.at, WireField.PropertyLength)
             val clientId = r.text(WireField.ClientId, TextKind.Plain)
             val will =
                 if (willFlag) {
                     val willSink = WillProperties.Sink()
-                    val afterWill = PropertyReader.read(input, r.at, end, Host.Will, willSink)
+                    val willAt = r.at
+                    val afterWill = PropertyReader.read(input, start, willAt, end, Host.Will, willSink)
                     r.sub(afterWill - r.at, WireField.PropertyLength)
                     val topic = r.text(WireField.WillTopic, TextKind.TopicName)
                     if (topic.isEmpty()) throw MqttDecodeException(DecodeFailure.InvalidText(WireField.WillTopic, TextProblem.Empty))
@@ -228,7 +230,7 @@ class Mqtt5Connect private constructor(
                         r.binary(WireField.WillPayload),
                         QoS.ofLevel(willQos),
                         if (willRetain) Retain.Retained else Retain.NotRetained,
-                        willSink.build(),
+                        if (afterWill == willAt + 1) WillProperties.Default else willSink.build(),
                     )
                 } else {
                     Mqtt5Will.None
@@ -245,7 +247,8 @@ class Mqtt5Connect private constructor(
                 }
             r.expectEnd(WireField.Password)
             val session = if (flags and 0b10 != 0) SessionStart.Clean else SessionStart.Resume
-            return Mqtt5Connect(clientId, keepAlive, session, will, credentials, propertySink.build())
+            val properties = if (afterProperties == propertiesAt + 1) ConnectProperties.Default else propertySink.build()
+            return Mqtt5Connect(clientId, keepAlive, session, will, credentials, properties)
         }
     }
 }

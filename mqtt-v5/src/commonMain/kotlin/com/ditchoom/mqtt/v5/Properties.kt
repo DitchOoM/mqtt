@@ -35,7 +35,8 @@ class ConnectProperties private constructor(
     fun withMaximumPacketSize(v: MaximumPacketSize) = copy(maximumPacketSize = v)
 
     /** Throws [com.ditchoom.mqtt.core.ValueOutOfRange] unless 0 to 65535. */
-    fun withTopicAliasMaximum(v: Int) = copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.core.ValueOutOfRange.Field.TopicAliasMaximum))
+    fun withTopicAliasMaximum(v: Int) =
+        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.core.ValueOutOfRange.Field.TopicAliasMaximum))
 
     fun withResponseInformation(v: ResponseInformationRequest) = copy(responseInformation = v)
 
@@ -65,15 +66,17 @@ class ConnectProperties private constructor(
         authentication,
     )
 
-    internal fun write(w: PropertyWriter) {
-        w.interval(Prop.SESSION_EXPIRY, sessionExpiry)
-        if (receiveMaximum.value != 0xFFFF) w.two(Prop.RECEIVE_MAXIMUM, receiveMaximum.value)
-        maximumPacketSize.fold({}, { w.four(Prop.MAXIMUM_PACKET_SIZE, it) })
-        if (topicAliasMaximum != 0) w.two(Prop.TOPIC_ALIAS_MAXIMUM, topicAliasMaximum)
-        if (responseInformation == ResponseInformationRequest.Requested) w.byte(Prop.REQUEST_RESPONSE_INFO, 1)
-        if (problemInformation == ProblemInformationRequest.NotRequested) w.byte(Prop.REQUEST_PROBLEM_INFO, 0)
-        w.user(userProperties)
-        w.authentication(authentication)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        n += w.interval(Prop.SESSION_EXPIRY, sessionExpiry)
+        if (receiveMaximum.value != 0xFFFF) n += w.two(Prop.RECEIVE_MAXIMUM, receiveMaximum.value)
+        n += maximumPacketSize.fold({ 0 }, { w.four(Prop.MAXIMUM_PACKET_SIZE, it) })
+        if (topicAliasMaximum != 0) n += w.two(Prop.TOPIC_ALIAS_MAXIMUM, topicAliasMaximum)
+        if (responseInformation == ResponseInformationRequest.Requested) n += w.byte(Prop.REQUEST_RESPONSE_INFO, 1)
+        if (problemInformation == ProblemInformationRequest.NotRequested) n += w.byte(Prop.REQUEST_PROBLEM_INFO, 0)
+        n += w.user(userProperties)
+        n += w.authentication(authentication)
+        return n
     }
 
     override fun toString(): String =
@@ -169,14 +172,16 @@ class WillProperties private constructor(
         userProperties: UserProperties = this.userProperties,
     ) = WillProperties(willDelay, payloadFormat, messageExpiry, contentType, responseTopic, correlationData, userProperties)
 
-    internal fun write(w: PropertyWriter) {
-        w.interval(Prop.WILL_DELAY, willDelay)
-        if (payloadFormat == PayloadFormat.Utf8) w.byte(Prop.PAYLOAD_FORMAT, 1)
-        w.interval(Prop.MESSAGE_EXPIRY, messageExpiry)
-        w.text(Prop.CONTENT_TYPE, contentType, TextKind.Plain)
-        w.text(Prop.RESPONSE_TOPIC, responseTopic, TextKind.TopicName)
-        w.binary(Prop.CORRELATION_DATA, correlationData)
-        w.user(userProperties)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        n += w.interval(Prop.WILL_DELAY, willDelay)
+        if (payloadFormat == PayloadFormat.Utf8) n += w.byte(Prop.PAYLOAD_FORMAT, 1)
+        n += w.interval(Prop.MESSAGE_EXPIRY, messageExpiry)
+        n += w.text(Prop.CONTENT_TYPE, contentType, TextKind.Plain)
+        n += w.text(Prop.RESPONSE_TOPIC, responseTopic, TextKind.TopicName)
+        n += w.binary(Prop.CORRELATION_DATA, correlationData)
+        n += w.user(userProperties)
+        return n
     }
 
     override fun toString(): String =
@@ -282,15 +287,17 @@ class PublishProperties private constructor(
         contentType,
     )
 
-    internal fun write(w: PropertyWriter) {
-        if (payloadFormat == PayloadFormat.Utf8) w.byte(Prop.PAYLOAD_FORMAT, 1)
-        w.interval(Prop.MESSAGE_EXPIRY, messageExpiry)
-        topicAlias.fold({}, { w.two(Prop.TOPIC_ALIAS, it) })
-        w.text(Prop.RESPONSE_TOPIC, responseTopic, TextKind.TopicName)
-        w.binary(Prop.CORRELATION_DATA, correlationData)
-        w.user(userProperties)
-        for (k in 0 until subscriptionIdentifiers.size) w.vbi(Prop.SUBSCRIPTION_ID, subscriptionIdentifiers[k])
-        w.text(Prop.CONTENT_TYPE, contentType, TextKind.Plain)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        if (payloadFormat == PayloadFormat.Utf8) n += w.byte(Prop.PAYLOAD_FORMAT, 1)
+        n += w.interval(Prop.MESSAGE_EXPIRY, messageExpiry)
+        n += topicAlias.fold({ 0 }, { w.two(Prop.TOPIC_ALIAS, it) })
+        n += w.text(Prop.RESPONSE_TOPIC, responseTopic, TextKind.TopicName)
+        n += w.binary(Prop.CORRELATION_DATA, correlationData)
+        n += w.user(userProperties)
+        for (k in 0 until subscriptionIdentifiers.size) n += w.vbi(Prop.SUBSCRIPTION_ID, subscriptionIdentifiers[k])
+        n += w.text(Prop.CONTENT_TYPE, contentType, TextKind.Plain)
+        return n
     }
 
     override fun toString(): String =
@@ -363,9 +370,11 @@ class AckProperties private constructor(
 
     fun withUserProperties(v: UserProperties) = AckProperties(reasonString, v)
 
-    internal fun write(w: PropertyWriter) {
-        w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
-        w.user(userProperties)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        n += w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
+        n += w.user(userProperties)
+        return n
     }
 
     override fun toString(): String = "AckProperties($reasonString, $userProperties)"
@@ -390,9 +399,11 @@ class SubscribeProperties private constructor(
 
     fun withUserProperties(v: UserProperties) = SubscribeProperties(subscriptionIdentifier, v)
 
-    internal fun write(w: PropertyWriter) {
-        subscriptionIdentifier.fold({}, { w.vbi(Prop.SUBSCRIPTION_ID, it) })
-        w.user(userProperties)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        n += subscriptionIdentifier.fold({ 0 }, { w.vbi(Prop.SUBSCRIPTION_ID, it) })
+        n += w.user(userProperties)
+        return n
     }
 
     override fun toString(): String = "SubscribeProperties($subscriptionIdentifier, $userProperties)"
@@ -456,7 +467,8 @@ class ConnAckProperties private constructor(
     fun withAssignedClientIdentifier(v: TextProperty) = copy(assignedClientIdentifier = v)
 
     /** Throws [com.ditchoom.mqtt.core.ValueOutOfRange] unless 0 to 65535. */
-    fun withTopicAliasMaximum(v: Int) = copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.core.ValueOutOfRange.Field.TopicAliasMaximum))
+    fun withTopicAliasMaximum(v: Int) =
+        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.core.ValueOutOfRange.Field.TopicAliasMaximum))
 
     fun withReasonString(v: TextProperty) = copy(reasonString = v)
 
@@ -512,23 +524,25 @@ class ConnAckProperties private constructor(
         authentication,
     )
 
-    internal fun write(w: PropertyWriter) {
-        w.interval(Prop.SESSION_EXPIRY, sessionExpiry)
-        if (receiveMaximum.value != 0xFFFF) w.two(Prop.RECEIVE_MAXIMUM, receiveMaximum.value)
-        if (maximumQoS != QoS.ExactlyOnce) w.byte(Prop.MAXIMUM_QOS, maximumQoS.level)
-        if (retainAvailable == Availability.NotAvailable) w.byte(Prop.RETAIN_AVAILABLE, 0)
-        maximumPacketSize.fold({}, { w.four(Prop.MAXIMUM_PACKET_SIZE, it) })
-        w.text(Prop.ASSIGNED_CLIENT_ID, assignedClientIdentifier, TextKind.Plain)
-        if (topicAliasMaximum != 0) w.two(Prop.TOPIC_ALIAS_MAXIMUM, topicAliasMaximum)
-        w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
-        w.user(userProperties)
-        if (wildcardSubscriptions == Availability.NotAvailable) w.byte(Prop.WILDCARD_AVAILABLE, 0)
-        if (subscriptionIdentifiers == Availability.NotAvailable) w.byte(Prop.SUBSCRIPTION_ID_AVAILABLE, 0)
-        if (sharedSubscriptions == Availability.NotAvailable) w.byte(Prop.SHARED_AVAILABLE, 0)
-        serverKeepAlive.fold({}, { w.two(Prop.SERVER_KEEP_ALIVE, it.seconds) })
-        w.text(Prop.RESPONSE_INFO, responseInformation, TextKind.Plain)
-        w.text(Prop.SERVER_REFERENCE, serverReference, TextKind.Plain)
-        w.authentication(authentication)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        n += w.interval(Prop.SESSION_EXPIRY, sessionExpiry)
+        if (receiveMaximum.value != 0xFFFF) n += w.two(Prop.RECEIVE_MAXIMUM, receiveMaximum.value)
+        if (maximumQoS != QoS.ExactlyOnce) n += w.byte(Prop.MAXIMUM_QOS, maximumQoS.level)
+        if (retainAvailable == Availability.NotAvailable) n += w.byte(Prop.RETAIN_AVAILABLE, 0)
+        n += maximumPacketSize.fold({ 0 }, { w.four(Prop.MAXIMUM_PACKET_SIZE, it) })
+        n += w.text(Prop.ASSIGNED_CLIENT_ID, assignedClientIdentifier, TextKind.Plain)
+        if (topicAliasMaximum != 0) n += w.two(Prop.TOPIC_ALIAS_MAXIMUM, topicAliasMaximum)
+        n += w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
+        n += w.user(userProperties)
+        if (wildcardSubscriptions == Availability.NotAvailable) n += w.byte(Prop.WILDCARD_AVAILABLE, 0)
+        if (subscriptionIdentifiers == Availability.NotAvailable) n += w.byte(Prop.SUBSCRIPTION_ID_AVAILABLE, 0)
+        if (sharedSubscriptions == Availability.NotAvailable) n += w.byte(Prop.SHARED_AVAILABLE, 0)
+        n += serverKeepAlive.fold({ 0 }, { w.two(Prop.SERVER_KEEP_ALIVE, it.seconds) })
+        n += w.text(Prop.RESPONSE_INFO, responseInformation, TextKind.Plain)
+        n += w.text(Prop.SERVER_REFERENCE, serverReference, TextKind.Plain)
+        n += w.authentication(authentication)
+        return n
     }
 
     override fun toString(): String =
@@ -653,17 +667,20 @@ class DisconnectProperties private constructor(
 
     fun withServerReference(v: TextProperty) = DisconnectProperties(sessionExpiry, reasonString, userProperties, v)
 
-    internal fun write(w: PropertyWriter) {
-        w.interval(Prop.SESSION_EXPIRY, sessionExpiry)
-        w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
-        w.user(userProperties)
-        w.text(Prop.SERVER_REFERENCE, serverReference, TextKind.Plain)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        n += w.interval(Prop.SESSION_EXPIRY, sessionExpiry)
+        n += w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
+        n += w.user(userProperties)
+        n += w.text(Prop.SERVER_REFERENCE, serverReference, TextKind.Plain)
+        return n
     }
 
     override fun toString(): String = "DisconnectProperties($sessionExpiry, $reasonString, $userProperties, $serverReference)"
 
     companion object {
-        val None: DisconnectProperties = DisconnectProperties(Interval.Absent, TextProperty.Absent, UserProperties.Empty, TextProperty.Absent)
+        val None: DisconnectProperties =
+            DisconnectProperties(Interval.Absent, TextProperty.Absent, UserProperties.Empty, TextProperty.Absent)
     }
 
     internal class Sink : CommonSink() {
@@ -707,10 +724,12 @@ class AuthProperties private constructor(
 
     fun withUserProperties(v: UserProperties) = AuthProperties(authentication, reasonString, v)
 
-    internal fun write(w: PropertyWriter) {
-        w.authentication(authentication)
-        w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
-        w.user(userProperties)
+    internal fun write(w: PropertyWriter): Int {
+        var n = 0
+        n += w.authentication(authentication)
+        n += w.text(Prop.REASON_STRING, reasonString, TextKind.Plain)
+        n += w.user(userProperties)
+        return n
     }
 
     override fun toString(): String = "AuthProperties($authentication, $reasonString, $userProperties)"
@@ -776,7 +795,10 @@ private fun checkU16(
     v: Int,
     field: com.ditchoom.mqtt.core.ValueOutOfRange.Field,
 ): Int {
-    if (v !in 0..0xFFFF) throw com.ditchoom.mqtt.core.ValueOutOfRange(field, v.toLong())
+    if (v !in 0..0xFFFF) {
+        throw com.ditchoom.mqtt.core
+            .ValueOutOfRange(field, v.toLong())
+    }
     return v
 }
 

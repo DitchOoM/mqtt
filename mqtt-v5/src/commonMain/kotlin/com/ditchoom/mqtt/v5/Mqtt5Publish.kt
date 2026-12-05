@@ -67,7 +67,7 @@ value class Mqtt5PublishHead internal constructor(
         val at = input.position() + propertiesOffset
         if (input[at].toInt() == 0) return PublishProperties.None
         val sink = PublishProperties.Sink()
-        PropertyReader.read(input, at, input.position() + headerBytes + remainingLength, Host.Publish, sink)
+        PropertyReader.read(input, input.position() + headerBytes, at, input.position() + headerBytes + remainingLength, Host.Publish, sink)
         return sink.build()
     }
 
@@ -194,7 +194,7 @@ object Mqtt5Publish {
             if (packetId == 0) throw MqttDecodeException(DecodeFailure.ZeroPacketId(PacketType.Publish))
         }
         val propertiesAt = topicAt + fixed
-        PropertyReader.read(input, propertiesAt, bodyEnd, Host.Publish, Discard)
+        PropertyReader.read(input, topicAt, propertiesAt, bodyEnd, Host.Publish, Discard)
         if (topicLength == 0 && PropertyScan.find(input, propertiesAt, Prop.TOPIC_ALIAS) < 0) {
             throw MqttDecodeException(DecodeFailure.TopicNameMissing)
         }

@@ -193,7 +193,8 @@ class UserProperties private constructor(
         value: String,
     ): UserProperties = UserProperties(arrayOf(*names, name), arrayOf(*values, value))
 
-    override fun toString(): String = (0 until size).joinToString(prefix = "UserProperties(", postfix = ")") { "${names[it]}=${values[it]}" }
+    override fun toString(): String =
+        (0 until size).joinToString(prefix = "UserProperties(", postfix = ")") { "${names[it]}=${values[it]}" }
 
     companion object {
         val Empty: UserProperties = UserProperties(emptyArray(), emptyArray())
@@ -218,8 +219,7 @@ class SubscriptionIdentifiers private constructor(
 
     operator fun get(index: Int): Int = ids[index]
 
-    fun plus(id: SubscriptionIdentifier): SubscriptionIdentifiers =
-        id.fold({ this }, { SubscriptionIdentifiers(ids + it) })
+    fun plus(id: SubscriptionIdentifier): SubscriptionIdentifiers = id.fold({ this }, { SubscriptionIdentifiers(ids + it) })
 
     override fun toString(): String = ids.joinToString(prefix = "SubscriptionIdentifiers(", postfix = ")")
 

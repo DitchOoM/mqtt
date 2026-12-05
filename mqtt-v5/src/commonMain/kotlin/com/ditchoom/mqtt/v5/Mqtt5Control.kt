@@ -122,7 +122,7 @@ private object AckWire {
         if (id == 0) throw MqttDecodeException(DecodeFailure.ZeroPacketId(type))
         val reason = if (remaining >= 3) input[at + 2].toInt() and 0xFF else 0
         if (remaining >= 4) {
-            val end = PropertyReader.read(input, at + 3, at + remaining, host, Discard)
+            val end = PropertyReader.read(input, at, at + 3, at + remaining, host, Discard)
             if (end != at + remaining) {
                 throw MqttDecodeException(DecodeFailure.LengthMismatch(type, WireField.PropertyLength, remaining, end - at))
             }
@@ -140,7 +140,7 @@ private object AckWire {
         val at = input.position() + frame.headerBytes
         if (input[at + 3].toInt() == 0) return AckProperties.None
         val sink = CommonSink()
-        PropertyReader.read(input, at + 3, at + remaining, host, sink)
+        PropertyReader.read(input, at, at + 3, at + remaining, host, sink)
         return AckProperties.of(sink)
     }
 
@@ -216,6 +216,12 @@ private object ReasonBody {
         frame: FixedHeader,
     ): Int = if (frame.remainingLength == 0) 0 else input[input.position() + frame.headerBytes].toInt() and 0xFF
 
+    /** The body is a reason byte and an empty property block. */
+    fun noProperties(
+        input: ReadBuffer,
+        frame: FixedHeader,
+    ): Boolean = input[input.position() + frame.headerBytes + 1].toInt() == 0
+
     fun <S : CommonSink> properties(
         input: ReadBuffer,
         frame: FixedHeader,
@@ -225,7 +231,7 @@ private object ReasonBody {
         val remaining = frame.remainingLength
         if (remaining < 2) return sink
         val at = input.position() + frame.headerBytes
-        val end = PropertyReader.read(input, at + 1, at + remaining, host, sink)
+        val end = PropertyReader.read(input, at, at + 1, at + remaining, host, sink)
         if (end != at + remaining) {
             throw MqttDecodeException(DecodeFailure.LengthMismatch(host.type, WireField.PropertyLength, remaining, end - at))
         }
@@ -276,7 +282,9 @@ class Mqtt5Disconnect(
         ): Mqtt5Disconnect {
             if (frame.remainingLength == 0) return Normal
             val reason = DisconnectReason.of(ReasonBody.reason(input, frame))
-            if (frame.remainingLength == 1) return Mqtt5Disconnect(reason)
+            if (frame.remainingLength == 1 || frame.remainingLength == 2 && ReasonBody.noProperties(input, frame)) {
+                return if (reason === ReasonCode.NormalDisconnection) Normal else Mqtt5Disconnect(reason)
+            }
             return Mqtt5Disconnect(reason, ReasonBody.properties(input, frame, Host.Disconnect, DisconnectProperties.Sink()).build())
         }
     }
@@ -287,12 +295,12 @@ class Mqtt5Auth(
     val reason: AuthReason,
     val properties: AuthProperties,
 ) {
-    fun wireSize(): Int = MqttFrames.totalBytes(PacketType.Auth, ReasonBody.remaining(reason, content()))
+    fun wireSize(): Int = MqttFrames.totalBytes(PacketType.Auth, remaining(content()))
 
     /** @throws com.ditchoom.mqtt.core.MqttEncodeException; nothing is written then. */
     fun encodeInto(out: WriteBuffer) {
         val content = content()
-        val remaining = ReasonBody.remaining(reason, content)
+        val remaining = remaining(content)
         MqttFrames.requireRoom(out, MqttFrames.totalBytes(PacketType.Auth, remaining))
         MqttFrames.writeHeader(out, 0xF0, remaining.toInt())
         if (remaining >= 1) out.writeByte(reason.raw.toByte())
@@ -300,6 +308,9 @@ class Mqtt5Auth(
     }
 
     private fun content(): Int = if (properties === AuthProperties.None) 0 else PropertyWriter.size { properties.write(this) }
+
+    // Unlike DISCONNECT, AUTH omits its Property Length only together with a Success reason (§3.15.2.1).
+    private fun remaining(content: Int): Long = if (content == 0 && reason.raw == 0) 0L else 1L + PropertyWriter.blockBytes(content)
 
     override fun toString(): String = "Mqtt5Auth($reason, $properties)"
 
@@ -309,8 +320,11 @@ class Mqtt5Auth(
             input: ReadBuffer,
             frame: FixedHeader,
         ): Mqtt5Auth {
+            val remaining = frame.remainingLength
+            if (remaining == 0) return Mqtt5Auth(ReasonCode.Success, AuthProperties.None)
+            if (remaining == 1) throw MqttDecodeException(DecodeFailure.LengthMismatch(PacketType.Auth, WireField.PropertyLength, 1, 2))
             val reason = AuthReason.of(ReasonBody.reason(input, frame))
-            if (frame.remainingLength < 2) return Mqtt5Auth(reason, AuthProperties.None)
+            if (remaining == 2 && ReasonBody.noProperties(input, frame)) return Mqtt5Auth(reason, AuthProperties.None)
             return Mqtt5Auth(reason, ReasonBody.properties(input, frame, Host.Auth, AuthProperties.Sink()).build())
         }
     }
@@ -367,12 +381,13 @@ class Mqtt5ConnAck private constructor(
             val reason = ConnAckReason.of(input[at + 1].toInt() and 0xFF)
             if (flags != 0 && reason != ReasonCode.Success) throw MqttDecodeException(DecodeFailure.SessionPresentOnRefusal)
             val sink = ConnAckProperties.Sink()
-            val end = PropertyReader.read(input, at + 2, at + remaining, Host.ConnAck, sink)
+            val end = PropertyReader.read(input, at, at + 2, at + remaining, Host.ConnAck, sink)
             if (end != at + remaining) {
                 throw MqttDecodeException(DecodeFailure.LengthMismatch(PacketType.ConnAck, WireField.PropertyLength, remaining, end - at))
             }
             val present = if (flags != 0) SessionPresent.Present else SessionPresent.Absent
-            return Mqtt5ConnAck(present, reason, sink.build())
+            val properties = if (end == at + 3) ConnAckProperties.Default else sink.build()
+            return Mqtt5ConnAck(present, reason, properties)
         }
     }
 }

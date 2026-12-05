@@ -10,6 +10,8 @@ kotlinWrappers = "2026.7.2"
 buffer = "6.31.4"
 ksp = "2.3.13"
 socket = "4.26.0"
+# The sans-io contract (socket 5.0 alpha05), published locally with -Pversion=5.0.0-local until it reaches Central.
+sansio = "5.0.0-local"
 # While a pinned socket or websocket version is not on Maven Central yet, CI builds it from source
 # into mavenLocal at this exact version (.github/actions/upstream-from-source; the ref is in
 # .github/upstream-refs). A release resolves only from Central and fails if it cannot.
@@ -31,6 +33,8 @@ buffer-codec = { module = "com.ditchoom:buffer-codec", version.ref = "buffer" }
 buffer-codec-processor = { module = "com.ditchoom:buffer-codec-processor", version.ref = "buffer" }
 buffer-flow = { module = "com.ditchoom:buffer-flow", version.ref = "buffer" }
 socket = { module = "com.ditchoom:socket", version.ref = "socket" }
+sans-io = { module = "com.ditchoom:sans-io", version.ref = "sansio" }
+sans-io-testkit = { module = "com.ditchoom:sans-io-testkit", version.ref = "sansio" }
 websocket-tcp = { module = "com.ditchoom:websocket-tcp", version.ref = "websocket" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }

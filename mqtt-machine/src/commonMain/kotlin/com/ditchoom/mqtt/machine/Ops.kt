@@ -1,0 +1,118 @@
+package com.ditchoom.mqtt.machine
+
+import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.PacketId
+import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.Seq
+import kotlin.jvm.JvmInline
+
+/**
+ * How an MQTT operation got on: a milestone (Written, Acked, Received, Completed) or how it failed (Refused with the
+ * server's reason, SessionDiscarded). Bits 0-7 the reason, 8-15 the kind. Encodes [Outcome].
+ */
+@JvmInline
+internal value class MqttOutcome(
+    val raw: Long,
+) {
+    val kind: Int get() = ((raw ushr 8) and 0xFF).toInt()
+    val reason: Int get() = (raw and 0xFF).toInt()
+
+    fun outcome(): Outcome = Outcome(raw)
+
+    override fun toString(): String = "MqttOutcome(${NAMES[kind]}, 0x${reason.toString(16)})"
+
+    companion object {
+        const val WRITTEN = 1
+        const val ACKED = 2
+        const val RECEIVED = 3
+        const val COMPLETED = 4
+        const val ANSWERED = 5
+        const val REFUSED = 6
+        const val SESSION_DISCARDED = 7
+        private val NAMES = arrayOf("?", "Written", "Acked", "Received", "Completed", "Answered", "Refused", "SessionDiscarded")
+
+        fun of(
+            kind: Int,
+            reason: Int,
+        ): MqttOutcome = MqttOutcome((kind.toLong() shl 8) or reason.toLong())
+
+        fun of(outcome: Outcome): MqttOutcome = MqttOutcome(outcome.raw)
+    }
+}
+
+/**
+ * One caller operation on the session. The caller reserves a place for it ([com.ditchoom.sansio.Session.reserve]),
+ * learns its packet identifier from [placed] (before anything is stored or sent: persist, then submit), and submits.
+ * On the lane, [run] hands it to the machine; the machine settles it. Subclasses resume their waiter in `settled` /
+ * `ended` and may follow milestones in [reached].
+ */
+internal sealed class MqttOp(
+    internal val machines: MqttMachines<*>,
+) : Op() {
+    private var place: Long = 0
+
+    /** Order of the first write, for resending in the order sent. */
+    internal var sentAt: Long = 0
+
+    internal val seq: Seq get() = Seq(place)
+
+    /** The packet identifier this place carries. */
+    internal val packetId: Int get() = machines.idOf(Seq(place))
+
+    /** Records the place [com.ditchoom.sansio.Session.reserve] gave; answers its packet identifier. */
+    fun placed(seq: Seq): PacketId {
+        place = seq.raw
+        return PacketId.of(machines.idOf(seq))
+    }
+
+    final override fun run(now: Nanos) = machines.ran(this)
+
+    /** A milestone short of settling (QoS 2's PUBREC). On the lane. */
+    open fun reached(outcome: MqttOutcome) = Unit
+}
+
+/** A PUBLISH. QoS 0 settles once written; QoS 1 at PUBACK; QoS 2 at PUBCOMP, reaching Received at PUBREC. */
+internal abstract class PublishOp(
+    machines: MqttMachines<*>,
+    internal val body: PublishBody,
+    internal val qos: QoS,
+) : MqttOp(machines) {
+    internal var stage: Stage = Stage.Queued
+
+    internal fun delivery(redelivery: Boolean): Delivery {
+        val id = PacketId.of(packetId)
+        val d =
+            when (qos) {
+                QoS.AtMostOnce -> Delivery.AtMostOnce
+                QoS.AtLeastOnce -> Delivery.atLeastOnce(id)
+                QoS.ExactlyOnce -> Delivery.exactlyOnce(id)
+            }
+        return if (redelivery) d.redelivered() else d
+    }
+
+    internal enum class Stage { Queued, Sent, Released }
+}
+
+/** A SUBSCRIBE or UNSUBSCRIBE; settles with [codes] filled at its SUBACK / UNSUBACK. */
+internal abstract class ListOp(
+    machines: MqttMachines<*>,
+    internal val body: ListBody,
+) : MqttOp(machines) {
+    internal var sent: Boolean = false
+
+    /** The server's code per entry, once answered. */
+    var codes: IntArray = NoCodes
+        internal set
+
+    private companion object {
+        val NoCodes = IntArray(0)
+    }
+}
+
+/** Our orderly end: DISCONNECT, then the link's end. Settles Written. */
+internal abstract class DisconnectOp(
+    machines: MqttMachines<*>,
+) : MqttOp(machines)

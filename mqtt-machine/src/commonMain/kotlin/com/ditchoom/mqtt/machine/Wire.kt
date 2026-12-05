@@ -1,0 +1,207 @@
+package com.ditchoom.mqtt.machine
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.mqtt.core.DecodeFailure
+import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.PacketType
+import com.ditchoom.mqtt.core.ProtocolVersion
+import com.ditchoom.sansio.EndDetail
+import com.ditchoom.sansio.FrameKind
+import com.ditchoom.sansio.ResetCode
+import kotlin.jvm.JvmInline
+
+/*
+ * The codec seam: the only way the machine reaches packet bytes. Wire311.kt and Wire5.kt implement it over the
+ * hand-written codecs; the generated codecs replace those two files and nothing else. Every decode reads the whole
+ * packet at the input's position without moving it and throws MqttDecodeException for a malformed one.
+ */
+
+/** One protocol version's packets, as the machine needs them. [C] is the version's end code. */
+internal interface Wire<C> {
+    val version: ProtocolVersion
+
+    /** The keep alive asked for in CONNECT, in seconds; 0 turns it off. */
+    val keepAliveSeconds: Int
+
+    /** How many unacknowledged QoS 1/2 PUBLISHes we accept at once (5.0: our Receive Maximum). */
+    val inboundWindow: Int
+
+    /** What a PUBLISH past [inboundWindow] is. */
+    val pastWindow: PastWindow
+
+    fun connectSize(): Int
+
+    fun writeConnect(out: WriteBuffer)
+
+    /**
+     * The next packet at [input]'s position: its type and size once all of it is there and within [maxBytes], else how
+     * many bytes it needs. The decodes below read the packet the last peek found.
+     *
+     * @throws com.ditchoom.mqtt.core.MqttDecodeException for a malformed fixed header or one past [maxBytes].
+     */
+    fun peek(
+        input: ReadBuffer,
+        maxBytes: Int,
+    ): WirePeek
+
+    /** The kind of the packet [input] holds the start of, when the stream ends inside it (0 inside a fixed header). */
+    fun truncatedKind(input: ReadBuffer): FrameKind
+
+    fun connAck(input: ReadBuffer): ConnAckView
+
+    /** The typed refusal of a CONNACK whose [ConnAckView.reason] is a failure. */
+    fun refusal(reason: Int): EndDetail
+
+    fun publishDelivery(input: ReadBuffer): Delivery
+
+    /** PUBACK, PUBREC, PUBREL or PUBCOMP: the identifier and the reason (0 on 3.1.1). */
+    fun ack(input: ReadBuffer): AckView
+
+    /** SUBACK or UNSUBACK: the identifier and one raw code per entry (UNSUBACK on 3.1.1 has none). */
+    fun listAck(input: ReadBuffer): ListAckView
+
+    /** A PINGRESP's (or 3.1.1's other empty packets') length check. */
+    fun checkEmpty()
+
+    /** The reason of a server DISCONNECT (3.1.1 servers do not send one; one that does ends the link as finished). */
+    fun disconnect(input: ReadBuffer): C
+
+    fun ackSize(reason: Int): Int
+
+    /** Writes a PUBACK, PUBREC, PUBREL or PUBCOMP. [reason] is dropped on 3.1.1. */
+    fun writeAck(
+        out: WriteBuffer,
+        type: PacketType,
+        id: Int,
+        reason: Int,
+    )
+
+    fun writePingRequest(out: WriteBuffer)
+
+    fun disconnectSize(reason: C): Int
+
+    fun writeDisconnect(
+        out: WriteBuffer,
+        reason: C,
+    )
+
+    /** Our orderly end's code, and the one we send for a broken rule. */
+    val normal: C
+
+    fun violation(failure: DecodeFailure): C
+
+    /** The code for a packet a client never receives. */
+    val protocolError: C
+
+    /** The code a server broke our announced window with (5.0: Receive Maximum exceeded). */
+    val windowExceeded: C
+
+    /** Our own abort, in the version's codes. */
+    fun reset(code: ResetCode): C
+}
+
+/** What a PUBLISH past the inbound window is: a broken rule (5.0 announces the window) or one to hold (3.1.1). */
+internal enum class PastWindow { Violation, Held }
+
+/** What a PUBLISH body writes; sized once, when built, so writing it never refuses. */
+internal interface PublishBody {
+    /** Bytes the PUBLISH takes; refusals (a bad topic, too large) are thrown when the body is built. */
+    val size: Int
+
+    fun write(
+        out: WriteBuffer,
+        delivery: Delivery,
+    )
+}
+
+/** What a SUBSCRIBE or UNSUBSCRIBE body writes. */
+internal interface ListBody {
+    val type: PacketType
+    val size: Int
+
+    fun write(
+        out: WriteBuffer,
+        id: Int,
+    )
+}
+
+/** A [Wire.peek] answer: a whole packet's type nibble (bits 32-35) and size (bits 0-31), or minus the bytes it needs. */
+@JvmInline
+internal value class WirePeek(
+    val raw: Long,
+) {
+    inline fun <R> fold(
+        ready: (type: PacketType, totalBytes: Int) -> R,
+        needAtLeast: (bytes: Int) -> R,
+    ): R = if (raw >= 0) ready(PacketType.entries[(raw ushr 32).toInt() - 1], raw.toInt()) else needAtLeast((-raw).toInt())
+
+    companion object {
+        fun ready(
+            type: PacketType,
+            totalBytes: Int,
+        ): WirePeek = WirePeek((type.nibble.toLong() shl 32) or totalBytes.toLong())
+
+        fun needAtLeast(bytes: Int): WirePeek = WirePeek(-bytes.toLong())
+    }
+}
+
+/** A decoded CONNACK. Bits 0-7 the reason, 8 session present, 16-31 the server's Receive Maximum, 32-48 keep alive + 1. */
+@JvmInline
+internal value class ConnAckView(
+    val raw: Long,
+) {
+    val reason: Int get() = (raw and 0xFF).toInt()
+    val accepted: Boolean get() = reason == 0
+    val sessionPresent: Boolean get() = raw and 0x100L != 0L
+    val receiveMaximum: Int get() = ((raw ushr 16) and 0xFFFF).toInt()
+
+    /** The keep alive to keep: the server's when it set one, else the given one. */
+    fun keepAlive(asked: Int): Int {
+        val server = ((raw ushr 32) and 0x1FFFF).toInt()
+        return if (server == 0) asked else server - 1
+    }
+
+    companion object {
+        /** [serverKeepAlive] is -1 when the server set none. */
+        fun of(
+            reason: Int,
+            sessionPresent: Boolean,
+            receiveMaximum: Int,
+            serverKeepAlive: Int,
+        ): ConnAckView =
+            ConnAckView(
+                reason.toLong() or (if (sessionPresent) 0x100L else 0L) or (receiveMaximum.toLong() shl 16) or
+                    ((serverKeepAlive + 1).toLong() shl 32),
+            )
+    }
+}
+
+/** A decoded PUBACK, PUBREC, PUBREL or PUBCOMP: identifier in bits 0-15, reason in 16-23. */
+@JvmInline
+internal value class AckView(
+    val raw: Int,
+) {
+    val id: Int get() = raw and 0xFFFF
+    val reason: Int get() = raw ushr 16
+}
+
+/** A decoded SUBACK or UNSUBACK. */
+internal class ListAckView(
+    val id: Int,
+    val codes: IntArray,
+)
+
+/** Why the server refused the connection: its typed CONNACK code ([T] is the version's code type). */
+internal class ConnectRefused<out T>(
+    val code: T,
+) : EndDetail {
+    override fun toString(): String = "ConnectRefused($code)"
+}
+
+/** The bytes broke a rule: the codec's typed failure. */
+internal class Malformed(
+    val failure: DecodeFailure,
+) : EndDetail {
+    override fun toString(): String = "Malformed($failure)"
+}

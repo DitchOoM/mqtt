@@ -208,14 +208,6 @@ sealed interface DecodeFailure {
         override fun toString(): String = "SessionPresentOnRefusal"
     }
 
-    /** A reason code byte this packet type may not carry, where the spec makes it a violation. */
-    class ReasonNotAllowed(
-        val type: PacketType,
-        val raw: Int,
-    ) : ProtocolError {
-        override fun toString(): String = "ReasonNotAllowed($type, $raw)"
-    }
-
     /** [type] declares [totalBytes] in all, past the [limit] the receiver set. Refused from the fixed header. */
     class TooLarge(
         val type: PacketType,

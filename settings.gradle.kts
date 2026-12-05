@@ -48,4 +48,7 @@ include(
     "models-v4",
     "models-v5",
     "mqtt-client",
+    "mqtt-core",
+    "mqtt-v311",
+    "mqtt-v5",
 )

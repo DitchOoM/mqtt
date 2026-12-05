@@ -51,4 +51,5 @@ include(
     "mqtt-core",
     "mqtt-v311",
     "mqtt-v5",
+    "mqtt-codec-bench",
 )

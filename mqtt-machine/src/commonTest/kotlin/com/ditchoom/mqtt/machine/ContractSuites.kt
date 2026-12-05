@@ -1,0 +1,120 @@
+@file:OptIn(com.ditchoom.mqtt.core.MqttCodecInternals::class)
+
+package com.ditchoom.mqtt.machine
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.MqttFrames
+import com.ditchoom.mqtt.core.PacketId
+import com.ditchoom.mqtt.core.PacketType
+import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Failure
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.testkit.ContractSuite
+import com.ditchoom.sansio.testkit.EventLog
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The sans-io contract's executable spec, run on each MQTT machine: a transcript of CONNACK, a QoS 0, a QoS 1 and a QoS 2
+ * PUBLISH, a PUBREL and a PINGRESP fed at every split, under every room, finished and lost at every offset. Handlers
+ * settle at once, so the transcript's acknowledgements are part of the output.
+ */
+abstract class MqttContractSuite<C : Any> internal constructor(
+    private val proto: Proto<C>,
+) : ContractSuite() {
+    private val frames: List<ReadBuffer> =
+        listOf(
+            proto.connAck(SessionPresent.Absent, 0xFFFF),
+            proto.publish(Delivery.AtMostOnce, "a/b", "zero"),
+            proto.publish(Delivery.atLeastOnce(PacketId.of(1)), "a/b", "one"),
+            proto.publish(Delivery.exactlyOnce(PacketId.of(2)), "a/b", "two"),
+            proto.ack(PacketType.PubRel, 2, 0),
+            proto.pingResp(),
+        )
+
+    override val transcript: ReadBuffer
+        get() = bytes { out -> frames.forEach { out.write(it.slice()) } }
+
+    override val frameEnds: IntArray
+        get() {
+            var at = 0
+            return IntArray(frames.size) { i ->
+                at += frames[i].remaining()
+                at
+            }
+        }
+
+    override val failures: List<Failure> get() = emptyList()
+
+    override val oversizedHeader: ReadBuffer
+        get() = bytes { out -> MqttFrames.writeHeader(out, 0x30, LIMIT * 2) }
+
+    override fun machine(log: EventLog): Machine {
+        lateinit var machines: MqttMachines<C>
+        val inbound =
+            object : Inbound {
+                override fun atMostOnce(kept: Kept) {
+                    log.event("q0 ${kept.bytes.hex()}")
+                    kept.release()
+                }
+
+                override fun ordered(
+                    seq: Seq,
+                    kept: Kept,
+                ) {
+                    log.event("q ${kept.bytes.hex()}")
+                    kept.release()
+                    machines.settle(seq, Settlement.Done)
+                }
+            }
+        val limits = Limits.Default.withMaxMessageBytes(LIMIT.toLong())
+        machines = MqttMachines(proto.wire(0, SessionStart.Clean, 16), limits, inbound, 15.seconds)
+        val session = Session(machines, limits, Reconnect.Never)
+        val driven = session.driven
+        driven.opened(LinkInfo.ByteStream, LaneWake { }, Nanos(0))
+        return object : Machine {
+            override fun onBytes(
+                input: Inlet,
+                mark: Mark,
+                now: Nanos,
+            ): Want = driven.onBytes(input, mark, now)
+
+            override fun onFlush(
+                out: Outlet,
+                now: Nanos,
+            ): Next = driven.onFlush(out, now)
+
+            override fun onEnd(
+                end: End<*>,
+                now: Nanos,
+            ) {
+                driven.onEnd(end, now)
+                log.ended(machines.seen(end))
+            }
+        }
+    }
+
+    private companion object {
+        const val LIMIT = 1024
+    }
+}
+
+class Mqtt311ContractTest : MqttContractSuite<Unit>(V311)
+
+class Mqtt5ContractTest : MqttContractSuite<com.ditchoom.mqtt.v5.DisconnectReason>(V5)

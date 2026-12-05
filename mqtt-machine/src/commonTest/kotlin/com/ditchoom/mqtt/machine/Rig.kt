@@ -1,0 +1,421 @@
+package com.ditchoom.mqtt.machine
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.KeepAlive
+import com.ditchoom.mqtt.core.PacketId
+import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.v311.Mqtt311Ack
+import com.ditchoom.mqtt.v311.Mqtt311ConnAck
+import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v311.Mqtt311Empty
+import com.ditchoom.mqtt.v311.Mqtt311Publish
+import com.ditchoom.mqtt.v311.Mqtt311SubAck
+import com.ditchoom.mqtt.v311.Mqtt311Subscription
+import com.ditchoom.mqtt.v311.SubAckReturnCode
+import com.ditchoom.mqtt.v5.AckProperties
+import com.ditchoom.mqtt.v5.ConnAckProperties
+import com.ditchoom.mqtt.v5.ConnectProperties
+import com.ditchoom.mqtt.v5.DisconnectReason
+import com.ditchoom.mqtt.v5.Interval
+import com.ditchoom.mqtt.v5.Mqtt5ConnAck
+import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.mqtt.v5.Mqtt5Disconnect
+import com.ditchoom.mqtt.v5.Mqtt5Empty
+import com.ditchoom.mqtt.v5.Mqtt5PubAckKind
+import com.ditchoom.mqtt.v5.Mqtt5PubRelKind
+import com.ditchoom.mqtt.v5.Mqtt5Publish
+import com.ditchoom.mqtt.v5.Mqtt5SubAck
+import com.ditchoom.mqtt.v5.Mqtt5Subscription
+import com.ditchoom.mqtt.v5.PubAckReason
+import com.ditchoom.mqtt.v5.PubRelReason
+import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.mqtt.v5.ReceiveMaximum
+import com.ditchoom.mqtt.v5.SubAckReason
+import com.ditchoom.mqtt.v5.SubscribeProperties
+import com.ditchoom.mqtt.v5.SubscriptionOptions
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.VirtualClock
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/** One MQTT version as the tests drive it: the client's wire, the server's packets, and what the client should write. */
+internal interface Proto<C> {
+    val name: String
+
+    /** The client's wire: [keepAlive] seconds, a session to resume or a clean one, and an inbound window. */
+    fun wire(
+        keepAlive: Int,
+        start: SessionStart,
+        window: Int,
+    ): Wire<C>
+
+    fun connAck(
+        present: SessionPresent,
+        receiveMaximum: Int,
+    ): ReadBuffer
+
+    fun refusedConnAck(): ReadBuffer
+
+    fun publish(
+        delivery: Delivery,
+        topic: String,
+        payload: String,
+    ): ReadBuffer
+
+    /** PUBACK, PUBREC, PUBREL or PUBCOMP, as either side writes it. [reason] is dropped on 3.1.1. */
+    fun ack(
+        type: com.ditchoom.mqtt.core.PacketType,
+        id: Int,
+        reason: Int,
+    ): ReadBuffer
+
+    fun subAck(
+        id: Int,
+        granted: QoS,
+    ): ReadBuffer
+
+    fun pingResp(): ReadBuffer
+
+    fun pingReq(): ReadBuffer
+
+    fun disconnect(reason: C): ReadBuffer
+
+    fun publishBody(
+        topic: String,
+        payload: String,
+        qos: QoS,
+    ): PublishBody
+
+    fun subscribeBody(
+        filter: String,
+        qos: QoS,
+    ): ListBody
+}
+
+internal object V311 : Proto<Unit> {
+    override val name = "3.1.1"
+
+    override fun wire(
+        keepAlive: Int,
+        start: SessionStart,
+        window: Int,
+    ) = Wire311(Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(keepAlive)).withSessionStart(start), window)
+
+    override fun connAck(
+        present: SessionPresent,
+        receiveMaximum: Int,
+    ) = bytes { Mqtt311ConnAck.accepted(present).encodeInto(it) }
+
+    override fun refusedConnAck() =
+        bytes {
+            Mqtt311ConnAck
+                .refused(
+                    com.ditchoom.mqtt.v311.ConnectReturnCode.NotAuthorized,
+                ).encodeInto(it)
+        }
+
+    override fun publish(
+        delivery: Delivery,
+        topic: String,
+        payload: String,
+    ) = bytes { Mqtt311Publish.encodeInto(it, delivery, Retain.NotRetained, topic, payload.toReadBuffer()) }
+
+    override fun ack(
+        type: com.ditchoom.mqtt.core.PacketType,
+        id: Int,
+        reason: Int,
+    ) = bytes { Mqtt311Ack.entries.first { k -> k.type == type }.encodeInto(it, PacketId.of(id)) }
+
+    override fun subAck(
+        id: Int,
+        granted: QoS,
+    ) = bytes {
+        Mqtt311SubAck(PacketId.of(id), listOf(SubAckReturnCode.of(granted.level))).encodeInto(it)
+    }
+
+    override fun pingResp() = bytes { Mqtt311Empty.PingResp.encodeInto(it) }
+
+    override fun pingReq() = bytes { Mqtt311Empty.PingReq.encodeInto(it) }
+
+    override fun disconnect(reason: Unit) = bytes { Mqtt311Empty.Disconnect.encodeInto(it) }
+
+    override fun publishBody(
+        topic: String,
+        payload: String,
+        qos: QoS,
+    ): PublishBody = Publish311(topic, payload.toReadBuffer(), Retain.NotRetained, sample(qos))
+
+    override fun subscribeBody(
+        filter: String,
+        qos: QoS,
+    ): ListBody = Subscribe311(listOf(Mqtt311Subscription(filter, qos)))
+}
+
+internal object V5 : Proto<DisconnectReason> {
+    override val name = "5.0"
+
+    override fun wire(
+        keepAlive: Int,
+        start: SessionStart,
+        window: Int,
+    ): Wire<DisconnectReason> {
+        val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
+        return Wire5(
+            Mqtt5Connect("rig")
+                .withKeepAlive(KeepAlive.seconds(keepAlive))
+                .withSessionStart(start)
+                .withProperties(
+                    ConnectProperties.Default.withSessionExpiry(expiry).withReceiveMaximum(ReceiveMaximum.of(window)),
+                ),
+        )
+    }
+
+    override fun connAck(
+        present: SessionPresent,
+        receiveMaximum: Int,
+    ) = bytes {
+        Mqtt5ConnAck
+            .accepted(present, ConnAckProperties.Default.withReceiveMaximum(ReceiveMaximum.of(receiveMaximum)))
+            .encodeInto(it)
+    }
+
+    override fun refusedConnAck() =
+        bytes { Mqtt5ConnAck.refused(com.ditchoom.mqtt.v5.ReasonCode.NotAuthorized, ConnAckProperties.Default).encodeInto(it) }
+
+    override fun publish(
+        delivery: Delivery,
+        topic: String,
+        payload: String,
+    ) = bytes { Mqtt5Publish.encodeInto(it, delivery, Retain.NotRetained, topic, PublishProperties.None, payload.toReadBuffer()) }
+
+    override fun ack(
+        type: com.ditchoom.mqtt.core.PacketType,
+        id: Int,
+        reason: Int,
+    ) = bytes {
+        val pid = PacketId.of(id)
+        when (type) {
+            com.ditchoom.mqtt.core.PacketType.PubAck ->
+                Mqtt5PubAckKind.PubAck.encodeInto(it, pid, PubAckReason.of(reason), AckProperties.None)
+            com.ditchoom.mqtt.core.PacketType.PubRec ->
+                Mqtt5PubAckKind.PubRec.encodeInto(it, pid, PubAckReason.of(reason), AckProperties.None)
+            com.ditchoom.mqtt.core.PacketType.PubRel ->
+                Mqtt5PubRelKind.PubRel.encodeInto(it, pid, PubRelReason.of(reason), AckProperties.None)
+            else -> Mqtt5PubRelKind.PubComp.encodeInto(it, pid, PubRelReason.of(reason), AckProperties.None)
+        }
+    }
+
+    override fun subAck(
+        id: Int,
+        granted: QoS,
+    ) = bytes {
+        Mqtt5SubAck(PacketId.of(id), listOf(SubAckReason.of(granted.level))).encodeInto(it)
+    }
+
+    override fun pingResp() = bytes { Mqtt5Empty.PingResp.encodeInto(it) }
+
+    override fun pingReq() = bytes { Mqtt5Empty.PingReq.encodeInto(it) }
+
+    override fun disconnect(reason: DisconnectReason) = bytes { Mqtt5Disconnect(reason).encodeInto(it) }
+
+    override fun publishBody(
+        topic: String,
+        payload: String,
+        qos: QoS,
+    ): PublishBody = Publish5(topic, payload.toReadBuffer(), Retain.NotRetained, PublishProperties.None, sample(qos))
+
+    override fun subscribeBody(
+        filter: String,
+        qos: QoS,
+    ): ListBody =
+        Subscribe5(
+            listOf(Mqtt5Subscription(filter, SubscriptionOptions.of(qos))),
+            SubscribeProperties.None,
+        )
+}
+
+private fun sample(qos: QoS): Delivery =
+    when (qos) {
+        QoS.AtMostOnce -> Delivery.AtMostOnce
+        QoS.AtLeastOnce -> Delivery.atLeastOnce(PacketId.of(1))
+        QoS.ExactlyOnce -> Delivery.exactlyOnce(PacketId.of(1))
+    }
+
+internal fun bytes(write: (WriteBuffer) -> Unit): ReadBuffer {
+    val b = BufferFactory.Default.allocate(1 shl 12)
+    write(b)
+    b.resetForRead()
+    return b
+}
+
+internal fun ReadBuffer.hex(): String {
+    val sb = StringBuilder()
+    for (i in position() until limit()) {
+        val v = get(i).toInt() and 0xff
+        sb.append("0123456789abcdef"[v ushr 4]).append("0123456789abcdef"[v and 0xf])
+    }
+    return sb.toString()
+}
+
+/** Records inbound deliveries; the test settles ordered ones when it chooses. */
+internal class RecordingInbound : Inbound {
+    val atMostOnce = ArrayList<String>()
+    val ordered = ArrayList<Pair<Seq, String>>()
+
+    override fun atMostOnce(kept: Kept) {
+        atMostOnce += kept.bytes.hex()
+        kept.release()
+    }
+
+    override fun ordered(
+        seq: Seq,
+        kept: Kept,
+    ) {
+        ordered += seq to kept.bytes.hex()
+        kept.release()
+    }
+}
+
+/** An operation that records how it settled. */
+internal class Recorded {
+    val milestones = ArrayList<MqttOutcome>()
+    var settled: MqttOutcome? = null
+    var ended: End<*>? = null
+}
+
+internal class RecPublish(
+    m: MqttMachines<*>,
+    body: PublishBody,
+    qos: QoS,
+    val rec: Recorded = Recorded(),
+) : PublishOp(m, body, qos) {
+    override fun reached(outcome: MqttOutcome) {
+        rec.milestones += outcome
+    }
+
+    override fun settled(outcome: Outcome) {
+        rec.settled = MqttOutcome.of(outcome)
+    }
+
+    override fun ended(end: End<*>) {
+        rec.ended = end
+    }
+}
+
+internal class RecList(
+    m: MqttMachines<*>,
+    body: ListBody,
+    val rec: Recorded = Recorded(),
+) : ListOp(m, body) {
+    override fun settled(outcome: Outcome) {
+        rec.settled = MqttOutcome.of(outcome)
+    }
+
+    override fun ended(end: End<*>) {
+        rec.ended = end
+    }
+}
+
+internal class RecDisconnect(
+    m: MqttMachines<*>,
+    val rec: Recorded = Recorded(),
+) : DisconnectOp(m) {
+    override fun settled(outcome: Outcome) {
+        rec.settled = MqttOutcome.of(outcome)
+    }
+
+    override fun ended(end: End<*>) {
+        rec.ended = end
+    }
+}
+
+/**
+ * A session over a scripted link: the session core and its machines, driven one link at a time through the test kit's
+ * harness on a virtual clock. No network, no coroutines.
+ */
+internal class Rig<C : Any>(
+    val proto: Proto<C>,
+    keepAlive: Int = 0,
+    start: SessionStart = SessionStart.Resume,
+    window: Int = 16,
+    limits: Limits = Limits.Default,
+) {
+    val clock = VirtualClock()
+    val inbound = RecordingInbound()
+    val wire: Wire<C> = proto.wire(keepAlive, start, window)
+    val machines = MqttMachines(wire, limits, inbound, 15.seconds)
+    val session = Session(machines, limits, Reconnect.Never)
+    lateinit var link: MachineHarness
+        private set
+
+    /** Opens a link: the first flush writes CONNECT, which is taken and checked. */
+    fun open(): MachineHarness {
+        session.driven.opened(LinkInfo.ByteStream, LaneWake { }, clock.now())
+        link = MachineHarness(session.driven, clock, 1 shl 16, 1 shl 16)
+        link.room(1 shl 16)
+        val connect = bytes { wire.writeConnect(it) }.hex()
+        val written = link.writtenBytes().hex()
+        if (written != connect) fail("expected CONNECT $connect, wrote $written")
+        return link
+    }
+
+    /** Opens a link and answers CONNACK. */
+    fun live(
+        present: SessionPresent = SessionPresent.Absent,
+        receiveMaximum: Int = 0xFFFF,
+    ): MachineHarness {
+        open()
+        link.feed(proto.connAck(present, receiveMaximum))
+        return link
+    }
+
+    /** Reserves a place for [op], learns its packet identifier, then submits it: persist-before-send's order. */
+    fun submit(op: MqttOp): PacketId {
+        val id =
+            session.reserve(op, { fail("full") }, { fail("ended: $it") }) { seq ->
+                val id = op.placed(seq)
+                session.submit(seq)
+                id
+            }
+        if (::link.isInitialized && !link.isEnded) link.flush()
+        return id
+    }
+
+    fun publish(
+        qos: QoS,
+        topic: String = "t/a",
+        payload: String = "p",
+    ): Pair<RecPublish, PacketId> {
+        val op = RecPublish(machines, proto.publishBody(topic, payload, qos), qos)
+        return op to submit(op)
+    }
+
+    /** What the client wrote since the last take, as hex. */
+    fun written(): String = link.writtenBytes().hex()
+
+    fun settle(
+        seq: Seq,
+        how: Settlement = Settlement.Done,
+    ) {
+        machines.settle(seq, how)
+        link.flush()
+    }
+}

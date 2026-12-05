@@ -206,7 +206,11 @@ class Mqtt311Connect private constructor(
                 }
             val credentials =
                 when {
-                    hasPassword -> Mqtt311Credentials.UsernameAndPassword(r.text(WireField.Username, TextKind.Plain), r.binary(WireField.Password))
+                    hasPassword ->
+                        Mqtt311Credentials.UsernameAndPassword(
+                            r.text(WireField.Username, TextKind.Plain),
+                            r.binary(WireField.Password),
+                        )
                     hasUsername -> Mqtt311Credentials.Username(r.text(WireField.Username, TextKind.Plain))
                     else -> Mqtt311Credentials.None
                 }

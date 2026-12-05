@@ -31,7 +31,10 @@ value class Mqtt311PublishHead internal constructor(
 ) {
     private val flags: Int get() = (bits ushr 60).toInt() and 0x0F
     private val remainingLength: Int get() = (bits and 0x0FFF_FFFF).toInt()
-    private val headerBytes: Int get() = 1 + com.ditchoom.mqtt.core.VariableByteInteger.size(remainingLength)
+    private val headerBytes: Int get() =
+        1 +
+            com.ditchoom.mqtt.core.VariableByteInteger
+                .size(remainingLength)
 
     val delivery: Delivery get() = Delivery.fromWire(flags, ((bits ushr 44) and 0xFFFF).toInt())
 

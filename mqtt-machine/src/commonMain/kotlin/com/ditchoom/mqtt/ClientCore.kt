@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 
 /** [com.ditchoom.sansio.Limits.maxInFlightOps] below what a client needs: one caller place plus its own two. */
@@ -258,7 +259,12 @@ internal abstract class ClientCore<C>(
             val now = routes.load()
             if (routes.compareAndSet(now, now + route)) break
         }
-        places.acquire()
+        try {
+            places.acquire()
+        } catch (left: CancellationException) {
+            callerLeft(route)
+            throw left
+        }
         val op = AwaitedList(this, subscribeBody(listOf(request)), route)
         val answer = await(op)
         return answer.fold({ codes ->
@@ -278,30 +284,68 @@ internal abstract class ClientCore<C>(
         return await(op).fold({ CallResult.ok(Unit) }, { CallResult.failed(SubscribeFailure.Closed(it)) })
     }
 
-    private suspend fun await(op: AwaitedList<C>): CallResult<IntArray, End<*>> =
-        suspendCancellableCoroutine { waiter ->
-            op.waiter = waiter
-            session.reserve(op, { throw IllegalStateException("a caller's place was granted but the session is full") }, { end ->
-                op.ended(end)
-            }) { seq ->
-                op.placed(session, seq)
-                session.submit(seq)
+    /**
+     * Places [op] and waits for its answer. The caller's place is freed once the answer is taken; an answer the caller
+     * left before taking goes to [answerDropped]. A subscribe whose caller leaves while it waits drops its route at once.
+     */
+    private suspend fun await(op: AwaitedList<C>): CallResult<IntArray, End<*>> {
+        val answer =
+            suspendCancellableCoroutine { waiter ->
+                op.waiter = waiter
+                if (!op.unsubscribing) waiter.invokeOnCancellation { callerLeft(op.route) }
+                session.reserve(op, { throw IllegalStateException("a caller's place was granted but the session is full") }, { end ->
+                    op.ended(end)
+                }) { seq ->
+                    op.placed(session, seq)
+                    session.submit(seq)
+                }
             }
-        }
+        places.release()
+        return answer
+    }
 
     internal fun releasePlace() = places.release()
 
-    /** Lane: [route]'s SUBSCRIBE was answered [refused] or not. */
+    /** A subscribe's caller left: nothing more is routed to [route], and what it holds is acknowledged. Any thread. */
+    private fun callerLeft(route: Route<C>) {
+        drop(route)
+        route.end(End.ByUs.Finished)
+    }
+
+    /**
+     * The caller left before taking [route]'s answer, which still holds the caller's place. The place is freed, or, when
+     * the SUBACK [granted] the filter, carries the UNSUBSCRIBE that takes it back. Any thread.
+     */
+    internal fun answerDropped(
+        route: Route<C>,
+        granted: Boolean,
+    ) {
+        callerLeft(route)
+        if (!granted) {
+            places.release()
+            return
+        }
+        val op = TakeBack(this, unsubscribeBody(route.filter))
+        session.reserve(op, { throw IllegalStateException("a caller's place was kept but the session is full") }, {
+            places.release()
+        }) { seq ->
+            op.placed(session, seq)
+            session.submit(seq)
+        }
+    }
+
+    /** Lane: [route]'s SUBSCRIBE was answered with [code]; true when it granted the filter. */
     internal fun subscribed(
         route: Route<C>,
-        refused: Int,
-    ) {
-        if (refused >= 0x80) {
+        code: Int,
+    ): Boolean {
+        if (code >= 0x80) {
             drop(route)
-            route.end(End.Failed.Link.Refused(Resubscribe(SubAckReason.of(refused)), PeerReason.None))
-        } else if (route.stage == Route.PENDING) {
-            route.stage = Route.ACTIVE
+            route.end(End.Failed.Link.Refused(Resubscribe(SubAckReason.of(code)), PeerReason.None))
+            return false
         }
+        if (route.stage == Route.PENDING) route.stage = Route.ACTIVE
+        return true
     }
 
     /** Lane: [route]'s UNSUBSCRIBE is being sent; nothing more is routed to it. */
@@ -511,11 +555,11 @@ internal class ClientPublish(
     }
 }
 
-/** A SUBSCRIBE or UNSUBSCRIBE a caller waits for. */
+/** A SUBSCRIBE or UNSUBSCRIBE a caller waits for. Its answer holds the caller's place until the caller takes it. */
 internal class AwaitedList<C>(
     private val core: ClientCore<C>,
     body: ListBody,
-    private val route: Route<C>,
+    internal val route: Route<C>,
 ) : ListOp(core.machines, body) {
     var waiter: CancellableContinuation<CallResult<IntArray, End<*>>>? = null
     var unsubscribing = false
@@ -525,17 +569,30 @@ internal class AwaitedList<C>(
     }
 
     override fun settled(outcome: Outcome) {
-        core.releasePlace()
-        if (!unsubscribing) core.subscribed(route, codes.firstOrNull() ?: 0)
-        waiter?.resume(CallResult.ok(codes))
-        waiter = null
+        val granted = !unsubscribing && core.subscribed(route, codes.firstOrNull() ?: 0)
+        answer(CallResult.ok(codes), granted)
     }
 
-    override fun ended(end: End<*>) {
-        core.releasePlace()
-        waiter?.resume(CallResult.failed(end))
+    override fun ended(end: End<*>) = answer(CallResult.failed(end), granted = false)
+
+    private fun answer(
+        result: CallResult<IntArray, End<*>>,
+        granted: Boolean,
+    ) {
+        val w = waiter ?: return
         waiter = null
+        w.resume(result) { _, _, _ -> core.answerDropped(route, granted) }
     }
+}
+
+/** The UNSUBSCRIBE for a grant whose caller left before taking it, on that caller's place. */
+internal class TakeBack(
+    private val core: ClientCore<*>,
+    body: ListBody,
+) : ListOp(core.machines, body) {
+    override fun settled(outcome: Outcome) = core.releasePlace()
+
+    override fun ended(end: End<*>) = core.releasePlace()
 }
 
 /** The lane's own SUBSCRIBE for a fresh session: every answered subscription, again. */

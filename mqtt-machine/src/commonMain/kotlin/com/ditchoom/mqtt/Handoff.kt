@@ -100,6 +100,9 @@ internal class Handoff<T : Any>(
         return item
     }
 
+    /** Whether nothing is queued now. Any thread. */
+    fun isEmpty(): Boolean = head.load() == tail.load()
+
     /** How it ended, once [end] was called; null while open. */
     fun endedWith(): End<*>? = ended.load()
 
@@ -127,9 +130,14 @@ internal class Handoff<T : Any>(
         }
     }
 
-    /** Ends the hand-off with [end]: later offers are refused; the consumer drains, then sees the end. First end stands. */
-    fun end(end: End<*>) {
-        if (ended.compareAndSet(null, end)) wake()
+    /**
+     * Ends the hand-off with [end]: later offers are refused; the consumer drains, then sees the end. First end stands:
+     * true for it. Any thread.
+     */
+    fun end(end: End<*>): Boolean {
+        if (!ended.compareAndSet(null, end)) return false
+        wake()
+        return true
     }
 
     private fun wake() {

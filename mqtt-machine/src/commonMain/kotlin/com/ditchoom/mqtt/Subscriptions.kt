@@ -150,7 +150,7 @@ internal class Route<C>(
     private val droppedCount = AtomicLong(0)
     private val flow = MutableStateFlow<StreamState<C>>(StreamState.Open)
 
-    /** Pending (SUBSCRIBE in flight), Active (answered), Ending. Lane writes. */
+    /** Pending (SUBSCRIBE in flight) or Active (granted). Lane writes. */
     internal var stage: Int = PENDING
 
     override val filter: String get() = request.filter
@@ -172,17 +172,21 @@ internal class Route<C>(
                 return false
             }
             atMostOnceQueued.addAndFetch(1)
-            if (handoff.offer(d)) return true
-            atMostOnceQueued.addAndFetch(-1)
+            if (!handoff.offer(d)) {
+                atMostOnceQueued.addAndFetch(-1)
+                return false
+            }
+        } else if (!handoff.offer(d)) {
             return false
         }
-        return handoff.offer(d)
+        // Ended from another thread (a caller that left) as this landed: that end's drain may have looked first.
+        if (handoff.endedWith() != null) drainIfIdle()
+        return true
     }
 
-    /** Lane (or after the session ended): ends the stream with [end] and acknowledges what is still queued, unhandled. */
+    /** Ends the stream with [end] (the first end stands) and acknowledges what is still queued, unhandled. Any thread. */
     fun end(end: End<C>) {
-        stage = ENDED
-        handoff.end(end)
+        if (!handoff.end(end)) return
         flow.value = StreamState.Ended(end)
         drainIfIdle()
     }
@@ -261,17 +265,21 @@ internal class Route<C>(
         core.finish(d, failed)
     }
 
-    /** With no receiver running and the stream ended, lets go of what is queued, unhandled. */
+    /**
+     * With no receiver running and the stream ended, lets go of what is queued, unhandled. Looks again after letting go
+     * of the claim: an item that landed while another drainer held it is that drainer's to see, or this one's.
+     */
     private fun drainIfIdle() {
-        if (handoff.endedWith() == null || !handoff.claim()) return
-        try {
-            while (true) {
-                val d = handoff.poll() ?: break
-                if (!d.primary.ordered) atMostOnceQueued.addAndFetch(-1)
-                core.finish(d, failed = false)
+        while (handoff.endedWith() != null && !handoff.isEmpty() && handoff.claim()) {
+            try {
+                while (true) {
+                    val d = handoff.poll() ?: break
+                    if (!d.primary.ordered) atMostOnceQueued.addAndFetch(-1)
+                    core.finish(d, failed = false)
+                }
+            } finally {
+                handoff.unclaim()
             }
-        } finally {
-            handoff.unclaim()
         }
     }
 
@@ -280,7 +288,6 @@ internal class Route<C>(
     internal companion object {
         const val PENDING = 0
         const val ACTIVE = 1
-        const val ENDED = 2
         private val NOTHING = Any()
 
         /** A shared subscription (`$share/group/filter`) matches by its filter. */

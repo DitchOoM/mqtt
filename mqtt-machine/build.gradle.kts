@@ -76,6 +76,14 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.lincheck)
+            implementation(
+                libs.socket.sansio
+                    .get()
+                    .toString(),
+            ) {
+                // The TCP transport does not use it, and no 5.0.0-local of it is published.
+                exclude(group = "com.ditchoom", module = "network-monitor")
+            }
         }
     }
 }
@@ -114,4 +122,8 @@ val lincheckTest by tasks.registering(Test::class) {
     useJUnitPlatform()
     filter { includeTestsMatching("*Lincheck*") }
 }
-tasks.named<Test>("jvmTest") { filter { excludeTestsMatching("*Lincheck*") } }
+tasks.named<Test>("jvmTest") {
+    filter { excludeTestsMatching("*Lincheck*") }
+    // A real broker for BrokerEndToEndTest: -PmqttBroker=host:port (skipped, loudly, without it).
+    providers.gradleProperty("mqttBroker").orNull?.let { systemProperty("mqtt.broker", it) }
+}

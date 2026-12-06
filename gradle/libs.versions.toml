@@ -40,6 +40,8 @@ socket = { module = "com.ditchoom:socket", version.ref = "socket" }
 sans-io = { module = "com.ditchoom:sans-io", version.ref = "sansio" }
 sans-io-testkit = { module = "com.ditchoom:sans-io-testkit", version.ref = "sansio" }
 sans-io-call = { module = "com.ditchoom:sans-io-call", version.ref = "sansio" }
+# socket 5.0 (sans-io transports): only the new client's end-to-end tests use it; mqtt itself never depends on socket.
+socket-sansio = { module = "com.ditchoom:socket", version.ref = "sansio" }
 lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck" }
 websocket-tcp = { module = "com.ditchoom:websocket-tcp", version.ref = "websocket" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }

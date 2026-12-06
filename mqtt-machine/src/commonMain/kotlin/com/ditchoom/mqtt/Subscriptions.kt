@@ -14,6 +14,7 @@ import com.ditchoom.sansio.call.ReceiveStream
 import com.ditchoom.sansio.call.Received
 import com.ditchoom.sansio.call.StreamState
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -186,12 +187,12 @@ internal class Route<C>(
         drainIfIdle()
     }
 
-    override suspend fun receiveEach(each: suspend (MqttMessage) -> Unit): End<C> {
+    override suspend fun receiveEach(each: FlowCollector<MqttMessage>): End<C> {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         try {
             while (true) {
                 val d = handoff.take() ?: return endedWith()
-                handle(d, each)
+                handle(d) { each.emit(it) }
             }
         } finally {
             handoff.unclaim()

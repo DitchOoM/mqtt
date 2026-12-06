@@ -36,7 +36,9 @@ import kotlin.test.assertTrue
  *   buffer, where buffer's JVM `writeString` still wraps the topic in a CharBuffer (56 B); into a native buffer, as
  *   socket's transports write, it is 0;
  * - a message from the link through routing and the hand-off to its handler costs nothing per message: feeding twice as
- *   many messages per wake costs the same. What a wake costs (the parked consumer's continuation) is bounded.
+ *   many messages per wake costs the same, with the handler a plain lambda (`receiveEach` takes a `FlowCollector`; a
+ *   suspend-lambda handler cost its frame, 40 B a message, under C1). What a wake costs (the parked consumer's
+ *   continuation) is bounded.
  * Everything runs on the test's thread over the kit's scripted transport. Each figure is the least of 8 rounds;
  * `jvmTest` runs them under C2, `jvmTestC1` under C1 only.
  */
@@ -76,16 +78,6 @@ class ClientAllocationGateTest {
         }
         println("ALLOC client $name: least of $ROUNDS rounds of $perRound = $least B")
         return least
-    }
-
-    /**
-     * The handler as a class: a suspend lambda allocates its frame on every call (C2 removes it, C1 does not), which is
-     * the caller's cost, not the client's. A class whose `invoke` never suspends allocates nothing.
-     */
-    private inner class Count : suspend (MqttMessage) -> Unit {
-        override suspend fun invoke(message: MqttMessage) {
-            sink += message.payload.remaining()
-        }
     }
 
     private class Live(
@@ -146,7 +138,7 @@ class ClientAllocationGateTest {
         val loop = Loop()
         suspend {
             val sub = c.mqtt.subscribe("sensors/+/b", QoS.AtMostOnce).fold({ it }, { error("refused $it") })
-            sub.receiveEach(Count())
+            sub.receiveEach { sink += it.payload.remaining() }
         }.startCoroutine(Continuation(loop) { it.getOrThrow() })
         loop.drain()
         val written = c.link.writtenHex()
@@ -195,7 +187,7 @@ class ClientAllocationGateTest {
         const val BATCH = 64
         const val WAKES = 100
 
-        /** A parked handler's resume: its continuation, its dispatch, and the handler lambda's frame (136 B measured). */
+        /** A parked handler's resume: its continuation and its dispatch (136 B measured). */
         const val WAKE_BOUND = 160
     }
 }

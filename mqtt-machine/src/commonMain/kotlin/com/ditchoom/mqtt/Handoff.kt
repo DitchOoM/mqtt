@@ -66,7 +66,8 @@ internal class Handoff<T : Any>(
     private val tail = AtomicLong(0)
     private val head = AtomicLong(0)
     private val waiter = AtomicReference<CancellableContinuation<Unit>?>(null)
-    private val ended = AtomicReference<End<*>?>(null)
+
+    @PublishedApi internal val ended = AtomicReference<End<*>?>(null)
     private val consumer = AtomicInt(0)
 
     /** Becomes the one consumer; false while another is. */
@@ -107,7 +108,8 @@ internal class Handoff<T : Any>(
      * before the end was taken. An item offered just before the end is never left behind: the end is read, then the
      * ring once more.
      */
-    suspend fun take(): T? {
+    @Suppress("NOTHING_TO_INLINE") // inlined so a take that finds an item costs its caller no coroutine frame
+    suspend inline fun take(): T? {
         while (true) {
             poll()?.let { return it }
             if (ended.load() != null) return poll()

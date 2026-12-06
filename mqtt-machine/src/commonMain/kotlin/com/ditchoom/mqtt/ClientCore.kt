@@ -145,6 +145,10 @@ internal abstract class ClientCore<C>(
 
     // ── publish ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /**
+     * Not itself suspending: a publish that answers once [PublishState.Queued] with a caller's place free now runs to its
+     * answer here, with no coroutine frame; anything else is a tail call to [publishSuspending].
+     */
     suspend fun publish(
         topic: String,
         payload: ReadBuffer,
@@ -154,6 +158,30 @@ internal abstract class ClientCore<C>(
         properties: PublishProperties,
     ): CallResult<Published, PublishFailure> {
         if (!reaches(qos, until)) throw MilestoneOutOfReach(qos, until)
+        if (until !== PublishState.Queued || !places.tryAcquire()) {
+            return publishSuspending(topic, payload, qos, retain, until, properties)
+        }
+        val op = publishes.take()
+        try {
+            reset(op.body, topic, payload, qos, retain, properties)
+        } catch (e: Throwable) {
+            places.release()
+            publishes.give(op)
+            throw e
+        }
+        op.reuse(op.body, qos)
+        op.until = until
+        return place(op) ?: QUEUED
+    }
+
+    private suspend fun publishSuspending(
+        topic: String,
+        payload: ReadBuffer,
+        qos: QoS,
+        retain: Retain,
+        until: Milestone,
+        properties: PublishProperties,
+    ): CallResult<Published, PublishFailure> {
         val op = ready(topic, payload, qos, retain, properties)
         if (until === PublishState.Queued) {
             op.until = until

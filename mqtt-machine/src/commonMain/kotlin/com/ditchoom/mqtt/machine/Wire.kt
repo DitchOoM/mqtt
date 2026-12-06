@@ -55,6 +55,9 @@ internal interface Wire<C> {
 
     fun publishDelivery(input: ReadBuffer): Delivery
 
+    /** Where the parts of the whole PUBLISH at [input]'s position are, for the handler; reads, copies nothing. */
+    fun inbound(input: ReadBuffer): InboundView
+
     /** PUBACK, PUBREC, PUBREL or PUBCOMP: the identifier and the reason (0 on 3.1.1). */
     fun ack(input: ReadBuffer): AckView
 
@@ -173,6 +176,32 @@ internal value class ConnAckView(
             ConnAckView(
                 reason.toLong() or (if (sessionPresent) 0x100L else 0L) or (receiveMaximum.toLong() shl 16) or
                     ((serverKeepAlive + 1).toLong() shl 32),
+            )
+    }
+}
+
+/**
+ * Where an inbound PUBLISH's parts sit, counted from its first byte: bits 0-27 the payload's offset, 28-43 the topic's
+ * length, 44-46 the topic's offset, 47-50 the fixed header's flags (DUP, QoS, RETAIN).
+ */
+@JvmInline
+internal value class InboundView(
+    val raw: Long,
+) {
+    val payloadOffset: Int get() = (raw and 0x0FFF_FFFF).toInt()
+    val topicLength: Int get() = ((raw ushr 28) and 0xFFFF).toInt()
+    val topicOffset: Int get() = ((raw ushr 44) and 0x7).toInt()
+    val flags: Int get() = ((raw ushr 47) and 0xF).toInt()
+
+    companion object {
+        fun of(
+            flags: Int,
+            topicOffset: Int,
+            topicLength: Int,
+            payloadOffset: Int,
+        ): InboundView =
+            InboundView(
+                payloadOffset.toLong() or (topicLength.toLong() shl 28) or (topicOffset.toLong() shl 44) or (flags.toLong() shl 47),
             )
     }
 }

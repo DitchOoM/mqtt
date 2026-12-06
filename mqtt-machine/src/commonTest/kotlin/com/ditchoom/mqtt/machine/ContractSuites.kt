@@ -82,6 +82,10 @@ abstract class MqttContractSuite<C : Any> internal constructor(
                     kept.release()
                     machines.settle(seq, Settlement.Done)
                 }
+
+                override fun connected(resumed: Boolean) = Unit
+
+                override fun linkEnded() = Unit
             }
         val limits = Limits.Default.withMaxMessageBytes(LIMIT.toLong())
         machines = MqttMachines(proto.wire(0, SessionStart.Clean, 16), limits, inbound, 15.seconds)

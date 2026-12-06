@@ -73,7 +73,13 @@ internal sealed class MqttOp(
         return PacketId.of(packetId)
     }
 
-    final override fun run(now: Nanos) = machines.ran(this)
+    final override fun run(now: Nanos) {
+        machines.ran(this)
+        ran()
+    }
+
+    /** On the lane, once [run] handed this op to the machine. Does nothing unless overridden. */
+    open fun ran() = Unit
 
     /** A milestone short of settling (QoS 2's PUBREC), told through the session so an abandoned op is not. On the lane. */
     open fun milestone(outcome: MqttOutcome) = Unit
@@ -84,10 +90,26 @@ internal sealed class MqttOp(
 /** A PUBLISH. QoS 0 settles once written; QoS 1 at PUBACK; QoS 2 at PUBCOMP, reaching Received at PUBREC. */
 internal abstract class PublishOp(
     machines: MqttMachines<*>,
-    internal val body: PublishBody,
-    internal val qos: QoS,
+    body: PublishBody,
+    qos: QoS,
 ) : MqttOp(machines) {
+    /** What this op writes; a pooled op is given a new one (or the same, reset) for each use, before it is reserved. */
+    internal var body: PublishBody = body
+        private set
+    internal var qos: QoS = qos
+        private set
     internal var stage: Stage = Stage.Queued
+
+    /** Readies a pooled op for its next use: [body] at [qos], not yet sent. Only while the op holds no place. */
+    internal fun reuse(
+        body: PublishBody,
+        qos: QoS,
+    ) {
+        this.body = body
+        this.qos = qos
+        stage = Stage.Queued
+        sentAt = 0
+    }
 
     internal fun delivery(redelivery: Boolean): Delivery {
         val id = PacketId.of(packetId)

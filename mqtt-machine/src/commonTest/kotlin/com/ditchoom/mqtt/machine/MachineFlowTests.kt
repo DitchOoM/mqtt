@@ -105,23 +105,24 @@ abstract class MachineFlowTests<C : Any> internal constructor(
     }
 
     @Test
-    fun qos1SettlesAtPubAck() {
+    fun qos1ReachesWrittenAtItsFirstWriteAndSettlesAtPubAck() {
         val r = Rig(proto)
         r.live()
         val (op, id) = r.publish(QoS.AtLeastOnce)
         assertEquals(pub(q1(id.value)).hex(), r.written())
+        assertEquals(listOf(MqttOutcome.WRITTEN), op.rec.milestones.map { it.kind })
         r.link.feed(ack(PacketType.PubAck, id.value))
         assertEquals(MqttOutcome.ACKED, op.rec.settled?.kind)
     }
 
     @Test
-    fun qos2ReachesReceivedAtPubRecSendsPubRelAndSettlesAtPubComp() {
+    fun qos2ReachesWrittenThenReceivedAtPubRecSendsPubRelAndSettlesAtPubComp() {
         val r = Rig(proto)
         r.live()
         val (op, id) = r.publish(QoS.ExactlyOnce)
         assertEquals(pub(q2(id.value)).hex(), r.written())
         r.link.feed(ack(PacketType.PubRec, id.value))
-        assertEquals(listOf(MqttOutcome.RECEIVED), op.rec.milestones.map { it.kind })
+        assertEquals(listOf(MqttOutcome.WRITTEN, MqttOutcome.RECEIVED), op.rec.milestones.map { it.kind })
         assertEquals(ack(PacketType.PubRel, id.value).hex(), r.written())
         assertEquals(null, op.rec.settled)
         r.link.feed(ack(PacketType.PubComp, id.value))

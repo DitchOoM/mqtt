@@ -117,6 +117,12 @@ internal class Wire311(
 
     override fun publishDelivery(input: ReadBuffer): Delivery = Mqtt311Publish.head(input, header).delivery
 
+    override fun inbound(input: ReadBuffer): InboundView {
+        val frame = Mqtt311Frames.peek(input, Int.MAX_VALUE).fold({ it }, { throw IllegalStateException("not a whole PUBLISH") })
+        val head = Mqtt311Publish.head(input, frame)
+        return InboundView.of(frame.flags, frame.headerBytes + 2, head.topicLength, head.payloadOffset(input))
+    }
+
     override fun ack(input: ReadBuffer): AckView = AckView(ackKind(header.typeNibble).decode(input, header).packetId.value)
 
     override fun listAck(input: ReadBuffer): ListAckView =
@@ -183,14 +189,28 @@ internal class Wire311(
     }
 }
 
-/** A 3.1.1 PUBLISH to send. Sized (and so checked) when built. */
+/** A 3.1.1 PUBLISH to send. Sized (and so checked) when built or [reset]; a pooled op resets its one body per use. */
 internal class Publish311(
-    private val topic: String,
-    private val payload: ReadBuffer,
-    private val retain: Retain,
+    private var topic: String,
+    private var payload: ReadBuffer,
+    private var retain: Retain,
     delivery: Delivery,
 ) : PublishBody {
-    override val size: Int = Mqtt311Publish.wireSize(delivery, topic, payload.remaining())
+    override var size: Int = Mqtt311Publish.wireSize(delivery, topic, payload.remaining())
+        private set
+
+    /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
+    fun reset(
+        topic: String,
+        payload: ReadBuffer,
+        retain: Retain,
+        delivery: Delivery,
+    ) {
+        size = Mqtt311Publish.wireSize(delivery, topic, payload.remaining())
+        this.topic = topic
+        this.payload = payload
+        this.retain = retain
+    }
 
     override fun write(
         out: WriteBuffer,

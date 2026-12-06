@@ -150,6 +150,12 @@ internal class Wire5(
 
     override fun publishDelivery(input: ReadBuffer): Delivery = Mqtt5Publish.head(input, header).delivery
 
+    override fun inbound(input: ReadBuffer): InboundView {
+        val frame = Mqtt5Frames.peek(input, Int.MAX_VALUE).fold({ it }, { throw IllegalStateException("not a whole PUBLISH") })
+        val head = Mqtt5Publish.head(input, frame)
+        return InboundView.of(frame.flags, frame.headerBytes + 2, head.topicLength, head.payloadOffset(input))
+    }
+
     override fun ack(input: ReadBuffer): AckView =
         when (header.typeNibble) {
             4 -> Mqtt5PubAckKind.PubAck.decode(input, header).let { AckView(it.packetId.value or (it.reason.raw shl 16)) }
@@ -221,15 +227,32 @@ internal class Wire5(
 
 /** A 5.0 PUBLISH to send. Sized (and so checked) when built. */
 internal class Publish5(
-    private val topic: String,
-    private val payload: ReadBuffer,
-    private val retain: Retain,
+    private var topic: String,
+    private var payload: ReadBuffer,
+    private var retain: Retain,
     properties: PublishSettings,
     delivery: Delivery,
 ) : PublishBody {
-    private val properties = wireProperties(properties)
+    private var properties = wireProperties(properties)
 
-    override val size: Int = Mqtt5Publish.wireSize(delivery, topic, this.properties, payload.remaining())
+    override var size: Int = Mqtt5Publish.wireSize(delivery, topic, this.properties, payload.remaining())
+        private set
+
+    /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
+    fun reset(
+        topic: String,
+        payload: ReadBuffer,
+        retain: Retain,
+        properties: PublishSettings,
+        delivery: Delivery,
+    ) {
+        val wire = wireProperties(properties)
+        size = Mqtt5Publish.wireSize(delivery, topic, wire, payload.remaining())
+        this.properties = wire
+        this.topic = topic
+        this.payload = payload
+        this.retain = retain
+    }
 
     override fun write(
         out: WriteBuffer,

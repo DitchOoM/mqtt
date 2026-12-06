@@ -31,6 +31,12 @@ internal interface Inbound {
         seq: Seq,
         kept: Kept,
     )
+
+    /** A CONNACK accepted the link; [resumed] when the server kept the session (Session Present). */
+    fun connected(resumed: Boolean)
+
+    /** The link ended: places not yet retired are dropped (their messages are redelivered on a resumed session). */
+    fun linkEnded()
 }
 
 /** More in-flight operations than distinct packet identifiers can name. */

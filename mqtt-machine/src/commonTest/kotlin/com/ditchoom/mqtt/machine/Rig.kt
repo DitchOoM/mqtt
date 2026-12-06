@@ -292,6 +292,14 @@ internal class RecordingInbound : Inbound {
         ordered += seq to kept.bytes.hex()
         kept.release()
     }
+
+    var connects = ArrayList<Boolean>()
+
+    override fun connected(resumed: Boolean) {
+        connects += resumed
+    }
+
+    override fun linkEnded() = Unit
 }
 
 /** An operation that records how it settled. */

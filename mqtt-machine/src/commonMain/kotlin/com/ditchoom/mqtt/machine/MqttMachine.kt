@@ -202,6 +202,7 @@ internal class MqttMachine<C>(
             }
         }
         resendAt = 0
+        m.inbound.connected(ack.sessionPresent)
     }
 
     private fun acknowledged(
@@ -451,6 +452,7 @@ internal class MqttMachine<C>(
                     op.stage = PublishOp.Stage.Sent
                     op.sentAt = m.stamp()
                     unacked++
+                    m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.WRITTEN, 0).outcome())
                 }
             }
             is ListOp -> {
@@ -521,6 +523,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         phase = Phase.Finished
+        m.inbound.linkEnded()
         // Unretired places are dropped: a handled one is recorded (its redelivery is acknowledged from the record), an
         // open one is forgotten (its redelivery runs the handler again). Late settles answer Superseded.
         m.ring.reset { payload, was ->

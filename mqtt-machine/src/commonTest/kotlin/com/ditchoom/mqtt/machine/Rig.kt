@@ -94,6 +94,8 @@ internal interface Proto<C> {
 
     fun pingResp(): ReadBuffer
 
+    fun unsubAck(id: Int): ReadBuffer
+
     fun pingReq(): ReadBuffer
 
     fun disconnect(reason: C): ReadBuffer
@@ -152,6 +154,8 @@ internal object V311 : Proto<Unit> {
     }
 
     override fun pingResp() = bytes { Mqtt311Empty.PingResp.encodeInto(it) }
+
+    override fun unsubAck(id: Int) = bytes { Mqtt311Ack.UnsubAck.encodeInto(it, PacketId.of(id)) }
 
     override fun pingReq() = bytes { Mqtt311Empty.PingReq.encodeInto(it) }
 
@@ -231,6 +235,13 @@ internal object V5 : Proto<DisconnectReason> {
     }
 
     override fun pingResp() = bytes { Mqtt5Empty.PingResp.encodeInto(it) }
+
+    override fun unsubAck(id: Int) =
+        bytes {
+            com.ditchoom.mqtt.v5
+                .Mqtt5UnsubAck(PacketId.of(id), listOf(com.ditchoom.mqtt.v5.ReasonCode.Success))
+                .encodeInto(it)
+        }
 
     override fun pingReq() = bytes { Mqtt5Empty.PingReq.encodeInto(it) }
 

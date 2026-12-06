@@ -66,10 +66,16 @@ kotlin {
             api(project(":mqtt-v5"))
             implementation(project(":mqtt-wire"))
             api(libs.sans.io)
+            // The client's calls answer CallResult and its streams are ReceiveStreams; brings kotlinx-coroutines.
+            api(libs.sans.io.call)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.sans.io.testkit)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        jvmTest.dependencies {
+            implementation(libs.lincheck)
         }
     }
 }
@@ -99,3 +105,13 @@ val jvmTestC1 by tasks.registering(Test::class) {
     jvmArgs("-XX:TieredStopAtLevel=1")
     filter { includeTestsMatching("*AllocationGate*") }
 }
+
+// Lincheck model checking runs in its own task, on a JVM of its own: ./gradlew :mqtt-machine:lincheckTest
+val lincheckTest by tasks.registering(Test::class) {
+    val jvmTest = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = jvmTest.testClassesDirs
+    classpath = jvmTest.classpath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*Lincheck*") }
+}
+tasks.named<Test>("jvmTest") { filter { excludeTestsMatching("*Lincheck*") } }

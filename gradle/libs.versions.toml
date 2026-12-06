@@ -14,6 +14,8 @@ ksp = "2.3.13"
 socket = "4.26.0"
 # The sans-io contract (socket 5.0 alpha05), published locally with -Pversion=5.0.0-local until it reaches Central.
 sansio = "5.0.0-local"
+# Lincheck model-checks the client's shared state (JVM tests only). Group id is org.jetbrains.lincheck as of 3.x.
+lincheck = "3.7"
 # While a pinned socket or websocket version is not on Maven Central yet, CI builds it from source
 # into mavenLocal at this exact version (.github/actions/upstream-from-source; the ref is in
 # .github/upstream-refs). A release resolves only from Central and fails if it cannot.
@@ -37,6 +39,8 @@ buffer-flow = { module = "com.ditchoom:buffer-flow", version.ref = "buffer" }
 socket = { module = "com.ditchoom:socket", version.ref = "socket" }
 sans-io = { module = "com.ditchoom:sans-io", version.ref = "sansio" }
 sans-io-testkit = { module = "com.ditchoom:sans-io-testkit", version.ref = "sansio" }
+sans-io-call = { module = "com.ditchoom:sans-io-call", version.ref = "sansio" }
+lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck" }
 websocket-tcp = { module = "com.ditchoom:websocket-tcp", version.ref = "websocket" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }

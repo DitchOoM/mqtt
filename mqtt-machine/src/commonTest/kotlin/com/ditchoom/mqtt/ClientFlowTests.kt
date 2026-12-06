@@ -1,0 +1,413 @@
+package com.ditchoom.mqtt
+
+import com.ditchoom.mqtt.ClientRig.Companion.QOS1
+import com.ditchoom.mqtt.ClientRig.Companion.payload
+import com.ditchoom.mqtt.ClientRig.Companion.q1
+import com.ditchoom.mqtt.ClientRig.Companion.q2
+import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.PacketType
+import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.machine.Proto
+import com.ditchoom.mqtt.machine.V311
+import com.ditchoom.mqtt.machine.V5
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.SessionState
+import com.ditchoom.sansio.call.StreamState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The client over the session, for 3.1.1 and 5.0, with the test playing the broker on a virtual transport: publish
+ * milestones and handles, in-order acknowledgement with stuck and failing handlers, the full-window deadlock, unmatched
+ * messages, resubscription on a fresh session, redelivery after a lost link, and close.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+abstract class ClientFlowTests<C : Any> internal constructor(
+    private val proto: Proto<C>,
+) {
+    private val ok = 0
+
+    // ── publish ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun qos0AnswersWrittenAndQos1AnswersAcked() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val q0 = backgroundScope.launchAnswer { r.mqtt.publish("t/a", payload("zero"), QoS.AtMostOnce) }
+            r.step()
+            assertSame(PublishState.Written, q0().fold({ it.milestone }, { it }))
+            r.packets()
+            val q1 = backgroundScope.launchAnswer { r.mqtt.publish("t/a", payload("one"), QOS1) }
+            r.step()
+            val id = r.publishId(r.packets().single(), "t/a")
+            r.feed(proto.ack(PacketType.PubAck, id, ok))
+            assertSame(PublishState.Acked, q1().fold({ it.milestone }, { it }))
+        }
+
+    @Test
+    fun aTrackedQos2MovesQueuedSendingWrittenReceivedCompleted() =
+        runTest {
+            val r = ClientRig(proto, this)
+            val handle = backgroundScope.launchAnswer { r.mqtt.publishTracked("t/a", payload("two"), QoS.ExactlyOnce, Retain.NotRetained) }
+            r.step()
+            assertSame(PublishState.Queued, handle().state.value)
+            r.live()
+            assertSame(PublishState.Written, handle().state.value)
+            val id = r.publishId(r.packets().single(), "t/a")
+            r.feed(proto.ack(PacketType.PubRec, id, ok))
+            assertSame(PublishState.Received, handle().state.value)
+            assertEquals(listOf(r.ack(PacketType.PubRel, id)), r.packets())
+            r.feed(proto.ack(PacketType.PubComp, id, ok))
+            assertSame(PublishState.Completed, handle().state.value)
+        }
+
+    @Test
+    fun aQos2AskedUntilReceivedAnswersAtPubRec() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val answer =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publish("t/a", payload("two"), QoS.ExactlyOnce, Retain.NotRetained, PublishState.Received)
+                }
+            r.step()
+            val id = r.publishId(r.packets().single(), "t/a")
+            r.feed(proto.ack(PacketType.PubRec, id, ok))
+            assertSame(PublishState.Received, answer().fold({ it.milestone }, { it }))
+        }
+
+    @Test
+    fun aMilestoneTheQosNeverReachesIsRefusedAtTheCall() =
+        runTest {
+            val r = ClientRig(proto, this)
+            val thrown = runCatching { r.mqtt.publish("t/a", payload("x"), QoS.AtMostOnce, Retain.NotRetained, PublishState.Acked) }
+            assertIs<MilestoneOutOfReach>(thrown.exceptionOrNull())
+        }
+
+    @Test
+    fun publishesWaitingWhenTheClientClosesFailClosed() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val answer = backgroundScope.launchAnswer { r.mqtt.publish("t/a", payload("one"), QOS1) }
+            r.step()
+            r.packets()
+            r.mqtt.close()
+            r.step()
+            assertTrue(r.packets().last().startsWith("e0"), "DISCONNECT expected")
+            r.link.finish() // the broker closes the connection after our DISCONNECT
+            r.step()
+            assertIs<PublishFailure.Closed>(answer().fold({ it }, { it }))
+            assertIs<SessionState.Closed>(r.mqtt.state.value)
+        }
+
+    // ── inbound ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aQos1MessageIsAcknowledgedOnlyAfterItsHandlerReturns() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t/#", QOS1))
+            val release = CompletableDeferred<Unit>()
+            val seen = ArrayList<String>()
+            backgroundScope.launch {
+                sub.receiveEach {
+                    seen += it.topic() + ":" + it.payload.readString(it.payload.remaining())
+                    release.await()
+                }
+            }
+            r.publishIn(q1(7), "t/a", "hello")
+            assertEquals(listOf("t/a:hello"), seen)
+            assertEquals(emptyList(), r.packets())
+            release.complete(Unit)
+            r.step()
+            assertEquals(listOf(r.ack(PacketType.PubAck, 7)), r.packets())
+        }
+
+    @Test
+    fun acksLeaveInArrivalOrderAndAStuckHandlerHoldsOnlyLaterAcks() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val slow = r.subscribed(MqttSubscribe("slow", QOS1))
+            val fast = r.subscribed(MqttSubscribe("fast", QOS1))
+            val release = CompletableDeferred<Unit>()
+            var fastHandled = 0
+            backgroundScope.launch { slow.receiveEach { release.await() } }
+            backgroundScope.launch { fast.receiveEach { fastHandled++ } }
+            r.publishIn(q1(1), "slow", "a")
+            r.publishIn(q1(2), "fast", "b")
+            assertEquals(1, fastHandled, "later messages are still delivered and handled")
+            assertEquals(emptyList(), r.packets(), "the fast handler's ack waits behind the stuck one: no default timeout")
+            r.clock.advance(3_600_000_000_000)
+            r.step()
+            assertEquals(emptyList(), r.packets())
+            assertTrue(r.mqtt.delivery({ false }, { n, _ -> n == 2 }), "two unretired, visible on the client")
+            release.complete(Unit)
+            r.step()
+            assertEquals(listOf(r.ack(PacketType.PubAck, 1), r.ack(PacketType.PubAck, 2)), r.packets())
+            assertTrue(r.mqtt.delivery({ true }, { _, _ -> false }))
+        }
+
+    @Test
+    fun aHandlerThatThrowsIsAcknowledgedWithAFailureAndReported() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            val failures = ArrayList<HandlerFailure>()
+            backgroundScope.launch { r.mqtt.handlerFailures.collect { failures += it } }
+            backgroundScope.launch { sub.receiveEach { throw IllegalStateException("boom") } }
+            r.step()
+            r.publishIn(q1(3), "t", "x")
+            assertEquals(listOf(r.ack(PacketType.PubAck, 3, 0x80)), r.packets())
+            val f = assertIs<HandlerFailure.Threw>(failures.single())
+            assertEquals("t", f.topic)
+            assertEquals("boom", f.failure.cause.message)
+        }
+
+    @Test
+    fun aHandlerPastItsBoundIsCancelledAndAcknowledgedWithAFailure() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t", QOS1).withHandlerBound(HandlerBound.Within(5.seconds)))
+            val failures = ArrayList<HandlerFailure>()
+            backgroundScope.launch { r.mqtt.handlerFailures.collect { failures += it } }
+            backgroundScope.launch { sub.receiveEach { CompletableDeferred<Unit>().await() } }
+            r.step()
+            r.publishIn(q1(4), "t", "x")
+            assertEquals(emptyList(), r.packets())
+            advanceTimeBy(6.seconds)
+            r.step()
+            assertEquals(listOf(r.ack(PacketType.PubAck, 4, 0x80)), r.packets())
+            assertIs<HandlerFailure.TimedOut>(failures.single())
+        }
+
+    @Test
+    fun aQos2MessageGetsPubRecAfterItsHandlerAndPubCompForPubRel() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t", QoS.ExactlyOnce))
+            var handled = 0
+            backgroundScope.launch { sub.receiveEach { handled++ } }
+            r.publishIn(q2(9), "t", "x")
+            assertEquals(1, handled)
+            assertEquals(listOf(r.ack(PacketType.PubRec, 9)), r.packets())
+            r.feed(proto.ack(PacketType.PubRel, 9, ok))
+            assertEquals(listOf(r.ack(PacketType.PubComp, 9)), r.packets())
+        }
+
+    @Test
+    fun qos0ReachesTheHandlerAndIsNeverAcknowledged() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t", QoS.AtMostOnce))
+            val seen = ArrayList<String>()
+            backgroundScope.launch { sub.receiveEach { seen += it.payload.readString(it.payload.remaining()) } }
+            r.publishIn(Delivery.AtMostOnce, "t", "a")
+            r.publishIn(Delivery.AtMostOnce, "t", "b")
+            assertEquals(listOf("a", "b"), seen)
+            assertEquals(emptyList(), r.packets())
+        }
+
+    @Test
+    fun twoMatchingSubscriptionsEachHandleItAndOneAckLeavesAfterBoth() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val a = r.subscribed(MqttSubscribe("t/+", QOS1))
+            val b = r.subscribed(MqttSubscribe("t/#", QOS1))
+            val release = CompletableDeferred<Unit>()
+            val seen = ArrayList<String>()
+            backgroundScope.launch { a.receiveEach { seen += "a:" + it.payload.readString(it.payload.remaining()) } }
+            backgroundScope.launch {
+                b.receiveEach {
+                    seen += "b:" + it.payload.readString(it.payload.remaining())
+                    release.await()
+                }
+            }
+            r.publishIn(q1(5), "t/x", "m")
+            assertEquals(listOf("a:m", "b:m"), seen.sorted())
+            assertEquals(emptyList(), r.packets())
+            release.complete(Unit)
+            r.step()
+            assertEquals(listOf(r.ack(PacketType.PubAck, 5)), r.packets())
+        }
+
+    @Test
+    fun anUnmatchedMessageIsAcknowledgedAndCountedWithNoCatchAll() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            r.publishIn(q1(6), "nobody/listens", "x")
+            assertEquals(listOf(r.ack(PacketType.PubAck, 6)), r.packets())
+            assertEquals(1, r.mqtt.unmatched)
+        }
+
+    @Test
+    fun anUnmatchedMessageGoesToTheCatchAllAndIsAcknowledgedAfterIt() =
+        runTest {
+            val caught = ArrayList<String>()
+            val release = CompletableDeferred<Unit>()
+            val settings =
+                MqttSettings.Default.withUnmatched(
+                    Unmatched.To {
+                        caught += it.topic()
+                        release.await()
+                    },
+                )
+            val r = ClientRig(proto, this, settings)
+            r.live()
+            r.publishIn(q1(6), "nobody/listens", "x")
+            assertEquals(listOf("nobody/listens"), caught)
+            assertEquals(emptyList(), r.packets())
+            release.complete(Unit)
+            r.step()
+            assertEquals(listOf(r.ack(PacketType.PubAck, 6)), r.packets())
+        }
+
+    // ── links ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aFreshSessionAfterReconnectSubscribesAgain() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            r.subscribed(MqttSubscribe("t/a", QOS1))
+            r.link.lose()
+            r.step()
+            r.clock.advance(60_000_000_000)
+            r.step()
+            r.reconnect(SessionPresent.Absent)
+            val again = r.packets().single()
+            assertEquals("82", again.substring(0, 2), "SUBSCRIBE again expected: $again")
+            r.feed(proto.subAck(r.listId(again), QOS1))
+        }
+
+    @Test
+    fun aResumedSessionDoesNotSubscribeAgain() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            r.subscribed(MqttSubscribe("t/a", QOS1))
+            r.link.lose()
+            r.step()
+            r.clock.advance(60_000_000_000)
+            r.step()
+            r.reconnect(SessionPresent.Present)
+            assertEquals(emptyList(), r.packets())
+        }
+
+    @Test
+    fun aMessageQueuedWhenTheLinkDiesIsLeftToTheRedelivery() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            val release = CompletableDeferred<Unit>()
+            val seen = ArrayList<String>()
+            backgroundScope.launch {
+                sub.receiveEach {
+                    seen += it.payload.readString(it.payload.remaining()) + (if (it.duplicate) "(dup)" else "")
+                    if (seen.size == 1) release.await()
+                }
+            }
+            r.publishIn(q1(1), "t", "first")
+            r.publishIn(q1(2), "t", "second")
+            r.link.lose()
+            r.step()
+            release.complete(Unit)
+            r.step()
+            assertEquals(listOf("first"), seen, "the second was queued on the lost link: not handled there")
+            r.clock.advance(60_000_000_000)
+            r.step()
+            r.reconnect(SessionPresent.Present)
+            r.publishIn(q1(2).redelivered(), "t", "second")
+            assertEquals(listOf("first", "second(dup)"), seen)
+            assertEquals(listOf(r.ack(PacketType.PubAck, 2)), r.packets())
+        }
+
+    @Test
+    fun closeSendsDisconnectAndEndsEveryStreamByUs() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            r.mqtt.close()
+            r.step()
+            assertTrue(r.packets().single().startsWith("e0"))
+            r.link.finish()
+            r.step()
+            assertSame(End.ByUs.Finished, r.closed?.last)
+            assertSame(End.ByUs.Finished, assertIs<StreamState.Ended<*>>(sub.state.value).end)
+        }
+
+    @Test
+    fun unsubscribeSendsUnsubscribeAndEndsTheStream() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            val answer = backgroundScope.launchAnswer { sub.unsubscribe() }
+            r.step()
+            val unsub = r.packets().single()
+            assertEquals("a2", unsub.substring(0, 2))
+            assertIs<StreamState.Ended<*>>(sub.state.value)
+            r.feed(proto.unsubAck(r.listId(unsub)))
+            assertEquals(Unit, answer().fold({ it }, { it }))
+            r.publishIn(q1(8), "t", "late")
+            assertEquals(listOf(r.ack(PacketType.PubAck, 8)), r.packets())
+            assertEquals(1, r.mqtt.unmatched)
+        }
+}
+
+class Mqtt311ClientTest : ClientFlowTests<Unit>(V311) {
+    /**
+     * The deadlock the contract must not have (3.1.1 over TCP): a window of one, a handler that publishes QoS 1 and
+     * waits for its PUBACK, and a broker that sends the next message (past the window) before that PUBACK. The client
+     * keeps reading: the PUBACK reaches the handler, its message is acknowledged, the held one is delivered.
+     */
+    @Test
+    fun aHandlerAwaitingItsOwnPublishAckIsNotDeadlockedByAFullWindow() =
+        runTest {
+            val r = ClientRig(V311, this, MqttSettings.Default.withLimits(Limits.Default.withMaxHeldMessages(1)))
+            r.live()
+            val sub = r.subscribed(MqttSubscribe("in", QOS1))
+            val answers = ArrayList<PublishState>()
+            backgroundScope.launch {
+                sub.receiveEach {
+                    answers += r.mqtt.publish("out", payload("reply"), QOS1).fold({ p -> p.milestone }, { f -> PublishState.Failed(f) })
+                }
+            }
+            r.publishIn(q1(1), "in", "one")
+            val reply = r.packets().single()
+            r.publishIn(q1(2), "in", "two")
+            r.feed(V311.ack(PacketType.PubAck, r.publishId(reply, "out"), 0))
+            assertEquals(listOf<PublishState>(PublishState.Acked), answers.take(1))
+            val written = r.packets()
+            assertEquals(r.ack(PacketType.PubAck, 1), written.first())
+            val second = r.publishId(written[1], "out")
+            r.feed(V311.ack(PacketType.PubAck, second, 0))
+            assertEquals(listOf(r.ack(PacketType.PubAck, 2)), r.packets())
+            assertEquals(2, answers.size)
+        }
+}
+
+class Mqtt5ClientTest : ClientFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5)

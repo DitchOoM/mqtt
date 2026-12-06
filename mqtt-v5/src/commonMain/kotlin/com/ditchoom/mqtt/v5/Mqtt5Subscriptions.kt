@@ -54,7 +54,8 @@ value class SubscriptionOptions private constructor(
         /** [qos], local delivery, RETAIN cleared, retained messages sent on subscribe: the spec's zero bits. */
         fun of(qos: QoS): SubscriptionOptions = SubscriptionOptions(qos.level)
 
-        internal fun wire(raw: Int): SubscriptionOptions = SubscriptionOptions(raw)
+        @MqttCodecInternals
+        fun wire(raw: Int): SubscriptionOptions = SubscriptionOptions(raw)
     }
 }
 

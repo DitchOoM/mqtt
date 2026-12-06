@@ -206,6 +206,7 @@ public final class com/ditchoom/mqtt/v5/Interval {
 public final class com/ditchoom/mqtt/v5/Interval$Companion {
 	public final fun getAbsent-tf4LbCQ ()J
 	public final fun seconds-1cQYLWs (J)J
+	public final fun wire-1cQYLWs (J)J
 }
 
 public final class com/ditchoom/mqtt/v5/LocalDelivery : java/lang/Enum {
@@ -233,6 +234,7 @@ public final class com/ditchoom/mqtt/v5/MaximumPacketSize {
 public final class com/ditchoom/mqtt/v5/MaximumPacketSize$Companion {
 	public final fun bytes-dfa8qNA (J)J
 	public final fun getUnlimited-boccoV0 ()J
+	public final fun wire-dfa8qNA (J)J
 }
 
 public final class com/ditchoom/mqtt/v5/Mqtt5Auth {
@@ -937,6 +939,7 @@ public final class com/ditchoom/mqtt/v5/ReceiveMaximum {
 public final class com/ditchoom/mqtt/v5/ReceiveMaximum$Companion {
 	public final fun getDefault-sDkKd7Y ()I
 	public final fun of-GMaF4ec (I)I
+	public final fun wire-GMaF4ec (I)I
 }
 
 public final class com/ditchoom/mqtt/v5/ResponseInformationRequest : java/lang/Enum {
@@ -1034,6 +1037,7 @@ public final class com/ditchoom/mqtt/v5/SubscriptionIdentifier {
 public final class com/ditchoom/mqtt/v5/SubscriptionIdentifier$Companion {
 	public final fun getNone-BpAcejU ()I
 	public final fun of-FMwH91E (I)I
+	public final fun wire-FMwH91E (I)I
 }
 
 public final class com/ditchoom/mqtt/v5/SubscriptionIdentifiers {
@@ -1046,6 +1050,7 @@ public final class com/ditchoom/mqtt/v5/SubscriptionIdentifiers {
 
 public final class com/ditchoom/mqtt/v5/SubscriptionIdentifiers$Companion {
 	public final fun getEmpty ()Lcom/ditchoom/mqtt/v5/SubscriptionIdentifiers;
+	public final fun of ([I)Lcom/ditchoom/mqtt/v5/SubscriptionIdentifiers;
 }
 
 public final class com/ditchoom/mqtt/v5/SubscriptionOptions {
@@ -1072,6 +1077,7 @@ public final class com/ditchoom/mqtt/v5/SubscriptionOptions {
 
 public final class com/ditchoom/mqtt/v5/SubscriptionOptions$Companion {
 	public final fun of-7Q71H7c (Lcom/ditchoom/mqtt/core/QoS;)I
+	public final fun wire-7Q71H7c (I)I
 }
 
 public abstract interface class com/ditchoom/mqtt/v5/TextProperty {
@@ -1105,6 +1111,7 @@ public final class com/ditchoom/mqtt/v5/TopicAlias {
 public final class com/ditchoom/mqtt/v5/TopicAlias$Companion {
 	public final fun getNone-TYex81o ()I
 	public final fun of-mWnHchI (I)I
+	public final fun wire-mWnHchI (I)I
 }
 
 public abstract interface class com/ditchoom/mqtt/v5/UnsubAckReason : com/ditchoom/mqtt/v5/ReasonCode {
@@ -1131,6 +1138,7 @@ public final class com/ditchoom/mqtt/v5/UserProperties {
 public final class com/ditchoom/mqtt/v5/UserProperties$Companion {
 	public final fun getEmpty ()Lcom/ditchoom/mqtt/v5/UserProperties;
 	public final fun of (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/mqtt/v5/UserProperties;
+	public final fun of (Ljava/util/List;Ljava/util/List;)Lcom/ditchoom/mqtt/v5/UserProperties;
 }
 
 public final class com/ditchoom/mqtt/v5/WillProperties {

@@ -1016,6 +1016,8 @@ final class com.ditchoom.mqtt.v5/SubscriptionIdentifiers { // com.ditchoom.mqtt.
     final object Companion { // com.ditchoom.mqtt.v5/SubscriptionIdentifiers.Companion|null[0]
         final val Empty // com.ditchoom.mqtt.v5/SubscriptionIdentifiers.Companion.Empty|{}Empty[0]
             final fun <get-Empty>(): com.ditchoom.mqtt.v5/SubscriptionIdentifiers // com.ditchoom.mqtt.v5/SubscriptionIdentifiers.Companion.Empty.<get-Empty>|<get-Empty>(){}[0]
+
+        final fun of(kotlin/IntArray): com.ditchoom.mqtt.v5/SubscriptionIdentifiers // com.ditchoom.mqtt.v5/SubscriptionIdentifiers.Companion.of|of(kotlin.IntArray){}[0]
     }
 }
 
@@ -1032,6 +1034,7 @@ final class com.ditchoom.mqtt.v5/UserProperties { // com.ditchoom.mqtt.v5/UserPr
         final val Empty // com.ditchoom.mqtt.v5/UserProperties.Companion.Empty|{}Empty[0]
             final fun <get-Empty>(): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/UserProperties.Companion.Empty.<get-Empty>|<get-Empty>(){}[0]
 
+        final fun of(kotlin.collections/List<kotlin/String>, kotlin.collections/List<kotlin/String>): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/UserProperties.Companion.of|of(kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
         final fun of(kotlin/String, kotlin/String): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/UserProperties.Companion.of|of(kotlin.String;kotlin.String){}[0]
     }
 }
@@ -1081,6 +1084,7 @@ final value class com.ditchoom.mqtt.v5/Interval { // com.ditchoom.mqtt.v5/Interv
             final fun <get-Absent>(): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/Interval.Companion.Absent.<get-Absent>|<get-Absent>(){}[0]
 
         final fun seconds(kotlin/Long): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/Interval.Companion.seconds|seconds(kotlin.Long){}[0]
+        final fun wire(kotlin/Long): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/Interval.Companion.wire|wire(kotlin.Long){}[0]
     }
 }
 
@@ -1098,6 +1102,7 @@ final value class com.ditchoom.mqtt.v5/MaximumPacketSize { // com.ditchoom.mqtt.
             final fun <get-Unlimited>(): com.ditchoom.mqtt.v5/MaximumPacketSize // com.ditchoom.mqtt.v5/MaximumPacketSize.Companion.Unlimited.<get-Unlimited>|<get-Unlimited>(){}[0]
 
         final fun bytes(kotlin/Long): com.ditchoom.mqtt.v5/MaximumPacketSize // com.ditchoom.mqtt.v5/MaximumPacketSize.Companion.bytes|bytes(kotlin.Long){}[0]
+        final fun wire(kotlin/Long): com.ditchoom.mqtt.v5/MaximumPacketSize // com.ditchoom.mqtt.v5/MaximumPacketSize.Companion.wire|wire(kotlin.Long){}[0]
     }
 }
 
@@ -1158,6 +1163,7 @@ final value class com.ditchoom.mqtt.v5/ReceiveMaximum { // com.ditchoom.mqtt.v5/
             final fun <get-Default>(): com.ditchoom.mqtt.v5/ReceiveMaximum // com.ditchoom.mqtt.v5/ReceiveMaximum.Companion.Default.<get-Default>|<get-Default>(){}[0]
 
         final fun of(kotlin/Int): com.ditchoom.mqtt.v5/ReceiveMaximum // com.ditchoom.mqtt.v5/ReceiveMaximum.Companion.of|of(kotlin.Int){}[0]
+        final fun wire(kotlin/Int): com.ditchoom.mqtt.v5/ReceiveMaximum // com.ditchoom.mqtt.v5/ReceiveMaximum.Companion.wire|wire(kotlin.Int){}[0]
     }
 }
 
@@ -1192,6 +1198,7 @@ final value class com.ditchoom.mqtt.v5/SubscriptionIdentifier { // com.ditchoom.
             final fun <get-None>(): com.ditchoom.mqtt.v5/SubscriptionIdentifier // com.ditchoom.mqtt.v5/SubscriptionIdentifier.Companion.None.<get-None>|<get-None>(){}[0]
 
         final fun of(kotlin/Int): com.ditchoom.mqtt.v5/SubscriptionIdentifier // com.ditchoom.mqtt.v5/SubscriptionIdentifier.Companion.of|of(kotlin.Int){}[0]
+        final fun wire(kotlin/Int): com.ditchoom.mqtt.v5/SubscriptionIdentifier // com.ditchoom.mqtt.v5/SubscriptionIdentifier.Companion.wire|wire(kotlin.Int){}[0]
     }
 }
 
@@ -1217,6 +1224,7 @@ final value class com.ditchoom.mqtt.v5/SubscriptionOptions { // com.ditchoom.mqt
 
     final object Companion { // com.ditchoom.mqtt.v5/SubscriptionOptions.Companion|null[0]
         final fun of(com.ditchoom.mqtt.core/QoS): com.ditchoom.mqtt.v5/SubscriptionOptions // com.ditchoom.mqtt.v5/SubscriptionOptions.Companion.of|of(com.ditchoom.mqtt.core.QoS){}[0]
+        final fun wire(kotlin/Int): com.ditchoom.mqtt.v5/SubscriptionOptions // com.ditchoom.mqtt.v5/SubscriptionOptions.Companion.wire|wire(kotlin.Int){}[0]
     }
 }
 
@@ -1234,6 +1242,7 @@ final value class com.ditchoom.mqtt.v5/TopicAlias { // com.ditchoom.mqtt.v5/Topi
             final fun <get-None>(): com.ditchoom.mqtt.v5/TopicAlias // com.ditchoom.mqtt.v5/TopicAlias.Companion.None.<get-None>|<get-None>(){}[0]
 
         final fun of(kotlin/Int): com.ditchoom.mqtt.v5/TopicAlias // com.ditchoom.mqtt.v5/TopicAlias.Companion.of|of(kotlin.Int){}[0]
+        final fun wire(kotlin/Int): com.ditchoom.mqtt.v5/TopicAlias // com.ditchoom.mqtt.v5/TopicAlias.Companion.wire|wire(kotlin.Int){}[0]
     }
 }
 

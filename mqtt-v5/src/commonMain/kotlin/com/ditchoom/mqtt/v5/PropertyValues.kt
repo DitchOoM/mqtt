@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.ValueOutOfRange
 import kotlin.jvm.JvmInline
 
@@ -65,7 +66,8 @@ value class Interval private constructor(
             return Interval(seconds)
         }
 
-        internal fun wire(seconds: Long): Interval = Interval(seconds)
+        @MqttCodecInternals
+        fun wire(seconds: Long): Interval = Interval(seconds)
     }
 }
 
@@ -90,7 +92,8 @@ value class TopicAlias private constructor(
             return TopicAlias(alias)
         }
 
-        internal fun wire(alias: Int): TopicAlias = TopicAlias(alias)
+        @MqttCodecInternals
+        fun wire(alias: Int): TopicAlias = TopicAlias(alias)
     }
 }
 
@@ -115,7 +118,8 @@ value class SubscriptionIdentifier private constructor(
             return SubscriptionIdentifier(id)
         }
 
-        internal fun wire(id: Int): SubscriptionIdentifier = SubscriptionIdentifier(id)
+        @MqttCodecInternals
+        fun wire(id: Int): SubscriptionIdentifier = SubscriptionIdentifier(id)
     }
 }
 
@@ -140,7 +144,8 @@ value class MaximumPacketSize private constructor(
             return MaximumPacketSize(bytes)
         }
 
-        internal fun wire(bytes: Long): MaximumPacketSize = MaximumPacketSize(bytes)
+        @MqttCodecInternals
+        fun wire(bytes: Long): MaximumPacketSize = MaximumPacketSize(bytes)
     }
 }
 
@@ -160,7 +165,8 @@ value class ReceiveMaximum private constructor(
             return ReceiveMaximum(value)
         }
 
-        internal fun wire(value: Int): ReceiveMaximum = ReceiveMaximum(value)
+        @MqttCodecInternals
+        fun wire(value: Int): ReceiveMaximum = ReceiveMaximum(value)
     }
 }
 
@@ -204,7 +210,8 @@ class UserProperties private constructor(
             value: String,
         ): UserProperties = Empty.plus(name, value)
 
-        internal fun of(
+        @MqttCodecInternals
+        fun of(
             names: List<String>,
             values: List<String>,
         ): UserProperties = UserProperties(names.toTypedArray(), values.toTypedArray())
@@ -226,6 +233,7 @@ class SubscriptionIdentifiers private constructor(
     companion object {
         val Empty: SubscriptionIdentifiers = SubscriptionIdentifiers(IntArray(0))
 
-        internal fun of(ids: IntArray): SubscriptionIdentifiers = SubscriptionIdentifiers(ids)
+        @MqttCodecInternals
+        fun of(ids: IntArray): SubscriptionIdentifiers = SubscriptionIdentifiers(ids)
     }
 }

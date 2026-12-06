@@ -1,8 +1,8 @@
 pluginManagement {
     repositories {
         // A buffer snapshot override (see dependencyResolutionManagement below) also moves the
-        // codec-schema plugin, which is then only in mavenLocal.
-        if (providers.gradleProperty("ditchoomBufferVersion").isPresent) mavenLocal()
+        // codec-schema plugin, which is then only in mavenLocal; so does a catalog pinned to a local build off CI.
+        if (providers.gradleProperty("ditchoomBufferVersion").isPresent || System.getenv("GITHUB_ACTIONS") == null) mavenLocal()
         google()
         gradlePluginPortal()
         mavenCentral()

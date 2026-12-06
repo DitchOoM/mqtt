@@ -1,0 +1,184 @@
+package com.ditchoom.mqtt.wire
+
+import com.ditchoom.buffer.codec.annotations.LengthPrefix
+import com.ditchoom.buffer.codec.annotations.LengthPrefixed
+import com.ditchoom.buffer.codec.annotations.RemainingBytes
+import com.ditchoom.buffer.codec.annotations.WireBytes
+import com.ditchoom.buffer.codec.wire.CarriedBy
+import com.ditchoom.buffer.codec.wire.Check
+import com.ditchoom.buffer.codec.wire.Field
+import com.ditchoom.buffer.codec.wire.Find
+import com.ditchoom.buffer.codec.wire.FlagBits
+import com.ditchoom.buffer.codec.wire.Frame
+import com.ditchoom.buffer.codec.wire.Kinds
+import com.ditchoom.buffer.codec.wire.Lent
+import com.ditchoom.buffer.codec.wire.LentBytes
+import com.ditchoom.buffer.codec.wire.LentText
+import com.ditchoom.buffer.codec.wire.NonZero
+import com.ditchoom.buffer.codec.wire.Packet
+import com.ditchoom.buffer.codec.wire.Repeated
+import com.ditchoom.buffer.codec.wire.Shape
+import com.ditchoom.buffer.codec.wire.Tag
+import com.ditchoom.buffer.codec.wire.TagBlock
+import com.ditchoom.buffer.codec.wire.TagKind
+import com.ditchoom.buffer.codec.wire.Tail
+import com.ditchoom.buffer.codec.wire.Text
+import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.PacketId
+import com.ditchoom.mqtt.core.PacketType
+import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.v5.BinaryProperty
+import com.ditchoom.mqtt.v5.DisconnectReason
+import com.ditchoom.mqtt.v5.Interval
+import com.ditchoom.mqtt.v5.PayloadFormat
+import com.ditchoom.mqtt.v5.PubAckReason
+import com.ditchoom.mqtt.v5.SubscriptionIdentifiers
+import com.ditchoom.mqtt.v5.TextProperty
+import com.ditchoom.mqtt.v5.TopicAlias
+import com.ditchoom.mqtt.v5.UserProperties
+
+/*
+ * MQTT 5.0 PUBLISH, PUBACK / PUBREC and DISCONNECT as lent-head schemas. mqtt-v5's hand-written
+ * codecs are the oracle these generated codecs must match byte for byte and failure for failure.
+ */
+
+@Frame(
+    name = "Mqtt5Frames",
+    messages = PacketType::class,
+    fields = WireField::class,
+    failures = MqttFailures::class,
+    encodeFailures = MqttEncodeFailures::class,
+    lengthField = "RemainingLength",
+)
+internal interface Mqtt5Wire
+
+@Packet(of = Mqtt5Wire::class, type = 3, name = "Mqtt5Publish", message = "Publish", head = "Mqtt5PublishHead")
+@Check(PublishTopicPresent::class)
+internal interface Mqtt5PublishWire {
+    @FlagBits(from = 1, width = 3)
+    val delivery: Delivery
+
+    @FlagBits(from = 0, width = 1)
+    val retain: Retain
+
+    @LengthPrefixed(LengthPrefix.Short)
+    @Lent
+    @Text(encodingForbids = "\u0000", forbids = "+#")
+    @Field("TopicName")
+    val topic: LentText
+
+    @CarriedBy("delivery")
+    @WireBytes(2)
+    @NonZero
+    @Field("PacketIdentifier")
+    val packetId: PacketId
+
+    val properties: PublishPropertiesWire
+
+    @RemainingBytes
+    @Lent
+    val payload: LentBytes
+}
+
+@Packet(of = Mqtt5Wire::class, type = 4, name = "PubAck", message = "PubAck")
+@Packet(of = Mqtt5Wire::class, type = 5, name = "PubRec", message = "PubRec")
+@Kinds(name = "Mqtt5PubAckKind", head = "Mqtt5PublishAck")
+internal interface Mqtt5PubAckWire {
+    @WireBytes(2)
+    @NonZero
+    @Field("PacketIdentifier")
+    val packetId: PacketId
+
+    @WireBytes(1)
+    @Tail
+    @Field("ReasonCode")
+    val reason: PubAckReason
+
+    @Tail
+    val properties: AckPropertiesWire
+}
+
+@Packet(
+    of = Mqtt5Wire::class,
+    type = 14,
+    name = "Mqtt5Disconnect",
+    message = "Disconnect",
+    shape = Shape.Owned,
+    defaultName = "Normal",
+)
+internal interface Mqtt5DisconnectWire {
+    @WireBytes(1)
+    @Tail
+    @Field("ReasonCode")
+    val reason: DisconnectReason
+
+    @Tail
+    val properties: DisconnectPropertiesWire
+}
+
+@TagBlock(of = Mqtt5Wire::class, name = "PublishProperties", tagField = "PropertyIdentifier", lengthField = "PropertyLength")
+internal interface PublishPropertiesWire {
+    @Tag(0x01, TagKind.U8)
+    val payloadFormat: PayloadFormat
+
+    @Tag(0x02, TagKind.U32)
+    val messageExpiry: Interval
+
+    @Tag(0x23, TagKind.U16)
+    @NonZero
+    @Find
+    val topicAlias: TopicAlias
+
+    @Tag(0x08, TagKind.Text, field = "ResponseTopic")
+    @Text(encodingForbids = "\u0000", forbids = "+#")
+    val responseTopic: TextProperty
+
+    @Tag(0x09, TagKind.Binary, field = "CorrelationData")
+    val correlationData: BinaryProperty
+
+    @Tag(0x26, TagKind.TextPair, field = "UserPropertyName", pairValueField = "UserPropertyValue")
+    @Text(encodingForbids = "\u0000")
+    @Repeated
+    val userProperties: UserProperties
+
+    @Tag(0x0B, TagKind.Vbi, field = "SubscriptionIdentifier")
+    @NonZero
+    @Repeated
+    val subscriptionIdentifiers: SubscriptionIdentifiers
+
+    @Tag(0x03, TagKind.Text, field = "ContentType")
+    @Text(encodingForbids = "\u0000")
+    val contentType: TextProperty
+}
+
+@TagBlock(of = Mqtt5Wire::class, name = "AckProperties", tagField = "PropertyIdentifier", lengthField = "PropertyLength")
+internal interface AckPropertiesWire {
+    @Tag(0x1F, TagKind.Text, field = "ReasonString")
+    @Text(encodingForbids = "\u0000")
+    val reasonString: TextProperty
+
+    @Tag(0x26, TagKind.TextPair, field = "UserPropertyName", pairValueField = "UserPropertyValue")
+    @Text(encodingForbids = "\u0000")
+    @Repeated
+    val userProperties: UserProperties
+}
+
+@TagBlock(of = Mqtt5Wire::class, name = "DisconnectProperties", tagField = "PropertyIdentifier", lengthField = "PropertyLength")
+internal interface DisconnectPropertiesWire {
+    @Tag(0x11, TagKind.U32)
+    val sessionExpiry: Interval
+
+    @Tag(0x1F, TagKind.Text, field = "ReasonString")
+    @Text(encodingForbids = "\u0000")
+    val reasonString: TextProperty
+
+    @Tag(0x26, TagKind.TextPair, field = "UserPropertyName", pairValueField = "UserPropertyValue")
+    @Text(encodingForbids = "\u0000")
+    @Repeated
+    val userProperties: UserProperties
+
+    @Tag(0x1C, TagKind.Text, field = "ServerReference")
+    @Text(encodingForbids = "\u0000")
+    val serverReference: TextProperty
+}

@@ -60,7 +60,22 @@ abstract class MqttContractSuite<C : Any> internal constructor(
             }
         }
 
-    override val failures: Failures get() = Failures.None
+    /** Every failure the client hands out: its publish and subscribe leaves, and sans-io's HandlerFailed. */
+    override val failures: Failures
+        get() =
+            Failures.of(
+                com.ditchoom.mqtt.PublishFailure
+                    .Refused(com.ditchoom.mqtt.v5.ReasonCode.UnspecifiedError),
+                com.ditchoom.mqtt.PublishFailure.SessionDiscarded,
+                com.ditchoom.mqtt.PublishFailure
+                    .Closed(End.ByUs.Finished),
+                com.ditchoom.mqtt.SubscribeFailure
+                    .Refused(com.ditchoom.mqtt.v5.ReasonCode.UnspecifiedError),
+                com.ditchoom.mqtt.SubscribeFailure
+                    .Closed(End.ByUs.Finished),
+                com.ditchoom.sansio.call
+                    .HandlerFailed(IllegalStateException("handler")),
+            )
 
     override val oversizedHeader: ReadBuffer
         get() = bytes { out -> MqttFrames.writeHeader(out, 0x30, LIMIT * 2) }

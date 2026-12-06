@@ -190,14 +190,7 @@ internal class Route<C>(
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         try {
             while (true) {
-                val d = handoff.poll()
-                if (d == null) {
-                    val end = handoff.endedWith()
-                    @Suppress("UNCHECKED_CAST")
-                    if (end != null) return end as End<C>
-                    handoff.awaitMore()
-                    continue
-                }
+                val d = handoff.take() ?: return endedWith()
                 handle(d, each)
             }
         } finally {
@@ -210,14 +203,7 @@ internal class Route<C>(
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         try {
             while (true) {
-                val d = handoff.poll()
-                if (d == null) {
-                    val end = handoff.endedWith()
-                    @Suppress("UNCHECKED_CAST")
-                    if (end != null) return Received.Ended(end as End<C>)
-                    handoff.awaitMore()
-                    continue
-                }
+                val d = handoff.take() ?: return Received.Ended(endedWith())
                 var result: Any? = NOTHING
                 handle(d) { result = block(it) }
                 if (result !== NOTHING) {
@@ -232,6 +218,10 @@ internal class Route<C>(
     }
 
     override suspend fun unsubscribe(): CallResult<Unit, SubscribeFailure> = core.unsubscribe(this)
+
+    /** The end the hand-off took: this stream's, in its codes. */
+    @Suppress("UNCHECKED_CAST")
+    private fun endedWith(): End<C> = handoff.endedWith() as End<C>
 
     /** Runs the handler on [d], then lets go of it: acknowledged in order, or with a failure if the handler failed. */
     private suspend inline fun handle(

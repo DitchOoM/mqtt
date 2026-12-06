@@ -102,6 +102,19 @@ internal class Handoff<T : Any>(
     /** How it ended, once [end] was called; null while open. */
     fun endedWith(): End<*>? = ended.load()
 
+    /**
+     * Consumer only: the next item, suspending while none is queued; null once the hand-off ended and everything queued
+     * before the end was taken. An item offered just before the end is never left behind: the end is read, then the
+     * ring once more.
+     */
+    suspend fun take(): T? {
+        while (true) {
+            poll()?.let { return it }
+            if (ended.load() != null) return poll()
+            awaitMore()
+        }
+    }
+
     /** Consumer only: returns once an item is queued or the hand-off ended (at once if either holds now). */
     suspend fun awaitMore() {
         if (head.load() != tail.load() || ended.load() != null) return

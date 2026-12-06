@@ -42,7 +42,7 @@ internal class InFlightOverIds(
 
 /**
  * The MQTT session's state that outlives a link, and the factory of its per-link machines. Lane-confined except
- * [settle], [lag], [idOf] and the [MqttOp] entry points, which the session's callers use from any thread.
+ * [settle], [lag] and the [MqttOp] entry points, which the session's callers use from any thread.
  */
 internal class MqttMachines<C>(
     internal val wire: Wire<C>,
@@ -51,7 +51,7 @@ internal class MqttMachines<C>(
     internal val inbound: Inbound,
     internal val connAckWithin: Duration,
 ) : MachineFactory<C> {
-    /** The in-flight table's size: its slots are `seq & (size - 1)`, so a live place's slot names it alone. */
+    /** The send queue's capacity: a power of two holding every place the session can have. */
     private val places: Int = 1 shl (Int.SIZE_BITS - (limits.maxInFlightOps - 1).countLeadingZeroBits())
 
     init {
@@ -59,7 +59,9 @@ internal class MqttMachines<C>(
     }
 
     // ── outbound, across links (lane) ───────────────────────────────────────────────────────────────────────────────
-    internal val byId = arrayOfNulls<MqttOp>(places + 1)
+
+    /** Ops by packet identifier: the session's slot plus one, and the session numbers slots under twice the in-flight limit. */
+    internal val byId = arrayOfNulls<MqttOp>(2 * limits.maxInFlightOps)
     private val queue = arrayOfNulls<MqttOp>(places)
     private var queueHead = 0
     internal var queued = 0
@@ -80,9 +82,6 @@ internal class MqttMachines<C>(
     private val lagVersion = AtomicLong(0)
     private val lagCount = AtomicLong(0)
     private val lagSince = AtomicLong(0)
-
-    /** The packet identifier of place [seq]: its slot plus one. */
-    fun idOf(seq: Seq): Int = (seq.raw and (places - 1).toLong()).toInt() + 1
 
     /** A handler finished with place [seq]: [Settlement.Done], or [Settlement.Abandoned] (acknowledged with a failure). Any thread. */
     fun settle(

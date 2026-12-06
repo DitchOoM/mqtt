@@ -223,7 +223,7 @@ internal class MqttMachine<C>(
                         m.finish(op, MqttOutcome.of(MqttOutcome.REFUSED, ack.reason))
                     } else {
                         op.stage = PublishOp.Stage.Released
-                        op.reached(MqttOutcome.of(MqttOutcome.RECEIVED, ack.reason))
+                        m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.RECEIVED, ack.reason).outcome())
                         pubRels.add(ack.id)
                     }
                 }

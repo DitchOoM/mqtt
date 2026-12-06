@@ -47,7 +47,7 @@ internal value class MqttOutcome(
  * One caller operation on the session. The caller reserves a place for it ([com.ditchoom.sansio.Session.reserve]),
  * learns its packet identifier from [placed] (before anything is stored or sent: persist, then submit), and submits.
  * On the lane, [run] hands it to the machine; the machine settles it. Subclasses resume their waiter in `settled` /
- * `ended` and may follow milestones in [reached].
+ * `ended` and may follow milestones in [milestone].
  */
 internal sealed class MqttOp(
     internal val machines: MqttMachines<*>,
@@ -59,19 +59,26 @@ internal sealed class MqttOp(
 
     internal val seq: Seq get() = Seq(place)
 
-    /** The packet identifier this place carries. */
-    internal val packetId: Int get() = machines.idOf(Seq(place))
+    /** The packet identifier this place carries: the session's slot for it, plus one. */
+    internal var packetId: Int = 0
+        private set
 
-    /** Records the place [com.ditchoom.sansio.Session.reserve] gave; answers its packet identifier. */
-    fun placed(seq: Seq): PacketId {
+    /** Records the place [session]'s `reserve` gave; answers its packet identifier. */
+    fun placed(
+        session: com.ditchoom.sansio.Session<*>,
+        seq: Seq,
+    ): PacketId {
         place = seq.raw
-        return PacketId.of(machines.idOf(seq))
+        packetId = session.slot(seq) + 1
+        return PacketId.of(packetId)
     }
 
     final override fun run(now: Nanos) = machines.ran(this)
 
-    /** A milestone short of settling (QoS 2's PUBREC). On the lane. */
-    open fun reached(outcome: MqttOutcome) = Unit
+    /** A milestone short of settling (QoS 2's PUBREC), told through the session so an abandoned op is not. On the lane. */
+    open fun milestone(outcome: MqttOutcome) = Unit
+
+    final override fun reached(milestone: Outcome) = milestone(MqttOutcome.of(milestone))
 }
 
 /** A PUBLISH. QoS 0 settles once written; QoS 1 at PUBACK; QoS 2 at PUBCOMP, reaching Received at PUBREC. */

@@ -10,7 +10,6 @@ import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
 import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
@@ -28,6 +27,7 @@ import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.ContractSuite
 import com.ditchoom.sansio.testkit.EventLog
+import com.ditchoom.sansio.testkit.Failures
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -60,7 +60,7 @@ abstract class MqttContractSuite<C : Any> internal constructor(
             }
         }
 
-    override val failures: List<Failure> get() = emptyList()
+    override val failures: Failures get() = Failures.None
 
     override val oversizedHeader: ReadBuffer
         get() = bytes { out -> MqttFrames.writeHeader(out, 0x30, LIMIT * 2) }

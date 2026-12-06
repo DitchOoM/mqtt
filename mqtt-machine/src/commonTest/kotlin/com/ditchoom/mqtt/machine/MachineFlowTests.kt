@@ -86,7 +86,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.live()
         val op = RecPublish(r.machines, proto.publishBody("t/a", "p", QoS.AtLeastOnce), QoS.AtLeastOnce)
         r.session.reserve(op, { fail("full") }, { fail("ended") }) { seq ->
-            val id = op.placed(seq)
+            val id = op.placed(r.session, seq)
             r.link.flush()
             assertEquals("", r.written(), "reserved, not submitted: nothing is sent (the caller persists now)")
             r.session.submit(seq)

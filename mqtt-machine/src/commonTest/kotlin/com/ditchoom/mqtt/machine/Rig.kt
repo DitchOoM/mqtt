@@ -307,7 +307,7 @@ internal class RecPublish(
     qos: QoS,
     val rec: Recorded = Recorded(),
 ) : PublishOp(m, body, qos) {
-    override fun reached(outcome: MqttOutcome) {
+    override fun milestone(outcome: MqttOutcome) {
         rec.milestones += outcome
     }
 
@@ -391,7 +391,7 @@ internal class Rig<C : Any>(
     fun submit(op: MqttOp): PacketId {
         val id =
             session.reserve(op, { fail("full") }, { fail("ended: $it") }) { seq ->
-                val id = op.placed(seq)
+                val id = op.placed(session, seq)
                 session.submit(seq)
                 id
             }

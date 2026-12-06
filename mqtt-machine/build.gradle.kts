@@ -20,8 +20,8 @@ kotlin {
         publishLibraryVariants("release")
     }
     jvm {
-        // JUnit 4: sans-io-testkit's JVM variant brings kotlin-test-junit, which conflicts with kotlin-test-junit5.
-        testRuns["test"].executionTask.configure { useJUnit() }
+        // JUnit Platform, as the rest of this repo: sans-io-testkit forces no framework (its suites run on JUnit 4 or 5).
+        testRuns["test"].executionTask.configure { useJUnitPlatform() }
     }
     js {
         browser {

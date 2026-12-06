@@ -76,14 +76,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.lincheck)
-            implementation(
-                libs.socket.sansio
-                    .get()
-                    .toString(),
-            ) {
-                // The TCP transport does not use it, and no 5.0.0-local of it is published.
-                exclude(group = "com.ditchoom", module = "network-monitor")
-            }
+            implementation(libs.socket.sansio)
         }
     }
 }

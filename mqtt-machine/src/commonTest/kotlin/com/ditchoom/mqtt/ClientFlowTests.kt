@@ -376,6 +376,103 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             assertEquals(listOf(r.ack(PacketType.PubAck, 8)), r.packets())
             assertEquals(1, r.mqtt.unmatched)
         }
+
+    // ── a subscribe the caller leaves ───────────────────────────────────────────────────────────────────────────────
+
+    /** One caller place: a place a cancelled subscribe kept shows as the next call never leaving. */
+    private fun onePlace() = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
+
+    /** A SUBACK refusing its one filter (0x80) for packet [id]. */
+    private fun refusingSubAck(id: Int) =
+        com.ditchoom.mqtt.machine.bytes {
+            it.writeByte(0x90.toByte())
+            it.writeByte(if (proto === V311) 3 else 4)
+            it.writeShort(id.toShort())
+            if (proto !== V311) it.writeByte(0) // no properties
+            it.writeByte(0x80.toByte())
+        }
+
+    /** Starts a subscribe to `t/#` and steps until its SUBSCRIBE is written; answers the job and that packet. */
+    private fun ClientRig<C>.subscribing(scope: kotlinx.coroutines.CoroutineScope): Pair<kotlinx.coroutines.Job, String> {
+        val job = scope.launch { mqtt.subscribe(MqttSubscribe("t/#", QOS1)) }
+        step()
+        val sub = packets().single()
+        assertEquals("82", sub.substring(0, 2), "SUBSCRIBE expected: $sub")
+        return job to sub
+    }
+
+    /** After the UNSUBSCRIBE for `t/#` is answered: no route is left, and the caller's place is free again. */
+    private fun ClientRig<C>.takenBack(
+        unsub: String,
+        scope: kotlinx.coroutines.CoroutineScope,
+    ) {
+        assertEquals("a2", unsub.substring(0, 2), "UNSUBSCRIBE expected: $unsub")
+        assertTrue(
+            unsub.endsWith("t/#".encodeToByteArray().joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }),
+            unsub,
+        )
+        feed(proto.unsubAck(listId(unsub)))
+        publishIn(q1(9), "t/b", "after")
+        assertEquals(listOf(ack(PacketType.PubAck, 9)), packets())
+        scope.launch { mqtt.publish("x", payload("next"), QOS1) }
+        step()
+        assertEquals("32", packets().single().substring(0, 2), "the next call has a place")
+    }
+
+    @Test
+    fun aSubscribeCancelledBeforeItsSubAckRoutesNothingAndAGrantIsTakenBack() =
+        runTest {
+            val r = ClientRig(proto, this, onePlace())
+            r.live()
+            val (job, sub) = r.subscribing(backgroundScope)
+            job.cancel()
+            r.step()
+            r.publishIn(q1(7), "t/a", "early")
+            assertEquals(listOf(r.ack(PacketType.PubAck, 7)), r.packets(), "the route left with the caller")
+            assertEquals(1, r.mqtt.unmatched)
+            r.feed(proto.subAck(r.listId(sub), QOS1))
+            r.takenBack(r.packets().single(), backgroundScope)
+        }
+
+    @Test
+    fun aSubscribeCancelledBeforeARefusingSubAckSendsNothingMore() =
+        runTest {
+            val r = ClientRig(proto, this, onePlace())
+            r.live()
+            val (job, sub) = r.subscribing(backgroundScope)
+            job.cancel()
+            r.step()
+            r.feed(refusingSubAck(r.listId(sub)))
+            assertEquals(emptyList(), r.packets())
+            backgroundScope.launch { r.mqtt.publish("x", payload("next"), QOS1) }
+            r.step()
+            assertEquals("32", r.packets().single().substring(0, 2), "the next call has a place")
+        }
+
+    @Test
+    fun aSubAckReadInTheTurnTheCallerLeavesIsTakenBack() =
+        runTest {
+            val r = ClientRig(proto, this, onePlace())
+            r.live()
+            val (job, sub) = r.subscribing(backgroundScope)
+            // The lane answers the caller, and the caller is cancelled before it runs again: the answer is dropped.
+            r.link.feed(proto.subAck(r.listId(sub), QOS1))
+            job.cancel()
+            r.step()
+            r.takenBack(r.packets().single(), backgroundScope)
+        }
+
+    @Test
+    fun aCallerThatLeavesInTheTurnBeforeTheSubAckIsReadHasItsGrantTakenBack() =
+        runTest {
+            val r = ClientRig(proto, this, onePlace())
+            r.live()
+            val (job, sub) = r.subscribing(backgroundScope)
+            job.cancel()
+            r.link.feed(proto.subAck(r.listId(sub), QOS1))
+            r.step()
+            r.takenBack(r.packets().single(), backgroundScope)
+        }
 }
 
 class Mqtt311ClientTest : ClientFlowTests<Unit>(V311) {

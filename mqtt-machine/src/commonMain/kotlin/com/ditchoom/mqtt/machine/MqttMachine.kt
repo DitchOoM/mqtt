@@ -343,6 +343,8 @@ internal class MqttMachine<C>(
         out: Outlet,
         now: Nanos,
     ): Next {
+        // Nothing more is written once we finished or abort: the outlet is not even asked for room (rule 3).
+        if (phase == Phase.Aborting || phase == Phase.Finished) return next(now)
         val buf = out.buffer()
         when (phase) {
             Phase.OweConnect -> {

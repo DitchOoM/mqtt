@@ -150,6 +150,9 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         assertEquals(proto.disconnect(r.wire.normal).hex(), r.link.writtenHex().substringBefore("|"))
         assertEquals(MqttOutcome.WRITTEN, op.rec.settled?.kind)
         assertIs<End.ByUs.Finished>(r.verdict())
+        // Later turns before the link ends write nothing and do not ask the outlet for room (the kit fails the test if so).
+        r.link.flush()
+        assertEquals("", r.link.writtenHex())
     }
 
     // ── a link ends and the session resumes, or does not ────────────────────────────────────────────────────────────

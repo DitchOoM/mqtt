@@ -10,8 +10,8 @@ plugins {
 }
 
 // The MQTT 3.1.1 and 5.0 protocol machines on the sans-io contract: bytes and time in, bytes and wakes out, no I/O.
-// Depends on sans-io and the hand-written codecs only, reached through one internal seam (Wire.kt) so the generated
-// codecs can replace them without touching the machine. Targets: those sans-io publishes that mqtt-core also has.
+// Depends on sans-io and the generated codecs (mqtt-wire), reached through one internal seam (Wire.kt, Wire311.kt,
+// Wire5.kt); mqtt-v311 / mqtt-v5 supply the settings types the machine is built from. Targets: those sans-io publishes that mqtt-core also has.
 val nativeHost = com.ditchoom.gradle.NativeHost.current
 
 kotlin {
@@ -64,6 +64,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":mqtt-v311"))
             api(project(":mqtt-v5"))
+            implementation(project(":mqtt-wire"))
             api(libs.sans.io)
         }
         commonTest.dependencies {
@@ -86,4 +87,15 @@ android {
             withJavadocJar()
         }
     }
+}
+
+// The allocation gates must hold without C2 escape analysis too: the same JVM tests again under
+// C1 only. Run with ./gradlew :mqtt-machine:jvmTestC1
+val jvmTestC1 by tasks.registering(Test::class) {
+    val jvmTest = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = jvmTest.testClassesDirs
+    classpath = jvmTest.classpath
+    useJUnitPlatform()
+    jvmArgs("-XX:TieredStopAtLevel=1")
+    filter { includeTestsMatching("*AllocationGate*") }
 }

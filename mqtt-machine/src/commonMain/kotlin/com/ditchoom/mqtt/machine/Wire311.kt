@@ -4,43 +4,109 @@ package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.wire.FramePeek
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.ProtocolVersion
+import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.v311.ConnectReturnCode
-import com.ditchoom.mqtt.v311.Mqtt311Ack
-import com.ditchoom.mqtt.v311.Mqtt311ConnAck
-import com.ditchoom.mqtt.v311.Mqtt311Connect
-import com.ditchoom.mqtt.v311.Mqtt311Empty
-import com.ditchoom.mqtt.v311.Mqtt311Publish
-import com.ditchoom.mqtt.v311.Mqtt311SubAck
-import com.ditchoom.mqtt.v311.Mqtt311Subscribe
-import com.ditchoom.mqtt.v311.Mqtt311Subscription
-import com.ditchoom.mqtt.v311.Mqtt311Unsubscribe
+import com.ditchoom.mqtt.v311.Mqtt311Credentials
+import com.ditchoom.mqtt.v311.Mqtt311Will
+import com.ditchoom.mqtt.v5.BinaryProperty
+import com.ditchoom.mqtt.v5.TextProperty
+import com.ditchoom.mqtt.wire.Connect311Flags
+import com.ditchoom.mqtt.wire.Mqtt311AckKind
+import com.ditchoom.mqtt.wire.Mqtt311ConnAck
+import com.ditchoom.mqtt.wire.Mqtt311Connect
+import com.ditchoom.mqtt.wire.Mqtt311EmptyKind
+import com.ditchoom.mqtt.wire.Mqtt311Frames
+import com.ditchoom.mqtt.wire.Mqtt311Publish
+import com.ditchoom.mqtt.wire.Mqtt311SubAck
+import com.ditchoom.mqtt.wire.Mqtt311Subscribe
+import com.ditchoom.mqtt.wire.Mqtt311TopicFilter
+import com.ditchoom.mqtt.wire.Mqtt311Unsubscribe
+import com.ditchoom.mqtt.wire.ProtocolLevel311
+import com.ditchoom.mqtt.wire.ProtocolName
+import com.ditchoom.mqtt.wire.ProtocolNameLength
+import com.ditchoom.mqtt.wire.RequestedQoS
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ResetCode
+import com.ditchoom.mqtt.v311.Mqtt311Connect as Connect311
+import com.ditchoom.mqtt.v311.Mqtt311Subscription as Subscription311
+import com.ditchoom.mqtt.wire.Mqtt311Subscription as WireSubscription311
 
 /**
- * MQTT 3.1.1 over the hand-written codecs. 3.1.1 carries no codes on DISCONNECT, so its end code is [Unit]. Messages
+ * MQTT 3.1.1 over the generated codecs. 3.1.1 carries no codes on DISCONNECT, so its end code is [Unit]. Messages
  * past [inboundWindow] wait in the store (§5.1, decision 32).
  */
 internal class Wire311(
-    private val connect: Mqtt311Connect,
+    connect: Connect311,
     override val inboundWindow: Int,
-) : HandWrittenWire<Unit>(ProtocolVersion.V311) {
-    private val connectBytes = connect.wireSize()
+) : GeneratedWire<Unit>(ProtocolVersion.V311) {
+    override val keepAliveSeconds: Int = connect.keepAlive.seconds
+    private val keepAlive = connect.keepAlive
+    private val clientId = connect.clientId
+    private val willTopic: TextProperty =
+        when (val w = connect.will) {
+            Mqtt311Will.None -> TextProperty.Absent
+            is Mqtt311Will.Message -> TextProperty.Present(w.topic)
+        }
+    private val willPayload: BinaryProperty =
+        when (val w = connect.will) {
+            Mqtt311Will.None -> BinaryProperty.Absent
+            is Mqtt311Will.Message -> BinaryProperty.Present(w.payload)
+        }
+    private val username: TextProperty =
+        when (val c = connect.credentials) {
+            Mqtt311Credentials.None -> TextProperty.Absent
+            is Mqtt311Credentials.Username -> TextProperty.Present(c.username)
+            is Mqtt311Credentials.UsernameAndPassword -> TextProperty.Present(c.username)
+        }
+    private val password: BinaryProperty =
+        when (val c = connect.credentials) {
+            Mqtt311Credentials.None, is Mqtt311Credentials.Username -> BinaryProperty.Absent
+            is Mqtt311Credentials.UsernameAndPassword -> BinaryProperty.Present(c.password)
+        }
+    private val flags: Connect311Flags =
+        when (val w = connect.will) {
+            Mqtt311Will.None -> Connect311Flags.of(connect.sessionStart, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
+            is Mqtt311Will.Message -> Connect311Flags.of(connect.sessionStart, willTopic, w.qos, w.retain, username, password)
+        }
 
-    override val keepAliveSeconds: Int get() = connect.keepAlive.seconds
+    private val connectBytes = Mqtt311Connect.wireSize(flags, clientId, willTopic, willPayload, username, password)
+
     override val pastWindow: PastWindow get() = PastWindow.Held
+
+    override fun frame(
+        input: ReadBuffer,
+        maxBytes: Int,
+    ): FramePeek = Mqtt311Frames.peek(input, maxBytes)
+
+    override fun frameHeader(input: ReadBuffer): FramePeek = Mqtt311Frames.peekHeader(input, Int.MAX_VALUE)
+
+    override fun message(nibble: Int): PacketType = Mqtt311Frames.message(nibble)
 
     override fun connectSize(): Int = connectBytes
 
-    override fun writeConnect(out: WriteBuffer) = connect.encodeInto(out)
+    override fun writeConnect(out: WriteBuffer) =
+        Mqtt311Connect.encodeInto(
+            out,
+            ProtocolNameLength.Four,
+            ProtocolName.Mqtt,
+            ProtocolLevel311.V311,
+            flags,
+            keepAlive,
+            clientId,
+            willTopic,
+            willPayload,
+            username,
+            password,
+        )
 
     override fun connAck(input: ReadBuffer): ConnAckView {
         val ack = Mqtt311ConnAck.decode(input, header)
@@ -51,37 +117,46 @@ internal class Wire311(
 
     override fun publishDelivery(input: ReadBuffer): Delivery = Mqtt311Publish.head(input, header).delivery
 
-    override fun ack(input: ReadBuffer): AckView = AckView(ackKind(header.type).decode(input, header).value)
+    override fun ack(input: ReadBuffer): AckView = AckView(ackKind(header.typeNibble).decode(input, header).packetId.value)
 
     override fun listAck(input: ReadBuffer): ListAckView =
-        if (header.type == PacketType.UnsubAck) {
-            ListAckView(Mqtt311Ack.UnsubAck.decode(input, header).value, NoCodes)
+        if (header.typeNibble == PacketType.UnsubAck.nibble) {
+            ListAckView(
+                Mqtt311AckKind.UnsubAck
+                    .decode(input, header)
+                    .packetId.value,
+                NoCodes,
+            )
         } else {
             val ack = Mqtt311SubAck.decode(input, header)
             ListAckView(ack.packetId.value, IntArray(ack.returnCodes.size) { ack.returnCodes[it].raw })
         }
 
-    override fun checkEmpty() = Mqtt311Empty.PingResp.check(header)
+    override fun checkEmpty() {
+        Mqtt311EmptyKind.PingResp.decode(packet, header)
+    }
 
-    override fun disconnect(input: ReadBuffer) = Mqtt311Empty.Disconnect.check(header)
+    override fun disconnect(input: ReadBuffer) {
+        Mqtt311EmptyKind.Disconnect.decode(input, header)
+    }
 
-    override fun ackSize(reason: Int): Int = Mqtt311Ack.WIRE_SIZE
+    override fun ackSize(reason: Int): Int = Mqtt311AckKind.PubAck.wireSize()
 
     override fun writeAck(
         out: WriteBuffer,
         type: PacketType,
         id: Int,
         reason: Int,
-    ) = ackKind(type).encodeInto(out, PacketId.unchecked(id))
+    ) = ackKind(type.nibble).encodeInto(out, PacketId.unchecked(id))
 
-    override fun writePingRequest(out: WriteBuffer) = Mqtt311Empty.PingReq.encodeInto(out)
+    override fun writePingRequest(out: WriteBuffer) = Mqtt311EmptyKind.PingReq.encodeInto(out)
 
-    override fun disconnectSize(reason: Unit): Int = Mqtt311Empty.WIRE_SIZE
+    override fun disconnectSize(reason: Unit): Int = Mqtt311EmptyKind.Disconnect.wireSize()
 
     override fun writeDisconnect(
         out: WriteBuffer,
         reason: Unit,
-    ) = Mqtt311Empty.Disconnect.encodeInto(out)
+    ) = Mqtt311EmptyKind.Disconnect.encodeInto(out)
 
     override val normal: Unit get() = Unit
 
@@ -93,12 +168,13 @@ internal class Wire311(
 
     override fun reset(code: ResetCode) = Unit
 
-    private fun ackKind(type: PacketType): Mqtt311Ack =
-        when (type) {
-            PacketType.PubAck -> Mqtt311Ack.PubAck
-            PacketType.PubRec -> Mqtt311Ack.PubRec
-            PacketType.PubRel -> Mqtt311Ack.PubRel
-            else -> Mqtt311Ack.PubComp
+    /** PUBACK, PUBREC, PUBREL or PUBCOMP by type nibble; the machine routes only those here. */
+    private fun ackKind(nibble: Int): Mqtt311AckKind =
+        when (nibble) {
+            4 -> Mqtt311AckKind.PubAck
+            5 -> Mqtt311AckKind.PubRec
+            6 -> Mqtt311AckKind.PubRel
+            else -> Mqtt311AckKind.PubComp
         }
 
     private companion object {
@@ -124,23 +200,27 @@ internal class Publish311(
 
 /** A 3.1.1 SUBSCRIBE to send. */
 internal class Subscribe311(
-    private val subscriptions: List<Mqtt311Subscription>,
+    subscriptions: List<Subscription311>,
 ) : ListBody {
+    private val subscriptions = subscriptions.map { WireSubscription311(it.filter, RequestedQoS(it.qos)) }
+
     override val type: PacketType get() = PacketType.Subscribe
-    override val size: Int = Mqtt311Subscribe(PacketId.of(1), subscriptions).wireSize()
+    override val size: Int = Mqtt311Subscribe.wireSize(this.subscriptions)
 
     override fun write(
         out: WriteBuffer,
         id: Int,
-    ) = Mqtt311Subscribe(PacketId.unchecked(id), subscriptions).encodeInto(out)
+    ) = Mqtt311Subscribe.encodeInto(out, PacketId.unchecked(id), subscriptions)
 }
 
 /** A 3.1.1 UNSUBSCRIBE to send. */
 internal class Unsubscribe311(
-    private val filters: List<String>,
+    filters: List<String>,
 ) : ListBody {
+    private val filters = filters.map { Mqtt311TopicFilter(it) }
+
     override val type: PacketType get() = PacketType.Unsubscribe
-    override val size: Int = Mqtt311Unsubscribe(PacketId.of(1), filters).wireSize()
+    override val size: Int = Mqtt311Unsubscribe(PacketId.of(1), this.filters).wireSize()
 
     override fun write(
         out: WriteBuffer,

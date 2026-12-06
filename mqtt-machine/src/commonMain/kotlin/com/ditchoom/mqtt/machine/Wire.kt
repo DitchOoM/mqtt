@@ -13,8 +13,8 @@ import kotlin.jvm.JvmInline
 
 /*
  * The codec seam: the only way the machine reaches packet bytes. Wire311.kt and Wire5.kt implement it over the
- * hand-written codecs; the generated codecs replace those two files and nothing else. Every decode reads the whole
- * packet at the input's position without moving it and throws MqttDecodeException for a malformed one.
+ * codecs mqtt-wire generates from its schemas (GeneratedWire.kt holds the framing both share). Every decode reads the
+ * whole packet at the input's position without moving it and throws MqttDecodeException for a malformed one.
  */
 
 /** One protocol version's packets, as the machine needs them. [C] is the version's end code. */

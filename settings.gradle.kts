@@ -54,4 +54,5 @@ include(
     "mqtt-machine",
     "mqtt-wire",
     "mqtt-codec-bench",
+    "mqtt-wire-bench",
 )

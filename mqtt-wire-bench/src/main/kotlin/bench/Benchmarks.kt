@@ -30,6 +30,15 @@ import com.ditchoom.mqtt.wire.Mqtt5Publish as GenPublish
 import com.ditchoom.mqtt.wire.PublishProperties as GenPublishProperties
 
 /**
+ * On JDK 21+ the buffer users get from buffer's multi-release jar is FFM-backed. A jar that lost `Multi-Release` loads the
+ * JDK 8 classes instead, whose direct buffer has no address there: every writeString then took a 56 B fallback.
+ */
+internal fun checkUsersBuffer(buffer: PlatformBuffer) =
+    check(Runtime.version().feature() < 21 || buffer.javaClass.simpleName == "FfmAutoBuffer") {
+        "${buffer.javaClass.name} on JDK ${Runtime.version().feature()}: the JMH jar is not multi-release"
+    }
+
+/**
  * MQTT 5.0 PUBLISH, QoS 1, topic "sensors/room-1/temperature", no properties: what the machine does with one. Decode =
  * peek the frame, read the head, then the delivery, the topic's length and the payload's; encode = write the whole
  * packet into a reused buffer. The same bytes for both codecs (checked in setup).
@@ -54,6 +63,7 @@ open class PublishBenchmark {
         HandPublish.encodeInto(publish, delivery, Retain.NotRetained, TOPIC, HandPublishProperties.None, payload)
         publish.resetForRead()
         check(encodedGenerated() == encodedHandWritten()) { "the codecs disagree on the bytes" }
+        checkUsersBuffer(out)
     }
 
     private fun encodedGenerated(): List<Byte> {
@@ -125,6 +135,7 @@ open class PubAckBenchmark {
         HandPubAckKind.PubAck.encodeInto(pubAck, id, ReasonCode.Success, HandAckProperties.None)
         pubAck.resetForRead()
         out = BufferFactory.Default.allocate(16)
+        checkUsersBuffer(out)
     }
 
     @Benchmark

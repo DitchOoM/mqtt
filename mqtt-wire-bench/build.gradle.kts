@@ -37,3 +37,10 @@ benchmark {
         }
     }
 }
+
+// The fat JMH jar must stay multi-release, as buffer's own jar is: without it a JDK 21+ loads buffer's JDK 8 classes,
+// whose direct buffer has no address there, and every writeString pays the address-less fallback (it measured
+// 56 B/op and ~40 % of a PUBLISH encode).
+tasks.withType<org.gradle.jvm.tasks.Jar>().matching { it.name == "mainBenchmarkJar" }.configureEach {
+    manifest { attributes("Multi-Release" to "true") }
+}

@@ -43,7 +43,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation("com.ditchoom:mqtt-base-models:$mqttVersion")
+            implementation("com.ditchoom:mqtt-core:$mqttVersion")
             implementation("com.ditchoom:mqtt-4-models:$mqttVersion")
             implementation("com.ditchoom:mqtt-5-models:$mqttVersion")
         }

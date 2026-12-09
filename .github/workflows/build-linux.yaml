@@ -79,7 +79,7 @@ jobs:
 
       - name: Get version
         id: version
-        run: echo "version=$(./gradlew -q :models-base:nextVersion ${{ inputs.gradle-args }})" >> $GITHUB_OUTPUT
+        run: echo "version=$(./gradlew -q :mqtt-core:nextVersion ${{ inputs.gradle-args }})" >> $GITHUB_OUTPUT
 
       # linuxX64Test for native test-execution parity (JVM behaviour differs from native memory/lifecycle).
       - name: Run JVM / JS / Android / Linux-native tests

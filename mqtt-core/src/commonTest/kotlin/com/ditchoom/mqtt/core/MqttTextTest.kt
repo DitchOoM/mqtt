@@ -101,7 +101,10 @@ class MqttTextTest {
 
     @Test
     fun sizeRefusals() {
-        for (s in listOf("\uD83D", "a\uDE00", "\uDE00\uD83D", "x\uD83Dy")) {
+        // Built from char codes: Kotlin/JS can compile a lone-surrogate literal to "?" depending on cache state.
+        val high = 0xD83D.toChar()
+        val low = 0xDE00.toChar()
+        for (s in listOf("$high", "a$low", "$low$high", "x${high}y")) {
             assertEquals(
                 TextProblem.IllFormed,
                 assertEncodeRefused<EncodeRefusal.InvalidText> { MqttText.size(s, WireField.Username, TextKind.Plain) }.problem,

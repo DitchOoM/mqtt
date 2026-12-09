@@ -76,8 +76,11 @@ class TopicBytesTests {
             assertEquals(TopicProblem.IllFormedUtf8, problemOfName(bytesOf(*withA)), withA.joinToString())
             assertEquals(TopicProblem.IllFormedUtf8, problemOfFilter(bytesOf(*bytes)), bytes.joinToString())
         }
-        assertFailsWith<InvalidTopicException> { TopicName.of("a\uD800") } // a lone surrogate has no UTF-8
-        assertFailsWith<InvalidTopicException> { TopicName.of("\uDC00a") }
+        // Built from char codes: Kotlin/JS can compile a lone-surrogate literal to "?".
+        val high = 0xD800.toChar()
+        val low = 0xDC00.toChar()
+        assertFailsWith<InvalidTopicException> { TopicName.of("a$high") } // a lone surrogate has no UTF-8
+        assertFailsWith<InvalidTopicException> { TopicName.of("${low}a") }
         assertEquals("a/é/日/😀", TopicName.of("a/é/日/😀").toString())
     }
 

@@ -7,7 +7,7 @@ plugins {
 }
 
 repositories {
-    // models-base now exposes outcome (and the socket build it comes from may be a local one)
+    // mqtt-core exposes outcome (and the socket build it comes from may be a local one)
     if (System.getenv("GITHUB_ACTIONS") == null) mavenLocal()
     google()
     mavenCentral()
@@ -16,8 +16,7 @@ repositories {
 kotlin { jvmToolchain(providers.gradleProperty("benchJdk").orNull?.toInt() ?: 21) }
 
 dependencies {
-    implementation(project(":models-v4"))
-    implementation(project(":models-v5"))
+    implementation(project(":mqtt-core"))
     implementation(project(":mqtt-v311"))
     implementation(project(":mqtt-v5"))
     implementation(libs.buffer)

@@ -4,20 +4,33 @@ title: Migration
 
 # Migration
 
-## Topics are backed by their UTF-8 bytes
+## 5.0: one set of MQTT models
 
-`TopicName` and `TopicFilter` hold the topic's bytes, not a `String` and a level tree. Making one validates it in one
-pass (well-formed UTF-8, no U+0000, 1 to 65535 bytes, no wildcard in a name, `+` and `#` only as whole levels, `#`
-only last), so a value that exists is valid. Equality, `hashCode`, `startsWith` and `matches` work on the bytes;
-`toString()` and `toCharSequence()` build text only when asked.
+5.0 ships one stack: `mqtt-core`, `mqtt-v311`, `mqtt-v5`, `mqtt-wire` and `mqtt-machine`. The three model modules are
+gone from the build and are no longer published: `mqtt-base-models` (`models-base`), `mqtt-4-models` (`models-v4`) and
+`mqtt-5-models` (`models-v5`). Their topic types, reason codes and malformed-packet tests live in the lean stack.
 
 | Before | Now |
 |--------|-----|
-| `TopicName.fromOrThrow("a/b")`, `TopicFilter.fromOrThrow("a/+")` | `TopicName.of("a/b")`, `TopicFilter.of("a/+")` (literals and tests; throw `ProtocolError`) |
+| `com.ditchoom.mqtt.controlpacket.TopicName` / `TopicFilter` / `Topic` (`mqtt-base-models`) | `com.ditchoom.mqtt.core.TopicName` / `TopicFilter` / `Topic` (`mqtt-core`) |
+| `PublishMessageV4`, `ControlPacketV5.Publish` and the other `ControlPacket` classes | `Mqtt311Publish` / `Mqtt5Publish` and the other codecs in `mqtt-v311` / `mqtt-v5`; the machine takes typed arguments |
+| `mqtt5.controlpacket.format.ReasonCode` enum (`mqtt-5-models`) | `com.ditchoom.mqtt.v5.ReasonCode` objects, grouped by packet (`PubAckReason`, `SubAckReason`, ...); the spec byte table is `ReasonCodeTableTest` |
+| `ControlPacketV4Codec`, `ControlPacketV5Codec`, `decodeAggregating` | `MqttFrames.peek`, then the packet's `head` / `decode`; or `Wire311` / `Wire5` in the machine |
+| `Persistence`, `InMemoryPersistence`, `MqttBroker`, `WillConfig` | dropped with the 4.x client; the machine's session handoff (`Handoff`) carries what a restart needs |
+| `isMalformedWireException`, `mappingMalformedWire` | dropped: decoders return a typed failure (`Outcome`), nothing is classified from an exception |
+| `publish(topic: String, ...)`, `MqttSubscribe(filter: String, ...)` | `publish(TopicName.of("a/b"), ...)`, `MqttSubscribe(TopicFilter.of("a/+"), ...)` |
+| `message.topic()`, `Mqtt*PublishHead.topic(input)` (a `String`) | `message.topic` / `head.withTopic(input) { lent -> ... }`: a `LentTopicName`, valid until the block or handler returns |
+| v5 PUBLISH `topic` + a `topicAlias` property | `PublishTopic`: `Named(TopicName)` or `Aliased(TopicAlias)`; an aliased PUBLISH has an empty name on the wire and decodes |
+| `TopicName.fromOrThrow("a/b")`, `TopicFilter.fromOrThrow("a/+")` | `TopicName.of("a/b")`, `TopicFilter.of("a/+")` (literals and tests; throw `InvalidTopicException`) |
 | `TopicName.fromOrNull(text)`, `Topic.fromOrThrow(text, Topic.Type.Name)` | `TopicName.parse(text)`: `Outcome<TopicName>`; its failure is `InvalidTopic(problem)` |
-| `publish.topicName` (a `String`) on `PublishMessageV4` and `ControlPacketV5.Publish`, and the `topicName =` constructor argument | `publish.topic` (a `TopicName`), `topic = TopicName.of("a/b")`. A malformed topic is refused while decoding. |
-| `Topic.matches(other)` between any two topics, and the `Level` tree | `TopicFilter.matches(name)` only. A wildcard first level no longer matches a name starting with `$` (§4.7.2). |
-| `topic.toString()` to get the text | still works; cached. `toCharSequence()` skips the decoder for ASCII. |
+| `Topic.matches(other)` between any two topics, and the `Level` tree | `TopicFilter.matches(name)` only. A wildcard first level no longer matches a name starting with `$` (4.7.2). |
+| Jazzer fuzz targets for the old decoders | dropped; the seeded fuzz tests (`Mqtt311FuzzTest`, `Mqtt5FuzzTest`, the `mqtt-wire` parity fuzz) run in the Fuzz workflow |
+
+`TopicName` and `TopicFilter` hold the topic's UTF-8 bytes, not a `String` and a level tree. Making one validates it in
+one pass (well-formed UTF-8, no U+0000, 1 to 65535 bytes, no wildcard in a name, `+` and `#` only as whole levels, `#`
+only last), so a value that exists is valid. A malformed topic on the wire is refused while decoding with a typed
+`InvalidText` failure (a protocol error), never thrown. Equality, `hashCode`, `startsWith` and `matches` work on the
+bytes; `toString()` builds text only when asked and caches it.
 
 The old tree wrongly matched `a/#` against `b`; the byte-wise matcher does not.
 
@@ -31,8 +44,8 @@ val hits =
 val kept: TopicName = TopicName.lend(buffer, at, length, { error("$it") }) { it.owned() } // one copy, outlives the block
 ```
 
-`lend` takes the buffer's window: afterwards its position is at its limit, so a `LentTopicName` kept past the block
-fails (`IllegalStateException`) instead of reading bytes that may be reused.
+A `LentTopicName` carries a lease number that is checked on every use: any use after its block (or after the message
+handler returns) throws `LentTopicAfterScope`, even when the bytes underneath were reused.
 
 ## 2.x to 3.0.0
 

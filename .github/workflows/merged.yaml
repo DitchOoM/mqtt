@@ -247,7 +247,7 @@ jobs:
             target="$RELEASE_SHA"
           fi
 
-          maven_url="https://central.sonatype.com/artifact/com.ditchoom/mqtt-base-models/${version}"
+          maven_url="https://central.sonatype.com/artifact/com.ditchoom/mqtt-core/${version}"
           gh release create "$tag" \
               --repo="$GITHUB_REPOSITORY" \
               --target="$target" \
@@ -255,6 +255,6 @@ jobs:
               --notes="$(cat <<EOF
           ## [${PR_TITLE}](${PR_URL})
 
-          **Maven Central:** [com.ditchoom:mqtt-base-models:${version}](${maven_url})
+          **Maven Central:** [com.ditchoom:mqtt-core:${version}](${maven_url})
           EOF
           )"

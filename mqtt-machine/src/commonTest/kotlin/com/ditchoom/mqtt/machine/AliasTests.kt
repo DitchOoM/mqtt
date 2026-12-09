@@ -9,12 +9,10 @@ import com.ditchoom.mqtt.MalformedPacket
 import com.ditchoom.mqtt.UnknownTopicAlias
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.v5.Mqtt5Publish
-import com.ditchoom.mqtt.v5.PublishProperties
-import com.ditchoom.mqtt.v5.PublishTopic
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.TopicAlias
+import com.ditchoom.mqtt.wire.Mqtt5Publish
+import com.ditchoom.mqtt.wire.PublishProperties
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import kotlin.test.Test
@@ -36,7 +34,7 @@ class AliasTests {
                 it,
                 Delivery.AtMostOnce,
                 Retain.NotRetained,
-                TopicName.of(topic),
+                topic,
                 PublishProperties.None.withTopicAlias(TopicAlias.of(alias)),
                 payload.toReadBuffer(),
             )
@@ -51,8 +49,8 @@ class AliasTests {
                 it,
                 Delivery.AtMostOnce,
                 Retain.NotRetained,
-                PublishTopic.Aliased(TopicAlias.of(alias)),
-                PublishProperties.None,
+                "",
+                PublishProperties.None.withTopicAlias(TopicAlias.of(alias)),
                 payload.toReadBuffer(),
             )
         }
@@ -145,8 +143,8 @@ class AliasTests {
             packet,
             Delivery.AtMostOnce,
             Retain.NotRetained,
-            PublishTopic.Aliased(TopicAlias.of(1)),
-            PublishProperties.None,
+            "",
+            PublishProperties.None.withTopicAlias(TopicAlias.of(1)),
             "p".toReadBuffer(),
         )
         packet.resetForRead()

@@ -521,35 +521,22 @@ class Mqtt311ClientTest : ClientFlowTests<Unit>(V311) {
 
 class Mqtt5ClientTest : ClientFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5) {
     private fun aliased(
-        topic: TopicName?,
+        topic: String,
         alias: Int,
         text: String,
     ) = com.ditchoom.mqtt.machine.bytes {
-        val properties =
-            com.ditchoom.mqtt.v5.PublishProperties.None
+        com.ditchoom.mqtt.wire.Mqtt5Publish.encodeInto(
+            it,
+            Delivery.AtMostOnce,
+            Retain.NotRetained,
+            topic,
+            com.ditchoom.mqtt.wire.PublishProperties.None
                 .withTopicAlias(
                     com.ditchoom.mqtt.v5.TopicAlias
                         .of(alias),
-                )
-        val delivery = Delivery.AtMostOnce
-        val body = payload(text)
-        if (topic == null) {
-            com.ditchoom.mqtt.v5.Mqtt5Publish.encodeInto(
-                it,
-                delivery,
-                Retain.NotRetained,
-                com.ditchoom.mqtt.v5.PublishTopic
-                    .Aliased(
-                        com.ditchoom.mqtt.v5.TopicAlias
-                            .of(alias),
-                    ),
-                com.ditchoom.mqtt.v5.PublishProperties.None,
-                body,
-            )
-        } else {
-            com.ditchoom.mqtt.v5.Mqtt5Publish
-                .encodeInto(it, delivery, Retain.NotRetained, topic, properties, body)
-        }
+                ),
+            payload(text),
+        )
     }
 
     @Test
@@ -562,10 +549,10 @@ class Mqtt5ClientTest : ClientFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>(V
             backgroundScope.launch {
                 sub.receiveEach { seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining()) }
             }
-            r.feed(aliased(TopicName.of("sensors/a"), 2, "one"))
-            r.feed(aliased(null, 2, "two"))
-            r.feed(aliased(TopicName.of("other/b"), 3, "unmatched"))
-            r.feed(aliased(null, 3, "also unmatched"))
+            r.feed(aliased("sensors/a", 2, "one"))
+            r.feed(aliased("", 2, "two"))
+            r.feed(aliased("other/b", 3, "unmatched"))
+            r.feed(aliased("", 3, "also unmatched"))
             assertEquals(listOf("sensors/a:one", "sensors/a:two"), seen)
             assertEquals(2L, r.mqtt.unmatched)
         }

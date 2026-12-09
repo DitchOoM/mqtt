@@ -21,6 +21,9 @@ import com.ditchoom.mqtt.v311.Mqtt311Credentials
 import com.ditchoom.mqtt.v311.Mqtt311Empty
 import com.ditchoom.mqtt.v311.Mqtt311Will
 import com.ditchoom.mqtt.v311.SubAckReturnCode
+import com.ditchoom.mqtt.v311.decode
+import com.ditchoom.mqtt.v311.encodeInto
+import com.ditchoom.mqtt.v311.wireSize
 import com.ditchoom.mqtt.v5.bufferOf
 import com.ditchoom.mqtt.v5.encoded
 import com.ditchoom.mqtt.v5.remainingBytes

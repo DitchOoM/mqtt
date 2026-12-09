@@ -19,6 +19,9 @@ dependencies {
     implementation(project(":mqtt-core"))
     implementation(project(":mqtt-v311"))
     implementation(project(":mqtt-v5"))
+    // The hand-written codecs: the reference side of the comparison (compiled test classes of the model modules).
+    implementation(project(mapOf("path" to ":mqtt-v311", "configuration" to "referenceClasses")))
+    implementation(project(mapOf("path" to ":mqtt-v5", "configuration" to "referenceClasses")))
     implementation(libs.buffer)
     implementation(libs.buffer.codec)
 }

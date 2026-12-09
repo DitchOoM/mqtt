@@ -9,8 +9,8 @@ plugins {
     id("com.ditchoom.module")
 }
 
-// Hand-written, allocation-free MQTT packet codecs for the sans-io machines (socket 5.0 consumer
-// API, work package P4). Depends on buffer only: no coroutines, no socket, no KSP.
+// MQTT 3.1.1 model types (return codes, connection settings, subscriptions). The packet codecs are generated in
+// mqtt-wire; the hand-written ones are this module's test sources, the parity reference.
 val nativeHost = com.ditchoom.gradle.NativeHost.current
 
 kotlin {
@@ -100,4 +100,18 @@ val jvmTestC1 by tasks.registering(Test::class) {
 // The deterministic fuzzer runs a short pass by default; -PfuzzIterations=N runs it longer.
 tasks.withType<Test>().configureEach {
     providers.gradleProperty("fuzzIterations").orNull?.let { systemProperty("fuzzIterations", it) }
+}
+
+// The hand-written packet codecs live in this module's test source set (src/commonTest/.../reference): the parity
+// reference the generated codecs in mqtt-wire are held to. Never published. Other modules' JVM tests and benches take
+// the compiled classes through this configuration.
+val referenceClasses by configurations.creating {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+kotlin.jvm().compilations["test"].let { test ->
+    artifacts.add(referenceClasses.name, layout.buildDirectory.dir("classes/kotlin/jvm/test")) {
+        type = "directory"
+        builtBy(test.compileTaskProvider)
+    }
 }

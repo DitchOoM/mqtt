@@ -6,25 +6,29 @@ title: Migration
 
 ## 5.0: one set of MQTT models
 
-5.0 ships one stack: `mqtt-core`, `mqtt-v311`, `mqtt-v5`, `mqtt-wire` and `mqtt-machine`. The three model modules are
+5.0 ships one stack: `mqtt-core`, `mqtt-v311`, `mqtt-v5`, `mqtt-wire` and `mqtt-machine`. The codecs are the ones generated in
+`mqtt-wire` (`Mqtt5Publish`, `Mqtt311ConnAck`, ... in `com.ditchoom.mqtt.wire`); `mqtt-v311` and `mqtt-v5` hold the typed model
+(reason codes, properties, `Mqtt5Connect` and the other connection settings, subscription options) and no packet codec: the
+hand-written codecs they once had are test code (`src/commonTest/.../reference`), the parity reference the generated codecs
+are held to, and are not published. The three model modules are
 gone from the build and are no longer published: `mqtt-base-models` (`models-base`), `mqtt-4-models` (`models-v4`) and
 `mqtt-5-models` (`models-v5`). Their topic types, reason codes and malformed-packet tests live in the lean stack.
 
 | Before | Now |
 |--------|-----|
 | `com.ditchoom.mqtt.controlpacket.TopicName` / `TopicFilter` / `Topic` (`mqtt-base-models`) | `com.ditchoom.mqtt.core.TopicName` / `TopicFilter` / `Topic` (`mqtt-core`) |
-| `PublishMessageV4`, `ControlPacketV5.Publish` and the other `ControlPacket` classes | `Mqtt311Publish` / `Mqtt5Publish` and the other codecs in `mqtt-v311` / `mqtt-v5`; the machine takes typed arguments |
+| `PublishMessageV4`, `ControlPacketV5.Publish` and the other `ControlPacket` classes | `Mqtt311Publish` / `Mqtt5Publish` and the other generated codecs in `mqtt-wire`; the machine takes typed arguments |
 | `mqtt5.controlpacket.format.ReasonCode` enum (`mqtt-5-models`) | `com.ditchoom.mqtt.v5.ReasonCode` objects, grouped by packet (`PubAckReason`, `SubAckReason`, ...); the spec byte table is `ReasonCodeTableTest` |
-| `ControlPacketV4Codec`, `ControlPacketV5Codec`, `decodeAggregating` | `MqttFrames.peek`, then the packet's `head` / `decode`; or `Wire311` / `Wire5` in the machine |
+| `ControlPacketV4Codec`, `ControlPacketV5Codec`, `decodeAggregating` | `MqttFrames.peek` (`Mqtt311Frames` / `Mqtt5Frames` in `mqtt-wire`), then the packet's `head` / `decode`; or `Wire311` / `Wire5` in the machine |
 | `Persistence`, `InMemoryPersistence`, `MqttBroker`, `WillConfig` | dropped with the 4.x client; the machine's session handoff (`Handoff`) carries what a restart needs |
 | `isMalformedWireException`, `mappingMalformedWire` | dropped: decoders return a typed failure (`Outcome`), nothing is classified from an exception |
 | `publish(topic: String, ...)`, `MqttSubscribe(filter: String, ...)` | `publish(TopicName.of("a/b"), ...)`, `MqttSubscribe(TopicFilter.of("a/+"), ...)` |
 | `message.topic()`, `Mqtt*PublishHead.topic(input)` (a `String`) | `message.topic` / `head.withTopic(input) { lent -> ... }`: a `LentTopicName`, valid until the block or handler returns |
-| v5 PUBLISH `topic` + a `topicAlias` property | `PublishTopic`: `Named(TopicName)` or `Aliased(TopicAlias)`; an aliased PUBLISH has an empty name on the wire and decodes |
+| v5 PUBLISH `topic` + a `topicAlias` property | the machine keeps the server's Topic Aliases per connection (up to our CONNECT's Topic Alias Maximum, 0 by default: none) and `message.topic` is the resolved name; an alias past the maximum closes the link with 0x94, an alias nothing set with 0x82. Nothing is sent with an alias |
 | `TopicName.fromOrThrow("a/b")`, `TopicFilter.fromOrThrow("a/+")` | `TopicName.of("a/b")`, `TopicFilter.of("a/+")` (literals and tests; throw `InvalidTopicException`) |
 | `TopicName.fromOrNull(text)`, `Topic.fromOrThrow(text, Topic.Type.Name)` | `TopicName.parse(text)`: `Outcome<TopicName>`; its failure is `InvalidTopic(problem)` |
 | `Topic.matches(other)` between any two topics, and the `Level` tree | `TopicFilter.matches(name)` only. A wildcard first level no longer matches a name starting with `$` (4.7.2). |
-| Jazzer fuzz targets for the old decoders | dropped; the seeded fuzz tests (`Mqtt311FuzzTest`, `Mqtt5FuzzTest`, the `mqtt-wire` parity fuzz) run in the Fuzz workflow |
+| Jazzer fuzz targets for the old decoders | Jazzer targets for the generated decoders (`mqtt-wire`, `:mqtt-wire:fuzz`), and the seeded fuzz tests (`Mqtt311FuzzTest`, `Mqtt5FuzzTest`, the `mqtt-wire` parity fuzz), run in the Fuzz workflow |
 
 `TopicName` and `TopicFilter` hold the topic's UTF-8 bytes, not a `String` and a level tree. Making one validates it in
 one pass (well-formed UTF-8, no U+0000, 1 to 65535 bytes, no wildcard in a name, `+` and `#` only as whole levels, `#`

@@ -9,12 +9,16 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionStart
 import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.v311.encodeInto
+import com.ditchoom.mqtt.v311.wireSize
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.bufferOf
+import com.ditchoom.mqtt.v5.encodeInto
 import com.ditchoom.mqtt.v5.encoded
+import com.ditchoom.mqtt.v5.wireSize
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals

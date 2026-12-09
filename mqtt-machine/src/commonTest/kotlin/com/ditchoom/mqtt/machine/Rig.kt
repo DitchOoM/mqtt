@@ -14,27 +14,13 @@ import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.v311.Mqtt311Ack
-import com.ditchoom.mqtt.v311.Mqtt311ConnAck
 import com.ditchoom.mqtt.v311.Mqtt311Connect
-import com.ditchoom.mqtt.v311.Mqtt311Empty
-import com.ditchoom.mqtt.v311.Mqtt311Publish
-import com.ditchoom.mqtt.v311.Mqtt311SubAck
 import com.ditchoom.mqtt.v311.Mqtt311Subscription
 import com.ditchoom.mqtt.v311.SubAckReturnCode
-import com.ditchoom.mqtt.v5.AckProperties
-import com.ditchoom.mqtt.v5.ConnAckProperties
 import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
-import com.ditchoom.mqtt.v5.Mqtt5ConnAck
 import com.ditchoom.mqtt.v5.Mqtt5Connect
-import com.ditchoom.mqtt.v5.Mqtt5Disconnect
-import com.ditchoom.mqtt.v5.Mqtt5Empty
-import com.ditchoom.mqtt.v5.Mqtt5PubAckKind
-import com.ditchoom.mqtt.v5.Mqtt5PubRelKind
-import com.ditchoom.mqtt.v5.Mqtt5Publish
-import com.ditchoom.mqtt.v5.Mqtt5SubAck
 import com.ditchoom.mqtt.v5.Mqtt5Subscription
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.PubRelReason
@@ -43,6 +29,21 @@ import com.ditchoom.mqtt.v5.ReceiveMaximum
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscribeProperties
 import com.ditchoom.mqtt.v5.SubscriptionOptions
+import com.ditchoom.mqtt.wire.AckProperties
+import com.ditchoom.mqtt.wire.ConnAckProperties
+import com.ditchoom.mqtt.wire.Mqtt311AckKind
+import com.ditchoom.mqtt.wire.Mqtt311ConnAck
+import com.ditchoom.mqtt.wire.Mqtt311EmptyKind
+import com.ditchoom.mqtt.wire.Mqtt311Publish
+import com.ditchoom.mqtt.wire.Mqtt311SubAck
+import com.ditchoom.mqtt.wire.Mqtt5ConnAck
+import com.ditchoom.mqtt.wire.Mqtt5Disconnect
+import com.ditchoom.mqtt.wire.Mqtt5PingKind
+import com.ditchoom.mqtt.wire.Mqtt5PubAckKind
+import com.ditchoom.mqtt.wire.Mqtt5PubRelKind
+import com.ditchoom.mqtt.wire.Mqtt5Publish
+import com.ditchoom.mqtt.wire.Mqtt5SubAck
+import com.ditchoom.mqtt.wire.Mqtt5UnsubAck
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
@@ -57,6 +58,7 @@ import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.mqtt.wire.PublishProperties as WirePublishProperties
 
 /** One MQTT version as the tests drive it: the client's wire, the server's packets, and what the client should write. */
 internal interface Proto<C> {
@@ -128,27 +130,24 @@ internal object V311 : Proto<Unit> {
     override fun connAck(
         present: SessionPresent,
         receiveMaximum: Int,
-    ) = bytes { Mqtt311ConnAck.accepted(present).encodeInto(it) }
+    ) = bytes { Mqtt311ConnAck(present, com.ditchoom.mqtt.v311.ConnectReturnCode.Accepted).encodeInto(it) }
 
     override fun refusedConnAck() =
         bytes {
-            Mqtt311ConnAck
-                .refused(
-                    com.ditchoom.mqtt.v311.ConnectReturnCode.NotAuthorized,
-                ).encodeInto(it)
+            Mqtt311ConnAck(SessionPresent.Absent, com.ditchoom.mqtt.v311.ConnectReturnCode.NotAuthorized).encodeInto(it)
         }
 
     override fun publish(
         delivery: Delivery,
         topic: String,
         payload: String,
-    ) = bytes { Mqtt311Publish.encodeInto(it, delivery, Retain.NotRetained, TopicName.of(topic), payload.toReadBuffer()) }
+    ) = bytes { Mqtt311Publish.encodeInto(it, delivery, Retain.NotRetained, topic, payload.toReadBuffer()) }
 
     override fun ack(
         type: com.ditchoom.mqtt.core.PacketType,
         id: Int,
         reason: Int,
-    ) = bytes { Mqtt311Ack.entries.first { k -> k.type == type }.encodeInto(it, PacketId.of(id)) }
+    ) = bytes { Mqtt311AckKind.entries.first { k -> k.type == type }.encodeInto(it, PacketId.of(id)) }
 
     override fun subAck(
         id: Int,
@@ -157,13 +156,13 @@ internal object V311 : Proto<Unit> {
         Mqtt311SubAck(PacketId.of(id), listOf(SubAckReturnCode.of(granted.level))).encodeInto(it)
     }
 
-    override fun pingResp() = bytes { Mqtt311Empty.PingResp.encodeInto(it) }
+    override fun pingResp() = bytes { Mqtt311EmptyKind.PingResp.encodeInto(it) }
 
-    override fun unsubAck(id: Int) = bytes { Mqtt311Ack.UnsubAck.encodeInto(it, PacketId.of(id)) }
+    override fun unsubAck(id: Int) = bytes { Mqtt311AckKind.UnsubAck.encodeInto(it, PacketId.of(id)) }
 
-    override fun pingReq() = bytes { Mqtt311Empty.PingReq.encodeInto(it) }
+    override fun pingReq() = bytes { Mqtt311EmptyKind.PingReq.encodeInto(it) }
 
-    override fun disconnect(reason: Unit) = bytes { Mqtt311Empty.Disconnect.encodeInto(it) }
+    override fun disconnect(reason: Unit) = bytes { Mqtt311EmptyKind.Disconnect.encodeInto(it) }
 
     override fun publishBody(
         topic: String,
@@ -204,13 +203,15 @@ internal object V5 : Proto<DisconnectReason> {
         present: SessionPresent,
         receiveMaximum: Int,
     ) = bytes {
-        Mqtt5ConnAck
-            .accepted(present, ConnAckProperties.Default.withReceiveMaximum(ReceiveMaximum.of(receiveMaximum)))
-            .encodeInto(it)
+        Mqtt5ConnAck(
+            present,
+            com.ditchoom.mqtt.v5.ReasonCode.Success,
+            ConnAckProperties.None.withReceiveMaximum(ReceiveMaximum.of(receiveMaximum)),
+        ).encodeInto(it)
     }
 
     override fun refusedConnAck() =
-        bytes { Mqtt5ConnAck.refused(com.ditchoom.mqtt.v5.ReasonCode.NotAuthorized, ConnAckProperties.Default).encodeInto(it) }
+        bytes { Mqtt5ConnAck(SessionPresent.Absent, com.ditchoom.mqtt.v5.ReasonCode.NotAuthorized, ConnAckProperties.None).encodeInto(it) }
 
     override fun publish(
         delivery: Delivery,
@@ -221,8 +222,8 @@ internal object V5 : Proto<DisconnectReason> {
             it,
             delivery,
             Retain.NotRetained,
-            TopicName.of(topic),
-            PublishProperties.None,
+            topic,
+            WirePublishProperties.None,
             payload.toReadBuffer(),
         )
     }
@@ -248,21 +249,23 @@ internal object V5 : Proto<DisconnectReason> {
         id: Int,
         granted: QoS,
     ) = bytes {
-        Mqtt5SubAck(PacketId.of(id), listOf(SubAckReason.of(granted.level))).encodeInto(it)
+        Mqtt5SubAck(PacketId.of(id), AckProperties.None, listOf(SubAckReason.of(granted.level))).encodeInto(it)
     }
 
-    override fun pingResp() = bytes { Mqtt5Empty.PingResp.encodeInto(it) }
+    override fun pingResp() = bytes { Mqtt5PingKind.PingResp.encodeInto(it) }
 
     override fun unsubAck(id: Int) =
         bytes {
-            com.ditchoom.mqtt.v5
-                .Mqtt5UnsubAck(PacketId.of(id), listOf(com.ditchoom.mqtt.v5.ReasonCode.Success))
+            Mqtt5UnsubAck(PacketId.of(id), AckProperties.None, listOf(com.ditchoom.mqtt.v5.ReasonCode.Success))
                 .encodeInto(it)
         }
 
-    override fun pingReq() = bytes { Mqtt5Empty.PingReq.encodeInto(it) }
+    override fun pingReq() = bytes { Mqtt5PingKind.PingReq.encodeInto(it) }
 
-    override fun disconnect(reason: DisconnectReason) = bytes { Mqtt5Disconnect(reason).encodeInto(it) }
+    override fun disconnect(reason: DisconnectReason) =
+        bytes {
+            Mqtt5Disconnect(reason, com.ditchoom.mqtt.wire.DisconnectProperties.None).encodeInto(it)
+        }
 
     override fun publishBody(
         topic: String,

@@ -78,6 +78,9 @@ kotlin {
             implementation(libs.network.monitor)
         }
         jvmTest.dependencies {
+            // The hand-written codecs, the allocation gates' baseline (compiled test classes of the model modules).
+            implementation(project(mapOf("path" to ":mqtt-v311", "configuration" to "referenceClasses")))
+            implementation(project(mapOf("path" to ":mqtt-v5", "configuration" to "referenceClasses")))
             implementation(libs.lincheck)
             implementation(libs.socket.sansio)
         }

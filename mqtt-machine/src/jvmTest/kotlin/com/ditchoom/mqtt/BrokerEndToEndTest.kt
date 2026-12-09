@@ -6,11 +6,11 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.sansio.transport
+import com.ditchoom.socket.transport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -79,7 +79,7 @@ class BrokerEndToEndTest {
                 while (!mqtt.delivery({ true }, { _, _ -> false })) kotlinx.coroutines.delay(10)
                 mqtt.close()
                 val closed = running.await()
-                assertSame(End.ByUs.Finished, closed.last)
+                assertSame(End.WeFinished, closed.last)
                 receiving.join()
                 watching.cancel()
                 println("E2E $version against ${broker.first}:${broker.second}: OK ($got)")

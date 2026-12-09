@@ -41,12 +41,12 @@ import com.ditchoom.mqtt.v5.ReceiveMaximum
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscribeProperties
 import com.ditchoom.mqtt.v5.SubscriptionOptions
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -317,7 +317,7 @@ internal class RecordingInbound : Inbound {
 internal class Recorded {
     val milestones = ArrayList<MqttOutcome>()
     var settled: MqttOutcome? = null
-    var ended: End<*>? = null
+    var ended: Failure? = null
 }
 
 internal class RecPublish(
@@ -330,11 +330,11 @@ internal class RecPublish(
         rec.milestones += outcome
     }
 
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         rec.settled = MqttOutcome.of(outcome)
     }
 
-    override fun ended(end: End<*>) {
+    override fun ended(end: Failure) {
         rec.ended = end
     }
 }
@@ -344,11 +344,11 @@ internal class RecList(
     body: ListBody,
     val rec: Recorded = Recorded(),
 ) : ListOp(m, body) {
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         rec.settled = MqttOutcome.of(outcome)
     }
 
-    override fun ended(end: End<*>) {
+    override fun ended(end: Failure) {
         rec.ended = end
     }
 }
@@ -357,11 +357,11 @@ internal class RecDisconnect(
     m: MqttMachines<*>,
     val rec: Recorded = Recorded(),
 ) : DisconnectOp(m) {
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         rec.settled = MqttOutcome.of(outcome)
     }
 
-    override fun ended(end: End<*>) {
+    override fun ended(end: Failure) {
         rec.ended = end
     }
 }

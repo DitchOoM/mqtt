@@ -1,16 +1,21 @@
 package com.ditchoom.mqtt.machine
 
+import com.ditchoom.mqtt.ConnectRefused
+import com.ditchoom.mqtt.MalformedPacket
+import com.ditchoom.mqtt.ReceiveMaximumExceeded
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Limit
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Mark
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
 import kotlin.test.Test
@@ -43,7 +48,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
 
     private fun q2(id: Int) = Delivery.exactlyOnce(PacketId.of(id))
 
-    private fun Rig<C>.verdict(): End<C> = machines.verdict(End.ByUs.Reset(ResetCode(0)))
+    private fun Rig<C>.verdict(): Failure = machines.verdict(End.WeReset(EndCode.None))
 
     // ── connect ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -64,8 +69,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.open()
         r.link.advance(15.seconds.inWholeNanoseconds)
         assertTrue(r.link.isEnded)
-        val end = assertIs<End.Failed.Bound.Deadline>(r.verdict())
-        assertEquals(MqttFrameKinds.ConnAck, end.which)
+        assertEquals(LossKind.IdleTimeout, assertIs<End.Lost>(r.verdict()).why)
     }
 
     @Test
@@ -74,8 +78,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.open()
         r.link.feed(proto.refusedConnAck())
         assertTrue(r.link.isEnded)
-        val end = assertIs<End.Failed.Link.Refused>(r.verdict())
-        assertIs<ConnectRefused<*>>(end.detail)
+        assertIs<ConnectRefused>(r.verdict())
     }
 
     // ── outbound ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -149,7 +152,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.submit(op)
         assertEquals(proto.disconnect(r.wire.normal).hex(), r.link.writtenHex().substringBefore("|"))
         assertEquals(MqttOutcome.WRITTEN, op.rec.settled?.kind)
-        assertIs<End.ByUs.Finished>(r.verdict())
+        assertIs<End.WeFinished>(r.verdict())
         // Later turns before the link ends write nothing and do not ask the outlet for room (the kit fails the test if so).
         r.link.flush()
         assertEquals("", r.link.writtenHex())
@@ -326,7 +329,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         assertEquals(proto.pingReq().hex(), r.written())
         r.link.advance(10.seconds.inWholeNanoseconds)
         assertTrue(r.link.isEnded)
-        assertEquals(MqttFrameKinds.PingResp, assertIs<End.Failed.Bound.Deadline>(r.verdict()).which)
+        assertEquals(LossKind.KeepAliveUnanswered, assertIs<End.Lost>(r.verdict()).why)
     }
 
     // ── ends ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -339,7 +342,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         whole.setLimit(whole.position() + 3)
         r.link.feed(whole, Mark.Finished)
         r.link.lose()
-        val end = assertIs<End.Failed.Protocol.Truncated>(r.verdict())
+        val end = assertIs<End.Truncated>(r.verdict())
         assertEquals(3L, end.receivedBytes)
         assertTrue(end.expectedBytes > 3)
     }
@@ -349,10 +352,8 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         val r = Rig(proto)
         r.live()
         r.link.finish()
-        r.link.end(End.ByPeer.Finished(Unit, com.ditchoom.sansio.PeerReason.None, com.ditchoom.sansio.Fields.Empty))
-        assertIs<End.Failed.Link.Lost>(
-            r.machines.verdict(End.ByPeer.Finished(Unit, com.ditchoom.sansio.PeerReason.None, com.ditchoom.sansio.Fields.Empty)),
-        )
+        r.link.end(End.PeerFinished)
+        assertIs<End.Lost>(r.machines.verdict(End.PeerFinished))
     }
 }
 
@@ -381,7 +382,7 @@ class Mqtt311MachineTest : MachineFlowTests<Unit>(V311) {
         assertTrue(!r.link.isEnded)
         r.link.feed(V311.publish(Delivery.atLeastOnce(PacketId.of(3)), "t/a", "3"))
         assertTrue(r.link.isEnded)
-        val end = assertIs<End.Failed.Bound.Overrun>(r.machines.verdict(End.ByUs.Reset(ResetCode(0))))
+        val end = assertIs<End.Overrun>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(Limit.HeldBytes, end.which)
     }
 }
@@ -422,7 +423,7 @@ class Mqtt5MachineTest : MachineFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>
         r.link.feed(V5.publish(Delivery.atLeastOnce(PacketId.of(2)), "t/a", "2"))
         assertEquals(V5.disconnect(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded).hex(), r.written())
         assertTrue(r.link.isEnded)
-        val end = assertIs<End.Failed.Protocol.Violation<*>>(r.machines.verdict(End.ByUs.Reset(ResetCode(0))))
+        val end = assertIs<ReceiveMaximumExceeded>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded, end.code)
         r.inbound.ordered.forEach { r.machines.settle(it.first, Settlement.Done) }
     }
@@ -432,7 +433,7 @@ class Mqtt5MachineTest : MachineFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>
         val r = Rig(V5)
         r.live()
         r.link.feed(V5.disconnect(com.ditchoom.mqtt.v5.ReasonCode.ServerShuttingDown))
-        val end = assertIs<End.ByPeer.Finished<*>>(r.machines.verdict(End.ByUs.Reset(ResetCode(0))))
+        val end = assertIs<End.PeerClosed>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(com.ditchoom.mqtt.v5.ReasonCode.ServerShuttingDown, end.code)
     }
 
@@ -447,8 +448,7 @@ class Mqtt5MachineTest : MachineFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>
             },
         )
         assertEquals(V5.disconnect(com.ditchoom.mqtt.v5.ReasonCode.MalformedPacket).hex(), r.written())
-        val end = assertIs<End.Failed.Protocol.Violation<*>>(r.machines.verdict(End.ByUs.Reset(ResetCode(0))))
+        val end = assertIs<MalformedPacket>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(com.ditchoom.mqtt.v5.ReasonCode.MalformedPacket, end.code)
-        assertIs<Malformed>(end.detail)
     }
 }

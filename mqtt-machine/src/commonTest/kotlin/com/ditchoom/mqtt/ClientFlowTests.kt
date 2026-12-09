@@ -12,7 +12,7 @@ import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.machine.Proto
 import com.ditchoom.mqtt.machine.V311
 import com.ditchoom.mqtt.machine.V5
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.call.StreamState
@@ -110,7 +110,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             assertTrue(r.packets().last().startsWith("e0"), "DISCONNECT expected")
             r.link.finish() // the broker closes the connection after our DISCONNECT
             r.step()
-            assertIs<PublishFailure.Closed>(answer().fold({ it }, { it }))
+            assertSame(End.WeFinished, answer().fold({ error("published: $it") }, { it }))
             assertIs<SessionState.Closed>(r.mqtt.state.value)
         }
 
@@ -355,8 +355,8 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             assertTrue(r.packets().single().startsWith("e0"))
             r.link.finish()
             r.step()
-            assertSame(End.ByUs.Finished, r.closed?.last)
-            assertSame(End.ByUs.Finished, assertIs<StreamState.Ended<*>>(sub.state.value).end)
+            assertSame(End.WeFinished, r.closed?.last)
+            assertSame(End.WeFinished, assertIs<StreamState.Ended>(sub.state.value).end)
         }
 
     @Test
@@ -369,7 +369,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.step()
             val unsub = r.packets().single()
             assertEquals("a2", unsub.substring(0, 2))
-            assertIs<StreamState.Ended<*>>(sub.state.value)
+            assertIs<StreamState.Ended>(sub.state.value)
             r.feed(proto.unsubAck(r.listId(unsub)))
             assertEquals(Unit, answer().fold({ it }, { it }))
             r.publishIn(q1(8), "t", "late")

@@ -50,7 +50,7 @@ internal class ClientRig<C : Any>(
                 settings,
             )
         }
-    var closed: SessionClosed<Any?>? = null
+    var closed: SessionClosed? = null
     lateinit var link: MachineHarness
 
     fun step() = scope.testScheduler.runCurrent()
@@ -113,7 +113,7 @@ internal class ClientRig<C : Any>(
     }
 
     /** Subscribes to [request] and answers its SUBACK granting it. */
-    suspend fun subscribed(request: MqttSubscribe): MqttSubscription<Any?> {
+    suspend fun subscribed(request: MqttSubscribe): MqttSubscription {
         val answer = scope.backgroundScope.launchAnswer { mqtt.subscribe(request) }
         step()
         val sub = packets().single()

@@ -73,6 +73,9 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.sans.io.testkit)
             implementation(libs.kotlinx.coroutines.test)
+            // withNetworkMonitor(): a network change redials at once instead of waiting out the backoff.
+            implementation(libs.socket.network)
+            implementation(libs.network.monitor)
         }
         jvmTest.dependencies {
             implementation(libs.lincheck)

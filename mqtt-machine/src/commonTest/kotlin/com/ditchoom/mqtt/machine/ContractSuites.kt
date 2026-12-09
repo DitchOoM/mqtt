@@ -3,13 +3,23 @@
 package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.ConnectRefused
+import com.ditchoom.mqtt.ConnectRefusedForNow
+import com.ditchoom.mqtt.MalformedPacket
+import com.ditchoom.mqtt.PublishRefused
+import com.ditchoom.mqtt.ReceiveMaximumExceeded
+import com.ditchoom.mqtt.SessionDiscarded
+import com.ditchoom.mqtt.SubscribeRefused
+import com.ditchoom.mqtt.UnexpectedPacket
+import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.sansio.End
+import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
@@ -60,21 +70,18 @@ abstract class MqttContractSuite<C : Any> internal constructor(
             }
         }
 
-    /** Every failure the client hands out: its publish and subscribe leaves, and sans-io's HandlerFailed. */
+    /** Every failure leaf the client produces: MQTT's rejections, unavailabilities and the violations that end a link. */
     override val failures: Failures
         get() =
             Failures.of(
-                com.ditchoom.mqtt.PublishFailure
-                    .Refused(com.ditchoom.mqtt.v5.ReasonCode.UnspecifiedError),
-                com.ditchoom.mqtt.PublishFailure.SessionDiscarded,
-                com.ditchoom.mqtt.PublishFailure
-                    .Closed(End.ByUs.Finished),
-                com.ditchoom.mqtt.SubscribeFailure
-                    .Refused(com.ditchoom.mqtt.v5.ReasonCode.UnspecifiedError),
-                com.ditchoom.mqtt.SubscribeFailure
-                    .Closed(End.ByUs.Finished),
-                com.ditchoom.sansio.call
-                    .HandlerFailed(IllegalStateException("handler")),
+                PublishRefused(ReasonCode.UnspecifiedError),
+                SubscribeRefused(ReasonCode.UnspecifiedError),
+                ConnectRefused(ReasonCode.NotAuthorized),
+                SessionDiscarded,
+                ConnectRefusedForNow(ReasonCode.ServerBusy),
+                MalformedPacket(DecodeFailure.ReservedPacketType(0)),
+                UnexpectedPacket(PacketType.PingReq),
+                ReceiveMaximumExceeded(16),
             )
 
     override val oversizedHeader: ReadBuffer
@@ -120,7 +127,7 @@ abstract class MqttContractSuite<C : Any> internal constructor(
             ): Next = driven.onFlush(out, now)
 
             override fun onEnd(
-                end: End<*>,
+                end: Failure,
                 now: Nanos,
             ) {
                 driven.onEnd(end, now)

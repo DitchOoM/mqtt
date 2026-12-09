@@ -1,6 +1,6 @@
 package com.ditchoom.mqtt
 
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -32,7 +32,7 @@ class HandoffModel {
     suspend fun take(): Int = h.take() ?: -1
 
     @Operation(nonParallelGroup = "producer")
-    fun end() = h.end(End.ByUs.Finished)
+    fun end() = h.end(End.WeFinished)
 }
 
 /** Control: a park that publishes its waiter and never looks again. */

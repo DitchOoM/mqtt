@@ -4,7 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.machine.InboundView
 import com.ditchoom.mqtt.v311.Mqtt311Connect
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.StreamState
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -52,7 +52,7 @@ class RouteEndModel {
 
     /** The caller leaving: the route ends from the caller's thread. */
     @Operation(nonParallelGroup = "caller")
-    fun leave() = route.end(End.ByUs.Finished)
+    fun leave() = route.end(End.WeFinished)
 
     @Validate
     fun noneStranded() {
@@ -60,8 +60,7 @@ class RouteEndModel {
     }
 
     private companion object {
-        @Suppress("UNCHECKED_CAST")
-        fun route(core: ClientCore<*>): Route<Any?> = Route(core as ClientCore<Any?>, MqttSubscribe("t", QoS.AtMostOnce), 4)
+        fun route(core: ClientCore<*>): Route = Route(core, MqttSubscribe("t", QoS.AtMostOnce), 4)
     }
 }
 

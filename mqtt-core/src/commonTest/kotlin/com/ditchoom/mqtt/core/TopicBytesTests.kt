@@ -211,9 +211,9 @@ class TopicBytesTests {
         var kept: LentTopicName? = null
         TopicName.lend(frame, 0, 9, { error("valid") }) { kept = it }
         val stale = kept!!
-        assertFailsWith<IllegalStateException> { stale.utf8Length }
-        assertFailsWith<IllegalStateException> { stale.matches(TopicFilter.of("#")) }
-        assertFailsWith<IllegalStateException> { stale.owned() }
+        assertFailsWith<LentTopicAfterScope> { stale.utf8Length }
+        assertFailsWith<LentTopicAfterScope> { stale.matches(TopicFilter.of("#")) }
+        assertFailsWith<LentTopicAfterScope> { stale.owned() }
     }
 
     @Test

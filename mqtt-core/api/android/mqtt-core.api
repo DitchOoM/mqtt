@@ -308,24 +308,64 @@ public final class com/ditchoom/mqtt/core/KeepAlive$Companion {
 	public final fun unchecked-55AjkzU (I)I
 }
 
+public final class com/ditchoom/mqtt/core/LentTopicAfterScope : java/lang/IllegalStateException {
+	public fun <init> ()V
+	public fun getMessage ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/core/LentTopicName {
-	public static final synthetic fun box-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/core/LentTopicName;
-	public static fun constructor-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/ReadBuffer;
-	public static final fun contentEquals-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/TopicName;)Z
+	public static final field Companion Lcom/ditchoom/mqtt/core/LentTopicName$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/core/LentTopicName;
+	public static fun constructor-impl (J)J
+	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/core/TopicName;)Z
 	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/ReadBuffer;)Z
-	public static final fun getUtf8Length-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
-	public static final fun hash-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public static final fun getUtf8Length-impl (J)I
+	public static final fun hash-impl (J)I
 	public fun hashCode ()I
-	public static fun hashCode-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
-	public static final fun matches-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/TopicFilter;)Z
-	public static final fun owned-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/core/TopicName;
-	public static final fun startsWith-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/Topic;)Z
-	public static final fun toCharSequence-impl (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/CharSequence;
+	public static fun hashCode-impl (J)I
+	public static final fun matches-impl (JLcom/ditchoom/mqtt/core/TopicFilter;)Z
+	public static final fun owned-impl (J)Lcom/ditchoom/mqtt/core/TopicName;
+	public static final fun startsWith-impl (JLcom/ditchoom/mqtt/core/Topic;)Z
 	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Lcom/ditchoom/buffer/ReadBuffer;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/mqtt/core/LentTopicName$Companion {
+	public final fun close-VeSG1Io (J)V
+	public final fun end-VeSG1Io (J)V
+	public final fun lend-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
+	public final fun open-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
+}
+
+public final class com/ditchoom/mqtt/core/LentTopics {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/core/LentTopics;
+	public final fun end (J)V
+	public final fun indexOf (J)I
+	public final fun isOpen (J)Z
+	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;II)J
+	public final fun openCount ()I
+	public final fun read (JLkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun slot (J)Lcom/ditchoom/mqtt/core/LentTopics$Slot;
+}
+
+public final class com/ditchoom/mqtt/core/LentTopics$Slot {
+	public fun <init> (I)V
+	public final fun getAt ()I
+	public final fun getBelow ()I
+	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getIndex ()I
+	public final fun getLast ()J
+	public final fun getLength ()I
+	public final fun getOpen ()J
+	public final fun setAt (I)V
+	public final fun setBelow (I)V
+	public final fun setBytes (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun setLast (J)V
+	public final fun setLength (I)V
+	public final fun setOpen (J)V
 }
 
 public abstract interface annotation class com/ditchoom/mqtt/core/MqttCodecInternals : java/lang/annotation/Annotation {
@@ -489,6 +529,9 @@ public final class com/ditchoom/mqtt/core/TextProblem : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/mqtt/core/TextProblem;
 }
 
+public final class com/ditchoom/mqtt/core/TooManyLentTopics : java/lang/IllegalStateException {
+}
+
 public abstract interface class com/ditchoom/mqtt/core/Topic {
 	public abstract fun getUtf8Length ()I
 	public abstract fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
@@ -517,7 +560,7 @@ public final class com/ditchoom/mqtt/core/TopicFilter : com/ditchoom/mqtt/core/T
 	public fun hashCode ()I
 	public final fun isShared ()Z
 	public final fun matches (Lcom/ditchoom/mqtt/core/TopicName;)Z
-	public final fun matches-VeSG1Io (Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public final fun matches-VeSG1Io (J)Z
 	public final fun matchesValidated (Lcom/ditchoom/buffer/ReadBuffer;II)Z
 	public final fun sharedFilterBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z

@@ -529,6 +529,13 @@ final class com.ditchoom.mqtt.core/InvalidTopicException : kotlin/IllegalArgumen
         final fun <get-problem>(): com.ditchoom.mqtt.core/TopicProblem // com.ditchoom.mqtt.core/InvalidTopicException.problem.<get-problem>|<get-problem>(){}[0]
 }
 
+final class com.ditchoom.mqtt.core/LentTopicAfterScope : kotlin/IllegalStateException { // com.ditchoom.mqtt.core/LentTopicAfterScope|null[0]
+    constructor <init>() // com.ditchoom.mqtt.core/LentTopicAfterScope.<init>|<init>(){}[0]
+
+    final val message // com.ditchoom.mqtt.core/LentTopicAfterScope.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt.core/LentTopicAfterScope.message.<get-message>|<get-message>(){}[0]
+}
+
 final class com.ditchoom.mqtt.core/MqttDecodeException : kotlin/RuntimeException { // com.ditchoom.mqtt.core/MqttDecodeException|null[0]
     constructor <init>(com.ditchoom.mqtt.core/DecodeFailure) // com.ditchoom.mqtt.core/MqttDecodeException.<init>|<init>(com.ditchoom.mqtt.core.DecodeFailure){}[0]
 
@@ -555,6 +562,8 @@ final class com.ditchoom.mqtt.core/PacketIdOutOfRange : kotlin/IllegalArgumentEx
     final val value // com.ditchoom.mqtt.core/PacketIdOutOfRange.value|{}value[0]
         final fun <get-value>(): kotlin/Int // com.ditchoom.mqtt.core/PacketIdOutOfRange.value.<get-value>|<get-value>(){}[0]
 }
+
+final class com.ditchoom.mqtt.core/TooManyLentTopics : kotlin/IllegalStateException // com.ditchoom.mqtt.core/TooManyLentTopics|null[0]
 
 final class com.ditchoom.mqtt.core/TopicFilter : com.ditchoom.mqtt.core/Topic { // com.ditchoom.mqtt.core/TopicFilter|null[0]
     final val isShared // com.ditchoom.mqtt.core/TopicFilter.isShared|{}isShared[0]
@@ -701,7 +710,7 @@ final value class com.ditchoom.mqtt.core/KeepAlive { // com.ditchoom.mqtt.core/K
 }
 
 final value class com.ditchoom.mqtt.core/LentTopicName { // com.ditchoom.mqtt.core/LentTopicName|null[0]
-    constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.core/LentTopicName.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.mqtt.core/LentTopicName.<init>|<init>(kotlin.Long){}[0]
 
     final val utf8Length // com.ditchoom.mqtt.core/LentTopicName.utf8Length|{}utf8Length[0]
         final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
@@ -713,8 +722,14 @@ final value class com.ditchoom.mqtt.core/LentTopicName { // com.ditchoom.mqtt.co
     final fun matches(com.ditchoom.mqtt.core/TopicFilter): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.matches|matches(com.ditchoom.mqtt.core.TopicFilter){}[0]
     final fun owned(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt.core/LentTopicName.owned|owned(){}[0]
     final fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]
-    final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.core/LentTopicName.toCharSequence|toCharSequence(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.core/LentTopicName.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.core/LentTopicName.Companion|null[0]
+        final fun close(com.ditchoom.mqtt.core/LentTopicName) // com.ditchoom.mqtt.core/LentTopicName.Companion.close|close(com.ditchoom.mqtt.core.LentTopicName){}[0]
+        final fun end(com.ditchoom.mqtt.core/LentTopicName) // com.ditchoom.mqtt.core/LentTopicName.Companion.end|end(com.ditchoom.mqtt.core.LentTopicName){}[0]
+        final fun lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun open(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.open|open(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    }
 }
 
 final value class com.ditchoom.mqtt.core/PacketId { // com.ditchoom.mqtt.core/PacketId|null[0]
@@ -728,6 +743,42 @@ final value class com.ditchoom.mqtt.core/PacketId { // com.ditchoom.mqtt.core/Pa
     final object Companion { // com.ditchoom.mqtt.core/PacketId.Companion|null[0]
         final fun of(kotlin/Int): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.core/PacketId.Companion.of|of(kotlin.Int){}[0]
         final fun unchecked(kotlin/Int): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.core/PacketId.Companion.unchecked|unchecked(kotlin.Int){}[0]
+    }
+}
+
+final object com.ditchoom.mqtt.core/LentTopics { // com.ditchoom.mqtt.core/LentTopics|null[0]
+    final fun end(kotlin/Long) // com.ditchoom.mqtt.core/LentTopics.end|end(kotlin.Long){}[0]
+    final fun indexOf(kotlin/Long): kotlin/Int // com.ditchoom.mqtt.core/LentTopics.indexOf|indexOf(kotlin.Long){}[0]
+    final fun isOpen(kotlin/Long): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopics.isOpen|isOpen(kotlin.Long){}[0]
+    final fun lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Long // com.ditchoom.mqtt.core/LentTopics.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun openCount(): kotlin/Int // com.ditchoom.mqtt.core/LentTopics.openCount|openCount(){}[0]
+    final fun slot(kotlin/Long): com.ditchoom.mqtt.core/LentTopics.Slot // com.ditchoom.mqtt.core/LentTopics.slot|slot(kotlin.Long){}[0]
+    final inline fun <#A1: kotlin/Any?> read(kotlin/Long, kotlin/Function1<com.ditchoom.mqtt.core/LentTopics.Slot, #A1>): #A1 // com.ditchoom.mqtt.core/LentTopics.read|read(kotlin.Long;kotlin.Function1<com.ditchoom.mqtt.core.LentTopics.Slot,0:0>){0§<kotlin.Any?>}[0]
+
+    final class Slot { // com.ditchoom.mqtt.core/LentTopics.Slot|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.mqtt.core/LentTopics.Slot.<init>|<init>(kotlin.Int){}[0]
+
+        final val index // com.ditchoom.mqtt.core/LentTopics.Slot.index|{}index[0]
+            final fun <get-index>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopics.Slot.index.<get-index>|<get-index>(){}[0]
+
+        final var at // com.ditchoom.mqtt.core/LentTopics.Slot.at|{}at[0]
+            final fun <get-at>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopics.Slot.at.<get-at>|<get-at>(){}[0]
+            final fun <set-at>(kotlin/Int) // com.ditchoom.mqtt.core/LentTopics.Slot.at.<set-at>|<set-at>(kotlin.Int){}[0]
+        final var below // com.ditchoom.mqtt.core/LentTopics.Slot.below|{}below[0]
+            final fun <get-below>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopics.Slot.below.<get-below>|<get-below>(){}[0]
+            final fun <set-below>(kotlin/Int) // com.ditchoom.mqtt.core/LentTopics.Slot.below.<set-below>|<set-below>(kotlin.Int){}[0]
+        final var bytes // com.ditchoom.mqtt.core/LentTopics.Slot.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.core/LentTopics.Slot.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <set-bytes>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.core/LentTopics.Slot.bytes.<set-bytes>|<set-bytes>(com.ditchoom.buffer.ReadBuffer){}[0]
+        final var last // com.ditchoom.mqtt.core/LentTopics.Slot.last|{}last[0]
+            final fun <get-last>(): kotlin/Long // com.ditchoom.mqtt.core/LentTopics.Slot.last.<get-last>|<get-last>(){}[0]
+            final fun <set-last>(kotlin/Long) // com.ditchoom.mqtt.core/LentTopics.Slot.last.<set-last>|<set-last>(kotlin.Long){}[0]
+        final var length // com.ditchoom.mqtt.core/LentTopics.Slot.length|{}length[0]
+            final fun <get-length>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopics.Slot.length.<get-length>|<get-length>(){}[0]
+            final fun <set-length>(kotlin/Int) // com.ditchoom.mqtt.core/LentTopics.Slot.length.<set-length>|<set-length>(kotlin.Int){}[0]
+        final var open // com.ditchoom.mqtt.core/LentTopics.Slot.open|{}open[0]
+            final fun <get-open>(): kotlin/Long // com.ditchoom.mqtt.core/LentTopics.Slot.open.<get-open>|<get-open>(){}[0]
+            final fun <set-open>(kotlin/Long) // com.ditchoom.mqtt.core/LentTopics.Slot.open.<set-open>|<set-open>(kotlin.Long){}[0]
     }
 }
 

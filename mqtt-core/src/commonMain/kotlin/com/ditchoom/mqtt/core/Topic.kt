@@ -10,7 +10,6 @@ import com.ditchoom.buffer.utf8Size
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import kotlin.concurrent.Volatile
-import kotlin.jvm.JvmInline
 
 /** The topic was refused: [problem] says which rule its bytes broke. */
 class InvalidTopic(
@@ -100,9 +99,8 @@ class TopicName internal constructor(
          * Runs [block] with the name in the [length] bytes at [at] of [buffer], as a view of those bytes: nothing is
          * copied and nothing is allocated. Validated first; a refused name runs [invalid] instead.
          *
-         * The view is valid only inside [block]. This takes [buffer]'s position and limit window: inside, they bound the
-         * name; afterwards the position is at the limit (nothing remains), which is how a view kept past the block
-         * fails (IllegalStateException) instead of reading bytes that may be reused.
+         * The view is valid only inside [block]: every use of it afterwards, however it got out, throws
+         * [LentTopicAfterScope] (see [LentTopicName]). [buffer]'s position and limit are not touched.
          */
         inline fun <R> lend(
             buffer: ReadBuffer,
@@ -113,14 +111,11 @@ class TopicName internal constructor(
         ): R {
             val scan = TopicBytes.scan(buffer, at, length, filter = false)
             if (!TopicBytes.isValid(scan)) return invalid(TopicBytes.problem(scan))
-            val limit = buffer.limit()
-            buffer.setLimit(at + length)
-            buffer.position(at)
+            val lent = LentTopicName.lend(buffer, at, length)
             try {
-                return block(LentTopicName(buffer))
+                return block(lent)
             } finally {
-                buffer.setLimit(limit)
-                buffer.position(limit)
+                LentTopicName.end(lent)
             }
         }
 
@@ -215,61 +210,9 @@ class TopicFilter internal constructor(
     }
 }
 
-/** A received topic name as a view of the received bytes: no copy, no allocation, valid only inside [TopicName.lend]'s block. */
-@JvmInline
-value class LentTopicName
-    @PublishedApi
-    internal constructor(
-        private val view: ReadBuffer,
-    ) {
-        private fun live(): ReadBuffer {
-            check(view.remaining() > 0) { "a lent topic is valid only inside the block it was lent to" }
-            return view
-        }
-
-        val utf8Length: Int get() = live().remaining()
-
-        /** Whether [filter] matches this name (§4.7). */
-        fun matches(filter: TopicFilter): Boolean {
-            val v = live()
-            return TopicBytes.matches(filter.utf8, 0, filter.utf8Length, v, v.position(), v.remaining())
-        }
-
-        fun startsWith(prefix: Topic): Boolean {
-            val v = live()
-            return TopicBytes.startsWith(v, v.position(), v.remaining(), prefix.bytes(), 0, prefix.utf8Length)
-        }
-
-        /** The hash an owned [TopicName] of the same bytes has (one more pass). */
-        fun hash(): Int {
-            val v = live()
-            return TopicBytes.hashOf(v, v.position(), v.remaining())
-        }
-
-        fun contentEquals(other: TopicName): Boolean {
-            val v = live()
-            return v.remaining() == other.utf8Length && sameBytesAt(v, v.position(), other.utf8)
-        }
-
-        /** An owned copy that outlives the block. */
-        fun owned(): TopicName {
-            val v = live()
-            return TopicName.parse(v, v.position(), v.remaining()).fold({ it }, { error("validated when it was lent") })
-        }
-
-        /** The text, as a view of the lent bytes when all ASCII: valid only inside the block. Allocates the view or the string. */
-        fun toCharSequence(): CharSequence = toString()
-
-        override fun toString(): String {
-            val v = live()
-            val ascii = (v.position() until v.limit()).all { v[it] >= 0 }
-            return decodeAt(v, v.position(), v.remaining(), ascii)
-        }
-    }
-
 private const val SHARE = "\$share/"
 
-private fun Topic.bytes(): ReadBuffer =
+internal fun Topic.bytes(): ReadBuffer =
     when (this) {
         is TopicName -> utf8
         is TopicFilter -> utf8
@@ -345,7 +288,7 @@ private fun sameBytes(
 ): Boolean = sameBytesAt(a, 0, b)
 
 /** Whether [b] (from 0, its limit long) equals the bytes of [a] from [at]; [a]'s length is checked by the caller. */
-private fun sameBytesAt(
+internal fun sameBytesAt(
     a: ReadBuffer,
     at: Int,
     b: ReadBuffer,
@@ -360,7 +303,7 @@ private fun decode(
     ascii: Boolean,
 ): String = decodeAt(bytes, 0, length, ascii)
 
-private fun decodeAt(
+internal fun decodeAt(
     bytes: ReadBuffer,
     at: Int,
     length: Int,
@@ -371,6 +314,6 @@ private fun decodeAt(
         for (i in 0 until length) chars[i] = bytes[at + i].toInt().toChar()
         return chars.concatToString()
     }
-    // slice() starts at the buffer's position: 0 for an owned topic, the topic's first byte for a lent one.
-    return bytes.slice().readString(length, Charset.UTF8)
+    // A copy, so the source's position is never moved and the read starts at the topic's first byte.
+    return copyOf(bytes, at, length).readString(length, Charset.UTF8)
 }

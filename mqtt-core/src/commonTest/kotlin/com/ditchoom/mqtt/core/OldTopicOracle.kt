@@ -1,4 +1,4 @@
-package com.ditchoom.mqtt.controlpacket
+package com.ditchoom.mqtt.core
 
 import com.ditchoom.buffer.utf8Size
 

@@ -1,6 +1,5 @@
-package com.ditchoom.mqtt.controlpacket
+package com.ditchoom.mqtt.core
 
-import com.ditchoom.mqtt.ProtocolError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -19,10 +18,10 @@ class TopicTests {
             filter.matches(TopicName.of("sport/tennis/player1/score/wimbledon")),
         )
 
-        assertFailsWith(ProtocolError::class) {
+        assertFailsWith(InvalidTopicException::class) {
             TopicName.of("sport/tennis#")
         }
-        assertFailsWith(ProtocolError::class) {
+        assertFailsWith(InvalidTopicException::class) {
             TopicFilter.of("sport/tennis/#/ranking")
         }
     }
@@ -42,7 +41,7 @@ class TopicTests {
         assertFalse(filter.matches(TopicName.of("sport/tennis/player1/ranking")))
         assertNotNull(TopicFilter.of("+"))
         assertNotNull(TopicFilter.of("+/tennis/#"))
-        assertFailsWith(ProtocolError::class) {
+        assertFailsWith(InvalidTopicException::class) {
             TopicFilter.of("sport+")
         }
         assertNotNull(TopicFilter.of("sport/+/player1"))
@@ -56,10 +55,10 @@ class TopicTests {
 
     @Test
     fun topicNameRejectsWildcards() {
-        assertFailsWith(ProtocolError::class) { TopicName.of("sensors/+/data") }
-        assertFailsWith(ProtocolError::class) { TopicName.of("sensors/#") }
-        assertFailsWith(ProtocolError::class) { TopicName.of("+") }
-        assertFailsWith(ProtocolError::class) { TopicName.of("#") }
+        assertFailsWith(InvalidTopicException::class) { TopicName.of("sensors/+/data") }
+        assertFailsWith(InvalidTopicException::class) { TopicName.of("sensors/#") }
+        assertFailsWith(InvalidTopicException::class) { TopicName.of("+") }
+        assertFailsWith(InvalidTopicException::class) { TopicName.of("#") }
     }
 
     @Test

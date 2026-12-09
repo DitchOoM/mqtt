@@ -276,6 +276,18 @@ public final class com/ditchoom/mqtt/core/FramePeek {
 	public final synthetic fun unbox-impl ()J
 }
 
+public final class com/ditchoom/mqtt/core/InvalidTopic : com/ditchoom/outcome/Rejected {
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicProblem;)V
+	public final fun getProblem ()Lcom/ditchoom/mqtt/core/TopicProblem;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/core/InvalidTopicException : java/lang/IllegalArgumentException {
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicProblem;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getProblem ()Lcom/ditchoom/mqtt/core/TopicProblem;
+}
+
 public final class com/ditchoom/mqtt/core/KeepAlive {
 	public static final field Companion Lcom/ditchoom/mqtt/core/KeepAlive$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/core/KeepAlive;
@@ -294,6 +306,26 @@ public final class com/ditchoom/mqtt/core/KeepAlive$Companion {
 	public final fun getOff-hYn2MLg ()I
 	public final fun seconds-55AjkzU (I)I
 	public final fun unchecked-55AjkzU (I)I
+}
+
+public final class com/ditchoom/mqtt/core/LentTopicName {
+	public static final synthetic fun box-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/core/LentTopicName;
+	public static fun constructor-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/ReadBuffer;
+	public static final fun contentEquals-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/TopicName;)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public static final fun getUtf8Length-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
+	public static final fun hash-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
+	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
+	public static final fun matches-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/TopicFilter;)Z
+	public static final fun owned-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/core/TopicName;
+	public static final fun startsWith-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/Topic;)Z
+	public static final fun toCharSequence-impl (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/CharSequence;
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/buffer/ReadBuffer;
 }
 
 public abstract interface annotation class com/ditchoom/mqtt/core/MqttCodecInternals : java/lang/annotation/Annotation {
@@ -450,10 +482,84 @@ public final class com/ditchoom/mqtt/core/TextProblem : java/lang/Enum {
 	public static final field IllFormed Lcom/ditchoom/mqtt/core/TextProblem;
 	public static final field MisplacedWildcard Lcom/ditchoom/mqtt/core/TextProblem;
 	public static final field NullCharacter Lcom/ditchoom/mqtt/core/TextProblem;
+	public static final field TooLong Lcom/ditchoom/mqtt/core/TextProblem;
 	public static final field WildcardInTopicName Lcom/ditchoom/mqtt/core/TextProblem;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TextProblem;
 	public static fun values ()[Lcom/ditchoom/mqtt/core/TextProblem;
+}
+
+public abstract interface class com/ditchoom/mqtt/core/Topic {
+	public abstract fun getUtf8Length ()I
+	public abstract fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
+	public abstract fun toCharSequence ()Ljava/lang/CharSequence;
+	public abstract fun toString ()Ljava/lang/String;
+	public abstract fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
+}
+
+public final class com/ditchoom/mqtt/core/TopicBytes {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/core/TopicBytes;
+	public static final field MAX_BYTES I
+	public final fun ascii (J)Z
+	public final fun hash (J)I
+	public final fun hashOf (Lcom/ditchoom/buffer/ReadBuffer;II)I
+	public final fun isValid (J)Z
+	public final fun matches (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun problem (J)Lcom/ditchoom/mqtt/core/TopicProblem;
+	public final fun scan (Lcom/ditchoom/buffer/ReadBuffer;IIZ)J
+	public final fun startsWith (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
+}
+
+public final class com/ditchoom/mqtt/core/TopicFilter : com/ditchoom/mqtt/core/Topic {
+	public static final field Companion Lcom/ditchoom/mqtt/core/TopicFilter$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getUtf8Length ()I
+	public fun hashCode ()I
+	public final fun isShared ()Z
+	public final fun matches (Lcom/ditchoom/mqtt/core/TopicName;)Z
+	public final fun matches-VeSG1Io (Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public final fun matchesValidated (Lcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun sharedFilterBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
+	public fun toCharSequence ()Ljava/lang/CharSequence;
+	public fun toString ()Ljava/lang/String;
+	public fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
+}
+
+public final class com/ditchoom/mqtt/core/TopicFilter$Companion {
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TopicFilter;
+	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun parse-lPfEYJk (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/mqtt/core/TopicName : com/ditchoom/mqtt/core/Topic {
+	public static final field Companion Lcom/ditchoom/mqtt/core/TopicName$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getUtf8Length ()I
+	public fun hashCode ()I
+	public fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
+	public fun toCharSequence ()Ljava/lang/CharSequence;
+	public fun toString ()Ljava/lang/String;
+	public fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
+}
+
+public final class com/ditchoom/mqtt/core/TopicName$Companion {
+	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;IILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TopicName;
+	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun parse-lPfEYJk (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/mqtt/core/TopicProblem : java/lang/Enum {
+	public static final field Empty Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static final field IllFormedUtf8 Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static final field MisplacedWildcard Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static final field NullCharacter Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static final field TooLong Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static final field WildcardInName Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static fun values ()[Lcom/ditchoom/mqtt/core/TopicProblem;
 }
 
 public abstract interface class com/ditchoom/mqtt/core/Truncation {

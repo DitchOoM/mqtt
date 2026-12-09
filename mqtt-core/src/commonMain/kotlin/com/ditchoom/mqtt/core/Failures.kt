@@ -51,6 +51,9 @@ enum class TextProblem {
 
     /** A topic name or filter of zero bytes where the spec needs at least one. */
     Empty,
+
+    /** A topic name or filter of more than 65535 bytes. */
+    TooLong,
 }
 
 /**

@@ -1,4 +1,4 @@
-package com.ditchoom.mqtt.controlpacket
+package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -8,8 +8,9 @@ import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.v5.Mqtt5Publish
-import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.core.LentTopicName
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,7 +55,7 @@ class TopicAllocationGateTest {
     private fun route(lent: LentTopicName): Int {
         var hits = 0
         val hash = lent.hash()
-        for (name in exact) if (name.hash == hash && lent.contentEquals(name)) hits++
+        for (name in exact) if (name.hashCode() == hash && lent.contentEquals(name)) hits++
         for (filter in wildcards) if (filter.matches(lent)) hits++
         return hits
     }

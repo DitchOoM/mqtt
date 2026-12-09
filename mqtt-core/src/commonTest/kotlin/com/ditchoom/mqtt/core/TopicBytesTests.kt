@@ -1,10 +1,9 @@
-package com.ditchoom.mqtt.controlpacket
+package com.ditchoom.mqtt.core
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.mqtt.ProtocolError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -37,7 +36,7 @@ class TopicBytesTests {
     fun malformedNamesAreRefusedWithTheRuleTheyBreak() {
         for (wild in listOf("a/+", "a/#", "+", "#", "a/b#", "+x", "a+")) {
             assertEquals(TopicProblem.WildcardInName, problemOfName(textBytes(wild)), wild)
-            assertFailsWith<ProtocolError>(wild) { TopicName.of(wild) }
+            assertFailsWith<InvalidTopicException>(wild) { TopicName.of(wild) }
         }
         assertEquals(TopicProblem.NullCharacter, problemOfName(bytesOf('a'.code, 0, 'b'.code)))
         assertEquals(TopicProblem.Empty, TopicName.parse("").fold({ null }, { (it as InvalidTopic).problem }))
@@ -77,8 +76,8 @@ class TopicBytesTests {
             assertEquals(TopicProblem.IllFormedUtf8, problemOfName(bytesOf(*withA)), withA.joinToString())
             assertEquals(TopicProblem.IllFormedUtf8, problemOfFilter(bytesOf(*bytes)), bytes.joinToString())
         }
-        assertFailsWith<ProtocolError> { TopicName.of("a\uD800") } // a lone surrogate has no UTF-8
-        assertFailsWith<ProtocolError> { TopicName.of("\uDC00a") }
+        assertFailsWith<InvalidTopicException> { TopicName.of("a\uD800") } // a lone surrogate has no UTF-8
+        assertFailsWith<InvalidTopicException> { TopicName.of("\uDC00a") }
         assertEquals("a/é/日/😀", TopicName.of("a/é/日/😀").toString())
     }
 

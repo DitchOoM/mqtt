@@ -121,6 +121,7 @@ final enum class com.ditchoom.mqtt.core/TextProblem : kotlin/Enum<com.ditchoom.m
     enum entry IllFormed // com.ditchoom.mqtt.core/TextProblem.IllFormed|null[0]
     enum entry MisplacedWildcard // com.ditchoom.mqtt.core/TextProblem.MisplacedWildcard|null[0]
     enum entry NullCharacter // com.ditchoom.mqtt.core/TextProblem.NullCharacter|null[0]
+    enum entry TooLong // com.ditchoom.mqtt.core/TextProblem.TooLong|null[0]
     enum entry WildcardInTopicName // com.ditchoom.mqtt.core/TextProblem.WildcardInTopicName|null[0]
 
     final val entries // com.ditchoom.mqtt.core/TextProblem.entries|#static{}entries[0]
@@ -128,6 +129,21 @@ final enum class com.ditchoom.mqtt.core/TextProblem : kotlin/Enum<com.ditchoom.m
 
     final fun valueOf(kotlin/String): com.ditchoom.mqtt.core/TextProblem // com.ditchoom.mqtt.core/TextProblem.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.mqtt.core/TextProblem> // com.ditchoom.mqtt.core/TextProblem.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.mqtt.core/TopicProblem : kotlin/Enum<com.ditchoom.mqtt.core/TopicProblem> { // com.ditchoom.mqtt.core/TopicProblem|null[0]
+    enum entry Empty // com.ditchoom.mqtt.core/TopicProblem.Empty|null[0]
+    enum entry IllFormedUtf8 // com.ditchoom.mqtt.core/TopicProblem.IllFormedUtf8|null[0]
+    enum entry MisplacedWildcard // com.ditchoom.mqtt.core/TopicProblem.MisplacedWildcard|null[0]
+    enum entry NullCharacter // com.ditchoom.mqtt.core/TopicProblem.NullCharacter|null[0]
+    enum entry TooLong // com.ditchoom.mqtt.core/TopicProblem.TooLong|null[0]
+    enum entry WildcardInName // com.ditchoom.mqtt.core/TopicProblem.WildcardInName|null[0]
+
+    final val entries // com.ditchoom.mqtt.core/TopicProblem.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.core/TopicProblem> // com.ditchoom.mqtt.core/TopicProblem.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.mqtt.core/TopicProblem // com.ditchoom.mqtt.core/TopicProblem.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.mqtt.core/TopicProblem> // com.ditchoom.mqtt.core/TopicProblem.values|values#static(){}[0]
 }
 
 final enum class com.ditchoom.mqtt.core/WireField : kotlin/Enum<com.ditchoom.mqtt.core/WireField> { // com.ditchoom.mqtt.core/WireField|null[0]
@@ -433,6 +449,16 @@ sealed interface com.ditchoom.mqtt.core/EncodeRefusal { // com.ditchoom.mqtt.cor
     }
 }
 
+sealed interface com.ditchoom.mqtt.core/Topic { // com.ditchoom.mqtt.core/Topic|null[0]
+    abstract val utf8Length // com.ditchoom.mqtt.core/Topic.utf8Length|{}utf8Length[0]
+        abstract fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/Topic.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
+
+    abstract fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/Topic.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]
+    abstract fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.core/Topic.toCharSequence|toCharSequence(){}[0]
+    abstract fun toString(): kotlin/String // com.ditchoom.mqtt.core/Topic.toString|toString(){}[0]
+    abstract fun writeUtf8To(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.core/Topic.writeUtf8To|writeUtf8To(com.ditchoom.buffer.WriteBuffer){}[0]
+}
+
 sealed interface com.ditchoom.mqtt.core/Truncation { // com.ditchoom.mqtt.core/Truncation|null[0]
     abstract val receivedBytes // com.ditchoom.mqtt.core/Truncation.receivedBytes|{}receivedBytes[0]
         abstract fun <get-receivedBytes>(): kotlin/Int // com.ditchoom.mqtt.core/Truncation.receivedBytes.<get-receivedBytes>|<get-receivedBytes>(){}[0]
@@ -485,6 +511,24 @@ final class com.ditchoom.mqtt.core/BodyReader { // com.ditchoom.mqtt.core/BodyRe
     final fun vbi(com.ditchoom.mqtt.core/WireField): kotlin/Int // com.ditchoom.mqtt.core/BodyReader.vbi|vbi(com.ditchoom.mqtt.core.WireField){}[0]
 }
 
+final class com.ditchoom.mqtt.core/InvalidTopic : com.ditchoom.outcome/Rejected { // com.ditchoom.mqtt.core/InvalidTopic|null[0]
+    constructor <init>(com.ditchoom.mqtt.core/TopicProblem) // com.ditchoom.mqtt.core/InvalidTopic.<init>|<init>(com.ditchoom.mqtt.core.TopicProblem){}[0]
+
+    final val problem // com.ditchoom.mqtt.core/InvalidTopic.problem|{}problem[0]
+        final fun <get-problem>(): com.ditchoom.mqtt.core/TopicProblem // com.ditchoom.mqtt.core/InvalidTopic.problem.<get-problem>|<get-problem>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.core/InvalidTopic.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.core/InvalidTopicException : kotlin/IllegalArgumentException { // com.ditchoom.mqtt.core/InvalidTopicException|null[0]
+    constructor <init>(com.ditchoom.mqtt.core/TopicProblem) // com.ditchoom.mqtt.core/InvalidTopicException.<init>|<init>(com.ditchoom.mqtt.core.TopicProblem){}[0]
+
+    final val message // com.ditchoom.mqtt.core/InvalidTopicException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt.core/InvalidTopicException.message.<get-message>|<get-message>(){}[0]
+    final val problem // com.ditchoom.mqtt.core/InvalidTopicException.problem|{}problem[0]
+        final fun <get-problem>(): com.ditchoom.mqtt.core/TopicProblem // com.ditchoom.mqtt.core/InvalidTopicException.problem.<get-problem>|<get-problem>(){}[0]
+}
+
 final class com.ditchoom.mqtt.core/MqttDecodeException : kotlin/RuntimeException { // com.ditchoom.mqtt.core/MqttDecodeException|null[0]
     constructor <init>(com.ditchoom.mqtt.core/DecodeFailure) // com.ditchoom.mqtt.core/MqttDecodeException.<init>|<init>(com.ditchoom.mqtt.core.DecodeFailure){}[0]
 
@@ -510,6 +554,49 @@ final class com.ditchoom.mqtt.core/PacketIdOutOfRange : kotlin/IllegalArgumentEx
         final fun <get-message>(): kotlin/String // com.ditchoom.mqtt.core/PacketIdOutOfRange.message.<get-message>|<get-message>(){}[0]
     final val value // com.ditchoom.mqtt.core/PacketIdOutOfRange.value|{}value[0]
         final fun <get-value>(): kotlin/Int // com.ditchoom.mqtt.core/PacketIdOutOfRange.value.<get-value>|<get-value>(){}[0]
+}
+
+final class com.ditchoom.mqtt.core/TopicFilter : com.ditchoom.mqtt.core/Topic { // com.ditchoom.mqtt.core/TopicFilter|null[0]
+    final val isShared // com.ditchoom.mqtt.core/TopicFilter.isShared|{}isShared[0]
+        final fun <get-isShared>(): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.isShared.<get-isShared>|<get-isShared>(){}[0]
+    final val utf8Length // com.ditchoom.mqtt.core/TopicFilter.utf8Length|{}utf8Length[0]
+        final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/TopicFilter.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.core/TopicFilter.hashCode|hashCode(){}[0]
+    final fun matches(com.ditchoom.mqtt.core/LentTopicName): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.matches|matches(com.ditchoom.mqtt.core.LentTopicName){}[0]
+    final fun matches(com.ditchoom.mqtt.core/TopicName): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.matches|matches(com.ditchoom.mqtt.core.TopicName){}[0]
+    final fun matchesValidated(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.matchesValidated|matchesValidated(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun sharedFilterBytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.core/TopicFilter.sharedFilterBytes|sharedFilterBytes(){}[0]
+    final fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]
+    final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.core/TopicFilter.toCharSequence|toCharSequence(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.core/TopicFilter.toString|toString(){}[0]
+    final fun writeUtf8To(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.core/TopicFilter.writeUtf8To|writeUtf8To(com.ditchoom.buffer.WriteBuffer){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.core/TopicFilter.Companion|null[0]
+        final fun of(kotlin/String): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt.core/TopicFilter.Companion.of|of(kotlin.String){}[0]
+        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.core/TopicFilter> // com.ditchoom.mqtt.core/TopicFilter.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.core/TopicFilter> // com.ditchoom.mqtt.core/TopicFilter.Companion.parse|parse(kotlin.String){}[0]
+    }
+}
+
+final class com.ditchoom.mqtt.core/TopicName : com.ditchoom.mqtt.core/Topic { // com.ditchoom.mqtt.core/TopicName|null[0]
+    final val utf8Length // com.ditchoom.mqtt.core/TopicName.utf8Length|{}utf8Length[0]
+        final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/TopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.core/TopicName.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.core/TopicName.hashCode|hashCode(){}[0]
+    final fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/TopicName.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]
+    final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.core/TopicName.toCharSequence|toCharSequence(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.core/TopicName.toString|toString(){}[0]
+    final fun writeUtf8To(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.core/TopicName.writeUtf8To|writeUtf8To(com.ditchoom.buffer.WriteBuffer){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.core/TopicName.Companion|null[0]
+        final fun of(kotlin/String): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt.core/TopicName.Companion.of|of(kotlin.String){}[0]
+        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.core/TopicName> // com.ditchoom.mqtt.core/TopicName.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.core/TopicName> // com.ditchoom.mqtt.core/TopicName.Companion.parse|parse(kotlin.String){}[0]
+        final inline fun <#A2: kotlin/Any?> lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Function1<com.ditchoom.mqtt.core/TopicProblem, #A2>, kotlin/Function1<com.ditchoom.mqtt.core/LentTopicName, #A2>): #A2 // com.ditchoom.mqtt.core/TopicName.Companion.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Function1<com.ditchoom.mqtt.core.TopicProblem,0:0>;kotlin.Function1<com.ditchoom.mqtt.core.LentTopicName,0:0>){0§<kotlin.Any?>}[0]
+    }
 }
 
 final class com.ditchoom.mqtt.core/ValueOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.mqtt.core/ValueOutOfRange|null[0]
@@ -613,6 +700,23 @@ final value class com.ditchoom.mqtt.core/KeepAlive { // com.ditchoom.mqtt.core/K
     }
 }
 
+final value class com.ditchoom.mqtt.core/LentTopicName { // com.ditchoom.mqtt.core/LentTopicName|null[0]
+    constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.core/LentTopicName.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+    final val utf8Length // com.ditchoom.mqtt.core/LentTopicName.utf8Length|{}utf8Length[0]
+        final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
+
+    final fun contentEquals(com.ditchoom.mqtt.core/TopicName): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.contentEquals|contentEquals(com.ditchoom.mqtt.core.TopicName){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.equals|equals(kotlin.Any?){}[0]
+    final fun hash(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.hash|hash(){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.hashCode|hashCode(){}[0]
+    final fun matches(com.ditchoom.mqtt.core/TopicFilter): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.matches|matches(com.ditchoom.mqtt.core.TopicFilter){}[0]
+    final fun owned(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt.core/LentTopicName.owned|owned(){}[0]
+    final fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]
+    final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.core/LentTopicName.toCharSequence|toCharSequence(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.core/LentTopicName.toString|toString(){}[0]
+}
+
 final value class com.ditchoom.mqtt.core/PacketId { // com.ditchoom.mqtt.core/PacketId|null[0]
     final val value // com.ditchoom.mqtt.core/PacketId.value|{}value[0]
         final fun <get-value>(): kotlin/Int // com.ditchoom.mqtt.core/PacketId.value.<get-value>|<get-value>(){}[0]
@@ -653,6 +757,20 @@ final object com.ditchoom.mqtt.core/MqttText { // com.ditchoom.mqtt.core/MqttTex
     final fun write(com.ditchoom.buffer/WriteBuffer, kotlin/String, kotlin/Int) // com.ditchoom.mqtt.core/MqttText.write|write(com.ditchoom.buffer.WriteBuffer;kotlin.String;kotlin.Int){}[0]
     final fun writeBinary(com.ditchoom.buffer/WriteBuffer, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.core/MqttText.writeBinary|writeBinary(com.ditchoom.buffer.WriteBuffer;com.ditchoom.buffer.ReadBuffer){}[0]
     final fun writeBytes(com.ditchoom.buffer/WriteBuffer, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.core/MqttText.writeBytes|writeBytes(com.ditchoom.buffer.WriteBuffer;com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
+final object com.ditchoom.mqtt.core/TopicBytes { // com.ditchoom.mqtt.core/TopicBytes|null[0]
+    final const val MAX_BYTES // com.ditchoom.mqtt.core/TopicBytes.MAX_BYTES|{}MAX_BYTES[0]
+        final fun <get-MAX_BYTES>(): kotlin/Int // com.ditchoom.mqtt.core/TopicBytes.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
+
+    final fun ascii(kotlin/Long): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.ascii|ascii(kotlin.Long){}[0]
+    final fun hash(kotlin/Long): kotlin/Int // com.ditchoom.mqtt.core/TopicBytes.hash|hash(kotlin.Long){}[0]
+    final fun hashOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.mqtt.core/TopicBytes.hashOf|hashOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun isValid(kotlin/Long): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.isValid|isValid(kotlin.Long){}[0]
+    final fun matches(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.matches|matches(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun problem(kotlin/Long): com.ditchoom.mqtt.core/TopicProblem // com.ditchoom.mqtt.core/TopicBytes.problem|problem(kotlin.Long){}[0]
+    final fun scan(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Boolean): kotlin/Long // com.ditchoom.mqtt.core/TopicBytes.scan|scan(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Boolean){}[0]
+    final fun startsWith(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.startsWith|startsWith(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.mqtt.core/VariableByteInteger { // com.ditchoom.mqtt.core/VariableByteInteger|null[0]

@@ -40,6 +40,13 @@ object MqttText {
         field: WireField,
         kind: TextKind,
     ) {
+        if (kind != TextKind.Plain) {
+            // A topic is checked by the one scan the topic types use (UTF-8, U+0000, wildcards, length in one pass).
+            if (length == 0 && kind == TextKind.TopicName) return
+            val scan = TopicBytes.scan(input, start, length, filter = kind == TextKind.TopicFilter)
+            if (!TopicBytes.isValid(scan)) decodeFail(field, TopicBytes.problem(scan).asText())
+            return
+        }
         val end = start + length
         var i = start
         while (i < end) {
@@ -82,19 +89,6 @@ object MqttText {
                 if (bk and 0xC0 != 0x80) decodeFail(field, TextProblem.IllFormed)
             }
             i += need + 1
-        }
-        when (kind) {
-            TextKind.Plain -> Unit
-            TextKind.TopicName -> {
-                for (j in start until end) {
-                    val c = input[j].toInt()
-                    if (c == PLUS || c == HASH) decodeFail(field, TextProblem.WildcardInTopicName)
-                }
-            }
-            TextKind.TopicFilter -> {
-                if (length == 0) decodeFail(field, TextProblem.Empty)
-                checkFilterBytes(input, start, end) { decodeFail(field, TextProblem.MisplacedWildcard) }
-            }
         }
     }
 

@@ -62,6 +62,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(libs.buffer)
+            api(libs.outcome)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

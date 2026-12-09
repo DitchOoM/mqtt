@@ -31,6 +31,28 @@ value class LentTopicName
         /** Whether [filter] matches this name (§4.7). */
         fun matches(filter: TopicFilter): Boolean = LentTopics.read(lease) { filter.matchesValidated(it.bytes, it.at, it.length) }
 
+        /**
+         * Routes this name against [filters] in one pass: the lease is checked once around the whole pass, not once a filter.
+         * Writes the index of each matching filter to [hits] (at least `filters.size` long) and returns how many matched.
+         * Throws [LentTopicAfterScope] when the lease is over before, or by the time, the pass is done; [hits] is then to be discarded.
+         */
+        fun matchAll(
+            filters: Array<out TopicFilter>,
+            hits: IntArray,
+        ): Int {
+            require(hits.size >= filters.size) { "hits is shorter than filters" }
+            return LentTopics.read(lease) { it.matchAllInto(filters, hits) }
+        }
+
+        /** The same one-check pass for owned [names]: writes the index of each name equal to this one to [hits]; returns the count. */
+        fun equalAll(
+            names: Array<out TopicName>,
+            hits: IntArray,
+        ): Int {
+            require(hits.size >= names.size) { "hits is shorter than names" }
+            return LentTopics.read(lease) { it.equalAllInto(names, hits) }
+        }
+
         fun startsWith(prefix: Topic): Boolean =
             LentTopics.read(lease) { TopicBytes.startsWith(it.bytes, it.at, it.length, prefix.bytes(), 0, prefix.utf8Length) }
 
@@ -88,6 +110,29 @@ value class LentTopicName
             internal fun end(lent: LentTopicName) = LentTopics.end(lent.lease)
         }
     }
+
+/** The unchecked passes of [LentTopicName.matchAll] and [equalAll]: only inside [LeaseTable.read], which checks around them. */
+internal fun LeaseTable.Slot.matchAllInto(
+    filters: Array<out TopicFilter>,
+    hits: IntArray,
+): Int {
+    var n = 0
+    for (i in filters.indices) if (filters[i].matchesValidated(bytes, at, length)) hits[n++] = i
+    return n
+}
+
+internal fun LeaseTable.Slot.equalAllInto(
+    names: Array<out TopicName>,
+    hits: IntArray,
+): Int {
+    val hash = TopicBytes.hashOf(bytes, at, length)
+    var n = 0
+    for (i in names.indices) {
+        val name = names[i]
+        if (name.hashCode() == hash && length == name.utf8Length && sameBytesAt(bytes, at, name.utf8)) hits[n++] = i
+    }
+    return n
+}
 
 /**
  * What the process has lent now. A lease is a number: its slot's index in the low [INDEX_BITS] bits and, above them, the

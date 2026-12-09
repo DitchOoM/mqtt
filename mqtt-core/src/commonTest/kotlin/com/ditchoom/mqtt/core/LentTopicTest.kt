@@ -34,6 +34,8 @@ class LentTopicTest {
         assertFailsWith<LentTopicAfterScope> { stale.hash() }
         assertFailsWith<LentTopicAfterScope> { stale.contentEquals(other) }
         assertFailsWith<LentTopicAfterScope> { stale.owned() }
+        assertFailsWith<LentTopicAfterScope> { stale.matchAll(arrayOf(TopicFilter.of("#")), IntArray(1)) }
+        assertFailsWith<LentTopicAfterScope> { stale.equalAll(arrayOf(other), IntArray(1)) }
         assertEquals("LentTopicName(over)", stale.toString())
     }
 
@@ -137,6 +139,22 @@ class LentTopicTest {
             assertFailsWith<IllegalStateException> { LentTopics.read(lease) { error("the work's own failure") } }
         } finally {
             LentTopics.end(lease)
+        }
+    }
+
+    @Test
+    fun theBatchPassesAgreeWithTheSingleUses() {
+        val filters =
+            arrayOf(TopicFilter.of("sensors/+/temp"), TopicFilter.of("alerts/#"), TopicFilter.of("#"), TopicFilter.of("sensors/room1/temp"))
+        val names = arrayOf(TopicName.of("sensors/room2/temp"), TopicName.of("sensors/room1/temp"))
+        val bytes = frame("sensors/room1/temp")
+        TopicName.lend(bytes, 0, bytes.limit(), { error("valid") }) { lent ->
+            val hits = IntArray(filters.size)
+            val n = lent.matchAll(filters, hits)
+            assertEquals(filters.indices.filter { lent.matches(filters[it]) }, hits.take(n))
+            val named = IntArray(names.size)
+            val m = lent.equalAll(names, named)
+            assertEquals(listOf(1), named.take(m))
         }
     }
 }

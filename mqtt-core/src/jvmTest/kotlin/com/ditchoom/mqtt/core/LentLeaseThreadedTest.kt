@@ -21,7 +21,14 @@ class LentLeaseThreadedTest {
         return buffer
     }
 
-    private fun overlap(reused: String): Throwable {
+    private fun overlap(
+        reused: String,
+        use: (LeaseTable.Slot, () -> Unit) -> Any? = { slot, pause ->
+            val at = slot.at + slot.length - 1
+            pause()
+            slot.bytes[at] // the reused bytes, or past their end
+        },
+    ): Throwable {
         val old = frame("old/topic/aaaa/bbbb/cccc")
         val other = frame(reused)
         val lease = LentTopics.lend(old, 0, old.limit())
@@ -33,10 +40,10 @@ class LentLeaseThreadedTest {
                 outcome.set(
                     runCatching {
                         LentTopics.read(lease) { slot ->
-                            val at = slot.at + slot.length - 1
-                            inside.countDown()
-                            assertTrue(ended.await(10, TimeUnit.SECONDS))
-                            slot.bytes[at] // the reused bytes, or past their end
+                            use(slot) {
+                                inside.countDown()
+                                assertTrue(ended.await(10, TimeUnit.SECONDS))
+                            }
                         }
                     }.fold({ it }, { it }),
                 )
@@ -65,5 +72,19 @@ class LentLeaseThreadedTest {
     @Test
     fun aReaderPausedWhileTheBlockEndsAndTheSlotLendsShorterBytesThrowsNotAnIndexError() {
         assertTrue(overlap("zz") is LentTopicAfterScope)
+    }
+
+    /** A batch pass paused between its filters, the block ending and the slot lent again with other bytes: the whole pass is refused. */
+    @Test
+    fun aBatchPassPausedBetweenFiltersWhileTheSlotIsReusedThrowsAndItsHitsAreDiscarded() {
+        val filters = arrayOf(TopicFilter.of("old/#"), TopicFilter.of("z/#"), TopicFilter.of("#"))
+        val hits = IntArray(filters.size)
+        val outcome =
+            overlap("z/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz") { slot, pause ->
+                val first = slot.matchAllInto(arrayOf(filters[0]), hits)
+                pause()
+                first + slot.matchAllInto(filters, hits)
+            }
+        assertTrue(outcome is LentTopicAfterScope)
     }
 }

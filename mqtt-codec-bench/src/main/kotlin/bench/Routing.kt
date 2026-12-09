@@ -126,6 +126,21 @@ private fun oldRound(n: Int): Int {
     return hits
 }
 
+private val hitsExact = IntArray(newExact.size)
+private val hitsWild = IntArray(newWild.size)
+
+/** The batch route: one lease check around each pass over the subscriptions. */
+private fun batchRound(n: Int): Int {
+    var hits = 0
+    for (i in 0 until n) {
+        val input = frames[i % frames.size]
+        val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { error("frame") })
+        val head = Mqtt5Publish.head(input, frame)
+        hits += head.withTopic(input, { error("aliased") }) { lent -> lent.equalAll(newExact, hitsExact) + lent.matchAll(newWild, hitsWild) }
+    }
+    return hits
+}
+
 private fun newRound(n: Int): Int {
     var hits = 0
     for (i in 0 until n) {
@@ -153,9 +168,11 @@ fun main(args: Array<String>) {
     val old = Arm("old (String + tree)") { oldRound(it) }
     val new = Arm("new (lent bytes)") { newRound(it) }
     val oldAgain = Arm("old again (A/A)") { oldRound(it) }
+    val batch = Arm("new batch (1 check/pass)") { batchRound(it) }
     val expected = oldRound(frames.size * 10)
     check(expected == newRound(frames.size * 10)) { "old and new route differently: $expected vs ${newRound(frames.size * 10)}" }
-    val arms = listOf(old, new, oldAgain)
+    check(expected == batchRound(frames.size * 10)) { "batch routes differently" }
+    val arms = listOf(old, new, batch, oldAgain)
     repeat(4) { for (a in arms) sink += a.round(n) } // warm-up, all arms
     val cpu = arms.associateWith { ArrayList<Double>() }
     val bytes = arms.associateWith { ArrayList<Double>() }

@@ -352,6 +352,7 @@ public final class com/ditchoom/mqtt/core/LentTopicName {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/core/LentTopicName;
 	public static fun constructor-impl (J)J
 	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/core/TopicName;)Z
+	public static final fun equalAll-impl (J[Lcom/ditchoom/mqtt/core/TopicName;[I)I
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
@@ -359,6 +360,7 @@ public final class com/ditchoom/mqtt/core/LentTopicName {
 	public static final fun hash-impl (J)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
+	public static final fun matchAll-impl (J[Lcom/ditchoom/mqtt/core/TopicFilter;[I)I
 	public static final fun matches-impl (JLcom/ditchoom/mqtt/core/TopicFilter;)Z
 	public static final fun owned-impl (J)Lcom/ditchoom/mqtt/core/TopicName;
 	public static final fun startsWith-impl (JLcom/ditchoom/mqtt/core/Topic;)Z

@@ -53,6 +53,12 @@ class TopicAllocationGateTest {
         return out
     }
 
+    private val hitsExact = IntArray(exact.size)
+    private val hitsWild = IntArray(wildcards.size)
+
+    /** The batch route: one lease check around each pass over the subscriptions. */
+    private fun routeBatch(lent: LentTopicName): Int = lent.equalAll(exact, hitsExact) + lent.matchAll(wildcards, hitsWild)
+
     private fun route(lent: LentTopicName): Int {
         var hits = 0
         val hash = lent.hash()
@@ -89,6 +95,17 @@ class TopicAllocationGateTest {
     }
 
     @Test
+    fun decodeValidateAndBatchRouteALentTopicAllocatesNothing() {
+        gate("PUBLISH QoS1: decode + validate + batch route over 100 exact + 20 wildcard") { i ->
+            val input = frames[i % frames.size]
+            val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { fail() })
+            val head = Mqtt5Publish.head(input, frame)
+            sink += head.withTopic(input, { fail("aliased") }) { routeBatch(it) }
+        }
+        assertTrue(sink > 0)
+    }
+
+    @Test
     fun theRoutingAnswersAreWhatTheSubscriptionsSay() {
         val answers =
             frames.map { input ->
@@ -96,5 +113,12 @@ class TopicAllocationGateTest {
                 Mqtt5Publish.head(input, frame).withTopic(input, { fail("aliased") }) { route(it) }
             }
         assertEquals(listOf(1, 1, 1, 1, 0), answers)
+        assertEquals(
+            answers,
+            frames.map { input ->
+                val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { fail() })
+                Mqtt5Publish.head(input, frame).withTopic(input, { fail("aliased") }) { routeBatch(it) }
+            },
+        )
     }
 }

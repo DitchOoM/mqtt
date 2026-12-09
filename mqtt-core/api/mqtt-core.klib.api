@@ -718,9 +718,11 @@ final value class com.ditchoom.mqtt.core/LentTopicName { // com.ditchoom.mqtt.co
         final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
 
     final fun contentEquals(com.ditchoom.mqtt.core/TopicName): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.contentEquals|contentEquals(com.ditchoom.mqtt.core.TopicName){}[0]
+    final fun equalAll(kotlin/Array<out com.ditchoom.mqtt.core/TopicName>, kotlin/IntArray): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.equalAll|equalAll(kotlin.Array<out|com.ditchoom.mqtt.core.TopicName>;kotlin.IntArray){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.equals|equals(kotlin.Any?){}[0]
     final fun hash(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.hash|hash(){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.hashCode|hashCode(){}[0]
+    final fun matchAll(kotlin/Array<out com.ditchoom.mqtt.core/TopicFilter>, kotlin/IntArray): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.matchAll|matchAll(kotlin.Array<out|com.ditchoom.mqtt.core.TopicFilter>;kotlin.IntArray){}[0]
     final fun matches(com.ditchoom.mqtt.core/TopicFilter): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.matches|matches(com.ditchoom.mqtt.core.TopicFilter){}[0]
     final fun owned(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt.core/LentTopicName.owned|owned(){}[0]
     final fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]

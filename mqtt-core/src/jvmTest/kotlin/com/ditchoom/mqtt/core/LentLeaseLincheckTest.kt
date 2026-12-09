@@ -80,6 +80,34 @@ internal class CheckedBefore : LeaseModel() {
     }
 }
 
+private val FILTERS = arrayOf(TopicFilter.of("a/bcd"), TopicFilter.of("#"), TopicFilter.of("a/+"), TopicFilter.of("zzzzzzzzzzzzzzzz/#"))
+private val NAMES = arrayOf(TopicName.of("a/bcd"), TopicName.of(LeaseModel.NEW))
+
+/** The batch pass the library does: one seqlock read around the whole pass over the filters and names. */
+internal class BatchCheckedAround : LeaseModel() {
+    override fun read(lease: Long): String {
+        val hits = IntArray(FILTERS.size)
+        val named = IntArray(NAMES.size)
+        return table.read(lease) { slot ->
+            val n = slot.matchAllInto(FILTERS, hits)
+            val m = slot.equalAllInto(NAMES, named)
+            hits.take(n).toString() + named.take(m).toString()
+        }
+    }
+}
+
+/** The control: the same batch pass checked before it only. A pass across a reuse must fail the model. */
+internal class BatchCheckedBefore : LeaseModel() {
+    override fun read(lease: Long): String {
+        val hits = IntArray(FILTERS.size)
+        val named = IntArray(NAMES.size)
+        val slot = table.slot(lease)
+        val n = slot.matchAllInto(FILTERS, hits)
+        val m = slot.equalAllInto(NAMES, named)
+        return hits.take(n).toString() + named.take(m).toString()
+    }
+}
+
 class LentLeaseLincheckTest {
     private fun options() =
         ModelCheckingOptions()
@@ -100,6 +128,17 @@ class LentLeaseLincheckTest {
         val failure = assertFailsWith<Throwable> { options().check(CheckedBefore::class.java) }
         // Not an unrelated crash: an execution no sequential order explains (wrong data or an index error out of a stale read).
         println("CONTROL: ${failure::class.simpleName}: ${failure.message?.take(1500)}")
+        assertTrue(failure.message.orEmpty().contains("Invalid execution"), failure.message)
+    }
+
+    @Test
+    fun aBatchPassAcrossTheEndAndTheReuseThrowsOrSeesTheOldTopicWhole() {
+        options().check(BatchCheckedAround::class.java)
+    }
+
+    @Test
+    fun theBatchControlThatChecksOnlyBeforeThePassFailsTheModel() {
+        val failure = assertFailsWith<Throwable> { options().check(BatchCheckedBefore::class.java) }
         assertTrue(failure.message.orEmpty().contains("Invalid execution"), failure.message)
     }
 }

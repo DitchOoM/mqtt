@@ -7,6 +7,8 @@ plugins {
 }
 
 repositories {
+    // models-base now exposes outcome (and the socket build it comes from may be a local one)
+    if (System.getenv("GITHUB_ACTIONS") == null) mavenLocal()
     google()
     mavenCentral()
 }

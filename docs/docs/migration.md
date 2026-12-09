@@ -4,6 +4,36 @@ title: Migration
 
 # Migration
 
+## Topics are backed by their UTF-8 bytes
+
+`TopicName` and `TopicFilter` hold the topic's bytes, not a `String` and a level tree. Making one validates it in one
+pass (well-formed UTF-8, no U+0000, 1 to 65535 bytes, no wildcard in a name, `+` and `#` only as whole levels, `#`
+only last), so a value that exists is valid. Equality, `hashCode`, `startsWith` and `matches` work on the bytes;
+`toString()` and `toCharSequence()` build text only when asked.
+
+| Before | Now |
+|--------|-----|
+| `TopicName.fromOrThrow("a/b")`, `TopicFilter.fromOrThrow("a/+")` | `TopicName.of("a/b")`, `TopicFilter.of("a/+")` (literals and tests; throw `ProtocolError`) |
+| `TopicName.fromOrNull(text)`, `Topic.fromOrThrow(text, Topic.Type.Name)` | `TopicName.parse(text)`: `Outcome<TopicName>`; its failure is `InvalidTopic(problem)` |
+| `publish.topicName` (a `String`) on `PublishMessageV4` and `ControlPacketV5.Publish`, and the `topicName =` constructor argument | `publish.topic` (a `TopicName`), `topic = TopicName.of("a/b")`. A malformed topic is refused while decoding. |
+| `Topic.matches(other)` between any two topics, and the `Level` tree | `TopicFilter.matches(name)` only. A wildcard first level no longer matches a name starting with `$` (§4.7.2). |
+| `topic.toString()` to get the text | still works; cached. `toCharSequence()` skips the decoder for ASCII. |
+
+The old tree wrongly matched `a/#` against `b`; the byte-wise matcher does not.
+
+To read a received topic without copying it, lend the bytes:
+
+```kotlin
+val hits =
+    TopicName.lend(buffer, at, length, invalid = { problem -> 0 }) { lent ->
+        subscriptions.count { it.matches(lent) } // no allocation; `lent` is valid only in this block
+    }
+val kept: TopicName = TopicName.lend(buffer, at, length, { error("$it") }) { it.owned() } // one copy, outlives the block
+```
+
+`lend` takes the buffer's window: afterwards its position is at its limit, so a `LentTopicName` kept past the block
+fails (`IllegalStateException`) instead of reading bytes that may be reused.
+
 ## 2.x to 3.0.0
 
 3.0.0 replaces the MQTT-specific connection options and transport seam with socket's `Transport`. You

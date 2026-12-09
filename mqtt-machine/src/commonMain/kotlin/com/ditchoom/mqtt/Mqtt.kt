@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.asSharedFlow
  * reconnecting by its settings' plan. [Mqtt] speaks 3.1.1; [Mqtt5] speaks 5.0 and is an [Mqtt].
  *
  * ```
- * val mqtt = Mqtt(ClientSocket.transport(1883, "broker", TransportConfig()), Mqtt311Connect("sensor-7"))
+ * val mqtt = Mqtt(ClientSocket.transport("broker", 1883, TransportConfig.Default), Mqtt311Connect("sensor-7"))
  * scope.launch { mqtt.run() }                               // dials, pumps, reconnects until close()
  * mqtt.publish("sensors/7/temp", reading, QoS.AtLeastOnce)  // suspends to Acked
  * val sub = mqtt.subscribe("sensors/+/temp", QoS.AtLeastOnce).fold({ it }, { return })

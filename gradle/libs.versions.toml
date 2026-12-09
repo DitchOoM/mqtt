@@ -16,7 +16,7 @@ ksp = "2.3.13"
 # While the pinned sansio version is not on Maven Central yet, CI builds socket from source into mavenLocal at this
 # exact version (.github/actions/upstream-from-source; the ref is in .github/upstream-refs). A release resolves only
 # from Central and fails if it cannot.
-sansio = "5.0.0-a6local-threw2"
+sansio = "5.0.0-a6local-connect"
 # Lincheck model-checks the client's shared state (JVM tests only). Group id is org.jetbrains.lincheck as of 3.x.
 lincheck = "3.7"
 kotlinxBenchmark = "0.5.0"

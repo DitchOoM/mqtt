@@ -17,6 +17,7 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.network.withNetworkMonitor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -31,7 +32,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * An MQTT client that reconnects, over a transport wrapped in `withNetworkMonitor`: when the network comes back it
+ * An MQTT client that reconnects, over a transport whose config carries `withNetworkMonitor()`: when the network comes back it
  * dials at once, not when its backoff says. Virtual time, a scripted monitor, no sockets.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,9 +51,13 @@ class NetworkRedialTest {
         }
     }
 
-    /** A network that refuses every dial; the plain transport waits out the plan on its clock. */
+    /**
+     * A network that refuses every dial; it waits to dial again as a socket transport built with [config] does, on the
+     * config's redial hints (socket 5.0: the network monitor rides the config).
+     */
     private class Unreachable(
         override val clock: TestClock,
+        private val config: TransportConfig,
     ) : Transport {
         val dialsAt = ArrayList<Long>()
 
@@ -64,7 +69,7 @@ class NetworkRedialTest {
         override suspend fun idle(
             until: Nanos,
             redial: Redial,
-        ) = clock.sleepUntil(until)
+        ) = config.redialHints.idle(clock, until, redial)
     }
 
     @Test
@@ -72,7 +77,7 @@ class NetworkRedialTest {
         runTest {
             val monitor = ScriptedNetworkMonitor(networkMonitorScript(initialState = wifi) { after(5.seconds) { state(cellular) } })
             monitor.playIn(backgroundScope)
-            val inner = Unreachable(TestClock(testScheduler))
+            val inner = Unreachable(TestClock(testScheduler), TransportConfig.Default.withNetworkMonitor { monitor })
             val slow =
                 MqttSettings.Default.withReconnect(
                     Reconnect.with { _, _, now ->
@@ -83,7 +88,7 @@ class NetworkRedialTest {
                         )
                     },
                 )
-            val mqtt = Mqtt(inner.withNetworkMonitor { monitor }, Mqtt311Connect("net"), slow)
+            val mqtt = Mqtt(inner, Mqtt311Connect("net"), slow)
             backgroundScope.launch { mqtt.run() }
             advanceTimeBy(20.seconds)
             runCurrent()
@@ -93,7 +98,7 @@ class NetworkRedialTest {
     @Test
     fun withoutAMonitorTheClientWaitsOutItsBackoff() =
         runTest {
-            val inner = Unreachable(TestClock(testScheduler))
+            val inner = Unreachable(TestClock(testScheduler), TransportConfig.Default)
             val slow =
                 MqttSettings.Default.withReconnect(
                     Reconnect.with { _, _, now ->

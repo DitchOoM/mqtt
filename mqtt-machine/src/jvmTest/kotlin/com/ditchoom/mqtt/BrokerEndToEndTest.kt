@@ -87,7 +87,7 @@ class BrokerEndToEndTest {
         }
     }
 
-    private fun transport() = ClientSocket.transport(broker!!.second, broker.first, TransportConfig())
+    private fun transport() = ClientSocket.transport(broker!!.first, broker.second, TransportConfig.Default)
 
     @Test
     fun mqtt311() = run("311") { Mqtt(transport(), Mqtt311Connect(it).withKeepAlive(KeepAlive.seconds(30))) }

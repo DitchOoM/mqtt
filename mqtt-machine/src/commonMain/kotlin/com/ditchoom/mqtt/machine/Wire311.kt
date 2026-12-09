@@ -5,6 +5,8 @@ package com.ditchoom.mqtt.machine
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
+import com.ditchoom.mqtt.ConnectRefused
+import com.ditchoom.mqtt.ConnectRefusedForNow
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttCodecInternals
@@ -34,8 +36,8 @@ import com.ditchoom.mqtt.wire.ProtocolLevel311
 import com.ditchoom.mqtt.wire.ProtocolName
 import com.ditchoom.mqtt.wire.ProtocolNameLength
 import com.ditchoom.mqtt.wire.RequestedQoS
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.ResetCode
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.mqtt.v311.Mqtt311Connect as Connect311
 import com.ditchoom.mqtt.v311.Mqtt311Subscription as Subscription311
 import com.ditchoom.mqtt.wire.Mqtt311Subscription as WireSubscription311
@@ -113,7 +115,8 @@ internal class Wire311(
         return ConnAckView.of(ack.returnCode.raw, ack.sessionPresent == SessionPresent.Present, MAX_IDS, -1)
     }
 
-    override fun refusal(reason: Int): EndDetail = ConnectRefused(ConnectReturnCode.of(reason))
+    override fun refusal(reason: Int): Failure =
+        ConnectReturnCode.of(reason).let { if (it == ConnectReturnCode.ServerUnavailable) ConnectRefusedForNow(it) else ConnectRefused(it) }
 
     override fun publishDelivery(input: ReadBuffer): Delivery = Mqtt311Publish.head(input, header).delivery
 
@@ -142,8 +145,9 @@ internal class Wire311(
         Mqtt311EmptyKind.PingResp.decode(packet, header)
     }
 
-    override fun disconnect(input: ReadBuffer) {
+    override fun disconnect(input: ReadBuffer): End {
         Mqtt311EmptyKind.Disconnect.decode(input, header)
+        return End.PeerFinished
     }
 
     override fun ackSize(reason: Int): Int = Mqtt311AckKind.PubAck.wireSize()
@@ -171,8 +175,6 @@ internal class Wire311(
     override val protocolError: Unit get() = Unit
 
     override val windowExceeded: Unit get() = Unit
-
-    override fun reset(code: ResetCode) = Unit
 
     /** PUBACK, PUBREC, PUBREL or PUBCOMP by type nibble; the machine routes only those here. */
     private fun ackKind(nibble: Int): Mqtt311AckKind =

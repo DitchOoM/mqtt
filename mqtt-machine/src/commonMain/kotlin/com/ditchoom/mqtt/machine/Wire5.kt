@@ -5,6 +5,8 @@ package com.ditchoom.mqtt.machine
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
+import com.ditchoom.mqtt.ConnectRefused
+import com.ditchoom.mqtt.ConnectRefusedForNow
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttCodecInternals
@@ -46,8 +48,9 @@ import com.ditchoom.mqtt.wire.ProtocolName
 import com.ditchoom.mqtt.wire.ProtocolNameLength
 import com.ditchoom.mqtt.wire.TopicAliasMaximum
 import com.ditchoom.mqtt.wire.UnsubscribeProperties
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.ResetCode
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.PeerReason
 import com.ditchoom.mqtt.v5.ConnectProperties as ConnectSettings
 import com.ditchoom.mqtt.v5.Mqtt5Connect as Connect5
 import com.ditchoom.mqtt.v5.Mqtt5Subscription as Subscription5
@@ -146,7 +149,17 @@ internal class Wire5(
         )
     }
 
-    override fun refusal(reason: Int): EndDetail = ConnectRefused(ConnAckReason.of(reason))
+    override fun refusal(reason: Int): Failure =
+        ConnAckReason.of(reason).let {
+            if (mayPass(it)) ConnectRefusedForNow(it) else ConnectRefused(it)
+        }
+
+    /** A CONNACK refusal that may pass: the server is unavailable or busy, or a quota or the connection rate is spent. */
+    private fun mayPass(code: ConnAckReason): Boolean =
+        code == ReasonCode.ServerUnavailable ||
+            code == ReasonCode.ServerBusy ||
+            code == ReasonCode.QuotaExceeded ||
+            code == ReasonCode.ConnectionRateExceeded
 
     override fun publishDelivery(input: ReadBuffer): Delivery = Mqtt5Publish.head(input, header).delivery
 
@@ -177,7 +190,7 @@ internal class Wire5(
         Mqtt5PingKind.PingResp.decode(packet, header)
     }
 
-    override fun disconnect(input: ReadBuffer): DisconnectReason = Mqtt5Disconnect.decode(input, header).reason
+    override fun disconnect(input: ReadBuffer): End = End.PeerClosed(Mqtt5Disconnect.decode(input, header).reason, PeerReason.None)
 
     override fun ackSize(reason: Int): Int = Mqtt5PubAckKind.PubAck.wireSize(PubAckReason.of(reason), AckProperties.None)
 
@@ -218,8 +231,6 @@ internal class Wire5(
     override val protocolError: DisconnectReason get() = ReasonCode.ProtocolError
 
     override val windowExceeded: DisconnectReason get() = ReasonCode.ReceiveMaximumExceeded
-
-    override fun reset(code: ResetCode): DisconnectReason = DisconnectReason.of(code.raw.toInt() and 0xFF)
 
     private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
         if (reason == ReasonCode.NormalDisconnection) Mqtt5Disconnect.Normal else Mqtt5Disconnect(reason, DisconnectProperties.None)

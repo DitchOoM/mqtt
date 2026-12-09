@@ -2,9 +2,10 @@ package com.ditchoom.mqtt
 
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.v5.ReasonCode
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.call.HandlerFailed
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration
@@ -44,9 +45,9 @@ public sealed interface PublishState {
         override fun toString(): String = "Completed"
     }
 
-    /** It did not happen, for [failure]. */
+    /** It did not happen, for [failure]: an [MqttRejected] or [MqttUnavailable] leaf, or the session's [com.ditchoom.outcome.End]. */
     public class Failed(
-        public val failure: PublishFailure,
+        public val failure: Failure,
     ) : PublishState {
         override fun toString(): String = "Failed($failure)"
     }
@@ -105,60 +106,49 @@ public class PublishHandle internal constructor(
     override fun toString(): String = "PublishHandle(${state.value})"
 }
 
-/** Why a publish did not happen. Each leaf is in exactly one of sans-io's three groups. */
-public sealed interface PublishFailure {
-    /** The server answered with a failure [reason] (5.0, 0x80 and above). Never on 3.1.1. */
-    public class Refused(
-        public val reason: ReasonCode,
-    ) : PublishFailure,
-        Failure.Rejected {
-        override val kind: FailureKind get() = FailureKind.Refused
+/** What MQTT refused for good: the same call cannot succeed as sent. The one sealed parent under [Rejected] of this module. */
+public sealed interface MqttRejected : Rejected
 
-        override fun toString(): String = "PublishFailure.Refused($reason)"
-    }
+/** What MQTT may answer later: the same call may work. The one sealed parent under [Unavailable] of this module. */
+public sealed interface MqttUnavailable : Unavailable
 
-    /**
-     * It was sent, then the server started a fresh session (CONNACK without Session Present): the server forgot it, and
-     * it is not sent again. It may or may not have been delivered. Publishing it again may work.
-     */
-    public object SessionDiscarded : PublishFailure, Failure.Unavailable {
-        override val kind: FailureKind get() = MqttFailureKinds.SessionDiscarded
-
-        override fun toString(): String = "PublishFailure.SessionDiscarded"
-    }
-
-    /** The client ended for good, as [end] says, before the publish got its answer. */
-    public class Closed(
-        override val end: End<*>,
-    ) : PublishFailure,
-        Failure.Closed {
-        override val kind: FailureKind get() = FailureKind.Ended
-
-        override fun toString(): String = "PublishFailure.Closed($end)"
-    }
+/** The server answered a PUBLISH with a failure [reason] (5.0, 0x80 and above). Never on 3.1.1. */
+public class PublishRefused(
+    public val reason: ReasonCode,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/PublishRefused(reason=$reason)"
 }
 
-/** Why a subscribe or unsubscribe did not happen. Each leaf is in exactly one of sans-io's three groups. */
-public sealed interface SubscribeFailure {
-    /** The server refused the filter with [reason] (3.1.1's 0x80 reads as 5.0's `UnspecifiedError`). */
-    public class Refused(
-        public val reason: ReasonCode,
-    ) : SubscribeFailure,
-        Failure.Rejected {
-        override val kind: FailureKind get() = FailureKind.Refused
+/** The server refused a subscribe's filter with [reason] (3.1.1's 0x80 reads as 5.0's `UnspecifiedError`). */
+public class SubscribeRefused(
+    public val reason: ReasonCode,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/SubscribeRefused(reason=$reason)"
+}
 
-        override fun toString(): String = "SubscribeFailure.Refused($reason)"
-    }
+/**
+ * The server refused CONNECT with [code] (a `ConnAckReason` on 5.0, a `ConnectReturnCode` on 3.1.1) for a reason that does
+ * not pass: bad credentials, a refused client id, a banned client. The session does not dial again.
+ */
+public class ConnectRefused(
+    public val code: WireCode,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/ConnectRefused(code=${code.name})"
+}
 
-    /** The client ended for good, as [end] says, before the server answered. */
-    public class Closed(
-        override val end: End<*>,
-    ) : SubscribeFailure,
-        Failure.Closed {
-        override val kind: FailureKind get() = FailureKind.Ended
+/**
+ * It was sent, then the server started a fresh session (CONNACK without Session Present): the server forgot it, and it is
+ * not sent again. It may or may not have been delivered. Publishing it again may work.
+ */
+public object SessionDiscarded : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/SessionDiscarded"
+}
 
-        override fun toString(): String = "SubscribeFailure.Closed($end)"
-    }
+/** The server refused CONNECT with [code] for a reason that may pass (server unavailable or busy, quota or rate exceeded): dial again. */
+public class ConnectRefusedForNow(
+    public val code: WireCode,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/ConnectRefusedForNow(code=${code.name})"
 }
 
 /** A message handler that did not finish: its QoS 1/2 message was acknowledged with a failure and is not redelivered. */
@@ -181,12 +171,4 @@ public sealed interface HandlerFailure {
     ) : HandlerFailure {
         override fun toString(): String = "HandlerFailure.TimedOut($topic, $bound)"
     }
-}
-
-/** MQTT's own failure kinds: sans-io's open set, past 0xFFFF under MQTT's prefix ("MQ"). */
-public object MqttFailureKinds {
-    private const val PREFIX = 0x4D51 shl 16
-
-    /** [PublishFailure.SessionDiscarded]. */
-    public val SessionDiscarded: FailureKind = FailureKind(PREFIX or 1)
 }

@@ -1,15 +1,10 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.machine.ConnectRefused
-import com.ditchoom.mqtt.v311.ConnectReturnCode
-import com.ditchoom.mqtt.v5.ReasonCode
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.Limits
-import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
-import com.ditchoom.sansio.ReconnectDecision
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -25,15 +20,14 @@ import kotlin.time.Duration.Companion.seconds
  */
 public class MqttSettings private constructor(
     public val limits: Limits,
-    public val reconnect: Reconnect<Any?>,
+    public val reconnect: Reconnect,
     public val connAckWithin: Duration,
     public val closeWithin: Duration,
     public val unmatched: Unmatched,
 ) {
     public fun withLimits(limits: Limits): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched)
 
-    public fun withReconnect(reconnect: Reconnect<Any?>): MqttSettings =
-        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched)
+    public fun withReconnect(reconnect: Reconnect): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched)
 
     public fun withConnAckWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, time, closeWithin, unmatched)
 
@@ -123,37 +117,14 @@ public sealed interface HandlerBound {
 }
 
 /**
- * MQTT's reconnect plan. [Retryable] dials again, backing off as [Reconnect.Exponential] does, after a lost link, a
- * missed deadline, an overrun bound (3.1.1: the server redelivers), a server DISCONNECT, and a CONNACK refused for a
- * reason that may pass (server unavailable or busy, quota or connection rate exceeded); it gives up on any other
- * refusal (bad credentials, a refused client id), a protocol violation, and our own close.
+ * MQTT's reconnect plan. [Retryable] is [Reconnect.Exponential]: it dials again, backing off, after a lost link, a missed
+ * deadline, an overrun bound (3.1.1: the server redelivers), a server DISCONNECT, and a CONNACK refused for a reason that
+ * may pass ([ConnectRefusedForNow]: server unavailable or busy, quota or connection rate exceeded); it gives up on any
+ * [Rejected] answer (bad credentials, a refused client id: [ConnectRefused]), a protocol violation, and our own close.
  */
 public object MqttReconnect {
-    public val Retryable: ReconnectDecide<Any?> = Classifier
+    public val Retryable: ReconnectDecide = Reconnect.Exponential
 
     /** [Retryable] within the default budget (30 dials a minute). */
-    public val Default: Reconnect<Any?> = Reconnect.with(Retryable)
-
-    private object Classifier : ReconnectDecide<Any?> {
-        override fun decide(
-            end: End<Any?>,
-            attempt: Int,
-            now: Nanos,
-        ): ReconnectDecision {
-            if (end is End.Failed.Link.Refused) {
-                val refused = end.detail
-                if (refused !is ConnectRefused<*> || !mayPass(refused.code)) return ReconnectDecision.GiveUp
-            }
-            return Reconnect.Exponential.decide(end, attempt, now)
-        }
-
-        private fun mayPass(code: Any?): Boolean =
-            when (code) {
-                ConnectReturnCode.ServerUnavailable -> true
-                ReasonCode.ServerUnavailable, ReasonCode.ServerBusy, ReasonCode.QuotaExceeded, ReasonCode.ConnectionRateExceeded -> true
-                else -> false
-            }
-
-        override fun toString(): String = "MqttReconnect.Retryable"
-    }
+    public val Default: Reconnect = Reconnect.with(Retryable)
 }

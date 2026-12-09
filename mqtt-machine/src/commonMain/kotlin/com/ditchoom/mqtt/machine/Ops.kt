@@ -5,13 +5,13 @@ import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import kotlin.jvm.JvmInline
 
 /**
  * How an MQTT operation got on: a milestone (Written, Acked, Received, Completed) or how it failed (Refused with the
- * server's reason, SessionDiscarded). Bits 0-7 the reason, 8-15 the kind. Encodes [Outcome].
+ * server's reason, SessionDiscarded). Bits 0-7 the reason, 8-15 the kind. Encodes [OpResult].
  */
 @JvmInline
 internal value class MqttOutcome(
@@ -20,7 +20,7 @@ internal value class MqttOutcome(
     val kind: Int get() = ((raw ushr 8) and 0xFF).toInt()
     val reason: Int get() = (raw and 0xFF).toInt()
 
-    fun outcome(): Outcome = Outcome(raw)
+    fun outcome(): OpResult = OpResult(raw)
 
     override fun toString(): String = "MqttOutcome(${NAMES[kind]}, 0x${reason.toString(16)})"
 
@@ -39,7 +39,7 @@ internal value class MqttOutcome(
             reason: Int,
         ): MqttOutcome = MqttOutcome((kind.toLong() shl 8) or reason.toLong())
 
-        fun of(outcome: Outcome): MqttOutcome = MqttOutcome(outcome.raw)
+        fun of(outcome: OpResult): MqttOutcome = MqttOutcome(outcome.raw)
     }
 }
 
@@ -65,7 +65,7 @@ internal sealed class MqttOp(
 
     /** Records the place [session]'s `reserve` gave; answers its packet identifier. */
     fun placed(
-        session: com.ditchoom.sansio.Session<*>,
+        session: com.ditchoom.sansio.Session,
         seq: Seq,
     ): PacketId {
         place = seq.raw
@@ -84,7 +84,7 @@ internal sealed class MqttOp(
     /** A milestone short of settling (QoS 2's PUBREC), told through the session so an abandoned op is not. On the lane. */
     open fun milestone(outcome: MqttOutcome) = Unit
 
-    final override fun reached(milestone: Outcome) = milestone(MqttOutcome.of(milestone))
+    final override fun reached(milestone: OpResult) = milestone(MqttOutcome.of(milestone))
 }
 
 /** A PUBLISH. QoS 0 settles once written; QoS 1 at PUBACK; QoS 2 at PUBCOMP, reaching Received at PUBREC. */

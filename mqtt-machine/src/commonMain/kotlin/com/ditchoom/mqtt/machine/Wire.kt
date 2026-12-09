@@ -6,9 +6,9 @@ import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.ProtocolVersion
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.FrameKind
-import com.ditchoom.sansio.ResetCode
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FrameKind
 import kotlin.jvm.JvmInline
 
 /*
@@ -50,8 +50,8 @@ internal interface Wire<C> {
 
     fun connAck(input: ReadBuffer): ConnAckView
 
-    /** The typed refusal of a CONNACK whose [ConnAckView.reason] is a failure. */
-    fun refusal(reason: Int): EndDetail
+    /** The typed refusal of a CONNACK whose [ConnAckView.reason] is a failure: one that passes, or one that does not. */
+    fun refusal(reason: Int): Failure
 
     fun publishDelivery(input: ReadBuffer): Delivery
 
@@ -67,8 +67,8 @@ internal interface Wire<C> {
     /** A PINGRESP's (or 3.1.1's other empty packets') length check. */
     fun checkEmpty()
 
-    /** The reason of a server DISCONNECT (3.1.1 servers do not send one; one that does ends the link as finished). */
-    fun disconnect(input: ReadBuffer): C
+    /** How a server DISCONNECT ends the link (3.1.1 servers do not send one; one that does ends the link as finished). */
+    fun disconnect(input: ReadBuffer): End
 
     fun ackSize(reason: Int): Int
 
@@ -99,9 +99,6 @@ internal interface Wire<C> {
 
     /** The code a server broke our announced window with (5.0: Receive Maximum exceeded). */
     val windowExceeded: C
-
-    /** Our own abort, in the version's codes. */
-    fun reset(code: ResetCode): C
 }
 
 /** What a PUBLISH past the inbound window is: a broken rule (5.0 announces the window) or one to hold (3.1.1). */
@@ -220,17 +217,3 @@ internal class ListAckView(
     val id: Int,
     val codes: IntArray,
 )
-
-/** Why the server refused the connection: its typed CONNACK code ([T] is the version's code type). */
-internal class ConnectRefused<out T>(
-    val code: T,
-) : EndDetail {
-    override fun toString(): String = "ConnectRefused($code)"
-}
-
-/** The bytes broke a rule: the codec's typed failure. */
-internal class Malformed(
-    val failure: DecodeFailure,
-) : EndDetail {
-    override fun toString(): String = "Malformed($failure)"
-}

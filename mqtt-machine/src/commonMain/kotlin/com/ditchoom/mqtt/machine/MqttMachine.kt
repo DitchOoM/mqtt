@@ -2,47 +2,29 @@ package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.mqtt.MalformedPacket
+import com.ditchoom.mqtt.MqttViolation
+import com.ditchoom.mqtt.ReceiveMaximumExceeded
+import com.ditchoom.mqtt.UnexpectedPacket
 import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.FrameKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Probe
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Unretired
 import com.ditchoom.sansio.Want
-
-/** The frame kinds MQTT names in its deadlines and truncations: the packet type's nibble. */
-internal object MqttFrameKinds {
-    val ConnAck: FrameKind = FrameKind(PacketType.ConnAck.nibble)
-    val PingResp: FrameKind = FrameKind(PacketType.PingResp.nibble)
-}
-
-/** The server sent a packet a client never receives, or one before CONNACK. */
-internal class Unexpected(
-    val type: PacketType,
-) : EndDetail {
-    override fun toString(): String = "Unexpected($type)"
-}
-
-/** The server sent more unacknowledged QoS 1/2 PUBLISHes than the Receive Maximum we announced. */
-internal class WindowExceeded(
-    val window: Int,
-) : EndDetail {
-    override fun toString(): String = "WindowExceeded($window)"
-}
 
 /**
  * One link of an MQTT 3.1.1 or 5.0 client session. Writes CONNECT, waits a bounded time for CONNACK, then carries
@@ -62,7 +44,7 @@ internal class MqttMachine<C>(
     private var phase = Phase.OweConnect
     private var connectOwed = false
     private var connAckBy = 0L
-    private var abortWith = ResetCode(0)
+    private var abortWith: EndCode = EndCode.None
     private var closeReason: C = wire.normal
 
     // Keep alive, in nanoseconds; 0 is off.
@@ -115,7 +97,7 @@ internal class MqttMachine<C>(
                         needAtLeast = { it },
                     )
                 } catch (e: MqttDecodeException) {
-                    violate(wire.violation(e.failure), Malformed(e.failure))
+                    violate(wire.violation(e.failure), MalformedPacket(e.failure))
                     0
                 }
             if (need > 0) {
@@ -142,7 +124,7 @@ internal class MqttMachine<C>(
             type == PacketType.ConnAck && (phase == Phase.AwaitConnAck || phase == Phase.OweConnect) -> connAck(bytes, now)
             type == PacketType.PingResp -> wire.checkEmpty()
             type == PacketType.Disconnect -> {
-                m.record(End.ByPeer.Finished(wire.disconnect(bytes), PeerReason.None, Fields.Empty))
+                m.record(wire.disconnect(bytes))
                 abort()
             }
             !live -> return unexpected(bytes, type, size)
@@ -161,7 +143,7 @@ internal class MqttMachine<C>(
         size: Int,
     ) {
         bytes.position(bytes.position() + size)
-        violate(wire.protocolError, Unexpected(type))
+        violate(wire.protocolError, UnexpectedPacket(type))
     }
 
     private fun connAck(
@@ -170,7 +152,7 @@ internal class MqttMachine<C>(
     ) {
         val ack = wire.connAck(bytes)
         if (!ack.accepted) {
-            m.record(End.Failed.Link.Refused(wire.refusal(ack.reason), PeerReason.None))
+            m.record(wire.refusal(ack.reason))
             abort()
             return
         }
@@ -263,14 +245,14 @@ internal class MqttMachine<C>(
         if (heldCount == 0 && admit(kept, now)) return
         if (wire.pastWindow == PastWindow.Violation) {
             kept.release()
-            violate(wire.windowExceeded, WindowExceeded(wire.inboundWindow))
+            violate(wire.windowExceeded, ReceiveMaximumExceeded(wire.inboundWindow))
             return
         }
         val bytes = size.toLong()
         if (heldCount == held.size || heldBytes + bytes > m.limits.maxHeldBytes) {
             kept.release()
             val which = if (heldCount == held.size) Limit.HeldMessages else Limit.HeldBytes
-            m.record(End.Failed.Bound.Overrun(which, if (which == Limit.HeldMessages) held.size.toLong() else m.limits.maxHeldBytes))
+            m.record(End.Overrun(which, if (which == Limit.HeldMessages) held.size.toLong() else m.limits.maxHeldBytes))
             abort()
             return
         }
@@ -320,15 +302,15 @@ internal class MqttMachine<C>(
         bytes: ReadBuffer,
         need: Int,
     ) {
-        m.record(End.Failed.Protocol.Truncated(wire.truncatedKind(bytes), need.toLong(), bytes.remaining().toLong()))
+        m.record(End.Truncated(wire.truncatedKind(bytes), need.toLong(), bytes.remaining().toLong()))
         bytes.position(bytes.limit())
     }
 
     private fun violate(
         code: C,
-        detail: EndDetail,
+        violation: MqttViolation,
     ) {
-        m.record(End.Failed.Protocol.Violation(code, detail))
+        m.record(violation)
         closeReason = code
         phase = Phase.OweDisconnect
     }
@@ -413,7 +395,7 @@ internal class MqttMachine<C>(
                 wire.writeDisconnect(buf, wire.normal)
                 out.cut(Mark.Finished)
                 m.dequeue()
-                m.record(End.ByUs.Finished)
+                m.record(End.WeFinished)
                 m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 phase = Phase.Finished
                 return
@@ -497,7 +479,7 @@ internal class MqttMachine<C>(
             Phase.Aborting -> Next.abort(abortWith)
             Phase.AwaitConnAck ->
                 if (now.raw >= connAckBy) {
-                    m.record(End.Failed.Bound.Deadline(MqttFrameKinds.ConnAck))
+                    m.record(End.Lost(LossKind.IdleTimeout))
                     Next.abort(abortWith)
                 } else {
                     Next.wakeAt(Nanos(connAckBy))
@@ -506,7 +488,7 @@ internal class MqttMachine<C>(
                 when {
                     keepAlive == 0L -> Next.Idle
                     pingOutstanding && now.raw >= pingAnswerBy -> {
-                        m.record(End.Failed.Bound.Deadline(MqttFrameKinds.PingResp))
+                        m.record(End.Lost(LossKind.KeepAliveUnanswered))
                         phase = Phase.Aborting
                         Next.abort(abortWith)
                     }
@@ -521,7 +503,7 @@ internal class MqttMachine<C>(
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         phase = Phase.Finished

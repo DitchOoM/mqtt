@@ -14,12 +14,11 @@ import com.ditchoom.mqtt.machine.Wire
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.mqtt.v5.SubAckReason
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.Outcome
-import com.ditchoom.sansio.PeerReason
-import com.ditchoom.sansio.ResetCode
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
@@ -27,6 +26,7 @@ import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.SessionWatch
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.SessionStates
 import kotlinx.coroutines.CancellableContinuation
@@ -50,13 +50,6 @@ public class InFlightTooFew(
     override val message: String get() = "a client needs at least ${ClientCore.CONTROL_PLACES + 1} operations in flight, not $asked"
 }
 
-/** A SUBSCRIBE sent again for a fresh session was refused: the subscription's stream ends with this. */
-internal class Resubscribe(
-    val reason: SubAckReason,
-) : EndDetail {
-    override fun toString(): String = "Resubscribe refused($reason)"
-}
-
 /**
  * One MQTT client: the sans-io [Session] over the version's machines, plus what a session does not do: publishes that
  * wait for a milestone, subscriptions that route inbound messages to handlers, and the hand-back of each handled message
@@ -74,17 +67,17 @@ internal abstract class ClientCore<C>(
 
     internal val states = SessionStates()
     internal val machines = MqttMachines(wire, settings.limits, this, settings.connAckWithin)
-    internal val session: Session<C> = Session(machines, settings.limits, settings.reconnect, this)
+    internal val session: Session = Session(machines, settings.limits, settings.reconnect, this)
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
     private val publishes = Pool { ClientPublish(this) }
     private val deliveries = Pool { Delivery() }
-    private val routes = AtomicReference<Array<Route<C>>>(emptyArray())
+    private val routes = AtomicReference<Array<Route>>(emptyArray())
     private val epoch = AtomicInt(0)
     private val queueCapacity = wire.inboundWindow
-    private var matched = arrayOfNulls<Route<C>>(4)
-    private val catchAll: Route<C>? =
+    private var matched = arrayOfNulls<Route>(4)
+    private val catchAll: Route? =
         when (settings.unmatched) {
             Unmatched.AckAndCount -> null
             is Unmatched.To -> Route(this, MqttSubscribe("#", QoS.ExactlyOnce), queueCapacity)
@@ -112,7 +105,7 @@ internal abstract class ClientCore<C>(
 
     // ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    suspend fun run(): SessionClosed<C> =
+    suspend fun run(): SessionClosed =
         coroutineScope {
             val unmatched = settings.unmatched
             val helper =
@@ -121,10 +114,10 @@ internal abstract class ClientCore<C>(
                 } else {
                     null
                 }
-            var last: End<C> = End.ByUs.Finished
+            var last: End = End.WeFinished
             try {
                 val closed = session.runOn(transport)
-                last = closed.last
+                last = closed.last.asEnd()
                 closed
             } finally {
                 for (r in routes.exchange(emptyArray())) r.end(last)
@@ -134,7 +127,7 @@ internal abstract class ClientCore<C>(
         }
 
     fun close() {
-        session.close(settings.closeWithin, ResetCode(0))
+        session.close(settings.closeWithin, EndCode.None)
         val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
             op.placed(session, seq)
@@ -157,7 +150,7 @@ internal abstract class ClientCore<C>(
         retain: Retain,
         until: Milestone,
         properties: PublishProperties,
-    ): CallResult<Published, PublishFailure> {
+    ): CallResult<Published> {
         if (!reaches(qos, until)) throw MilestoneOutOfReach(qos, until)
         if (until !== PublishState.Queued || !places.tryAcquire()) {
             return publishSuspending(topic, payload, qos, retain, until, properties)
@@ -172,7 +165,7 @@ internal abstract class ClientCore<C>(
         }
         op.reuse(op.body, qos)
         op.until = until
-        return place(op) ?: QUEUED
+        return place(op)?.let { CallResult.failed(it) } ?: QUEUED
     }
 
     private suspend fun publishSuspending(
@@ -182,17 +175,17 @@ internal abstract class ClientCore<C>(
         retain: Retain,
         until: Milestone,
         properties: PublishProperties,
-    ): CallResult<Published, PublishFailure> {
+    ): CallResult<Published> {
         val op = ready(topic, payload, qos, retain, properties)
         if (until === PublishState.Queued) {
             op.until = until
-            return place(op) ?: QUEUED
+            return place(op)?.let { CallResult.failed(it) } ?: QUEUED
         }
         return suspendCancellableCoroutine { waiter ->
             op.waiter = waiter
             op.until = until
             val ended = place(op)
-            if (ended != null) waiter.resume(ended)
+            if (ended != null) waiter.resume(CallResult.failed(ended))
         }
     }
 
@@ -207,7 +200,7 @@ internal abstract class ClientCore<C>(
         val tracker = MutableStateFlow<PublishState>(PublishState.Queued)
         op.tracker = tracker
         op.until = PublishState.Queued
-        place(op)?.let { failed -> failed.fold({}, { tracker.value = PublishState.Failed(it) }) }
+        place(op)?.let { failed -> tracker.value = PublishState.Failed(failed) }
         return PublishHandle(tracker)
     }
 
@@ -232,11 +225,11 @@ internal abstract class ClientCore<C>(
     }
 
     /** Reserves and submits [op]; answers the failure when the session has ended for good, else null. */
-    private fun place(op: ClientPublish): CallResult<Published, PublishFailure>? =
+    private fun place(op: ClientPublish): Failure? =
         session.reserve(op, { throw IllegalStateException("a caller's place was granted but the session is full") }, { end ->
             op.waiter = null
             recycle(op)
-            CallResult.failed(PublishFailure.Closed(end))
+            end
         }) { seq ->
             op.placed(session, seq)
             session.submit(seq)
@@ -252,7 +245,7 @@ internal abstract class ClientCore<C>(
 
     // ── subscribe ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-    suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription<C>, SubscribeFailure> {
+    suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> {
         val route = Route(this, request, queueCapacity)
         // Matched before SUBSCRIBE leaves: a retained message may follow the SUBACK in the same read.
         while (true) {
@@ -270,25 +263,25 @@ internal abstract class ClientCore<C>(
         return answer.fold({ codes ->
             val code = codes.firstOrNull() ?: 0
             if (code >= 0x80) {
-                CallResult.failed(SubscribeFailure.Refused(SubAckReason.of(code)))
+                CallResult.failed(SubscribeRefused(SubAckReason.of(code)))
             } else {
                 CallResult.ok(route)
             }
-        }, { CallResult.failed(SubscribeFailure.Closed(it)) })
+        }, { CallResult.failed(it) })
     }
 
-    suspend fun unsubscribe(route: Route<C>): CallResult<Unit, SubscribeFailure> {
+    suspend fun unsubscribe(route: Route): CallResult<Unit> {
         places.acquire()
         val op = AwaitedList(this, unsubscribeBody(route.filter), route)
         op.unsubscribing = true
-        return await(op).fold({ CallResult.ok(Unit) }, { CallResult.failed(SubscribeFailure.Closed(it)) })
+        return await(op).fold({ CallResult.ok(Unit) }, { CallResult.failed(it) })
     }
 
     /**
      * Places [op] and waits for its answer. The caller's place is freed once the answer is taken; an answer the caller
      * left before taking goes to [answerDropped]. A subscribe whose caller leaves while it waits drops its route at once.
      */
-    private suspend fun await(op: AwaitedList<C>): CallResult<IntArray, End<*>> {
+    private suspend fun await(op: AwaitedList): CallResult<IntArray> {
         val answer =
             suspendCancellableCoroutine { waiter ->
                 op.waiter = waiter
@@ -307,9 +300,9 @@ internal abstract class ClientCore<C>(
     internal fun releasePlace() = places.release()
 
     /** A subscribe's caller left: nothing more is routed to [route], and what it holds is acknowledged. Any thread. */
-    private fun callerLeft(route: Route<C>) {
+    private fun callerLeft(route: Route) {
         drop(route)
-        route.end(End.ByUs.Finished)
+        route.end(End.WeFinished)
     }
 
     /**
@@ -317,7 +310,7 @@ internal abstract class ClientCore<C>(
      * the SUBACK [granted] the filter, carries the UNSUBSCRIBE that takes it back. Any thread.
      */
     internal fun answerDropped(
-        route: Route<C>,
+        route: Route,
         granted: Boolean,
     ) {
         callerLeft(route)
@@ -336,12 +329,12 @@ internal abstract class ClientCore<C>(
 
     /** Lane: [route]'s SUBSCRIBE was answered with [code]; true when it granted the filter. */
     internal fun subscribed(
-        route: Route<C>,
+        route: Route,
         code: Int,
     ): Boolean {
         if (code >= 0x80) {
             drop(route)
-            route.end(End.Failed.Link.Refused(Resubscribe(SubAckReason.of(code)), PeerReason.None))
+            route.end(End.PeerReset(SubAckReason.of(code)))
             return false
         }
         if (route.stage == Route.PENDING) route.stage = Route.ACTIVE
@@ -349,12 +342,12 @@ internal abstract class ClientCore<C>(
     }
 
     /** Lane: [route]'s UNSUBSCRIBE is being sent; nothing more is routed to it. */
-    internal fun unsubscribing(route: Route<C>) {
+    internal fun unsubscribing(route: Route) {
         drop(route)
-        route.end(End.ByUs.Finished)
+        route.end(End.WeFinished)
     }
 
-    private fun drop(route: Route<C>) {
+    private fun drop(route: Route) {
         while (true) {
             val now = routes.load()
             val i = now.indexOf(route)
@@ -468,7 +461,7 @@ internal abstract class ClientCore<C>(
     internal companion object {
         const val CONTROL_PLACES = 2
         private const val FAILURE_BUFFER = 64
-        private val QUEUED: CallResult<Published, PublishFailure> = CallResult.ok(Published.of(PublishState.Queued, 0))
+        private val QUEUED: CallResult<Published> = CallResult.ok(Published.of(PublishState.Queued, 0))
 
         fun reaches(
             qos: QoS,
@@ -488,7 +481,7 @@ internal class ClientPublish(
 ) : PublishOp(core.machines, core.newBody(), QoS.AtMostOnce),
     Pooled {
     override var nextFree: Pooled? = null
-    var waiter: CancellableContinuation<CallResult<Published, PublishFailure>>? = null
+    var waiter: CancellableContinuation<CallResult<Published>>? = null
     var until: Milestone = PublishState.Written
     var tracker: MutableStateFlow<PublishState>? = null
 
@@ -502,34 +495,33 @@ internal class ClientPublish(
         if (reached === until) answer(ok(reached, outcome.reason))
     }
 
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         val o = MqttOutcome.of(outcome)
         val state: PublishState =
             when (o.kind) {
                 MqttOutcome.WRITTEN -> PublishState.Written
                 MqttOutcome.ACKED -> PublishState.Acked
                 MqttOutcome.COMPLETED -> PublishState.Completed
-                MqttOutcome.REFUSED -> PublishState.Failed(PublishFailure.Refused(PubAckReason.of(o.reason)))
-                else -> PublishState.Failed(PublishFailure.SessionDiscarded)
+                MqttOutcome.REFUSED -> PublishState.Failed(PublishRefused(PubAckReason.of(o.reason)))
+                else -> PublishState.Failed(SessionDiscarded)
             }
         tracker?.value = state
         if (state is PublishState.Failed) answer(CallResult.failed(state.failure)) else answer(ok(state as Milestone, o.reason))
         core.recycle(this)
     }
 
-    override fun ended(end: End<*>) {
-        val failure = PublishFailure.Closed(end)
-        tracker?.value = PublishState.Failed(failure)
-        answer(CallResult.failed(failure))
+    override fun ended(end: Failure) {
+        tracker?.value = PublishState.Failed(end)
+        answer(CallResult.failed(end))
         core.recycle(this)
     }
 
     private fun ok(
         milestone: Milestone,
         reason: Int,
-    ): CallResult<Published, PublishFailure> = okCache(Published.of(milestone, reason))
+    ): CallResult<Published> = okCache(Published.of(milestone, reason))
 
-    private fun answer(result: CallResult<Published, PublishFailure>) {
+    private fun answer(result: CallResult<Published>) {
         val w = waiter ?: return
         waiter = null
         w.resume(result)
@@ -537,7 +529,7 @@ internal class ClientPublish(
 
     private companion object {
         /** One shared success per [Published] value (they are shared too): answering allocates nothing. */
-        fun okCache(p: Published): CallResult<Published, PublishFailure> =
+        fun okCache(p: Published): CallResult<Published> =
             if (p.reason.raw == 0 || p.reason.raw == 0x10) {
                 OK[slot(p)]
             } else {
@@ -556,27 +548,27 @@ internal class ClientPublish(
 }
 
 /** A SUBSCRIBE or UNSUBSCRIBE a caller waits for. Its answer holds the caller's place until the caller takes it. */
-internal class AwaitedList<C>(
-    private val core: ClientCore<C>,
+internal class AwaitedList(
+    private val core: ClientCore<*>,
     body: ListBody,
-    internal val route: Route<C>,
+    internal val route: Route,
 ) : ListOp(core.machines, body) {
-    var waiter: CancellableContinuation<CallResult<IntArray, End<*>>>? = null
+    var waiter: CancellableContinuation<CallResult<IntArray>>? = null
     var unsubscribing = false
 
     override fun ran() {
         if (unsubscribing) core.unsubscribing(route)
     }
 
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         val granted = !unsubscribing && core.subscribed(route, codes.firstOrNull() ?: 0)
         answer(CallResult.ok(codes), granted)
     }
 
-    override fun ended(end: End<*>) = answer(CallResult.failed(end), granted = false)
+    override fun ended(end: Failure) = answer(CallResult.failed(end), granted = false)
 
     private fun answer(
-        result: CallResult<IntArray, End<*>>,
+        result: CallResult<IntArray>,
         granted: Boolean,
     ) {
         val w = waiter ?: return
@@ -590,29 +582,29 @@ internal class TakeBack(
     private val core: ClientCore<*>,
     body: ListBody,
 ) : ListOp(core.machines, body) {
-    override fun settled(outcome: Outcome) = core.releasePlace()
+    override fun settled(outcome: OpResult) = core.releasePlace()
 
-    override fun ended(end: End<*>) = core.releasePlace()
+    override fun ended(end: Failure) = core.releasePlace()
 }
 
 /** The lane's own SUBSCRIBE for a fresh session: every answered subscription, again. */
-internal class Resubscribing<C>(
-    private val core: ClientCore<C>,
+internal class Resubscribing(
+    private val core: ClientCore<*>,
     body: ListBody,
-    private val routes: List<Route<C>>,
+    private val routes: List<Route>,
 ) : ListOp(core.machines, body) {
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         for (i in routes.indices) core.subscribed(routes[i], codes.getOrElse(i) { 0 })
     }
 
-    override fun ended(end: End<*>) = Unit
+    override fun ended(end: Failure) = Unit
 }
 
 /** Our DISCONNECT. */
 internal class ClientDisconnect(
     machines: MqttMachines<*>,
 ) : DisconnectOp(machines) {
-    override fun settled(outcome: Outcome) = Unit
+    override fun settled(outcome: OpResult) = Unit
 
-    override fun ended(end: End<*>) = Unit
+    override fun ended(end: Failure) = Unit
 }

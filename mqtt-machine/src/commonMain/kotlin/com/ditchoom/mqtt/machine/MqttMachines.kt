@@ -1,7 +1,8 @@
 package com.ditchoom.mqtt.machine
 
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -56,7 +57,7 @@ internal class MqttMachines<C>(
     internal val limits: com.ditchoom.sansio.Limits,
     internal val inbound: Inbound,
     internal val connAckWithin: Duration,
-) : MachineFactory<C> {
+) : MachineFactory {
     /** The send queue's capacity: a power of two holding every place the session can have. */
     private val places: Int = 1 shl (Int.SIZE_BITS - (limits.maxInFlightOps - 1).countLeadingZeroBits())
 
@@ -80,8 +81,8 @@ internal class MqttMachines<C>(
     internal val handled = HandledRecord()
 
     // ── how the last link ended, as the machine saw it (lane) ───────────────────────────────────────────────────────
-    private var verdict: Verdict<C> = Verdict.Unset()
-    internal lateinit var session: Session<C>
+    private var verdict: Verdict = Verdict.Unset
+    internal lateinit var session: Session
         private set
 
     // ── delivery lag, published at each retire, read from any thread ────────────────────────────────────────────────
@@ -133,45 +134,37 @@ internal class MqttMachines<C>(
     // ── MachineFactory ──────────────────────────────────────────────────────────────────────────────────────────────
 
     override fun machine(
-        session: Session<C>,
-        link: LinkAttempt<C>,
+        session: Session,
+        link: LinkAttempt,
     ): Machine {
         if (!::session.isInitialized) {
             this.session = session
             ring = OrderedRing(wire.inboundWindow, session.laneWake)
         }
-        verdict = Verdict.Unset()
+        verdict = Verdict.Unset
         return MqttMachine(this)
     }
 
-    override fun verdict(end: End<*>): End<C> =
+    override fun verdict(end: Failure): Failure =
         when (val v = verdict) {
             is Verdict.Set -> v.end
             is Verdict.Unset -> fromLink(end)
         }
 
-    private fun fromLink(end: End<*>): End<C> =
+    private fun fromLink(end: Failure): Failure =
         when (end) {
-            is End.Failed.Link -> end
-            is End.Failed.Bound -> end
-            is End.Failed.Protocol.Truncated -> end
-            is End.Failed.Protocol.Other -> end
-            is End.ByUs.Finished -> end
-            is End.ByUs.Reset<*> -> {
-                val code = end.code
-                End.ByUs.Reset(if (code is com.ditchoom.sansio.ResetCode) wire.reset(code) else wire.normal)
-            }
             // Below MQTT (a TLS alert, a WebSocket close, a FIN without DISCONNECT): to MQTT, the link was lost.
-            is End.ByPeer<*>, is End.Failed.Protocol.Violation<*> -> End.Failed.Link.Lost(Below(end))
+            is End.ByPeer, is End.Violated -> End.Lost(LossKind.Other)
+            else -> end
         }
 
     /** The machine's own account of how its link ended; the first one stands. Lane only. */
-    internal fun record(end: End<C>) {
+    internal fun record(end: Failure) {
         if (verdict is Verdict.Unset) verdict = Verdict.Set(end)
     }
 
     /** The end the machine saw: its own record, else the link's [end] as it came. */
-    internal fun seen(end: End<*>): End<*> =
+    internal fun seen(end: Failure): Failure =
         when (val v = verdict) {
             is Verdict.Set -> v.end
             is Verdict.Unset -> end
@@ -205,23 +198,16 @@ internal class MqttMachines<C>(
         session.settle(op.seq, outcome.outcome())
     }
 
-    private sealed interface Verdict<out C> {
-        class Unset<C> : Verdict<C>
+    private sealed interface Verdict {
+        object Unset : Verdict
 
-        class Set<C>(
-            val end: End<C>,
-        ) : Verdict<C>
+        class Set(
+            val end: Failure,
+        ) : Verdict
     }
 
     companion object {
         /** Packet identifiers are 1 to 65535; the table's size is a power of two at least the bound. */
         const val MAX_IN_FLIGHT: Int = 1 shl 15
     }
-}
-
-/** A link's end from below MQTT, kept as it came. */
-internal class Below(
-    val end: End<*>,
-) : EndDetail {
-    override fun toString(): String = "Below($end)"
 }

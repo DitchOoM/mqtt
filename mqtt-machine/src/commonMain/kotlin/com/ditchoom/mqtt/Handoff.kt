@@ -1,6 +1,6 @@
 package com.ditchoom.mqtt
 
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicArray
@@ -67,7 +67,7 @@ internal class Handoff<T : Any>(
     private val head = AtomicLong(0)
     private val waiter = AtomicReference<CancellableContinuation<Unit>?>(null)
 
-    @PublishedApi internal val ended = AtomicReference<End<*>?>(null)
+    @PublishedApi internal val ended = AtomicReference<End?>(null)
     private val consumer = AtomicInt(0)
 
     /** Becomes the one consumer; false while another is. */
@@ -104,7 +104,7 @@ internal class Handoff<T : Any>(
     fun isEmpty(): Boolean = head.load() == tail.load()
 
     /** How it ended, once [end] was called; null while open. */
-    fun endedWith(): End<*>? = ended.load()
+    fun endedWith(): End? = ended.load()
 
     /**
      * Consumer only: the next item, suspending while none is queued; null once the hand-off ended and everything queued
@@ -134,7 +134,7 @@ internal class Handoff<T : Any>(
      * Ends the hand-off with [end]: later offers are refused; the consumer drains, then sees the end. First end stands:
      * true for it. Any thread.
      */
-    fun end(end: End<*>): Boolean {
+    fun end(end: End): Boolean {
         if (!ended.compareAndSet(null, end)) return false
         wake()
         return true

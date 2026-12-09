@@ -6,7 +6,7 @@ import com.ditchoom.buffer.codec.wire.FramePeek
 import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.ProtocolVersion
-import com.ditchoom.sansio.FrameKind
+import com.ditchoom.outcome.FrameKind
 
 /**
  * Framing over a version's generated frames (mqtt-wire): the half of the seam both versions share. Remembers the

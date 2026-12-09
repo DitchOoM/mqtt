@@ -5,13 +5,13 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.machine.InboundView
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.HandlerFailed
 import com.ditchoom.sansio.call.ReceiveStream
-import com.ditchoom.sansio.call.Received
 import com.ditchoom.sansio.call.StreamState
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.FlowCollector
@@ -98,15 +98,15 @@ public class MqttMessage internal constructor() {
  *
  * One receiver at a time. There is no `Flow` here; to have one: `flow { subscription.receiveEach { emit(it.payload…) } }`.
  */
-public interface MqttSubscription<out C> : ReceiveStream<MqttMessage, C> {
+public interface MqttSubscription : ReceiveStream<MqttMessage> {
     /** The filter as subscribed. */
     public val filter: String
 
     /** QoS 0 messages dropped because [MqttSubscribe.atMostOnceQueue] was full. */
     public val dropped: Long
 
-    /** Sends UNSUBSCRIBE and ends this stream ([End.ByUs.Finished]); messages still queued are acknowledged unhandled. */
-    public suspend fun unsubscribe(): CallResult<Unit, SubscribeFailure>
+    /** Sends UNSUBSCRIBE and ends this stream ([End.WeFinished]); messages still queued are acknowledged unhandled. */
+    public suspend fun unsubscribe(): CallResult<Unit>
 }
 
 /** A second [receiveEach] or [receive] on a subscription while one runs. */
@@ -137,25 +137,25 @@ internal class Delivery : Pooled {
 }
 
 /** One subscription's registration: its filter's bytes for matching on the lane, and the hand-off to its handler. */
-internal class Route<C>(
-    private val core: ClientCore<C>,
+internal class Route(
+    private val core: ClientCore<*>,
     internal val request: MqttSubscribe,
     capacity: Int,
-) : MqttSubscription<C> {
+) : MqttSubscription {
     private val match: ReadBuffer = matchingFilter(request.filter).toReadBuffer()
     private val matchLength = match.remaining()
     internal val handoff = Handoff<Delivery>(capacity)
     private val message = MqttMessage()
     private val atMostOnceQueued = AtomicInt(0)
     private val droppedCount = AtomicLong(0)
-    private val flow = MutableStateFlow<StreamState<C>>(StreamState.Open)
+    private val flow = MutableStateFlow<StreamState>(StreamState.Open)
 
     /** Pending (SUBSCRIBE in flight) or Active (granted). Lane writes. */
     internal var stage: Int = PENDING
 
     override val filter: String get() = request.filter
     override val dropped: Long get() = droppedCount.load()
-    override val state: StateFlow<StreamState<C>> = flow.asStateFlow()
+    override val state: StateFlow<StreamState> = flow.asStateFlow()
 
     /** Lane: whether this route's filter matches the topic at [at], [length] bytes of [bytes]. */
     fun matches(
@@ -185,13 +185,13 @@ internal class Route<C>(
     }
 
     /** Ends the stream with [end] (the first end stands) and acknowledges what is still queued, unhandled. Any thread. */
-    fun end(end: End<C>) {
+    fun end(end: End) {
         if (!handoff.end(end)) return
         flow.value = StreamState.Ended(end)
         drainIfIdle()
     }
 
-    override suspend fun receiveEach(each: FlowCollector<MqttMessage>): End<C> {
+    override suspend fun receiveEach(each: FlowCollector<MqttMessage>): End {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         try {
             while (true) {
@@ -204,16 +204,16 @@ internal class Route<C>(
         }
     }
 
-    override suspend fun <R> receive(block: suspend (MqttMessage) -> R): Received<R, C> {
+    override suspend fun <R> receive(block: suspend (MqttMessage) -> R): Outcome<R> {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         try {
             while (true) {
-                val d = handoff.take() ?: return Received.Ended(endedWith())
+                val d = handoff.take() ?: return Outcome.failed(endedWith())
                 var result: Any? = NOTHING
                 handle(d) { result = block(it) }
                 if (result !== NOTHING) {
                     @Suppress("UNCHECKED_CAST")
-                    return Received.Value(result as R)
+                    return Outcome.ok(result as R)
                 }
             }
         } finally {
@@ -222,11 +222,10 @@ internal class Route<C>(
         }
     }
 
-    override suspend fun unsubscribe(): CallResult<Unit, SubscribeFailure> = core.unsubscribe(this)
+    override suspend fun unsubscribe(): CallResult<Unit> = core.unsubscribe(this)
 
-    /** The end the hand-off took: this stream's, in its codes. */
-    @Suppress("UNCHECKED_CAST")
-    private fun endedWith(): End<C> = handoff.endedWith() as End<C>
+    /** The end the hand-off took: this stream's. */
+    private fun endedWith(): End = handoff.endedWith()!!
 
     /** Runs the handler on [d], then lets go of it: acknowledged in order, or with a failure if the handler failed. */
     private suspend inline fun handle(

@@ -63,15 +63,14 @@ public abstract class Mqtt internal constructor() {
      * Runs the session until it ends: dial, pump, reconnect by the plan, until [close] or the plan gives up. Answers how
      * it ended; every live subscription ends the same way. Cancelling it ends the session. Run it once.
      */
-    public abstract suspend fun run(): SessionClosed<Any?>
+    public abstract suspend fun run(): SessionClosed
 
     /** Publishes [payload] (position to limit; read, not moved, until the publish settles) and waits for [qos]'s default milestone. */
     public suspend fun publish(
         topic: String,
         payload: ReadBuffer,
         qos: QoS,
-    ): CallResult<Published, PublishFailure> =
-        core.publish(topic, payload, qos, Retain.NotRetained, defaultMilestone(qos), PublishProperties.None)
+    ): CallResult<Published> = core.publish(topic, payload, qos, Retain.NotRetained, defaultMilestone(qos), PublishProperties.None)
 
     /**
      * Publishes and waits until [until]: [PublishState.Queued] answers once placed, without waiting. Cancelling the wait
@@ -85,7 +84,7 @@ public abstract class Mqtt internal constructor() {
         qos: QoS,
         retain: Retain,
         until: Milestone,
-    ): CallResult<Published, PublishFailure> = core.publish(topic, payload, qos, retain, until, PublishProperties.None)
+    ): CallResult<Published> = core.publish(topic, payload, qos, retain, until, PublishProperties.None)
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
@@ -99,10 +98,10 @@ public abstract class Mqtt internal constructor() {
     public suspend fun subscribe(
         filter: String,
         qos: QoS,
-    ): CallResult<MqttSubscription<Any?>, SubscribeFailure> = subscribe(MqttSubscribe(filter, qos))
+    ): CallResult<MqttSubscription> = subscribe(MqttSubscribe(filter, qos))
 
     /** Subscribes as [request] says. */
-    public abstract suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription<Any?>, SubscribeFailure>
+    public abstract suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription>
 
     /**
      * How far handlers are behind: [none] when every delivered QoS 1/2 message is acknowledged, else [behind] with how
@@ -157,24 +156,23 @@ public fun Mqtt(
 private class Mqtt311Client(
     override val core: Core311,
 ) : Mqtt() {
-    override suspend fun run(): SessionClosed<Unit> = core.run()
+    override suspend fun run(): SessionClosed = core.run()
 
-    override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription<Unit>, SubscribeFailure> = core.subscribe(request)
+    override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> = core.subscribe(request)
 
     override fun toString(): String = "Mqtt(3.1.1, ${state.value})"
 }
 
 /**
- * An MQTT 5.0 client. Ends carry 5.0's [DisconnectReason]; publishes may carry [PublishProperties]. The Receive Maximum
+ * An MQTT 5.0 client. A server DISCONNECT ends the link as [com.ditchoom.outcome.End.PeerClosed] with 5.0's reason code; publishes may carry [PublishProperties]. The Receive Maximum
  * announced is the smaller of CONNECT's and the settings' `maxHeldMessages`.
  */
 public class Mqtt5 internal constructor(
     override val core: Core5,
 ) : Mqtt() {
-    override suspend fun run(): SessionClosed<DisconnectReason> = core.run()
+    override suspend fun run(): SessionClosed = core.run()
 
-    override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription<DisconnectReason>, SubscribeFailure> =
-        core.subscribe(request)
+    override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> = core.subscribe(request)
 
     /** As [Mqtt.publish] with [until], carrying [properties]. */
     public suspend fun publish(
@@ -184,7 +182,7 @@ public class Mqtt5 internal constructor(
         retain: Retain,
         until: Milestone,
         properties: PublishProperties,
-    ): CallResult<Published, PublishFailure> = core.publish(topic, payload, qos, retain, until, properties)
+    ): CallResult<Published> = core.publish(topic, payload, qos, retain, until, properties)
 
     override fun toString(): String = "Mqtt5(${state.value})"
 }

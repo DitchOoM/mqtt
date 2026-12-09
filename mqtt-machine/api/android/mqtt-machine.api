@@ -4,6 +4,18 @@ public final class com/ditchoom/mqtt/AlreadyReceiving : java/lang/IllegalStateEx
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/ConnectRefused : com/ditchoom/mqtt/MqttRejected {
+	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/ConnectRefusedForNow : com/ditchoom/mqtt/MqttUnavailable {
+	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/mqtt/HandlerBound {
 }
 
@@ -42,6 +54,17 @@ public final class com/ditchoom/mqtt/InFlightTooFew : java/lang/IllegalArgumentE
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/MalformedPacket : com/ditchoom/mqtt/MqttViolation {
+	public fun <init> (Lcom/ditchoom/mqtt/core/DecodeFailure;)V
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public final fun getFailure ()Lcom/ditchoom/mqtt/core/DecodeFailure;
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/mqtt/Milestone : com/ditchoom/mqtt/PublishState {
 }
 
@@ -77,11 +100,6 @@ public final class com/ditchoom/mqtt/Mqtt5 : com/ditchoom/mqtt/Mqtt {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/MqttFailureKinds {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/MqttFailureKinds;
-	public final fun getSessionDiscarded-pDjNLQc ()I
-}
-
 public final class com/ditchoom/mqtt/MqttKt {
 	public static final fun Mqtt (Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/mqtt/v311/Mqtt311Connect;)Lcom/ditchoom/mqtt/Mqtt;
 	public static final fun Mqtt (Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/mqtt/v311/Mqtt311Connect;Lcom/ditchoom/mqtt/MqttSettings;)Lcom/ditchoom/mqtt/Mqtt;
@@ -109,6 +127,9 @@ public final class com/ditchoom/mqtt/MqttReconnect {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/MqttReconnect;
 	public final fun getDefault ()Lcom/ditchoom/sansio/Reconnect;
 	public final fun getRetryable ()Lcom/ditchoom/sansio/ReconnectDecide;
+}
+
+public abstract interface class com/ditchoom/mqtt/MqttRejected : com/ditchoom/outcome/Rejected {
 }
 
 public final class com/ditchoom/mqtt/MqttSettings {
@@ -147,31 +168,27 @@ public abstract interface class com/ditchoom/mqtt/MqttSubscription : com/ditchoo
 	public abstract fun unsubscribe (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/mqtt/PublishFailure {
+public abstract interface class com/ditchoom/mqtt/MqttUnavailable : com/ditchoom/outcome/Unavailable {
 }
 
-public final class com/ditchoom/mqtt/PublishFailure$Closed : com/ditchoom/mqtt/PublishFailure, com/ditchoom/sansio/Failure$Closed {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
+public abstract interface class com/ditchoom/mqtt/MqttViolation : com/ditchoom/outcome/End$Violated {
+	public fun getAt-Sj986dQ ()I
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
 }
 
-public final class com/ditchoom/mqtt/PublishFailure$Refused : com/ditchoom/mqtt/PublishFailure, com/ditchoom/sansio/Failure$Rejected {
-	public fun <init> (Lcom/ditchoom/mqtt/v5/ReasonCode;)V
-	public fun getKind-pDjNLQc ()I
-	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ReasonCode;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/PublishFailure$SessionDiscarded : com/ditchoom/mqtt/PublishFailure, com/ditchoom/sansio/Failure$Unavailable {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/PublishFailure$SessionDiscarded;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
+public final class com/ditchoom/mqtt/MqttViolation$DefaultImpls {
+	public static fun getAt-Sj986dQ (Lcom/ditchoom/mqtt/MqttViolation;)I
+	public static fun getEvidence (Lcom/ditchoom/mqtt/MqttViolation;)Lcom/ditchoom/outcome/Evidence;
 }
 
 public final class com/ditchoom/mqtt/PublishHandle {
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/PublishRefused : com/ditchoom/mqtt/MqttRejected {
+	public fun <init> (Lcom/ditchoom/mqtt/v5/ReasonCode;)V
+	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ReasonCode;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -189,8 +206,8 @@ public final class com/ditchoom/mqtt/PublishState$Completed : com/ditchoom/mqtt/
 }
 
 public final class com/ditchoom/mqtt/PublishState$Failed : com/ditchoom/mqtt/PublishState {
-	public fun <init> (Lcom/ditchoom/mqtt/PublishFailure;)V
-	public final fun getFailure ()Lcom/ditchoom/mqtt/PublishFailure;
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -220,20 +237,36 @@ public final class com/ditchoom/mqtt/Published {
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/mqtt/SubscribeFailure {
-}
-
-public final class com/ditchoom/mqtt/SubscribeFailure$Closed : com/ditchoom/mqtt/SubscribeFailure, com/ditchoom/sansio/Failure$Closed {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun getKind-pDjNLQc ()I
+public final class com/ditchoom/mqtt/ReceiveMaximumExceeded : com/ditchoom/mqtt/MqttViolation {
+	public fun <init> (I)V
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public final fun getWindow ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/SubscribeFailure$Refused : com/ditchoom/mqtt/SubscribeFailure, com/ditchoom/sansio/Failure$Rejected {
+public final class com/ditchoom/mqtt/SessionDiscarded : com/ditchoom/mqtt/MqttUnavailable {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/SessionDiscarded;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/SubscribeRefused : com/ditchoom/mqtt/MqttRejected {
 	public fun <init> (Lcom/ditchoom/mqtt/v5/ReasonCode;)V
-	public fun getKind-pDjNLQc ()I
 	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ReasonCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/UnexpectedPacket : com/ditchoom/mqtt/MqttViolation {
+	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;)V
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 

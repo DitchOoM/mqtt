@@ -28,7 +28,7 @@ gone from the build and are no longer published: `mqtt-base-models` (`models-bas
 | `TopicName.fromOrThrow("a/b")`, `TopicFilter.fromOrThrow("a/+")` | `TopicName.of("a/b")`, `TopicFilter.of("a/+")` (literals and tests; throw `InvalidTopicException`) |
 | `TopicName.fromOrNull(text)`, `Topic.fromOrThrow(text, Topic.Type.Name)` | `TopicName.parse(text)`: `Outcome<TopicName>`; its failure is `InvalidTopic(problem)` |
 | `Topic.matches(other)` between any two topics, and the `Level` tree | `TopicFilter.matches(name)` only. A wildcard first level no longer matches a name starting with `$` (4.7.2). |
-| Jazzer fuzz targets for the old decoders | Jazzer targets for the generated decoders (`mqtt-wire`, `:mqtt-wire:fuzz`), and the seeded fuzz tests (`Mqtt311FuzzTest`, `Mqtt5FuzzTest`, the `mqtt-wire` parity fuzz), run in the Fuzz workflow |
+| Jazzer fuzz targets for the old decoders | Jazzer targets for the generated decoders (`mqtt-wire` `DecoderFuzzTest`, opt-in with `-PfuzzTests`, `JAZZER_FUZZ=1` to fuzz), and the seeded fuzz tests (`Mqtt311FuzzTest`, `Mqtt5FuzzTest`, the `mqtt-wire` parity fuzz), run in the Fuzz workflow |
 
 `TopicName` and `TopicFilter` hold the topic's UTF-8 bytes, not a `String` and a level tree. Making one validates it in
 one pass (well-formed UTF-8, no U+0000, 1 to 65535 bytes, no wildcard in a name, `+` and `#` only as whole levels, `#`

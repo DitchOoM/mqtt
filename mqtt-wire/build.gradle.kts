@@ -72,6 +72,10 @@ kotlin {
             implementation(kotlin("test"))
         }
         jvmTest.dependencies {
+            // Coverage-guided fuzzing of the generated decoders (jazzer-junit needs the JUnit Platform).
+            implementation(libs.jazzer.junit)
+            implementation(libs.junit.jupiter)
+            runtimeOnly(libs.junit.platform.launcher)
             // The hand-written codecs, the parity reference (compiled test classes of the model modules).
             implementation(project(mapOf("path" to ":mqtt-v311", "configuration" to "referenceClasses")))
             implementation(project(mapOf("path" to ":mqtt-v5", "configuration" to "referenceClasses")))
@@ -158,5 +162,13 @@ tasks.named<Test>("jvmTest") {
     filter {
         excludeTestsMatching("com.ditchoom.mqtt.v5.*")
         excludeTestsMatching("com.ditchoom.mqtt.v311.*")
+    }
+}
+
+// The Jazzer fuzz tests are opt-in so default test runs stay fast: ./gradlew :mqtt-wire:jvmTest -PfuzzTests
+// replays their seeds and committed crash inputs; JAZZER_FUZZ=1 fuzzes (see DecoderFuzzTest).
+if (!project.hasProperty("fuzzTests")) {
+    tasks.withType<Test>().configureEach {
+        filter { excludeTestsMatching("com.ditchoom.mqtt.wire.fuzz.DecoderFuzzTest") }
     }
 }

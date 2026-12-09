@@ -86,32 +86,37 @@ value class LentTopicName
     }
 
 /**
- * What the process has lent now: a lease is a number, its slot's index in the low [INDEX_BITS] bits and, above them, which
- * lending of that slot it is. Ending a lease ends that number for good, so a stale one is refused even while its slot
- * lends other bytes. Lock-free: free slots wait on one stack whose top carries a count, so a slot that left and came back
- * meanwhile fails the compare-and-set. Slots are never removed; at most as many exist as blocks ever ran at once.
+ * What the process has lent now. A lease is a number: its slot's index in the low [INDEX_BITS] bits and, above them, the
+ * slot's generation when it was lent. A slot's generation is even while it lends and odd while it does not (it is bumped
+ * to even after the bytes are in place, to odd when the lending ends), so a lease is live exactly while its slot still
+ * reads that generation, and a stale one is refused even after the slot lends other bytes.
+ *
+ * A reader is a seqlock: it reads the generation, reads the lent bytes (plain fields), does its work, reads the generation
+ * again, and throws [LentTopicAfterScope] when either read is not its lease's generation; so a use from another thread that
+ * overlaps the end or the reuse never returns data of the other lending and never surfaces as an index error (an exception
+ * from work that raced a reuse is the same refusal). Lock-free: free slots wait on one stack whose top carries a count, so a
+ * slot that left and came back meanwhile fails the compare-and-set. Slots are never removed; at most as many exist as blocks
+ * ever ran at once.
  */
 @OptIn(ExperimentalAtomicApi::class)
 @PublishedApi
-internal object LentTopics {
+internal open class LeaseTable {
     @PublishedApi
     internal class Slot(
         val index: Int,
     ) {
-        /** The open lease, or [OVER]. Volatile: a lease ended on one thread is over on every other. */
+        /** Even while this slot lends, odd while it does not. Volatile: the release/acquire pair of the seqlock. */
         @Volatile @PublishedApi
-        internal var open = OVER
+        internal var gen = 1L
 
-        /** The last lease this slot had. Written only by whoever holds the slot. */
-        var last: Long = index.toLong()
-
-        @Volatile @PublishedApi
+        /** Written only by whoever holds the slot, while [gen] is odd; read plain by lease holders between two reads of [gen]. */
+        @PublishedApi
         internal var bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
-        @Volatile @PublishedApi
+        @PublishedApi
         internal var at = 0
 
-        @Volatile @PublishedApi
+        @PublishedApi
         internal var length = 0
 
         /** The next free slot's place in the stack (index + 1), 0 at the bottom. */
@@ -128,19 +133,19 @@ internal object LentTopics {
         length: Int,
     ): Long {
         val slot = take()
-        val lease = slot.last + (1L shl INDEX_BITS)
-        slot.last = lease
         slot.bytes = bytes
         slot.at = at
         slot.length = length
-        slot.open = lease
-        return lease
+        val gen = slot.gen + 1
+        // Release: the bytes above are in place for whoever reads this generation.
+        slot.gen = gen
+        return (gen shl INDEX_BITS) or slot.index.toLong()
     }
 
     @PublishedApi
     internal fun end(lease: Long) {
         val slot = slot(lease)
-        slot.open = OVER
+        slot.gen = (lease ushr INDEX_BITS) + 1
         slot.bytes = ReadBuffer.EMPTY_BUFFER
         give(slot)
     }
@@ -148,22 +153,31 @@ internal object LentTopics {
     fun isOpen(lease: Long): Boolean {
         val all = slots.load()
         val index = indexOf(lease)
-        return lease != OVER && index < all.size && all[index].open == lease
+        return lease != OVER && index < all.size && all[index].gen == lease ushr INDEX_BITS
     }
 
-    /** Runs [use] on the lent bytes; throws [LentTopicAfterScope] when [lease] is over, before or by the time [use] is done. */
+    /**
+     * Runs [use] on the lent bytes; throws [LentTopicAfterScope] when [lease] is over before, or by the time, [use] is done.
+     * An exception [use] throws while the lease went over is that refusal too: it ran on bytes of another lending.
+     */
     inline fun <R> read(
         lease: Long,
         use: (Slot) -> R,
     ): R {
         val slot = slot(lease)
-        val result = use(slot)
-        if (slot.open != lease) throw LentTopicAfterScope()
+        val result =
+            try {
+                use(slot)
+            } catch (e: Exception) {
+                if (slot.gen != lease ushr INDEX_BITS) throw LentTopicAfterScope()
+                throw e
+            }
+        if (slot.gen != lease ushr INDEX_BITS) throw LentTopicAfterScope()
         return result
     }
 
     /** Open leases now: a quiet table has none. */
-    fun openCount(): Int = slots.load().count { it.open != OVER }
+    fun openCount(): Int = slots.load().count { it.gen and 1L == 0L }
 
     @PublishedApi
     internal fun slot(lease: Long): Slot {
@@ -172,7 +186,7 @@ internal object LentTopics {
         // A lease of 0 is none; no slot lends it.
         if (lease == OVER || index >= all.size) throw LentTopicAfterScope()
         val slot = all[index]
-        if (slot.open != lease) throw LentTopicAfterScope()
+        if (slot.gen != lease ushr INDEX_BITS) throw LentTopicAfterScope()
         return slot
     }
 
@@ -214,14 +228,21 @@ internal object LentTopics {
         if (slots.compareAndSet(now, grown)) for (i in now.size until grown.size) give(grown[i])
     }
 
-    private const val INDEX_BITS = 20
-    private const val INDEX_MASK = (1L shl INDEX_BITS) - 1
-    private const val LOW_32 = 0xFFFF_FFFFL
-    private const val FIRST_SLOTS = 16
+    @PublishedApi
+    internal companion object {
+        @PublishedApi internal const val INDEX_BITS = 20
+        private const val INDEX_MASK = (1L shl INDEX_BITS) - 1
+        private const val LOW_32 = 0xFFFF_FFFFL
+        private const val FIRST_SLOTS = 16
 
-    /** No lease: what a slot holds while it lends nothing. No lease is ever this, because lendings count from one. */
-    @PublishedApi internal const val OVER = 0L
+        /** No lease. No lease is ever this: a lending's generation is at least two. */
+        @PublishedApi internal const val OVER = 0L
+    }
 }
+
+/** The process's one table of lent topics. Tests make a [LeaseTable] of their own. */
+@PublishedApi
+internal object LentTopics : LeaseTable()
 
 /** A million topics are lent at once: they are not ending. */
 class TooManyLentTopics internal constructor() : IllegalStateException()

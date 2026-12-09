@@ -88,4 +88,55 @@ class LentTopicTest {
         assertEquals(0, bytes.position())
         assertTrue(bytes.limit() > length)
     }
+
+    // A use that is in the middle of its work while the block ends and the slot lends other bytes: the interleaving of
+    // another thread's end + reuse, forced here on one thread (the work itself runs the other thread's steps).
+
+    @Test
+    fun aUseThatOverlapsTheEndAndTheReuseThrowsInsteadOfReturningTheOtherBytes() {
+        val old = frame("old/topic/aaaa")
+        val reused = frame("zzzzzzzzzzzzzzzz")
+        val lease = LentTopics.lend(old, 0, old.limit())
+        assertFailsWith<LentTopicAfterScope> {
+            LentTopics.read(lease) { slot ->
+                LentTopics.end(lease)
+                val again = LentTopics.lend(reused, 0, reused.limit())
+                assertEquals(LentTopics.indexOf(lease), LentTopics.indexOf(again), "the slot is lent again")
+                val seen = slot.bytes[slot.at] // the reused bytes: wrong data, which must not get out
+                LentTopics.end(again)
+                seen
+            }
+        }
+        assertEquals(0, LentTopics.openCount())
+    }
+
+    @Test
+    fun aUseWhoseReadFailsBecauseTheSlotWasReusedIsTheSameRefusalNotAnIndexError() {
+        val old = frame("old/topic/aaaa/long/name")
+        val shorter = frame("zz")
+        val lease = LentTopics.lend(old, 0, old.limit())
+        assertFailsWith<LentTopicAfterScope> {
+            LentTopics.read(lease) { slot ->
+                val at = slot.at + slot.length - 1 // an index of the old bytes
+                LentTopics.end(lease)
+                val again = LentTopics.lend(shorter, 0, shorter.limit())
+                try {
+                    slot.bytes[at] // past the end of the reused bytes: an index error
+                } finally {
+                    LentTopics.end(again)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aUseThatRaisesWithoutAReuseKeepsItsOwnException() {
+        val bytes = frame("a/b")
+        val lease = LentTopics.lend(bytes, 0, bytes.limit())
+        try {
+            assertFailsWith<IllegalStateException> { LentTopics.read(lease) { error("the work's own failure") } }
+        } finally {
+            LentTopics.end(lease)
+        }
+    }
 }

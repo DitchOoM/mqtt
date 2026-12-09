@@ -67,6 +67,9 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        jvmTest.dependencies {
+            implementation(libs.lincheck)
+        }
     }
 }
 
@@ -99,4 +102,16 @@ val jvmTestC1 by tasks.registering(Test::class) {
 // The deterministic fuzzer runs a short pass by default; -PfuzzIterations=N runs it longer.
 tasks.withType<Test>().configureEach {
     providers.gradleProperty("fuzzIterations").orNull?.let { systemProperty("fuzzIterations", it) }
+}
+
+// Lincheck model checking runs in its own task, on a JVM of its own: ./gradlew :mqtt-core:lincheckTest
+val lincheckTest by tasks.registering(Test::class) {
+    val jvmTest = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = jvmTest.testClassesDirs
+    classpath = jvmTest.classpath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*Lincheck*") }
+}
+tasks.named<Test>("jvmTest") {
+    filter { excludeTestsMatching("*Lincheck*") }
 }

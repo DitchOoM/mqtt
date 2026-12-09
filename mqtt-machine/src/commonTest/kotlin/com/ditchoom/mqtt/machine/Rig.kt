@@ -12,6 +12,8 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v311.Mqtt311Ack
 import com.ditchoom.mqtt.v311.Mqtt311ConnAck
 import com.ditchoom.mqtt.v311.Mqtt311Connect
@@ -138,7 +140,7 @@ internal object V311 : Proto<Unit> {
         delivery: Delivery,
         topic: String,
         payload: String,
-    ) = bytes { Mqtt311Publish.encodeInto(it, delivery, Retain.NotRetained, topic, payload.toReadBuffer()) }
+    ) = bytes { Mqtt311Publish.encodeInto(it, delivery, Retain.NotRetained, TopicName.of(topic), payload.toReadBuffer()) }
 
     override fun ack(
         type: com.ditchoom.mqtt.core.PacketType,
@@ -165,12 +167,12 @@ internal object V311 : Proto<Unit> {
         topic: String,
         payload: String,
         qos: QoS,
-    ): PublishBody = Publish311(topic, payload.toReadBuffer(), Retain.NotRetained, sample(qos))
+    ): PublishBody = Publish311(TopicName.of(topic), payload.toReadBuffer(), Retain.NotRetained, sample(qos))
 
     override fun subscribeBody(
         filter: String,
         qos: QoS,
-    ): ListBody = Subscribe311(listOf(Mqtt311Subscription(filter, qos)))
+    ): ListBody = Subscribe311(listOf(Mqtt311Subscription(TopicFilter.of(filter), qos)))
 }
 
 internal object V5 : Proto<DisconnectReason> {
@@ -208,7 +210,16 @@ internal object V5 : Proto<DisconnectReason> {
         delivery: Delivery,
         topic: String,
         payload: String,
-    ) = bytes { Mqtt5Publish.encodeInto(it, delivery, Retain.NotRetained, topic, PublishProperties.None, payload.toReadBuffer()) }
+    ) = bytes {
+        Mqtt5Publish.encodeInto(
+            it,
+            delivery,
+            Retain.NotRetained,
+            TopicName.of(topic),
+            PublishProperties.None,
+            payload.toReadBuffer(),
+        )
+    }
 
     override fun ack(
         type: com.ditchoom.mqtt.core.PacketType,
@@ -251,14 +262,14 @@ internal object V5 : Proto<DisconnectReason> {
         topic: String,
         payload: String,
         qos: QoS,
-    ): PublishBody = Publish5(topic, payload.toReadBuffer(), Retain.NotRetained, PublishProperties.None, sample(qos))
+    ): PublishBody = Publish5(TopicName.of(topic), payload.toReadBuffer(), Retain.NotRetained, PublishProperties.None, sample(qos))
 
     override fun subscribeBody(
         filter: String,
         qos: QoS,
     ): ListBody =
         Subscribe5(
-            listOf(Mqtt5Subscription(filter, SubscriptionOptions.of(qos))),
+            listOf(Mqtt5Subscription(TopicFilter.of(filter), SubscriptionOptions.of(qos))),
             SubscribeProperties.None,
         )
 }

@@ -5,6 +5,8 @@ import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.Publish311
 import com.ditchoom.mqtt.machine.Publish5
 import com.ditchoom.mqtt.machine.PublishBody
@@ -67,7 +69,7 @@ public abstract class Mqtt internal constructor() {
 
     /** Publishes [payload] (position to limit; read, not moved, until the publish settles) and waits for [qos]'s default milestone. */
     public suspend fun publish(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
     ): CallResult<Published> = core.publish(topic, payload, qos, Retain.NotRetained, defaultMilestone(qos), PublishProperties.None)
@@ -79,7 +81,7 @@ public abstract class Mqtt internal constructor() {
      * @throws MilestoneOutOfReach when [qos] never reaches [until].
      */
     public suspend fun publish(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -88,7 +90,7 @@ public abstract class Mqtt internal constructor() {
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -96,7 +98,7 @@ public abstract class Mqtt internal constructor() {
 
     /** Subscribes to [filter] at [qos]: the stream once the server granted it. */
     public suspend fun subscribe(
-        filter: String,
+        filter: TopicFilter,
         qos: QoS,
     ): CallResult<MqttSubscription> = subscribe(MqttSubscribe(filter, qos))
 
@@ -176,7 +178,7 @@ public class Mqtt5 internal constructor(
 
     /** As [Mqtt.publish] with [until], carrying [properties]. */
     public suspend fun publish(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -209,7 +211,7 @@ internal class Core311(
 
     override fun reset(
         body: PublishBody,
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -218,7 +220,7 @@ internal class Core311(
 
     override fun subscribeBody(requests: List<MqttSubscribe>) = Subscribe311(requests.map { Mqtt311Subscription(it.filter, it.qos) })
 
-    override fun unsubscribeBody(filter: String) = Unsubscribe311(listOf(filter))
+    override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe311(listOf(filter))
 }
 
 internal class Core5(
@@ -231,7 +233,7 @@ internal class Core5(
 
     override fun reset(
         body: PublishBody,
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -241,7 +243,7 @@ internal class Core5(
     override fun subscribeBody(requests: List<MqttSubscribe>) =
         Subscribe5(requests.map { Mqtt5Subscription(it.filter, SubscriptionOptions.of(it.qos)) }, SubscribeProperties.None)
 
-    override fun unsubscribeBody(filter: String) = Unsubscribe5(listOf(filter), UserProperties.Empty)
+    override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe5(listOf(filter), UserProperties.Empty)
 
     private companion object {
         fun announced(
@@ -255,7 +257,7 @@ internal class Core5(
     }
 }
 
-private const val PLACEHOLDER = "-"
+private val PLACEHOLDER = TopicName.of("-")
 private const val MAX_WINDOW = 0xFFFF
 
 /** A delivery of [qos] for sizing a body: the identifier's value does not change the size. */

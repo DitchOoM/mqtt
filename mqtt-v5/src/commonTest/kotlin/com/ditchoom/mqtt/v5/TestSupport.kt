@@ -10,6 +10,7 @@ import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicName
 import kotlin.test.assertContentEquals
 import kotlin.test.fail
 
@@ -86,7 +87,7 @@ fun decodeAt(
             PublishView(
                 head.delivery,
                 head.retain,
-                head.topic(input),
+                head.withTopic(input, { "" }, { it.toString() }),
                 head.properties(input),
                 head.withPayload(input) { it.remainingBytes() },
             )
@@ -144,8 +145,9 @@ fun encodeAny(packet: Any): ByteArray =
         is Mqtt5ConnAck -> encoded(packet.wireSize()) { packet.encodeInto(it) }
         is PublishView -> {
             val payload = bufferOf(packet.payload)
-            encoded(Mqtt5Publish.wireSize(packet.delivery, packet.topic, packet.properties, packet.payload.size)) {
-                Mqtt5Publish.encodeInto(it, packet.delivery, packet.retain, packet.topic, packet.properties, payload)
+            val topic = topicOf(packet.topic, packet.properties)
+            encoded(Mqtt5Publish.wireSize(packet.delivery, topic, packet.properties, packet.payload.size)) {
+                Mqtt5Publish.encodeInto(it, packet.delivery, packet.retain, topic, packet.properties, payload)
             }
         }
         is AckView ->
@@ -182,7 +184,14 @@ fun publishBytes(
     payload: ByteArray,
 ): ByteArray {
     val p = bufferOf(payload)
-    return encoded(Mqtt5Publish.wireSize(delivery, topic, properties, payload.size)) {
-        Mqtt5Publish.encodeInto(it, delivery, retain, topic, properties, p)
+    val to = topicOf(topic, properties)
+    return encoded(Mqtt5Publish.wireSize(delivery, to, properties, payload.size)) {
+        Mqtt5Publish.encodeInto(it, delivery, retain, to, properties, p)
     }
 }
+
+/** The text a test writes a topic as: empty means a PUBLISH that names its topic only by the alias in [properties]. */
+fun topicOf(
+    text: String,
+    properties: PublishProperties,
+): PublishTopic = if (text.isEmpty()) PublishTopic.Aliased(properties.topicAlias) else PublishTopic.Named(TopicName.of(text))

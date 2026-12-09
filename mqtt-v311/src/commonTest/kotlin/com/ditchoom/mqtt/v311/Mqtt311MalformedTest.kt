@@ -3,12 +3,16 @@ package com.ditchoom.mqtt.v311
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.EncodeRefusal
+import com.ditchoom.mqtt.core.InvalidTopic
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TextProblem
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.core.TopicProblem
 import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.outcome.Outcome
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -174,38 +178,17 @@ class Mqtt311MalformedTest {
                 Mqtt311SubAck(PacketId.of(1), emptyList()).encodeInto(out)
             }.type,
         )
-        val topic =
-            assertEncodeRefused<EncodeRefusal.InvalidText> {
-                Mqtt311Publish.encodeInto(out, Delivery.AtMostOnce, Retain.NotRetained, "a/#", bufferOf(ByteArray(0)))
-            }
-        assertEquals(TextProblem.WildcardInTopicName, topic.problem)
-        assertEquals(
-            TextProblem.Empty,
-            assertEncodeRefused<EncodeRefusal.InvalidText> {
-                Mqtt311Publish.encodeInto(out, Delivery.AtMostOnce, Retain.NotRetained, "", bufferOf(ByteArray(0)))
-            }.problem,
-        )
-        assertEquals(
-            TextProblem.MisplacedWildcard,
-            assertEncodeRefused<EncodeRefusal.InvalidText> {
-                Mqtt311Subscribe(PacketId.of(1), listOf(Mqtt311Subscription("a#", QoS.AtMostOnce))).encodeInto(out)
-            }.problem,
-        )
-        assertEquals(
-            WireField.WillTopic,
-            assertEncodeRefused<EncodeRefusal.InvalidText> {
-                Mqtt311Connect(
-                    "c",
-                ).withWill(Mqtt311Will.Message("", bufferOf(ByteArray(0)), QoS.AtMostOnce, Retain.NotRetained)).encodeInto(out)
-            }.field,
-        )
+        // A topic that cannot be sent cannot be built: the types refuse it before any packet is.
+        assertEquals(TopicProblem.WildcardInName, problemOf(TopicName.parse("a/#")))
+        assertEquals(TopicProblem.Empty, problemOf(TopicName.parse("")))
+        assertEquals(TopicProblem.MisplacedWildcard, problemOf(TopicFilter.parse("a#")))
         assertEquals(0, out.position())
 
         val small = writable(8)
         small.writeByte(1)
         val room =
             assertEncodeRefused<EncodeRefusal.NoRoom> {
-                Mqtt311Publish.encodeInto(small, Delivery.AtMostOnce, Retain.NotRetained, "a/b", bufferOf(ByteArray(4)))
+                Mqtt311Publish.encodeInto(small, Delivery.AtMostOnce, Retain.NotRetained, TopicName.of("a/b"), bufferOf(ByteArray(4)))
             }
         assertEquals(11, room.needed)
         assertEquals(7, room.remaining)
@@ -220,3 +203,5 @@ class Mqtt311MalformedTest {
         assertEquals(0, one.position())
     }
 }
+
+private fun problemOf(outcome: Outcome<*>): TopicProblem = outcome.fold({ error("accepted") }, { (it as InvalidTopic).problem })

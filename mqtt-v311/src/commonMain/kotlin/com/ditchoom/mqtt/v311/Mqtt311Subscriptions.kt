@@ -16,12 +16,12 @@ import com.ditchoom.mqtt.core.MqttText
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.TextKind
+import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.WireField
 
 /** One topic filter of a 3.1.1 SUBSCRIBE and the QoS it asks for. */
 class Mqtt311Subscription(
-    val filter: String,
+    val filter: TopicFilter,
     val qos: QoS,
 ) {
     override fun toString(): String = "Mqtt311Subscription($filter, $qos)"
@@ -44,7 +44,7 @@ class Mqtt311Subscribe(
         out.writeShort(packetId.value.toShort())
         for (i in subscriptions.indices) {
             val s = subscriptions[i]
-            MqttText.write(out, s.filter, sizes[i])
+            MqttText.write(out, s.filter)
             out.writeByte(s.qos.level.toByte())
         }
     }
@@ -55,7 +55,7 @@ class Mqtt311Subscribe(
         val sizes = IntArray(subscriptions.size + 1)
         var remaining = 2L
         for (i in subscriptions.indices) {
-            sizes[i] = MqttText.size(subscriptions[i].filter, WireField.TopicFilter, TextKind.TopicFilter)
+            sizes[i] = subscriptions[i].filter.utf8Length
             remaining += 3 + sizes[i]
         }
         MqttFrames.totalBytes(PacketType.Subscribe, remaining)
@@ -75,7 +75,7 @@ class Mqtt311Subscribe(
             val id = readId(r)
             val list = ArrayList<Mqtt311Subscription>()
             while (r.left > 0) {
-                val filter = r.text(WireField.TopicFilter, TextKind.TopicFilter)
+                val filter = r.topicFilter(WireField.TopicFilter)
                 val options = r.byte(WireField.SubscriptionOptions)
                 if (options and 0xFC != 0) throw MqttDecodeException(DecodeFailure.ReservedBitSet(WireField.SubscriptionOptions, options))
                 if (options == 3) throw MqttDecodeException(DecodeFailure.InvalidQoS(WireField.SubscriptionOptions))
@@ -187,7 +187,7 @@ class Mqtt311SubAck(
 /** A 3.1.1 UNSUBSCRIBE (§3.10): an identifier and at least one topic filter. */
 class Mqtt311Unsubscribe(
     val packetId: PacketId,
-    val filters: List<String>,
+    val filters: List<TopicFilter>,
 ) {
     /** @throws MqttEncodeException */
     fun wireSize(): Int = MqttFrames.totalBytes(PacketType.Unsubscribe, sizes().last().toLong())
@@ -198,7 +198,7 @@ class Mqtt311Unsubscribe(
         MqttFrames.requireRoom(out, MqttFrames.totalBytes(PacketType.Unsubscribe, remaining.toLong()))
         MqttFrames.writeHeader(out, 0xA2, remaining)
         out.writeShort(packetId.value.toShort())
-        for (i in filters.indices) MqttText.write(out, filters[i], sizes[i])
+        for (i in filters.indices) MqttText.write(out, filters[i])
     }
 
     private fun sizes(): IntArray {
@@ -206,7 +206,7 @@ class Mqtt311Unsubscribe(
         val sizes = IntArray(filters.size + 1)
         var remaining = 2L
         for (i in filters.indices) {
-            sizes[i] = MqttText.size(filters[i], WireField.TopicFilter, TextKind.TopicFilter)
+            sizes[i] = filters[i].utf8Length
             remaining += 2 + sizes[i]
         }
         MqttFrames.totalBytes(PacketType.Unsubscribe, remaining)
@@ -224,8 +224,8 @@ class Mqtt311Unsubscribe(
         ): Mqtt311Unsubscribe {
             val r = bodyOf(input, frame, PacketType.Unsubscribe)
             val id = readId(r)
-            val list = ArrayList<String>()
-            while (r.left > 0) list.add(r.text(WireField.TopicFilter, TextKind.TopicFilter))
+            val list = ArrayList<TopicFilter>()
+            while (r.left > 0) list.add(r.topicFilter(WireField.TopicFilter))
             if (list.isEmpty()) throw MqttDecodeException(DecodeFailure.EmptyList(PacketType.Unsubscribe))
             return Mqtt311Unsubscribe(id, list)
         }

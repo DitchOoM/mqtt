@@ -4,6 +4,8 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
@@ -49,7 +51,7 @@ class BrokerEndToEndTest {
             withTimeout(30.seconds) {
                 val running = async { mqtt.run() }
                 mqtt.state.first { it is SessionState.Live }
-                val sub = mqtt.subscribe(MqttSubscribe("$id/#", QoS.ExactlyOnce)).fold({ it }, { error("refused: $it") })
+                val sub = mqtt.subscribe(MqttSubscribe(TopicFilter.of("$id/#"), QoS.ExactlyOnce)).fold({ it }, { error("refused: $it") })
                 val got = ArrayList<String>()
                 val failures = ArrayList<HandlerFailure>()
                 val watching = launch { mqtt.handlerFailures.collect { failures += it } }
@@ -57,14 +59,21 @@ class BrokerEndToEndTest {
                     launch {
                         sub.receiveEach {
                             val text = it.payload.readString(it.payload.remaining())
-                            synchronized(got) { got += "${it.topic().removePrefix("$id/")}:$text@${it.qos}" }
+                            synchronized(got) { got += "${it.topic.toString().removePrefix("$id/")}:$text@${it.qos}" }
                             if (text == "fail") throw IllegalStateException("handler failure on purpose")
                         }
                     }
-                val q0 = mqtt.publish("$id/a", "zero".toReadBuffer(), QoS.AtMostOnce)
-                val q1 = mqtt.publish("$id/b", "one".toReadBuffer(), QoS.AtLeastOnce)
-                val q2 = mqtt.publish("$id/c", "two".toReadBuffer(), QoS.ExactlyOnce)
-                val bad = mqtt.publish("$id/d", "fail".toReadBuffer(), QoS.AtLeastOnce, Retain.NotRetained, PublishState.Acked)
+                val q0 = mqtt.publish(TopicName.of("$id/a"), "zero".toReadBuffer(), QoS.AtMostOnce)
+                val q1 = mqtt.publish(TopicName.of("$id/b"), "one".toReadBuffer(), QoS.AtLeastOnce)
+                val q2 = mqtt.publish(TopicName.of("$id/c"), "two".toReadBuffer(), QoS.ExactlyOnce)
+                val bad =
+                    mqtt.publish(
+                        TopicName.of("$id/d"),
+                        "fail".toReadBuffer(),
+                        QoS.AtLeastOnce,
+                        Retain.NotRetained,
+                        PublishState.Acked,
+                    )
                 assertSame(PublishState.Written, q0.fold({ it.milestone }, { error("$it") }))
                 assertSame(PublishState.Acked, q1.fold({ it.milestone }, { error("$it") }))
                 assertSame(PublishState.Completed, q2.fold({ it.milestone }, { error("$it") }))

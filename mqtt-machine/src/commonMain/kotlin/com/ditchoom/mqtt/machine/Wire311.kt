@@ -16,6 +16,8 @@ import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v311.ConnectReturnCode
 import com.ditchoom.mqtt.v311.Mqtt311Credentials
 import com.ditchoom.mqtt.v311.Mqtt311Will
@@ -56,7 +58,7 @@ internal class Wire311(
     private val willTopic: TextProperty =
         when (val w = connect.will) {
             Mqtt311Will.None -> TextProperty.Absent
-            is Mqtt311Will.Message -> TextProperty.Present(w.topic)
+            is Mqtt311Will.Message -> TextProperty.Present(w.topic.toString())
         }
     private val willPayload: BinaryProperty =
         when (val w = connect.will) {
@@ -193,22 +195,22 @@ internal class Wire311(
 
 /** A 3.1.1 PUBLISH to send. Sized (and so checked) when built or [reset]; a pooled op resets its one body per use. */
 internal class Publish311(
-    private var topic: String,
+    private var topic: TopicName,
     private var payload: ReadBuffer,
     private var retain: Retain,
     delivery: Delivery,
 ) : PublishBody {
-    override var size: Int = Mqtt311Publish.wireSize(delivery, topic, payload.remaining())
+    override var size: Int = Mqtt311Publish.wireSize(delivery, topic.toString(), payload.remaining())
         private set
 
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         retain: Retain,
         delivery: Delivery,
     ) {
-        size = Mqtt311Publish.wireSize(delivery, topic, payload.remaining())
+        size = Mqtt311Publish.wireSize(delivery, topic.toString(), payload.remaining())
         this.topic = topic
         this.payload = payload
         this.retain = retain
@@ -217,14 +219,14 @@ internal class Publish311(
     override fun write(
         out: WriteBuffer,
         delivery: Delivery,
-    ) = Mqtt311Publish.encodeInto(out, delivery, retain, topic, payload)
+    ) = Mqtt311Publish.encodeInto(out, delivery, retain, topic.toString(), payload)
 }
 
 /** A 3.1.1 SUBSCRIBE to send. */
 internal class Subscribe311(
     subscriptions: List<Subscription311>,
 ) : ListBody {
-    private val subscriptions = subscriptions.map { WireSubscription311(it.filter, RequestedQoS(it.qos)) }
+    private val subscriptions = subscriptions.map { WireSubscription311(it.filter.toString(), RequestedQoS(it.qos)) }
 
     override val type: PacketType get() = PacketType.Subscribe
     override val size: Int = Mqtt311Subscribe.wireSize(this.subscriptions)
@@ -237,9 +239,10 @@ internal class Subscribe311(
 
 /** A 3.1.1 UNSUBSCRIBE to send. */
 internal class Unsubscribe311(
-    filters: List<String>,
+    filters: List<TopicFilter>,
 ) : ListBody {
-    private val filters = filters.map { Mqtt311TopicFilter(it) }
+    // The generated wire model carries text; the filters are valid, so this converts and cannot refuse.
+    private val filters = filters.map { Mqtt311TopicFilter(it.toString()) }
 
     override val type: PacketType get() = PacketType.Unsubscribe
     override val size: Int = Mqtt311Unsubscribe(PacketId.of(1), this.filters).wireSize()

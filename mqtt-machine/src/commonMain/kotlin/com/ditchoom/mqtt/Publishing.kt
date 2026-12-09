@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
@@ -154,11 +155,11 @@ public class ConnectRefusedForNow(
 /** A message handler that did not finish: its QoS 1/2 message was acknowledged with a failure and is not redelivered. */
 public sealed interface HandlerFailure {
     /** The topic the message was published to. */
-    public val topic: String
+    public val topic: TopicName
 
     /** The handler threw: [failure] carries what. */
     public class Threw(
-        override val topic: String,
+        override val topic: TopicName,
         public val failure: HandlerFailed,
     ) : HandlerFailure {
         override fun toString(): String = "HandlerFailure.Threw($topic, $failure)"
@@ -166,7 +167,7 @@ public sealed interface HandlerFailure {
 
     /** The handler ran past its subscription's [bound] and was cancelled. */
     public class TimedOut(
-        override val topic: String,
+        override val topic: TopicName,
         public val bound: Duration,
     ) : HandlerFailure {
         override fun toString(): String = "HandlerFailure.TimedOut($topic, $bound)"

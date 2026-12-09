@@ -7,6 +7,8 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 
 /** One encoded example of every 5.0 packet shape, with and without properties. */
 object Mqtt5Samples {
@@ -73,8 +75,8 @@ object Mqtt5Samples {
         val wills =
             listOf<Mqtt5Will>(
                 Mqtt5Will.None,
-                Mqtt5Will.Message("will/t", bytesOf("bye"), QoS.AtLeastOnce, Retain.Retained, WillProperties.Default),
-                Mqtt5Will.Message("will/t", bytesOf(""), QoS.ExactlyOnce, Retain.NotRetained, fullWillProperties),
+                Mqtt5Will.Message(TopicName.of("will/t"), bytesOf("bye"), QoS.AtLeastOnce, Retain.Retained, WillProperties.Default),
+                Mqtt5Will.Message(TopicName.of("will/t"), bytesOf(""), QoS.ExactlyOnce, Retain.NotRetained, fullWillProperties),
             )
         val credentials =
             listOf(
@@ -145,7 +147,10 @@ object Mqtt5Samples {
         out += encodeAny(Mqtt5Subscribe(id, subscriptions()))
         out +=
             encodeAny(
-                Mqtt5Subscribe(id, listOf(Mqtt5Subscription("a/#", SubscriptionOptions.of(QoS.AtLeastOnce)))).withProperties(
+                Mqtt5Subscribe(
+                    id,
+                    listOf(Mqtt5Subscription(TopicFilter.of("a/#"), SubscriptionOptions.of(QoS.AtLeastOnce))),
+                ).withProperties(
                     SubscribeProperties.None
                         .withSubscriptionIdentifier(
                             SubscriptionIdentifier.of(268_435_455),
@@ -154,8 +159,8 @@ object Mqtt5Samples {
             )
         out += encodeAny(Mqtt5SubAck(id, listOf(ReasonCode.GrantedQoS0, ReasonCode.GrantedQoS2, ReasonCode.NotAuthorized)))
         out += encodeAny(Mqtt5SubAck(id, listOf(ReasonCode.GrantedQoS1)).withProperties(ackProperties))
-        out += encodeAny(Mqtt5Unsubscribe(id, listOf("a/b", "c/+")))
-        out += encodeAny(Mqtt5Unsubscribe(id, listOf("a/b")).withUserProperties(UserProperties.of("z", "")))
+        out += encodeAny(Mqtt5Unsubscribe(id, listOf(TopicFilter.of("a/b"), TopicFilter.of("c/+"))))
+        out += encodeAny(Mqtt5Unsubscribe(id, listOf(TopicFilter.of("a/b"))).withUserProperties(UserProperties.of("z", "")))
         out += encodeAny(Mqtt5UnsubAck(id, listOf(ReasonCode.Success, ReasonCode.NoSubscriptionExisted)))
         out += encodeAny(Mqtt5UnsubAck(id, listOf(ReasonCode.TopicFilterInvalid)).withProperties(ackProperties))
         out += encodeAny(Mqtt5Empty.PingReq)
@@ -201,12 +206,12 @@ object Mqtt5Samples {
                                 .withLocalDelivery(l)
                                 .withRetainAsPublished(r)
                                 .withRetainHandling(h)
-                        out.add(Mqtt5Subscription("t/${n++}/+", options))
+                        out.add(Mqtt5Subscription(TopicFilter.of("t/${n++}/+"), options))
                     }
                 }
             }
         }
-        out.add(Mqtt5Subscription("\$share/g/t/#", SubscriptionOptions.of(QoS.AtMostOnce)))
+        out.add(Mqtt5Subscription(TopicFilter.of("\$share/g/t/#"), SubscriptionOptions.of(QoS.AtMostOnce)))
         return out
     }
 

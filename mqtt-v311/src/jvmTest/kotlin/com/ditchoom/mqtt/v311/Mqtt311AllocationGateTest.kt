@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.core.TopicName
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,7 +51,7 @@ class Mqtt311AllocationGateTest {
                     PacketId.of(42),
                 ),
                 Retain.NotRetained,
-                "sensors/7/temp",
+                TopicName.of("sensors/7/temp"),
                 packet(
                     ByteArray(16) {
                         it.toByte()
@@ -71,7 +72,7 @@ class Mqtt311AllocationGateTest {
                         val head = Mqtt311Publish.head(input, frame)
                         sink += head.delivery.qos.level + head.retain.ordinal + head.payloadLength
                         sink += head.delivery.fold({ 0 }, { id, _ -> id.value })
-                        sink += head.withTopic(input) { it.remaining() }
+                        sink += head.withTopic(input) { it.utf8Length }
                         sink += head.withPayload(input) { it.readByte() }
                         input.position(input.position() + frame.totalBytes)
                     },
@@ -123,7 +124,7 @@ class Mqtt311AllocationGateTest {
     @Test
     fun encodes() {
         val out = BufferFactory.Default.allocate(256)
-        val topic = "sensors/7/temp"
+        val topic = TopicName.of("sensors/7/temp")
         val payload = packet(ByteArray(16) { it.toByte() })
         val delivery = Delivery.atLeastOnce(PacketId.of(42))
         val id = PacketId.of(7)

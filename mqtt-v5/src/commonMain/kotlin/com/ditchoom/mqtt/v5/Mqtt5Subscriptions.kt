@@ -16,7 +16,7 @@ import com.ditchoom.mqtt.core.MqttText
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.TextKind
+import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.WireField
 import kotlin.jvm.JvmInline
 
@@ -61,13 +61,11 @@ value class SubscriptionOptions private constructor(
 
 /** One topic filter of a 5.0 SUBSCRIBE and its options. */
 class Mqtt5Subscription(
-    val filter: String,
+    val filter: TopicFilter,
     val options: SubscriptionOptions,
 ) {
     override fun toString(): String = "Mqtt5Subscription($filter, $options)"
 }
-
-private fun isShared(filter: String): Boolean = filter.startsWith("\$share/")
 
 /** A 5.0 SUBSCRIBE (§3.8): an identifier, properties and at least one subscription. */
 class Mqtt5Subscribe private constructor(
@@ -91,7 +89,7 @@ class Mqtt5Subscribe private constructor(
         out.writeShort(packetId.value.toShort())
         PropertyWriter.write(out, sizes[subscriptions.size]) { properties.write(this) }
         for (i in subscriptions.indices) {
-            MqttText.write(out, subscriptions[i].filter, sizes[i])
+            MqttText.write(out, subscriptions[i].filter)
             out.writeByte(subscriptions[i].options.raw.toByte())
         }
     }
@@ -106,8 +104,8 @@ class Mqtt5Subscribe private constructor(
         var remaining = 2L + PropertyWriter.blockBytes(content)
         for (i in 0 until n) {
             val s = subscriptions[i]
-            sizes[i] = MqttText.size(s.filter, WireField.TopicFilter, TextKind.TopicFilter)
-            if (s.options.localDelivery == LocalDelivery.NoLocal && isShared(s.filter)) {
+            sizes[i] = s.filter.utf8Length
+            if (s.options.localDelivery == LocalDelivery.NoLocal && s.filter.isShared) {
                 throw MqttEncodeException(EncodeRefusal.NoLocalOnSharedSubscription)
             }
             remaining += 3 + sizes[i]
@@ -131,14 +129,14 @@ class Mqtt5Subscribe private constructor(
             skipTo(r, PropertyReader.read(input, r.end - frame.remainingLength, r.at, r.end, Host.Subscribe, sink))
             val list = ArrayList<Mqtt5Subscription>()
             while (r.left > 0) {
-                val filter = r.text(WireField.TopicFilter, TextKind.TopicFilter)
+                val filter = r.topicFilter(WireField.TopicFilter)
                 val options = r.byte(WireField.SubscriptionOptions)
                 if (options and 0b1100_0000 != 0) {
                     throw MqttDecodeException(DecodeFailure.ReservedBitSet(WireField.SubscriptionOptions, options))
                 }
                 if (options and 0b11 == 3) throw MqttDecodeException(DecodeFailure.InvalidQoS(WireField.SubscriptionOptions))
                 if ((options ushr 4) and 0b11 == 3) throw MqttDecodeException(DecodeFailure.InvalidRetainHandling)
-                if (options and 0b100 != 0 && isShared(filter)) throw MqttDecodeException(DecodeFailure.NoLocalOnSharedSubscription)
+                if (options and 0b100 != 0 && filter.isShared) throw MqttDecodeException(DecodeFailure.NoLocalOnSharedSubscription)
                 list.add(Mqtt5Subscription(filter, SubscriptionOptions.wire(options)))
             }
             if (list.isEmpty()) throw MqttDecodeException(DecodeFailure.EmptyList(PacketType.Subscribe))
@@ -184,10 +182,10 @@ class Mqtt5SubAck private constructor(
 /** A 5.0 UNSUBSCRIBE (§3.10): an identifier, user properties and at least one topic filter. */
 class Mqtt5Unsubscribe private constructor(
     val packetId: PacketId,
-    val filters: List<String>,
+    val filters: List<TopicFilter>,
     val userProperties: UserProperties,
 ) {
-    constructor(packetId: PacketId, filters: List<String>) : this(packetId, filters, UserProperties.Empty)
+    constructor(packetId: PacketId, filters: List<TopicFilter>) : this(packetId, filters, UserProperties.Empty)
 
     fun withUserProperties(v: UserProperties) = Mqtt5Unsubscribe(packetId, filters, v)
 
@@ -202,7 +200,7 @@ class Mqtt5Unsubscribe private constructor(
         MqttFrames.writeHeader(out, 0xA2, remaining)
         out.writeShort(packetId.value.toShort())
         PropertyWriter.write(out, sizes[filters.size]) { user(userProperties) }
-        for (i in filters.indices) MqttText.write(out, filters[i], sizes[i])
+        for (i in filters.indices) MqttText.write(out, filters[i])
     }
 
     private fun sizes(): IntArray {
@@ -213,7 +211,7 @@ class Mqtt5Unsubscribe private constructor(
         sizes[n] = content
         var remaining = 2L + PropertyWriter.blockBytes(content)
         for (i in 0 until n) {
-            sizes[i] = MqttText.size(filters[i], WireField.TopicFilter, TextKind.TopicFilter)
+            sizes[i] = filters[i].utf8Length
             remaining += 2 + sizes[i]
         }
         MqttFrames.totalBytes(PacketType.Unsubscribe, remaining)
@@ -233,8 +231,8 @@ class Mqtt5Unsubscribe private constructor(
             val id = packetIdOf(r)
             val sink = CommonSink()
             skipTo(r, PropertyReader.read(input, r.end - frame.remainingLength, r.at, r.end, Host.Unsubscribe, sink))
-            val list = ArrayList<String>()
-            while (r.left > 0) list.add(r.text(WireField.TopicFilter, TextKind.TopicFilter))
+            val list = ArrayList<TopicFilter>()
+            while (r.left > 0) list.add(r.topicFilter(WireField.TopicFilter))
             if (list.isEmpty()) throw MqttDecodeException(DecodeFailure.EmptyList(PacketType.Unsubscribe))
             return Mqtt5Unsubscribe(id, list, sink.userProperties())
         }

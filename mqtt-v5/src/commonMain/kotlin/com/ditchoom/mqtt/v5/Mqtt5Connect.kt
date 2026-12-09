@@ -6,7 +6,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.core.BodyReader
 import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.EncodeRefusal
 import com.ditchoom.mqtt.core.FixedHeader
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.MqttCodecInternals
@@ -19,7 +18,7 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionStart
 import com.ditchoom.mqtt.core.TextKind
-import com.ditchoom.mqtt.core.TextProblem
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.core.WireField
 
 /** The Will of a 5.0 CONNECT (§3.1.2.5, §3.1.3.2). */
@@ -30,7 +29,7 @@ sealed interface Mqtt5Will {
 
     /** [payload]'s remaining bytes are the message; the codec never moves its position. */
     class Message(
-        val topic: String,
+        val topic: TopicName,
         val payload: ReadBuffer,
         val qos: QoS,
         val retain: Retain,
@@ -118,7 +117,7 @@ class Mqtt5Connect private constructor(
         val w = will
         if (w is Mqtt5Will.Message) {
             PropertyWriter.write(out, sizes.willProperties) { w.properties.write(this) }
-            MqttText.write(out, w.topic, sizes.willTopic)
+            MqttText.write(out, w.topic)
             MqttText.writeBinary(out, w.payload)
         }
         when (val c = credentials) {
@@ -157,8 +156,7 @@ class Mqtt5Connect private constructor(
             val w = will
             if (w is Mqtt5Will.Message) {
                 willProperties = PropertyWriter.size { w.properties.write(this) }
-                willTopic = MqttText.size(w.topic, WireField.WillTopic, TextKind.TopicName)
-                if (willTopic == 0) throw MqttEncodeException(EncodeRefusal.InvalidText(WireField.WillTopic, TextProblem.Empty))
+                willTopic = w.topic.utf8Length
                 remaining += PropertyWriter.blockBytes(willProperties) + 2 + willTopic + 2 +
                     MqttText.binarySize(w.payload, WireField.WillPayload)
             }
@@ -223,8 +221,7 @@ class Mqtt5Connect private constructor(
                     val willAt = r.at
                     val afterWill = PropertyReader.read(input, start, willAt, end, Host.Will, willSink)
                     r.sub(afterWill - r.at, WireField.PropertyLength)
-                    val topic = r.text(WireField.WillTopic, TextKind.TopicName)
-                    if (topic.isEmpty()) throw MqttDecodeException(DecodeFailure.InvalidText(WireField.WillTopic, TextProblem.Empty))
+                    val topic = r.topicName(WireField.WillTopic)
                     Mqtt5Will.Message(
                         topic,
                         r.binary(WireField.WillPayload),

@@ -71,19 +71,26 @@ internal object TopicBytes {
         var ascii = true
         var levelStart = true // the previous byte was '/' or this is the first byte
         var sawHash = false
+        // A wildcard fault waits for the rest of the bytes: a text fault (UTF-8, U+0000) anywhere is reported first, the
+        // order the generated codecs check in.
+        var wildcardFault = 0L
         while (i < end) {
             val b0 = bytes[i].toInt() and 0xFF
-            if (sawHash) return failed(TopicProblem.MisplacedWildcard) // anything after '#'
+            if (sawHash && wildcardFault == 0L) wildcardFault = failed(TopicProblem.MisplacedWildcard) // anything after '#'
             if (b0 < 0x80) {
                 when (b0) {
                     0 -> return failed(TopicProblem.NullCharacter)
                     PLUS, HASH -> {
-                        if (!filter) return failed(TopicProblem.WildcardInName)
-                        if (!levelStart) return failed(TopicProblem.MisplacedWildcard)
-                        if (b0 == HASH) {
-                            sawHash = true
-                        } else if (i + 1 < end && (bytes[i + 1].toInt() and 0xFF) != SLASH) {
-                            return failed(TopicProblem.MisplacedWildcard)
+                        if (wildcardFault == 0L) {
+                            if (!filter) {
+                                wildcardFault = failed(TopicProblem.WildcardInName)
+                            } else if (!levelStart) {
+                                wildcardFault = failed(TopicProblem.MisplacedWildcard)
+                            } else if (b0 == HASH) {
+                                sawHash = true
+                            } else if (i + 1 < end && (bytes[i + 1].toInt() and 0xFF) != SLASH) {
+                                wildcardFault = failed(TopicProblem.MisplacedWildcard)
+                            }
                         }
                     }
                 }
@@ -131,6 +138,7 @@ internal object TopicBytes {
             }
             i += need + 1
         }
+        if (wildcardFault != 0L) return wildcardFault
         return (hash.toLong() shl 32) or (if (ascii) ASCII else NON_ASCII)
     }
 

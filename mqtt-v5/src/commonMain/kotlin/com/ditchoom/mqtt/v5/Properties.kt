@@ -287,11 +287,17 @@ class PublishProperties private constructor(
         contentType,
     )
 
-    internal fun write(w: PropertyWriter): Int {
+    internal fun write(w: PropertyWriter): Int = write(w, topicAlias)
+
+    /** As [write], with [alias] as the Topic Alias in place of this one's: an aliased PUBLISH's own alias, no copy made. */
+    internal fun write(
+        w: PropertyWriter,
+        alias: TopicAlias,
+    ): Int {
         var n = 0
         if (payloadFormat == PayloadFormat.Utf8) n += w.byte(Prop.PAYLOAD_FORMAT, 1)
         n += w.interval(Prop.MESSAGE_EXPIRY, messageExpiry)
-        n += topicAlias.fold({ 0 }, { w.two(Prop.TOPIC_ALIAS, it) })
+        n += alias.fold({ 0 }, { w.two(Prop.TOPIC_ALIAS, it) })
         n += w.text(Prop.RESPONSE_TOPIC, responseTopic, TextKind.TopicName)
         n += w.binary(Prop.CORRELATION_DATA, correlationData)
         n += w.user(userProperties)

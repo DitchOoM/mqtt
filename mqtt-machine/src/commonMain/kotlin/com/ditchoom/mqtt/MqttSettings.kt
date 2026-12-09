@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Reconnect
@@ -77,12 +78,12 @@ public fun interface UnmatchedHandler {
  *   ([MqttSubscription.dropped]). QoS 1/2 messages are never dropped: the inbound window bounds them.
  */
 public class MqttSubscribe private constructor(
-    public val filter: String,
+    public val filter: TopicFilter,
     public val qos: QoS,
     public val handlerBound: HandlerBound,
     public val atMostOnceQueue: Int,
 ) {
-    public constructor(filter: String, qos: QoS) : this(filter, qos, HandlerBound.None, DEFAULT_QOS0_QUEUE)
+    public constructor(filter: TopicFilter, qos: QoS) : this(filter, qos, HandlerBound.None, DEFAULT_QOS0_QUEUE)
 
     public fun withHandlerBound(bound: HandlerBound): MqttSubscribe = MqttSubscribe(filter, qos, bound, atMostOnceQueue)
 

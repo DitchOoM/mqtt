@@ -5,6 +5,7 @@ import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -80,11 +81,16 @@ class Mqtt5SpecBytesTest {
         val sub =
             Mqtt5Subscribe(
                 PacketId.of(10),
-                listOf(Mqtt5Subscription("a", SubscriptionOptions.of(QoS.AtLeastOnce).withLocalDelivery(LocalDelivery.NoLocal))),
+                listOf(
+                    Mqtt5Subscription(
+                        TopicFilter.of("a"),
+                        SubscriptionOptions.of(QoS.AtLeastOnce).withLocalDelivery(LocalDelivery.NoLocal),
+                    ),
+                ),
             )
         assertContentEquals(hex("82 07 00 0a 00 00 01 61 05"), encodeAny(sub))
         assertContentEquals(hex("90 04 00 0a 00 01"), encodeAny(Mqtt5SubAck(PacketId.of(10), listOf(ReasonCode.GrantedQoS1))))
-        assertContentEquals(hex("a2 06 00 0a 00 00 01 61"), encodeAny(Mqtt5Unsubscribe(PacketId.of(10), listOf("a"))))
+        assertContentEquals(hex("a2 06 00 0a 00 00 01 61"), encodeAny(Mqtt5Unsubscribe(PacketId.of(10), listOf(TopicFilter.of("a")))))
         assertContentEquals(hex("b0 04 00 0a 00 11"), encodeAny(Mqtt5UnsubAck(PacketId.of(10), listOf(ReasonCode.NoSubscriptionExisted))))
         // PUBLISH QoS 0 "a/b" "hi": empty property block.
         assertContentEquals(

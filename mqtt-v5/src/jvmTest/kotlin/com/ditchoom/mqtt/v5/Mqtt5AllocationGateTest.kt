@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicName
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,7 +56,7 @@ class Mqtt5AllocationGateTest {
             val d = head.delivery
             sink += d.qos.ordinal + d.fold({ 0 }, { id, _ -> id.value }) + head.retain.ordinal
             sink += head.topicAlias(input).fold({ 0 }, { it })
-            sink += head.withTopic(input) { it.remaining() }
+            sink += head.withTopic(input, { it.fold({ 0 }, { a -> a }) }, { it.utf8Length })
             sink += head.payloadOffset(input) + head.payloadLength(input)
             if (head.properties(input) !== PublishProperties.None) fail()
         }
@@ -109,14 +110,15 @@ class Mqtt5AllocationGateTest {
         val out = BufferFactory.Default.allocate(1024)
         val payload = bufferOf(ByteArray(64))
         val delivery = Delivery.atLeastOnce(PacketId.of(5))
+        val sensors = TopicName.of("sensors/a/b")
         gate("PUBLISH encode, PublishProperties.None") {
             out.position(0)
-            Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, "sensors/a/b", PublishProperties.None, payload)
+            Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, sensors, PublishProperties.None, payload)
         }
-        val aliased = PublishProperties.None.withTopicAlias(TopicAlias.of(4))
-        gate("PUBLISH encode, prebuilt Topic Alias properties") {
+        val aliased = PublishTopic.Aliased(TopicAlias.of(4))
+        gate("PUBLISH encode, aliased topic") {
             out.position(0)
-            Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, "", aliased, payload)
+            Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, aliased, PublishProperties.None, payload)
         }
         val id = PacketId.of(5)
         gate("PUBACK encode, Success + None") {

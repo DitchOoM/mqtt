@@ -8,6 +8,7 @@ import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v311.Mqtt311Ack
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v311.Mqtt311Publish
@@ -93,9 +94,18 @@ class WireAllocationGateTest {
         readsAndWrites(
             "5.0",
             Wire5(Mqtt5Connect("gate")),
-            bytes { Mqtt5Publish.encodeInto(it, delivery, Retain.NotRetained, "sensors/a/b", PublishProperties.None, payload) },
+            bytes {
+                Mqtt5Publish.encodeInto(
+                    it,
+                    delivery,
+                    Retain.NotRetained,
+                    TopicName.of("sensors/a/b"),
+                    PublishProperties.None,
+                    payload,
+                )
+            },
             bytes { Mqtt5PubAckKind.PubAck.encodeInto(it, PacketId.of(5), ReasonCode.Success, AckProperties.None) },
-            Publish5("sensors/a/b", payload, Retain.NotRetained, PublishProperties.None, delivery),
+            Publish5(TopicName.of("sensors/a/b"), payload, Retain.NotRetained, PublishProperties.None, delivery),
         )
 
     @Test
@@ -103,8 +113,8 @@ class WireAllocationGateTest {
         readsAndWrites(
             "3.1.1",
             Wire311(Mqtt311Connect("gate"), 16),
-            bytes { Mqtt311Publish.encodeInto(it, delivery, Retain.NotRetained, "sensors/a/b", payload) },
+            bytes { Mqtt311Publish.encodeInto(it, delivery, Retain.NotRetained, TopicName.of("sensors/a/b"), payload) },
             bytes { Mqtt311Ack.PubAck.encodeInto(it, PacketId.of(5)) },
-            Publish311("sensors/a/b", payload, Retain.NotRetained, delivery),
+            Publish311(TopicName.of("sensors/a/b"), payload, Retain.NotRetained, delivery),
         )
 }

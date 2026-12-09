@@ -181,6 +181,15 @@ object MqttText {
         if (size > 0) out.writeString(text, Charset.UTF8)
     }
 
+    /** Writes [topic]: two length bytes, then its UTF-8. A topic is valid by construction, so there is nothing left to refuse. */
+    fun write(
+        out: WriteBuffer,
+        topic: Topic,
+    ) {
+        out.writeShort(topic.utf8Length.toShort())
+        topic.writeUtf8To(out)
+    }
+
     /** The size of binary [data] without its two length bytes; refuses more than [MAX_BYTES]. */
     fun binarySize(
         data: ReadBuffer,

@@ -9,6 +9,8 @@ import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.Proto
 import com.ditchoom.mqtt.machine.Publish311
 import com.ditchoom.mqtt.machine.Publish5
@@ -107,11 +109,12 @@ class ClientAllocationGateTest {
         payload.resetForRead()
         // The kit's link writes into a managed (heap) buffer; the baseline writes into the same kind.
         val out = BufferFactory.managed().allocate(1024)
+        val sensors = TopicName.of("sensors/a/b")
         val body: PublishBody =
             if (proto === V311) {
-                Publish311("sensors/a/b", payload, Retain.NotRetained, Delivery.AtMostOnce)
+                Publish311(sensors, payload, Retain.NotRetained, Delivery.AtMostOnce)
             } else {
-                Publish5("sensors/a/b", payload, Retain.NotRetained, PublishProperties.None, Delivery.AtMostOnce)
+                Publish5(sensors, payload, Retain.NotRetained, PublishProperties.None, Delivery.AtMostOnce)
             }
         val codec =
             least("${proto.name} QoS 0 PUBLISH, the codec's write alone (baseline)", OPS) {
@@ -125,7 +128,7 @@ class ClientAllocationGateTest {
             client =
                 least("${proto.name} QoS 0 publish, caller to link output", OPS) {
                     for (i in 0 until OPS) {
-                        c.mqtt.publish("sensors/a/b", payload, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued)
+                        c.mqtt.publish(sensors, payload, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued)
                         c.link.discardOutput()
                     }
                 }
@@ -137,7 +140,7 @@ class ClientAllocationGateTest {
         val c = live(proto)
         val loop = Loop()
         suspend {
-            val sub = c.mqtt.subscribe("sensors/+/b", QoS.AtMostOnce).fold({ it }, { error("refused $it") })
+            val sub = c.mqtt.subscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce).fold({ it }, { error("refused $it") })
             sub.receiveEach { sink += it.payload.remaining() }
         }.startCoroutine(Continuation(loop) { it.getOrThrow() })
         loop.drain()

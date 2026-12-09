@@ -55,6 +55,9 @@ value class LentTopicName
             }
 
         companion object {
+            /** A lent topic whose lease is already over: every use throws. What an unbound holder starts as. */
+            val Over: LentTopicName = LentTopicName(0L)
+
             /**
              * Lends the [length] bytes at [at] of [buffer], already validated as a topic name (or empty, for an aliased
              * PUBLISH), until [end]. For the codecs and the client; [TopicName.lend] is the way to lend a name.
@@ -136,14 +139,17 @@ internal object LentTopics {
 
     @PublishedApi
     internal fun end(lease: Long) {
-        val slot = slots.load()[indexOf(lease)]
-        if (slot.open != lease) throw LentTopicAfterScope()
+        val slot = slot(lease)
         slot.open = OVER
         slot.bytes = ReadBuffer.EMPTY_BUFFER
         give(slot)
     }
 
-    fun isOpen(lease: Long): Boolean = slots.load()[indexOf(lease)].open == lease
+    fun isOpen(lease: Long): Boolean {
+        val all = slots.load()
+        val index = indexOf(lease)
+        return lease != OVER && index < all.size && all[index].open == lease
+    }
 
     /** Runs [use] on the lent bytes; throws [LentTopicAfterScope] when [lease] is over, before or by the time [use] is done. */
     inline fun <R> read(
@@ -161,7 +167,11 @@ internal object LentTopics {
 
     @PublishedApi
     internal fun slot(lease: Long): Slot {
-        val slot = slots.load()[indexOf(lease)]
+        val all = slots.load()
+        val index = indexOf(lease)
+        // A lease of 0 is none; no slot lends it.
+        if (lease == OVER || index >= all.size) throw LentTopicAfterScope()
+        val slot = all[index]
         if (slot.open != lease) throw LentTopicAfterScope()
         return slot
     }
@@ -210,7 +220,7 @@ internal object LentTopics {
     private const val FIRST_SLOTS = 16
 
     /** No lease: what a slot holds while it lends nothing. No lease is ever this, because lendings count from one. */
-    private const val OVER = 0L
+    @PublishedApi internal const val OVER = 0L
 }
 
 /** A million topics are lent at once: they are not ending. */

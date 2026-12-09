@@ -87,7 +87,14 @@ class Mqtt5SplitTest {
             val head = Mqtt5Publish.head(input, header)
             assertEquals(asked, head.payloadOffset(input))
             assertEquals(payload.size, head.payloadLength(input))
-            val partial = PublishView(head.delivery, head.retain, head.topic(input), head.properties(input), ByteArray(0))
+            val partial =
+                PublishView(
+                    head.delivery,
+                    head.retain,
+                    head.withTopic(input, { "" }, { it.toString() }),
+                    head.properties(input),
+                    ByteArray(0),
+                )
             input.setLimit(bytes.size)
             val whole = decodeAny(bytes) as PublishView
             assertEquals(whole.delivery, partial.delivery)

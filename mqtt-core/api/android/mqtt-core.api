@@ -12,6 +12,8 @@ public final class com/ditchoom/mqtt/core/BodyReader {
 	public final fun short (Lcom/ditchoom/mqtt/core/WireField;)I
 	public final fun sub (ILcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/mqtt/core/BodyReader;
 	public final fun text (Lcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)Ljava/lang/String;
+	public final fun topicFilter (Lcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/mqtt/core/TopicFilter;
+	public final fun topicName (Lcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/mqtt/core/TopicName;
 	public final fun vbi (Lcom/ditchoom/mqtt/core/WireField;)I
 }
 
@@ -336,12 +338,14 @@ public final class com/ditchoom/mqtt/core/LentTopicName {
 public final class com/ditchoom/mqtt/core/LentTopicName$Companion {
 	public final fun close-VeSG1Io (J)V
 	public final fun end-VeSG1Io (J)V
+	public final fun getOver-VO5dRhk ()J
 	public final fun lend-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
 	public final fun open-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
 }
 
 public final class com/ditchoom/mqtt/core/LentTopics {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/core/LentTopics;
+	public static final field OVER J
 	public final fun end (J)V
 	public final fun indexOf (J)I
 	public final fun isOpen (J)Z
@@ -403,6 +407,7 @@ public final class com/ditchoom/mqtt/core/MqttText {
 	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/String;
 	public final fun size (Ljava/lang/String;Lcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)I
 	public final fun validate (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)V
+	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/core/Topic;)V
 	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/String;I)V
 	public final fun writeBinary (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun writeBytes (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/buffer/ReadBuffer;)V
@@ -562,10 +567,10 @@ public final class com/ditchoom/mqtt/core/TopicFilter : com/ditchoom/mqtt/core/T
 	public final fun matches (Lcom/ditchoom/mqtt/core/TopicName;)Z
 	public final fun matches-VeSG1Io (J)Z
 	public final fun matchesValidated (Lcom/ditchoom/buffer/ReadBuffer;II)Z
-	public final fun sharedFilterBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
 	public fun toCharSequence ()Ljava/lang/CharSequence;
 	public fun toString ()Ljava/lang/String;
+	public final fun withoutShare ()Lcom/ditchoom/mqtt/core/TopicFilter;
 	public fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 

@@ -10,7 +10,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.mqtt.controlpacket.ControlPacket
 import com.ditchoom.mqtt.controlpacket.OpaquePublishPayloadCodec
 import com.ditchoom.mqtt.controlpacket.QualityOfService
-import com.ditchoom.mqtt.controlpacket.TopicName
+import com.ditchoom.mqtt.controlpacket.TopicName as OldTopicName
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.FixedHeader
 import com.ditchoom.mqtt.core.MqttFrames
@@ -18,6 +18,7 @@ import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v311.Mqtt311Ack
 import com.ditchoom.mqtt.v311.Mqtt311Publish
 import com.ditchoom.mqtt.v5.AckProperties
@@ -43,6 +44,7 @@ import java.lang.management.ManagementFactory
 
 private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 private const val TOPIC = "sensors/kitchen/temperature"
+private val TOPIC_NAME = TopicName.of(TOPIC)
 
 private var sink = 0L
 
@@ -144,11 +146,11 @@ private fun cases(n: Int): List<Case> {
     val list = ArrayList<Case>()
     for (size in intArrayOf(16, 1024)) {
         val pay = payload(size)
-        val topic = TopicName.of(TOPIC)
+        val topic = OldTopicName.of(TOPIC)
         val oldV4 = Array(n) { PublishMessageV4.ofRaw(topic, QualityOfService.AT_LEAST_ONCE, pay.also { it.position(0) }, packetIdentifier = 1 + it % 65000) }
         pay.position(0)
         val ids = Array(n) { Delivery.atLeastOnce(PacketId.of(1 + it % 65000)) }
-        val bytes = concat(n) { b -> for (d in ids) Mqtt311Publish.encodeInto(b, d, Retain.NotRetained, TOPIC, pay) }
+        val bytes = concat(n) { b -> for (d in ids) Mqtt311Publish.encodeInto(b, d, Retain.NotRetained, TOPIC_NAME, pay) }
         list +=
             Case(
                 "decode 3.1.1 PUBLISH QoS1 $size B",
@@ -165,14 +167,14 @@ private fun cases(n: Int): List<Case> {
                     "new in place" to { input, _ ->
                         eachFrame(input, ProtocolVersion.V311) { f ->
                             val h = Mqtt311Publish.head(input, f)
-                            sink += h.delivery.fold({ 0 }, { id, _ -> id.value }) + h.withTopic(input) { it.remaining() } +
+                            sink += h.delivery.fold({ 0 }, { id, _ -> id.value }) + h.topicLength +
                                 h.withPayload(input) { it.remaining() }
                         }
                     },
                     "new owned (topic+slice)" to { input, _ ->
                         eachFrame(input, ProtocolVersion.V311) { f ->
                             val h = Mqtt311Publish.head(input, f)
-                            sink += h.topic(input).length + h.withPayload(input) { it.readBytes(it.remaining()) }.remaining()
+                            sink += h.withTopic(input) { it.toString() }.length + h.withPayload(input) { it.readBytes(it.remaining()) }.remaining()
                         }
                     },
                 ),
@@ -184,7 +186,7 @@ private fun cases(n: Int): List<Case> {
                 n,
                 listOf(
                     "old serialize" to { _, out -> for (p in oldV4) (p as ControlPacket).serialize(out) },
-                    "new encodeInto" to { _, out -> for (d in ids) Mqtt311Publish.encodeInto(out, d, Retain.NotRetained, TOPIC, pay) },
+                    "new encodeInto" to { _, out -> for (d in ids) Mqtt311Publish.encodeInto(out, d, Retain.NotRetained, TOPIC_NAME, pay) },
                 ),
             )
         val oldV5 =
@@ -192,7 +194,7 @@ private fun cases(n: Int): List<Case> {
                 ControlPacketV5.Publish.ofRaw(topic, QualityOfService.AT_LEAST_ONCE, pay.also { it.position(0) }, packetIdentifier = 1 + it % 65000)
             }
         pay.position(0)
-        val bytes5 = concat(n) { b -> for (d in ids) Mqtt5Publish.encodeInto(b, d, Retain.NotRetained, TOPIC, PublishProperties.None, pay) }
+        val bytes5 = concat(n) { b -> for (d in ids) Mqtt5Publish.encodeInto(b, d, Retain.NotRetained, TOPIC_NAME, PublishProperties.None, pay) }
         list +=
             Case(
                 "decode 5.0 PUBLISH QoS1 $size B",
@@ -209,14 +211,14 @@ private fun cases(n: Int): List<Case> {
                     "new in place" to { input, _ ->
                         eachFrame(input, ProtocolVersion.V5) { f ->
                             val h = Mqtt5Publish.head(input, f)
-                            sink += h.delivery.fold({ 0 }, { id, _ -> id.value }) + h.withTopic(input) { it.remaining() } +
+                            sink += h.delivery.fold({ 0 }, { id, _ -> id.value }) + h.topicLength +
                                 h.withPayload(input) { it.remaining() }
                         }
                     },
                     "new owned (topic+props+slice)" to { input, _ ->
                         eachFrame(input, ProtocolVersion.V5) { f ->
                             val h = Mqtt5Publish.head(input, f)
-                            sink += h.topic(input).length + h.properties(input).hashCode() +
+                            sink += h.withTopic(input, { "" }, { it.toString() }).length + h.properties(input).hashCode() +
                                 h.withPayload(input) { it.readBytes(it.remaining()) }.remaining()
                         }
                     },
@@ -230,7 +232,7 @@ private fun cases(n: Int): List<Case> {
                 listOf(
                     "old serialize" to { _, out -> for (p in oldV5) (p as ControlPacket).serialize(out) },
                     "new encodeInto" to { _, out ->
-                        for (d in ids) Mqtt5Publish.encodeInto(out, d, Retain.NotRetained, TOPIC, PublishProperties.None, pay)
+                        for (d in ids) Mqtt5Publish.encodeInto(out, d, Retain.NotRetained, TOPIC_NAME, PublishProperties.None, pay)
                     },
                 ),
             )
@@ -243,7 +245,7 @@ private fun cases(n: Int): List<Case> {
         val old =
             Array(n) {
                 ControlPacketV5.Publish.ofRaw(
-                    TopicName.of(TOPIC),
+                    OldTopicName.of(TOPIC),
                     QualityOfService.AT_LEAST_ONCE,
                     pay.also { it.position(0) },
                     packetIdentifier = 1 + it % 65000,
@@ -251,7 +253,7 @@ private fun cases(n: Int): List<Case> {
                 )
             }
         pay.position(0)
-        val bytes = concat(n) { b -> for (d in ids) Mqtt5Publish.encodeInto(b, d, Retain.NotRetained, TOPIC, props, pay) }
+        val bytes = concat(n) { b -> for (d in ids) Mqtt5Publish.encodeInto(b, d, Retain.NotRetained, TOPIC_NAME, props, pay) }
         list +=
             Case(
                 "decode 5.0 PUBLISH alias 16 B",
@@ -280,7 +282,7 @@ private fun cases(n: Int): List<Case> {
                 n,
                 listOf(
                     "old serialize" to { _, out -> for (p in old) (p as ControlPacket).serialize(out) },
-                    "new encodeInto" to { _, out -> for (d in ids) Mqtt5Publish.encodeInto(out, d, Retain.NotRetained, TOPIC, props, pay) },
+                    "new encodeInto" to { _, out -> for (d in ids) Mqtt5Publish.encodeInto(out, d, Retain.NotRetained, TOPIC_NAME, props, pay) },
                 ),
             )
     }

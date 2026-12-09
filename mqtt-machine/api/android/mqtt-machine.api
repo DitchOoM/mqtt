@@ -1,6 +1,6 @@
 public final class com/ditchoom/mqtt/AlreadyReceiving : java/lang/IllegalStateException {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun getFilter ()Ljava/lang/String;
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicFilter;)V
+	public final fun getFilter ()Lcom/ditchoom/mqtt/core/TopicFilter;
 	public fun getMessage ()Ljava/lang/String;
 }
 
@@ -31,20 +31,20 @@ public final class com/ditchoom/mqtt/HandlerBound$Within : com/ditchoom/mqtt/Han
 }
 
 public abstract interface class com/ditchoom/mqtt/HandlerFailure {
-	public abstract fun getTopic ()Ljava/lang/String;
+	public abstract fun getTopic ()Lcom/ditchoom/mqtt/core/TopicName;
 }
 
 public final class com/ditchoom/mqtt/HandlerFailure$Threw : com/ditchoom/mqtt/HandlerFailure {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/sansio/call/HandlerFailed;)V
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/sansio/call/HandlerFailed;)V
 	public final fun getFailure ()Lcom/ditchoom/sansio/call/HandlerFailed;
-	public fun getTopic ()Ljava/lang/String;
+	public fun getTopic ()Lcom/ditchoom/mqtt/core/TopicName;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/HandlerFailure$TimedOut : com/ditchoom/mqtt/HandlerFailure {
-	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/mqtt/core/TopicName;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBound-UwyO8pc ()J
-	public fun getTopic ()Ljava/lang/String;
+	public fun getTopic ()Lcom/ditchoom/mqtt/core/TopicName;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -84,17 +84,17 @@ public abstract class com/ditchoom/mqtt/Mqtt {
 	public final fun lagCount ()J
 	public final fun lagSince ()J
 	public final fun lagVersion ()J
-	public final fun publish (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/Milestone;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun publish (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun publishTracked (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun publish (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/Milestone;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun publish (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun publishTracked (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun subscribe (Lcom/ditchoom/mqtt/MqttSubscribe;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun subscribe (Ljava/lang/String;Lcom/ditchoom/mqtt/core/QoS;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun subscribe (Lcom/ditchoom/mqtt/core/TopicFilter;Lcom/ditchoom/mqtt/core/QoS;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/mqtt/Mqtt5 : com/ditchoom/mqtt/Mqtt {
 	public synthetic fun getCore$com_ditchoom_mqtt_machine_release ()Lcom/ditchoom/mqtt/ClientCore;
-	public final fun publish (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/Milestone;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun publish (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/Milestone;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun subscribe (Lcom/ditchoom/mqtt/MqttSubscribe;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
@@ -109,18 +109,11 @@ public final class com/ditchoom/mqtt/MqttKt {
 
 public final class com/ditchoom/mqtt/MqttMessage {
 	public final fun getDuplicate ()Z
-	public final fun getPacket ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
 	public final fun getRetain ()Lcom/ditchoom/mqtt/core/Retain;
-	public final fun getTopicAt ()I
-	public final fun getTopicLength ()I
-	public final fun setPacket (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun setTopicAt (I)V
-	public final fun setTopicLength (I)V
+	public final fun getTopic-VO5dRhk ()J
 	public fun toString ()Ljava/lang/String;
-	public final fun topic ()Ljava/lang/String;
-	public final fun withTopic (Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/mqtt/MqttReconnect {
@@ -152,9 +145,9 @@ public final class com/ditchoom/mqtt/MqttSettings$Companion {
 }
 
 public final class com/ditchoom/mqtt/MqttSubscribe {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/core/QoS;)V
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicFilter;Lcom/ditchoom/mqtt/core/QoS;)V
 	public final fun getAtMostOnceQueue ()I
-	public final fun getFilter ()Ljava/lang/String;
+	public final fun getFilter ()Lcom/ditchoom/mqtt/core/TopicFilter;
 	public final fun getHandlerBound ()Lcom/ditchoom/mqtt/HandlerBound;
 	public final fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
 	public fun toString ()Ljava/lang/String;
@@ -164,7 +157,7 @@ public final class com/ditchoom/mqtt/MqttSubscribe {
 
 public abstract interface class com/ditchoom/mqtt/MqttSubscription : com/ditchoom/sansio/call/ReceiveStream {
 	public abstract fun getDropped ()J
-	public abstract fun getFilter ()Ljava/lang/String;
+	public abstract fun getFilter ()Lcom/ditchoom/mqtt/core/TopicFilter;
 	public abstract fun unsubscribe (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

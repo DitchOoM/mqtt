@@ -17,7 +17,7 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionStart
 import com.ditchoom.mqtt.core.TextKind
-import com.ditchoom.mqtt.core.TextProblem
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.core.WireField
 
 /** The Will of a 3.1.1 CONNECT (§3.1.2.5): none, or a message the server publishes if we vanish. */
@@ -28,7 +28,7 @@ sealed interface Mqtt311Will {
 
     /** [payload]'s remaining bytes are the message; the codec never moves its position. */
     class Message(
-        val topic: String,
+        val topic: TopicName,
         val payload: ReadBuffer,
         val qos: QoS,
         val retain: Retain,
@@ -100,7 +100,7 @@ class Mqtt311Connect private constructor(
         MqttText.write(out, clientId, sizes.clientId)
         val w = will
         if (w is Mqtt311Will.Message) {
-            MqttText.write(out, w.topic, sizes.willTopic)
+            MqttText.write(out, w.topic)
             MqttText.writeBinary(out, w.payload)
         }
         when (val c = credentials) {
@@ -138,13 +138,7 @@ class Mqtt311Connect private constructor(
         init {
             val w = will
             if (w is Mqtt311Will.Message) {
-                willTopic = MqttText.size(w.topic, WireField.WillTopic, TextKind.TopicName)
-                if (willTopic == 0) {
-                    throw com.ditchoom.mqtt.core.MqttEncodeException(
-                        com.ditchoom.mqtt.core.EncodeRefusal
-                            .InvalidText(WireField.WillTopic, TextProblem.Empty),
-                    )
-                }
+                willTopic = w.topic.utf8Length
                 remaining += 2 + willTopic + 2 + MqttText.binarySize(w.payload, WireField.WillPayload)
             }
             when (val c = credentials) {
@@ -193,8 +187,7 @@ class Mqtt311Connect private constructor(
             val clientId = r.text(WireField.ClientId, TextKind.Plain)
             val will =
                 if (willFlag) {
-                    val topic = r.text(WireField.WillTopic, TextKind.TopicName)
-                    if (topic.isEmpty()) throw MqttDecodeException(DecodeFailure.InvalidText(WireField.WillTopic, TextProblem.Empty))
+                    val topic = r.topicName(WireField.WillTopic)
                     Mqtt311Will.Message(
                         topic,
                         r.binary(WireField.WillPayload),

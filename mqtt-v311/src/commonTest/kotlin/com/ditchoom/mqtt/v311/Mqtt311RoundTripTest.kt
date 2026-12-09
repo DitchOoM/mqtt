@@ -8,6 +8,8 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -95,10 +97,10 @@ class Mqtt311RoundTripTest {
         assertEquals(true, head.delivery.duplicate)
         assertEquals(65535, head.delivery.fold({ 0 }, { id, _ -> id.value }))
         assertEquals(Retain.Retained, head.retain)
-        assertEquals("a/b", head.topic(pub))
+        assertEquals("a/b", head.withTopic(pub) { it.toString() })
         assertEquals(3, head.topicLength)
         assertEquals(16, head.payloadLength)
-        assertEquals(3, head.withTopic(pub) { it.remaining() })
+        assertEquals(3, head.withTopic(pub) { it.utf8Length })
         assertEquals(0, pub.position())
 
         val ack = bufferOf(hex("40021234"))
@@ -127,7 +129,7 @@ class Mqtt311RoundTripTest {
         val c =
             Mqtt311Connect("x")
                 .withKeepAlive(KeepAlive.seconds(10))
-                .withWill(Mqtt311Will.Message("w", bufferOf(ByteArray(0)), QoS.AtLeastOnce, Retain.NotRetained))
+                .withWill(Mqtt311Will.Message(TopicName.of("w"), bufferOf(ByteArray(0)), QoS.AtLeastOnce, Retain.NotRetained))
                 .withCredentials(Mqtt311Credentials.UsernameAndPassword("u", bufferOf(hex("70"))))
         val bytes = encoded(c.wireSize()) { c.encodeInto(it) }
         assertEquals(0x10, bytes[0].toInt())
@@ -139,7 +141,7 @@ class Mqtt311RoundTripTest {
         assertEquals(10, d.keepAlive.seconds)
         assertEquals(SessionStart.Clean, d.sessionStart)
         val w = assertIs<Mqtt311Will.Message>(d.will)
-        assertEquals("w", w.topic)
+        assertEquals(TopicName.of("w"), w.topic)
         assertEquals(QoS.AtLeastOnce, w.qos)
         assertEquals(Retain.NotRetained, w.retain)
         assertEquals(0, w.payload.remaining())
@@ -153,11 +155,19 @@ class Mqtt311RoundTripTest {
         val bytes =
             encoded(
                 9,
-            ) { Mqtt311Publish.encodeInto(it, Delivery.atLeastOnce(PacketId.of(10)), Retain.NotRetained, "a/b", bufferOf(ByteArray(0))) }
+            ) {
+                Mqtt311Publish.encodeInto(
+                    it,
+                    Delivery.atLeastOnce(PacketId.of(10)),
+                    Retain.NotRetained,
+                    TopicName.of("a/b"),
+                    bufferOf(ByteArray(0)),
+                )
+            }
         assertBytes(hex("3207 0003612f62000a"), bytes)
         val input = bufferOf(bytes)
         val head = Mqtt311Publish.head(input, peek(input).ready())
-        assertEquals("a/b", head.topic(input))
+        assertEquals("a/b", head.withTopic(input) { it.toString() })
         assertEquals(Delivery.atLeastOnce(PacketId.of(10)), head.delivery)
         assertEquals(0, head.payloadLength)
         assertEquals(9, head.payloadOffset)
@@ -165,7 +175,10 @@ class Mqtt311RoundTripTest {
 
     @Test
     fun specHeadOnlyEncodeLeavesRoomForALinkedPayload() {
-        val head = encoded(9) { Mqtt311Publish.encodeHeadInto(it, Delivery.atLeastOnce(PacketId.of(10)), Retain.NotRetained, "a/b", 100) }
+        val head =
+            encoded(
+                9,
+            ) { Mqtt311Publish.encodeHeadInto(it, Delivery.atLeastOnce(PacketId.of(10)), Retain.NotRetained, TopicName.of("a/b"), 100) }
         assertBytes(hex("326b 0003612f62000a"), head)
     }
 
@@ -174,22 +187,25 @@ class Mqtt311RoundTripTest {
         val sub =
             Mqtt311Subscribe(
                 PacketId.of(10),
-                listOf(Mqtt311Subscription("a/b", QoS.AtLeastOnce), Mqtt311Subscription("c/d", QoS.ExactlyOnce)),
+                listOf(
+                    Mqtt311Subscription(TopicFilter.of("a/b"), QoS.AtLeastOnce),
+                    Mqtt311Subscription(TopicFilter.of("c/d"), QoS.ExactlyOnce),
+                ),
             )
         assertBytes(hex("820e 000a 0003612f6201 0003632f6402"), encoded(sub.wireSize()) { sub.encodeInto(it) })
         val subIn = bufferOf(hex("820e 000a 0003612f6201 0003632f6402"))
         val d = Mqtt311Subscribe.decode(subIn, peek(subIn).ready())
         assertEquals(10, d.packetId.value)
-        assertEquals(listOf("a/b" to QoS.AtLeastOnce, "c/d" to QoS.ExactlyOnce), d.subscriptions.map { it.filter to it.qos })
+        assertEquals(listOf("a/b" to QoS.AtLeastOnce, "c/d" to QoS.ExactlyOnce), d.subscriptions.map { it.filter.toString() to it.qos })
 
         val suback =
             Mqtt311SubAck(PacketId.of(10), listOf(SubAckReturnCode.GrantedQoS0, SubAckReturnCode.GrantedQoS2, SubAckReturnCode.Failure))
         assertBytes(hex("9005 000a 000280"), encoded(suback.wireSize()) { suback.encodeInto(it) })
 
-        val unsub = Mqtt311Unsubscribe(PacketId.of(10), listOf("a/b", "c/d"))
+        val unsub = Mqtt311Unsubscribe(PacketId.of(10), listOf(TopicFilter.of("a/b"), TopicFilter.of("c/d")))
         assertBytes(hex("a20c 000a 0003612f62 0003632f64"), encoded(unsub.wireSize()) { unsub.encodeInto(it) })
         val unIn = bufferOf(hex("a20c 000a 0003612f62 0003632f64"))
-        assertEquals(listOf("a/b", "c/d"), Mqtt311Unsubscribe.decode(unIn, peek(unIn).ready()).filters)
+        assertEquals(listOf("a/b", "c/d"), Mqtt311Unsubscribe.decode(unIn, peek(unIn).ready()).filters.map { it.toString() })
     }
 
     @Test

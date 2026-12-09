@@ -3,6 +3,8 @@ package com.ditchoom.mqtt
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.DisconnectOp
 import com.ditchoom.mqtt.machine.ListBody
 import com.ditchoom.mqtt.machine.ListOp
@@ -80,7 +82,7 @@ internal abstract class ClientCore<C>(
     private val catchAll: Route? =
         when (settings.unmatched) {
             Unmatched.AckAndCount -> null
-            is Unmatched.To -> Route(this, MqttSubscribe("#", QoS.ExactlyOnce), queueCapacity)
+            is Unmatched.To -> Route(this, MqttSubscribe(TopicFilter.of("#"), QoS.ExactlyOnce), queueCapacity)
         }
     internal val unmatchedCount = AtomicLong(0)
     internal val failures = MutableSharedFlow<HandlerFailure>(0, FAILURE_BUFFER, BufferOverflow.DROP_OLDEST)
@@ -92,7 +94,7 @@ internal abstract class ClientCore<C>(
     /** Resets [body] (one [newBody] made) to this publish; throws, changing nothing, for a topic that cannot be sent. */
     abstract fun reset(
         body: PublishBody,
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -101,7 +103,7 @@ internal abstract class ClientCore<C>(
 
     abstract fun subscribeBody(requests: List<MqttSubscribe>): ListBody
 
-    abstract fun unsubscribeBody(filter: String): ListBody
+    abstract fun unsubscribeBody(filter: TopicFilter): ListBody
 
     // ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -148,7 +150,7 @@ internal abstract class ClientCore<C>(
      * answer here, with no coroutine frame; anything else is a tail call to [publishSuspending].
      */
     suspend fun publish(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -173,7 +175,7 @@ internal abstract class ClientCore<C>(
     }
 
     private suspend fun publishSuspending(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -194,7 +196,7 @@ internal abstract class ClientCore<C>(
     }
 
     suspend fun publishTracked(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
@@ -210,7 +212,7 @@ internal abstract class ClientCore<C>(
 
     /** A pooled op holding this publish, and a caller's place for it. */
     private suspend fun ready(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,

@@ -171,7 +171,7 @@ internal object Publish311TopicPresent {
         input: ReadBuffer,
         head: Mqtt311PublishHead,
     ) {
-        if (head.withTopic(input) { it.remaining() } == 0) {
+        if (head.topicLength == 0) {
             throw MqttDecodeException(DecodeFailure.InvalidText(WireField.TopicName, TextProblem.Empty))
         }
     }

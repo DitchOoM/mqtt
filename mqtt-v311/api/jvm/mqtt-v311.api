@@ -180,11 +180,11 @@ public final class com/ditchoom/mqtt/v311/Mqtt311Empty$Companion {
 
 public final class com/ditchoom/mqtt/v311/Mqtt311Publish {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/Mqtt311Publish;
-	public final fun encodeHeadInto-r367HHM (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Ljava/lang/String;I)V
-	public final fun encodeInto-r367HHM (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun encodeHeadInto-r367HHM (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/core/TopicName;I)V
+	public final fun encodeInto-r367HHM (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun head-AUB4BLA (Lcom/ditchoom/buffer/ReadBuffer;J)J
 	public final fun headBytes-WJepOek (Lcom/ditchoom/buffer/ReadBuffer;J)I
-	public final fun wireSize-NXOhi3w (ILjava/lang/String;I)I
+	public final fun wireSize-NXOhi3w (ILcom/ditchoom/mqtt/core/TopicName;I)I
 }
 
 public final class com/ditchoom/mqtt/v311/Mqtt311PublishHead {
@@ -202,7 +202,6 @@ public final class com/ditchoom/mqtt/v311/Mqtt311PublishHead {
 	public static fun hashCode-impl (J)I
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (J)Ljava/lang/String;
-	public static final fun topic-impl (JLcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()J
 	public static final fun withPayload-impl (JLcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static final fun withTopic-impl (JLcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
@@ -237,8 +236,8 @@ public final class com/ditchoom/mqtt/v311/Mqtt311Subscribe$Companion {
 }
 
 public final class com/ditchoom/mqtt/v311/Mqtt311Subscription {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/core/QoS;)V
-	public final fun getFilter ()Ljava/lang/String;
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicFilter;Lcom/ditchoom/mqtt/core/QoS;)V
+	public final fun getFilter ()Lcom/ditchoom/mqtt/core/TopicFilter;
 	public final fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
 	public fun toString ()Ljava/lang/String;
 }
@@ -261,11 +260,11 @@ public abstract interface class com/ditchoom/mqtt/v311/Mqtt311Will {
 }
 
 public final class com/ditchoom/mqtt/v311/Mqtt311Will$Message : com/ditchoom/mqtt/v311/Mqtt311Will {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;)V
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;)V
 	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
 	public final fun getRetain ()Lcom/ditchoom/mqtt/core/Retain;
-	public final fun getTopic ()Ljava/lang/String;
+	public final fun getTopic ()Lcom/ditchoom/mqtt/core/TopicName;
 	public fun toString ()Ljava/lang/String;
 }
 

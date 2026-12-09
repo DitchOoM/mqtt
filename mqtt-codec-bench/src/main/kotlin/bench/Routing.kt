@@ -5,13 +5,13 @@ package bench
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.mqtt.controlpacket.TopicFilter
-import com.ditchoom.mqtt.controlpacket.TopicName
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v5.Mqtt5Publish
 import com.ditchoom.mqtt.v5.PublishProperties
 import java.lang.management.ManagementFactory
@@ -101,8 +101,9 @@ private fun frame(topic: String): ReadBuffer {
     payload.fill(7)
     payload.resetForRead()
     val delivery = Delivery.atLeastOnce(PacketId.of(5))
-    val out = BufferFactory.Default.allocate(Mqtt5Publish.wireSize(delivery, topic, PublishProperties.None, 64))
-    Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, topic, PublishProperties.None, payload)
+    val name = TopicName.of(topic)
+    val out = BufferFactory.Default.allocate(Mqtt5Publish.wireSize(delivery, name, PublishProperties.None, 64))
+    Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, name, PublishProperties.None, payload)
     out.resetForRead()
     return out
 }
@@ -119,7 +120,7 @@ private fun oldRound(n: Int): Int {
         val input = frames[i % frames.size]
         val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { error("frame") })
         val head = Mqtt5Publish.head(input, frame)
-        val name = OldTree.parse(head.topic(input))
+        val name = OldTree.parse(head.withTopic(input, { error("aliased") }) { it.toString() })
         for (sub in oldSubs) if (sub.matches(name)) hits++
     }
     return hits
@@ -132,14 +133,12 @@ private fun newRound(n: Int): Int {
         val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { error("frame") })
         val head = Mqtt5Publish.head(input, frame)
         hits +=
-            head.withTopic(input) { t ->
-                TopicName.lend(t, t.position(), t.remaining(), { error("refused $it") }) { lent ->
-                    var h = 0
-                    val hash = lent.hash()
-                    for (name in newExact) if (name.hashCode() == hash && lent.contentEquals(name)) h++
-                    for (filter in newWild) if (filter.matches(lent)) h++
-                    h
-                }
+            head.withTopic(input, { error("aliased") }) { lent ->
+                var h = 0
+                val hash = lent.hash()
+                for (name in newExact) if (name.hashCode() == hash && lent.contentEquals(name)) h++
+                for (filter in newWild) if (filter.matches(lent)) h++
+                h
             }
     }
     return hits

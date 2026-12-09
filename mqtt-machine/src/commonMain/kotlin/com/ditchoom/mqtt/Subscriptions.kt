@@ -1,9 +1,11 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.mqtt.core.LentTopicName
+import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.machine.InboundView
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -25,14 +27,15 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * One inbound PUBLISH, lent to a handler: valid only until the handler returns. Nothing is copied: [payload] and
- * [withTopic] are views of the received bytes. One instance per subscription, reused for every message.
+ * [topic] are views of the received bytes. One instance per subscription, reused for every message.
  */
+@OptIn(MqttCodecInternals::class)
 public class MqttMessage internal constructor() {
-    @PublishedApi internal var packet: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+    private var packet: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
-    @PublishedApi internal var topicAt: Int = 0
-
-    @PublishedApi internal var topicLength: Int = 0
+    // Over from the start: a message that is not bound has no topic to read.
+    private var lent: LentTopicName = LentTopicName.Over
+    private var topicLength = 0
     private var payloadAt = 0
     private var end = 0
     private var flags = 0
@@ -58,16 +61,12 @@ public class MqttMessage internal constructor() {
             return packet
         }
 
-    /** The topic name. Allocates the string. */
-    public fun topic(): String = withTopic { it.readString(it.remaining()) }
-
-    /** Runs [block] with the topic name's UTF-8 bytes, position to limit. Allocates nothing. */
-    public inline fun <R> withTopic(block: (ReadBuffer) -> R): R {
-        val buffer = packet
-        buffer.setLimit(topicAt + topicLength)
-        buffer.position(topicAt)
-        return block(buffer)
-    }
+    /**
+     * The topic name, lent: a view of the received bytes, valid until the handler returns; every use after that, a copy
+     * kept in a field included, throws [com.ditchoom.mqtt.core.LentTopicAfterScope]. Nothing is allocated;
+     * [LentTopicName.owned] copies it.
+     */
+    public val topic: LentTopicName get() = lent
 
     internal fun bind(
         bytes: ReadBuffer,
@@ -75,7 +74,7 @@ public class MqttMessage internal constructor() {
     ) {
         val start = bytes.position()
         packet = bytes
-        topicAt = start + layout.topicOffset
+        lent = LentTopicName.open(bytes, start + layout.topicOffset, layout.topicLength)
         topicLength = layout.topicLength
         payloadAt = start + layout.payloadOffset
         end = bytes.limit()
@@ -84,6 +83,7 @@ public class MqttMessage internal constructor() {
 
     internal fun unbind() {
         packet = ReadBuffer.EMPTY_BUFFER
+        LentTopicName.close(lent)
     }
 
     override fun toString(): String = "MqttMessage($qos, $retain, topic=$topicLength B, payload=${end - payloadAt} B)"
@@ -100,7 +100,7 @@ public class MqttMessage internal constructor() {
  */
 public interface MqttSubscription : ReceiveStream<MqttMessage> {
     /** The filter as subscribed. */
-    public val filter: String
+    public val filter: TopicFilter
 
     /** QoS 0 messages dropped because [MqttSubscribe.atMostOnceQueue] was full. */
     public val dropped: Long
@@ -111,7 +111,7 @@ public interface MqttSubscription : ReceiveStream<MqttMessage> {
 
 /** A second [receiveEach] or [receive] on a subscription while one runs. */
 public class AlreadyReceiving(
-    public val filter: String,
+    public val filter: TopicFilter,
 ) : IllegalStateException() {
     override val message: String get() = "one receiver at a time on $filter"
 }
@@ -142,8 +142,7 @@ internal class Route(
     internal val request: MqttSubscribe,
     capacity: Int,
 ) : MqttSubscription {
-    private val match: ReadBuffer = matchingFilter(request.filter).toReadBuffer()
-    private val matchLength = match.remaining()
+    private val matcher: TopicFilter = request.filter.withoutShare()
     internal val handoff = Handoff<Delivery>(capacity)
     private val message = MqttMessage()
     private val atMostOnceQueued = AtomicInt(0)
@@ -153,7 +152,7 @@ internal class Route(
     /** Pending (SUBSCRIBE in flight) or Active (granted). Lane writes. */
     internal var stage: Int = PENDING
 
-    override val filter: String get() = request.filter
+    override val filter: TopicFilter get() = request.filter
     override val dropped: Long get() = droppedCount.load()
     override val state: StateFlow<StreamState> = flow.asStateFlow()
 
@@ -162,7 +161,7 @@ internal class Route(
         bytes: ReadBuffer,
         at: Int,
         length: Int,
-    ): Boolean = TopicMatch.matches(match, matchLength, bytes, at, length)
+    ): Boolean = matcher.matchesValidated(bytes, at, length)
 
     /** Lane: queues [d]; false when it cannot be taken (QoS 0 past its bound, or ended). */
     fun offer(d: Delivery): Boolean {
@@ -249,7 +248,7 @@ internal class Route(
                         withTimeout(bound.time) { each(message) }
                     } catch (timeout: TimeoutCancellationException) {
                         failed = true
-                        core.failed(HandlerFailure.TimedOut(message.topic(), bound.time))
+                        core.failed(HandlerFailure.TimedOut(message.topic.owned(), bound.time))
                     }
             }
         } catch (cancelled: CancellationException) {
@@ -258,7 +257,7 @@ internal class Route(
             throw cancelled
         } catch (thrown: Throwable) {
             failed = true
-            core.failed(HandlerFailure.Threw(message.topic(), HandlerFailed(thrown)))
+            core.failed(HandlerFailure.Threw(message.topic.owned(), HandlerFailed(thrown)))
         }
         message.unbind()
         core.finish(d, failed)
@@ -288,57 +287,5 @@ internal class Route(
         const val PENDING = 0
         const val ACTIVE = 1
         private val NOTHING = Any()
-
-        /** A shared subscription (`$share/group/filter`) matches by its filter. */
-        fun matchingFilter(filter: String): String {
-            if (!filter.startsWith("\$share/")) return filter
-            val slash = filter.indexOf('/', 7)
-            return if (slash < 0) filter else filter.substring(slash + 1)
-        }
-    }
-}
-
-/** MQTT topic matching (§4.7) over UTF-8 bytes, allocation-free. */
-internal object TopicMatch {
-    private const val SLASH = '/'.code.toByte()
-    private const val PLUS = '+'.code.toByte()
-    private const val HASH = '#'.code.toByte()
-    private const val DOLLAR = '$'.code.toByte()
-
-    /** Whether filter [f] (its first [fLength] bytes from 0) matches the topic at [tAt], [tLength] bytes of [t]. */
-    fun matches(
-        f: ReadBuffer,
-        fLength: Int,
-        t: ReadBuffer,
-        tAt: Int,
-        tLength: Int,
-    ): Boolean {
-        val f0 = f.position()
-        // A wildcard first level does not match a topic starting with '$' (§4.7.2).
-        if (tLength > 0 && t[tAt] == DOLLAR && fLength > 0 && (f[f0] == PLUS || f[f0] == HASH)) return false
-        var fi = 0
-        var ti = 0
-        while (true) {
-            if (fi < fLength && f[f0 + fi] == HASH) return true
-            if (fi < fLength && f[f0 + fi] == PLUS) {
-                fi++
-                while (ti < tLength && t[tAt + ti] != SLASH) ti++
-            } else {
-                while (fi < fLength && f[f0 + fi] != SLASH) {
-                    if (ti >= tLength || t[tAt + ti] != f[f0 + fi]) return false
-                    fi++
-                    ti++
-                }
-                if (ti < tLength && t[tAt + ti] != SLASH) return false
-            }
-            val filterDone = fi >= fLength
-            val topicDone = ti >= tLength
-            if (filterDone && topicDone) return true
-            // "a/#" matches "a" too: the topic ended where the filter has only "/#" left.
-            if (topicDone) return fi + 2 == fLength && f[f0 + fi + 1] == HASH
-            if (filterDone) return false
-            fi++
-            ti++
-        }
     }
 }

@@ -16,6 +16,8 @@ import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v5.Authentication
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ConnAckReason
@@ -80,7 +82,7 @@ internal class Wire5(
     private val willTopic: TextProperty =
         when (val w = connect.will) {
             Mqtt5Will.None -> TextProperty.Absent
-            is Mqtt5Will.Message -> TextProperty.Present(w.topic)
+            is Mqtt5Will.Message -> TextProperty.Present(w.topic.toString())
         }
     private val willPayload: BinaryProperty =
         when (val w = connect.will) {
@@ -238,7 +240,7 @@ internal class Wire5(
 
 /** A 5.0 PUBLISH to send. Sized (and so checked) when built. */
 internal class Publish5(
-    private var topic: String,
+    private var topic: TopicName,
     private var payload: ReadBuffer,
     private var retain: Retain,
     properties: PublishSettings,
@@ -246,19 +248,19 @@ internal class Publish5(
 ) : PublishBody {
     private var properties = wireProperties(properties)
 
-    override var size: Int = Mqtt5Publish.wireSize(delivery, topic, this.properties, payload.remaining())
+    override var size: Int = Mqtt5Publish.wireSize(delivery, topic.toString(), this.properties, payload.remaining())
         private set
 
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
         retain: Retain,
         properties: PublishSettings,
         delivery: Delivery,
     ) {
         val wire = wireProperties(properties)
-        size = Mqtt5Publish.wireSize(delivery, topic, wire, payload.remaining())
+        size = Mqtt5Publish.wireSize(delivery, topic.toString(), wire, payload.remaining())
         this.properties = wire
         this.topic = topic
         this.payload = payload
@@ -268,7 +270,7 @@ internal class Publish5(
     override fun write(
         out: WriteBuffer,
         delivery: Delivery,
-    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic, properties, payload)
+    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), properties, payload)
 }
 
 /** A 5.0 SUBSCRIBE to send. */
@@ -276,7 +278,7 @@ internal class Subscribe5(
     subscriptions: List<Subscription5>,
     properties: SubscribeSettings,
 ) : ListBody {
-    private val subscriptions = subscriptions.map { WireSubscription5(it.filter, it.options) }
+    private val subscriptions = subscriptions.map { WireSubscription5(it.filter.toString(), it.options) }
     private val properties =
         if (properties === SubscribeSettings.None) {
             WireSubscribeProperties.None
@@ -297,10 +299,11 @@ internal class Subscribe5(
 
 /** A 5.0 UNSUBSCRIBE to send. */
 internal class Unsubscribe5(
-    filters: List<String>,
+    filters: List<TopicFilter>,
     userProperties: UserProperties,
 ) : ListBody {
-    private val filters = filters.map { Mqtt5TopicFilter(it) }
+    // The generated wire model carries text; the filters are valid, so this converts and cannot refuse.
+    private val filters = filters.map { Mqtt5TopicFilter(it.toString()) }
     private val properties =
         if (userProperties.size == 0) UnsubscribeProperties.None else UnsubscribeProperties.None.withUserProperties(userProperties)
 

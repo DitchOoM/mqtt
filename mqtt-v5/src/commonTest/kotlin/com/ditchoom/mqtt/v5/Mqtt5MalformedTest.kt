@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.EncodeRefusal
+import com.ditchoom.mqtt.core.InvalidTopic
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.MqttEncodeException
@@ -13,6 +14,9 @@ import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TextProblem
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.core.TopicProblem
 import com.ditchoom.mqtt.core.ValueOutOfRange
 import com.ditchoom.mqtt.core.WireField
 import kotlin.test.Test
@@ -202,7 +206,12 @@ class Mqtt5MalformedTest {
         val sub =
             Mqtt5Subscribe(
                 PacketId.of(1),
-                listOf(Mqtt5Subscription("\$share/g/a", SubscriptionOptions.of(QoS.AtMostOnce).withLocalDelivery(LocalDelivery.NoLocal))),
+                listOf(
+                    Mqtt5Subscription(
+                        TopicFilter.of("\$share/g/a"),
+                        SubscriptionOptions.of(QoS.AtMostOnce).withLocalDelivery(LocalDelivery.NoLocal),
+                    ),
+                ),
             )
         assertSame(EncodeRefusal.NoLocalOnSharedSubscription, refusal { sub.wireSize() })
         val out = BufferFactory.Default.allocate(64)
@@ -211,16 +220,10 @@ class Mqtt5MalformedTest {
     }
 
     @Test
-    fun encodeRefusesEmptyTopicWithoutAlias() {
-        val r = assertIs<EncodeRefusal.InvalidText>(refusal { Mqtt5Publish.wireSize(Delivery.AtMostOnce, "", PublishProperties.None, 0) })
-        assertEquals(WireField.TopicName, r.field)
-        assertEquals(TextProblem.Empty, r.problem)
-        val out = BufferFactory.Default.allocate(64)
-        refusal { Mqtt5Publish.encodeInto(out, Delivery.AtMostOnce, Retain.NotRetained, "", PublishProperties.None, bytesOf("x")) }
-        assertEquals(0, out.position())
-        val wildcard =
-            assertIs<EncodeRefusal.InvalidText>(refusal { Mqtt5Publish.wireSize(Delivery.AtMostOnce, "a/#", PublishProperties.None, 0) })
-        assertEquals(TextProblem.WildcardInTopicName, wildcard.problem)
+    fun aTopicThatCannotBeSentCannotBeBuilt() {
+        assertEquals(TopicProblem.Empty, problemOf(TopicName.parse("")))
+        assertEquals(TopicProblem.WildcardInName, problemOf(TopicName.parse("a/#")))
+        assertFailsWith<ValueOutOfRange> { PublishTopic.Aliased(TopicAlias.None) }
     }
 
     @Test
@@ -237,11 +240,18 @@ class Mqtt5MalformedTest {
         }
         val id = PacketId.of(3)
         val payload = bytesOf("hello")
-        check(Mqtt5Publish.wireSize(Delivery.atLeastOnce(id), "a/b", Mqtt5Samples.fullPublishProperties, 5)) {
-            Mqtt5Publish.encodeInto(it, Delivery.atLeastOnce(id), Retain.NotRetained, "a/b", Mqtt5Samples.fullPublishProperties, payload)
+        check(Mqtt5Publish.wireSize(Delivery.atLeastOnce(id), TopicName.of("a/b"), Mqtt5Samples.fullPublishProperties, 5)) {
+            Mqtt5Publish.encodeInto(
+                it,
+                Delivery.atLeastOnce(id),
+                Retain.NotRetained,
+                TopicName.of("a/b"),
+                Mqtt5Samples.fullPublishProperties,
+                payload,
+            )
         }
-        check(Mqtt5Publish.wireSize(Delivery.AtMostOnce, "a", PublishProperties.None, 5)) {
-            Mqtt5Publish.encodeInto(it, Delivery.AtMostOnce, Retain.NotRetained, "a", PublishProperties.None, payload)
+        check(Mqtt5Publish.wireSize(Delivery.AtMostOnce, TopicName.of("a"), PublishProperties.None, 5)) {
+            Mqtt5Publish.encodeInto(it, Delivery.AtMostOnce, Retain.NotRetained, TopicName.of("a"), PublishProperties.None, payload)
         }
         check(Mqtt5PubAckKind.PubAck.wireSize(ReasonCode.Success, AckProperties.None)) {
             Mqtt5PubAckKind.PubAck.encodeInto(it, id, ReasonCode.Success, AckProperties.None)
@@ -283,3 +293,8 @@ class Mqtt5MalformedTest {
         check(ValueOutOfRange.Field.TopicAliasMaximum, -1) { ConnAckProperties.Default.withTopicAliasMaximum(-1) }
     }
 }
+
+private fun problemOf(outcome: com.ditchoom.outcome.Outcome<*>): TopicProblem =
+    outcome.fold({
+        error("accepted")
+    }, { (it as InvalidTopic).problem })

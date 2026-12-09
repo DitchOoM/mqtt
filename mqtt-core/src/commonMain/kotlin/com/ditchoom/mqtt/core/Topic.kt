@@ -159,14 +159,17 @@ class TopicFilter internal constructor(
     val isShared: Boolean get() = utf8Length > SHARE.length && SHARE.indices.all { utf8[it].toInt() == SHARE[it].code }
 
     /**
-     * What a shared subscription matches by: the filter after `$share/group/`; this filter itself when it is not shared.
-     * Allocates once (a view of this filter's bytes); call at subscribe time, not per message.
+     * What a shared subscription matches by: the filter after `$share/group/`; this filter itself when it is not shared
+     * (or names no filter after the group). Allocates once: call it at subscribe time, not per message.
      */
-    fun sharedFilterBytes(): ReadBuffer {
-        if (!isShared) return utf8
+    fun withoutShare(): TopicFilter {
+        if (!isShared) return this
         var i = SHARE.length
         while (i < utf8Length && utf8[i].toInt() != '/'.code) i++
-        return if (i >= utf8Length) utf8 else copyOf(utf8, i + 1, utf8Length - i - 1)
+        if (i + 1 >= utf8Length) return this
+        val tail = copyOf(utf8, i + 1, utf8Length - i - 1)
+        val scan = TopicBytes.scan(tail, 0, tail.limit(), filter = true)
+        return TopicFilter(tail, TopicBytes.hash(scan), TopicBytes.ascii(scan))
     }
 
     override fun startsWith(prefix: Topic): Boolean = TopicBytes.startsWith(utf8, 0, utf8Length, prefix.bytes(), 0, prefix.utf8Length)
@@ -271,7 +274,7 @@ private fun fromText(
     return Made.Ok(bytes, TopicBytes.hash(scan), TopicBytes.ascii(scan))
 }
 
-private fun copyOf(
+internal fun copyOf(
     source: ReadBuffer,
     at: Int,
     length: Int,

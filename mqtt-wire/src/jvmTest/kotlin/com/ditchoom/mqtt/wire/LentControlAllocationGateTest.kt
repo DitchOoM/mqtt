@@ -8,6 +8,7 @@ import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.SubscriptionOptions
@@ -98,8 +99,8 @@ class LentControlAllocationGateTest {
             OracleSubscribe(
                 PacketId.of(3),
                 listOf(
-                    OracleSubscription("a/+/c", SubscriptionOptions.of(QoS.AtLeastOnce)),
-                    OracleSubscription("b/#", SubscriptionOptions.of(QoS.AtMostOnce)),
+                    OracleSubscription(TopicFilter.of("a/+/c"), SubscriptionOptions.of(QoS.AtLeastOnce)),
+                    OracleSubscription(TopicFilter.of("b/#"), SubscriptionOptions.of(QoS.AtMostOnce)),
                 ),
             )
         val input = bytes(s.wireSize()) { s.encodeInto(it) }
@@ -147,7 +148,7 @@ class LentControlAllocationGateTest {
             val h = Mqtt311Connect.head(connect, frame)
             sink += h.flags.raw + h.withClientId(connect) { it.remaining() } + h.withPassword(connect, { 0 }, { it.remaining() })
         }
-        val s = Oracle311Subscribe(PacketId.of(3), listOf(Oracle311Subscription("a/+/c", QoS.AtLeastOnce)))
+        val s = Oracle311Subscribe(PacketId.of(3), listOf(Oracle311Subscription(TopicFilter.of("a/+/c"), QoS.AtLeastOnce)))
         val subscribe = bytes(s.wireSize()) { s.encodeInto(it) }
         gate("SUBSCRIBE 3.1.1 decode, forEach") {
             val frame = Mqtt311Frames.peek(subscribe, 1 shl 20).fold({ it }, { fail() })

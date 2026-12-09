@@ -13,6 +13,8 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v311.ConnectReturnCode
 import com.ditchoom.mqtt.v311.Mqtt311Ack
 import com.ditchoom.mqtt.v311.Mqtt311Credentials
@@ -143,11 +145,13 @@ class Mqtt311ParityTest {
                 listOf(
                     OracleConnect("client-1"),
                     OracleConnect("").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(SessionStart.Resume),
-                    OracleConnect("c").withWill(Mqtt311Will.Message("will/t", bufferOf(payload), QoS.AtLeastOnce, Retain.Retained)),
+                    OracleConnect(
+                        "c",
+                    ).withWill(Mqtt311Will.Message(TopicName.of("will/t"), bufferOf(payload), QoS.AtLeastOnce, Retain.Retained)),
                     OracleConnect("c").withCredentials(Mqtt311Credentials.Username("user")),
                     OracleConnect("c").withCredentials(Mqtt311Credentials.UsernameAndPassword("user", bufferOf(payload))),
                     OracleConnect("ü-中")
-                        .withWill(Mqtt311Will.Message("w", bufferOf(ByteArray(0)), QoS.ExactlyOnce, Retain.NotRetained))
+                        .withWill(Mqtt311Will.Message(TopicName.of("w"), bufferOf(ByteArray(0)), QoS.ExactlyOnce, Retain.NotRetained))
                         .withCredentials(Mqtt311Credentials.UsernameAndPassword("", bufferOf(ByteArray(0)))),
                 ).map { c -> encoded(c.wireSize()) { c.encodeInto(it) } }
             val connAcks =
@@ -158,17 +162,23 @@ class Mqtt311ParityTest {
                 ).map { c -> encoded(OracleConnAck.WIRE_SIZE) { c.encodeInto(it) } }
             val publishes =
                 listOf(
-                    Triple(Delivery.AtMostOnce, Retain.NotRetained, "a/b"),
-                    Triple(Delivery.atLeastOnce(id), Retain.Retained, "a/ü"),
-                    Triple(Delivery.exactlyOnce(id).redelivered(), Retain.NotRetained, "x"),
+                    Triple(Delivery.AtMostOnce, Retain.NotRetained, TopicName.of("a/b")),
+                    Triple(Delivery.atLeastOnce(id), Retain.Retained, TopicName.of("a/ü")),
+                    Triple(Delivery.exactlyOnce(id).redelivered(), Retain.NotRetained, TopicName.of("x")),
                 ).map { (d, r, t) ->
                     encoded(OraclePublish.wireSize(d, t, payload.size)) { OraclePublish.encodeInto(it, d, r, t, bufferOf(payload)) }
                 }
             val acks = Mqtt311Ack.entries.map { k -> encoded(Mqtt311Ack.WIRE_SIZE) { k.encodeInto(it, id) } }
             val subscribe =
-                OracleSubscribe(id, listOf(OracleSubscription("a/+/c", QoS.AtMostOnce), OracleSubscription("#", QoS.ExactlyOnce)))
+                OracleSubscribe(
+                    id,
+                    listOf(
+                        OracleSubscription(TopicFilter.of("a/+/c"), QoS.AtMostOnce),
+                        OracleSubscription(TopicFilter.of("#"), QoS.ExactlyOnce),
+                    ),
+                )
             val subAck = OracleSubAck(id, listOf(SubAckReturnCode.granted(QoS.AtLeastOnce), SubAckReturnCode.Failure))
-            val unsubscribe = OracleUnsubscribe(id, listOf("a/b", "+/x/#"))
+            val unsubscribe = OracleUnsubscribe(id, listOf(TopicFilter.of("a/b"), TopicFilter.of("+/x/#")))
             val empties = Mqtt311Empty.entries.map { k -> encoded(Mqtt311Empty.WIRE_SIZE) { k.encodeInto(it) } }
             return connects + connAcks + publishes + acks + empties +
                 encoded(subscribe.wireSize()) { subscribe.encodeInto(it) } +
@@ -186,7 +196,7 @@ class Mqtt311ParityTest {
                 2 -> OracleConnAck.decode(input, frame).let { c -> encoded(OracleConnAck.WIRE_SIZE) { c.encodeInto(it) } }
                 3 -> {
                     val h = OraclePublish.head(input, frame)
-                    val topic = h.topic(input)
+                    val topic = h.withTopic(input) { it.owned() }
                     val payload = h.withPayload(input) { it.remainingBytes() }
                     encoded(OraclePublish.wireSize(h.delivery, topic, payload.size)) {
                         OraclePublish.encodeInto(it, h.delivery, h.retain, topic, bufferOf(payload))

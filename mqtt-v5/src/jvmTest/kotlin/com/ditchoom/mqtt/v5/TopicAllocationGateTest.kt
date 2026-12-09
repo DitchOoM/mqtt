@@ -4,13 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.LentTopicName
 import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.ProtocolVersion
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.core.LentTopicName
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,9 +45,10 @@ class TopicAllocationGateTest {
         payload.fill(7)
         payload.resetForRead()
         val delivery = Delivery.atLeastOnce(PacketId.of(5))
-        val size = Mqtt5Publish.wireSize(delivery, topic, PublishProperties.None, 64)
+        val name = TopicName.of(topic)
+        val size = Mqtt5Publish.wireSize(delivery, name, PublishProperties.None, 64)
         val out = BufferFactory.Default.allocate(size)
-        Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, topic, PublishProperties.None, payload)
+        Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, name, PublishProperties.None, payload)
         out.resetForRead()
         return out
     }
@@ -82,10 +83,7 @@ class TopicAllocationGateTest {
             val input = frames[i % frames.size]
             val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { fail() })
             val head = Mqtt5Publish.head(input, frame)
-            sink +=
-                head.withTopic(input) { topic ->
-                    TopicName.lend(topic, topic.position(), topic.remaining(), { fail("refused: $it") }) { route(it) }
-                }
+            sink += head.withTopic(input, { fail("aliased") }) { route(it) }
         }
         assertTrue(sink > 0)
     }
@@ -95,9 +93,7 @@ class TopicAllocationGateTest {
         val answers =
             frames.map { input ->
                 val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { fail() })
-                Mqtt5Publish.head(input, frame).withTopic(input) { topic ->
-                    TopicName.lend(topic, topic.position(), topic.remaining(), { fail("refused: $it") }) { route(it) }
-                }
+                Mqtt5Publish.head(input, frame).withTopic(input, { fail("aliased") }) { route(it) }
             }
         assertEquals(listOf(1, 1, 1, 1, 0), answers)
     }

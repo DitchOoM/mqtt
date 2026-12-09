@@ -2,6 +2,7 @@ package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.machine.InboundView
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.outcome.End
@@ -60,7 +61,7 @@ class RouteEndModel {
     }
 
     private companion object {
-        fun route(core: ClientCore<*>): Route = Route(core, MqttSubscribe("t", QoS.AtMostOnce), 4)
+        fun route(core: ClientCore<*>): Route = Route(core, MqttSubscribe(TopicFilter.of("t"), QoS.AtMostOnce), 4)
     }
 }
 

@@ -9,6 +9,8 @@ import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.Proto
 import com.ditchoom.mqtt.machine.V311
 import com.ditchoom.mqtt.machine.V5
@@ -46,11 +48,11 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val q0 = backgroundScope.launchAnswer { r.mqtt.publish("t/a", payload("zero"), QoS.AtMostOnce) }
+            val q0 = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("zero"), QoS.AtMostOnce) }
             r.step()
             assertSame(PublishState.Written, q0().fold({ it.milestone }, { it }))
             r.packets()
-            val q1 = backgroundScope.launchAnswer { r.mqtt.publish("t/a", payload("one"), QOS1) }
+            val q1 = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("one"), QOS1) }
             r.step()
             val id = r.publishId(r.packets().single(), "t/a")
             r.feed(proto.ack(PacketType.PubAck, id, ok))
@@ -61,7 +63,10 @@ abstract class ClientFlowTests<C : Any> internal constructor(
     fun aTrackedQos2MovesQueuedSendingWrittenReceivedCompleted() =
         runTest {
             val r = ClientRig(proto, this)
-            val handle = backgroundScope.launchAnswer { r.mqtt.publishTracked("t/a", payload("two"), QoS.ExactlyOnce, Retain.NotRetained) }
+            val handle =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publishTracked(TopicName.of("t/a"), payload("two"), QoS.ExactlyOnce, Retain.NotRetained)
+                }
             r.step()
             assertSame(PublishState.Queued, handle().state.value)
             r.live()
@@ -81,7 +86,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.live()
             val answer =
                 backgroundScope.launchAnswer {
-                    r.mqtt.publish("t/a", payload("two"), QoS.ExactlyOnce, Retain.NotRetained, PublishState.Received)
+                    r.mqtt.publish(TopicName.of("t/a"), payload("two"), QoS.ExactlyOnce, Retain.NotRetained, PublishState.Received)
                 }
             r.step()
             val id = r.publishId(r.packets().single(), "t/a")
@@ -93,7 +98,8 @@ abstract class ClientFlowTests<C : Any> internal constructor(
     fun aMilestoneTheQosNeverReachesIsRefusedAtTheCall() =
         runTest {
             val r = ClientRig(proto, this)
-            val thrown = runCatching { r.mqtt.publish("t/a", payload("x"), QoS.AtMostOnce, Retain.NotRetained, PublishState.Acked) }
+            val thrown =
+                runCatching { r.mqtt.publish(TopicName.of("t/a"), payload("x"), QoS.AtMostOnce, Retain.NotRetained, PublishState.Acked) }
             assertIs<MilestoneOutOfReach>(thrown.exceptionOrNull())
         }
 
@@ -102,7 +108,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val answer = backgroundScope.launchAnswer { r.mqtt.publish("t/a", payload("one"), QOS1) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("one"), QOS1) }
             r.step()
             r.packets()
             r.mqtt.close()
@@ -121,12 +127,12 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t/#", QOS1))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t/#"), QOS1))
             val release = CompletableDeferred<Unit>()
             val seen = ArrayList<String>()
             backgroundScope.launch {
                 sub.receiveEach {
-                    seen += it.topic() + ":" + it.payload.readString(it.payload.remaining())
+                    seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining())
                     release.await()
                 }
             }
@@ -143,8 +149,8 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val slow = r.subscribed(MqttSubscribe("slow", QOS1))
-            val fast = r.subscribed(MqttSubscribe("fast", QOS1))
+            val slow = r.subscribed(MqttSubscribe(TopicFilter.of("slow"), QOS1))
+            val fast = r.subscribed(MqttSubscribe(TopicFilter.of("fast"), QOS1))
             val release = CompletableDeferred<Unit>()
             var fastHandled = 0
             backgroundScope.launch { slow.receiveEach { release.await() } }
@@ -168,7 +174,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QOS1))
             val failures = ArrayList<HandlerFailure>()
             backgroundScope.launch { r.mqtt.handlerFailures.collect { failures += it } }
             backgroundScope.launch { sub.receiveEach { throw IllegalStateException("boom") } }
@@ -176,7 +182,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.publishIn(q1(3), "t", "x")
             assertEquals(listOf(r.ack(PacketType.PubAck, 3, 0x80)), r.packets())
             val f = assertIs<HandlerFailure.Threw>(failures.single())
-            assertEquals("t", f.topic)
+            assertEquals("t", f.topic.toString())
             assertEquals("boom", f.failure.cause.message)
         }
 
@@ -185,7 +191,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t", QOS1).withHandlerBound(HandlerBound.Within(5.seconds)))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QOS1).withHandlerBound(HandlerBound.Within(5.seconds)))
             val failures = ArrayList<HandlerFailure>()
             backgroundScope.launch { r.mqtt.handlerFailures.collect { failures += it } }
             backgroundScope.launch { sub.receiveEach { CompletableDeferred<Unit>().await() } }
@@ -203,7 +209,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t", QoS.ExactlyOnce))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QoS.ExactlyOnce))
             var handled = 0
             backgroundScope.launch { sub.receiveEach { handled++ } }
             r.publishIn(q2(9), "t", "x")
@@ -218,7 +224,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t", QoS.AtMostOnce))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QoS.AtMostOnce))
             val seen = ArrayList<String>()
             backgroundScope.launch { sub.receiveEach { seen += it.payload.readString(it.payload.remaining()) } }
             r.publishIn(Delivery.AtMostOnce, "t", "a")
@@ -232,8 +238,8 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val a = r.subscribed(MqttSubscribe("t/+", QOS1))
-            val b = r.subscribed(MqttSubscribe("t/#", QOS1))
+            val a = r.subscribed(MqttSubscribe(TopicFilter.of("t/+"), QOS1))
+            val b = r.subscribed(MqttSubscribe(TopicFilter.of("t/#"), QOS1))
             val release = CompletableDeferred<Unit>()
             val seen = ArrayList<String>()
             backgroundScope.launch { a.receiveEach { seen += "a:" + it.payload.readString(it.payload.remaining()) } }
@@ -269,7 +275,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val settings =
                 MqttSettings.Default.withUnmatched(
                     Unmatched.To {
-                        caught += it.topic()
+                        caught += it.topic.toString()
                         release.await()
                     },
                 )
@@ -290,7 +296,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            r.subscribed(MqttSubscribe("t/a", QOS1))
+            r.subscribed(MqttSubscribe(TopicFilter.of("t/a"), QOS1))
             r.link.lose()
             r.step()
             r.clock.advance(60_000_000_000)
@@ -306,7 +312,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            r.subscribed(MqttSubscribe("t/a", QOS1))
+            r.subscribed(MqttSubscribe(TopicFilter.of("t/a"), QOS1))
             r.link.lose()
             r.step()
             r.clock.advance(60_000_000_000)
@@ -320,7 +326,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QOS1))
             val release = CompletableDeferred<Unit>()
             val seen = ArrayList<String>()
             backgroundScope.launch {
@@ -349,7 +355,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QOS1))
             r.mqtt.close()
             r.step()
             assertTrue(r.packets().single().startsWith("e0"))
@@ -364,7 +370,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val sub = r.subscribed(MqttSubscribe("t", QOS1))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QOS1))
             val answer = backgroundScope.launchAnswer { sub.unsubscribe() }
             r.step()
             val unsub = r.packets().single()
@@ -394,7 +400,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
 
     /** Starts a subscribe to `t/#` and steps until its SUBSCRIBE is written; answers the job and that packet. */
     private fun ClientRig<C>.subscribing(scope: kotlinx.coroutines.CoroutineScope): Pair<kotlinx.coroutines.Job, String> {
-        val job = scope.launch { mqtt.subscribe(MqttSubscribe("t/#", QOS1)) }
+        val job = scope.launch { mqtt.subscribe(MqttSubscribe(TopicFilter.of("t/#"), QOS1)) }
         step()
         val sub = packets().single()
         assertEquals("82", sub.substring(0, 2), "SUBSCRIBE expected: $sub")
@@ -414,7 +420,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         feed(proto.unsubAck(listId(unsub)))
         publishIn(q1(9), "t/b", "after")
         assertEquals(listOf(ack(PacketType.PubAck, 9)), packets())
-        scope.launch { mqtt.publish("x", payload("next"), QOS1) }
+        scope.launch { mqtt.publish(TopicName.of("x"), payload("next"), QOS1) }
         step()
         assertEquals("32", packets().single().substring(0, 2), "the next call has a place")
     }
@@ -444,7 +450,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.step()
             r.feed(refusingSubAck(r.listId(sub)))
             assertEquals(emptyList(), r.packets())
-            backgroundScope.launch { r.mqtt.publish("x", payload("next"), QOS1) }
+            backgroundScope.launch { r.mqtt.publish(TopicName.of("x"), payload("next"), QOS1) }
             r.step()
             assertEquals("32", r.packets().single().substring(0, 2), "the next call has a place")
         }
@@ -486,11 +492,17 @@ class Mqtt311ClientTest : ClientFlowTests<Unit>(V311) {
         runTest {
             val r = ClientRig(V311, this, MqttSettings.Default.withLimits(Limits.Default.withMaxHeldMessages(1)))
             r.live()
-            val sub = r.subscribed(MqttSubscribe("in", QOS1))
+            val sub = r.subscribed(MqttSubscribe(TopicFilter.of("in"), QOS1))
             val answers = ArrayList<PublishState>()
             backgroundScope.launch {
                 sub.receiveEach {
-                    answers += r.mqtt.publish("out", payload("reply"), QOS1).fold({ p -> p.milestone }, { f -> PublishState.Failed(f) })
+                    answers +=
+                        r.mqtt
+                            .publish(
+                                TopicName.of("out"),
+                                payload("reply"),
+                                QOS1,
+                            ).fold({ p -> p.milestone }, { f -> PublishState.Failed(f) })
                 }
             }
             r.publishIn(q1(1), "in", "one")

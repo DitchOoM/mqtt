@@ -85,7 +85,7 @@ fun reencodeNext(input: ReadBuffer): ByteArray {
             PacketType.ConnAck -> Mqtt311ConnAck.decode(input, frame).let { p -> encoded(Mqtt311ConnAck.WIRE_SIZE) { p.encodeInto(it) } }
             PacketType.Publish -> {
                 val head = Mqtt311Publish.head(input, frame)
-                val topic = head.topic(input)
+                val topic = head.withTopic(input) { it.owned() }
                 val payload = head.withPayload(input) { p -> bufferOf(p.readByteArray(p.remaining())) }
                 encoded(Mqtt311Publish.wireSize(head.delivery, topic, payload.remaining())) {
                     Mqtt311Publish.encodeInto(it, head.delivery, head.retain, topic, payload)

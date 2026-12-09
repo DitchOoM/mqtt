@@ -60,7 +60,7 @@ open class PublishBenchmark {
         payload.resetForRead()
         out = BufferFactory.Default.allocate(payloadBytes + 256)
         publish = BufferFactory.Default.allocate(payloadBytes + 256)
-        HandPublish.encodeInto(publish, delivery, Retain.NotRetained, TOPIC, HandPublishProperties.None, payload)
+        HandPublish.encodeInto(publish, delivery, Retain.NotRetained, TOPIC_NAME, HandPublishProperties.None, payload)
         publish.resetForRead()
         check(encodedGenerated() == encodedHandWritten()) { "the codecs disagree on the bytes" }
         checkUsersBuffer(out)
@@ -74,7 +74,7 @@ open class PublishBenchmark {
 
     private fun encodedHandWritten(): List<Byte> {
         out.resetForWrite()
-        HandPublish.encodeInto(out, delivery, Retain.NotRetained, TOPIC, HandPublishProperties.None, payload)
+        HandPublish.encodeInto(out, delivery, Retain.NotRetained, TOPIC_NAME, HandPublishProperties.None, payload)
         return bytes(out)
     }
 
@@ -110,7 +110,7 @@ open class PublishBenchmark {
     @Benchmark
     fun publishEncodeHandWritten(bh: Blackhole) {
         out.resetForWrite()
-        HandPublish.encodeInto(out, delivery, Retain.NotRetained, TOPIC, HandPublishProperties.None, payload)
+        HandPublish.encodeInto(out, delivery, Retain.NotRetained, TOPIC_NAME, HandPublishProperties.None, payload)
         bh.consume(out.position())
     }
 
@@ -118,6 +118,7 @@ open class PublishBenchmark {
 
     private companion object {
         const val TOPIC = "sensors/room-1/temperature"
+        val TOPIC_NAME = com.ditchoom.mqtt.core.TopicName.of(TOPIC)
         const val MAX = 1 shl 20
     }
 }

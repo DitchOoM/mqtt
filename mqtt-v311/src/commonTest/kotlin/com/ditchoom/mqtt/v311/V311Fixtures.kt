@@ -7,6 +7,8 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
 
 /** Every 3.1.1 packet shape worth a round trip, built by the encoders. */
 object V311Fixtures {
@@ -15,7 +17,7 @@ object V311Fixtures {
     private fun publish(
         delivery: Delivery,
         retain: Retain,
-        topic: String,
+        topic: TopicName,
         payloadBytes: Int,
     ): ByteArray {
         val p = payload(payloadBytes)
@@ -29,9 +31,9 @@ object V311Fixtures {
         val wills =
             listOf(
                 Mqtt311Will.None,
-                Mqtt311Will.Message("will/t", payload(0), QoS.AtMostOnce, Retain.NotRetained),
-                Mqtt311Will.Message("will/é", payload(5), QoS.AtLeastOnce, Retain.Retained),
-                Mqtt311Will.Message("w", payload(3), QoS.ExactlyOnce, Retain.NotRetained),
+                Mqtt311Will.Message(TopicName.of("will/t"), payload(0), QoS.AtMostOnce, Retain.NotRetained),
+                Mqtt311Will.Message(TopicName.of("will/é"), payload(5), QoS.AtLeastOnce, Retain.Retained),
+                Mqtt311Will.Message(TopicName.of("w"), payload(3), QoS.ExactlyOnce, Retain.NotRetained),
             )
         val credentials =
             listOf(
@@ -80,29 +82,29 @@ object V311Fixtures {
             )
         for ((di, d) in deliveries.withIndex()) {
             for (r in Retain.entries) {
-                out += "publish d$di $r" to publish(d, r, "a/b", 16)
+                out += "publish d$di $r" to publish(d, r, TopicName.of("a/b"), 16)
             }
         }
-        out += "publish empty payload" to publish(Delivery.AtMostOnce, Retain.NotRetained, "t", 0)
-        out += "publish 2-byte length" to publish(Delivery.atLeastOnce(id), Retain.NotRetained, "sensors/1", 300)
-        out += "publish 3-byte length" to publish(Delivery.exactlyOnce(id), Retain.Retained, "big", 20_000)
-        out += "publish utf8 topic" to publish(Delivery.AtMostOnce, Retain.NotRetained, "日本/😀", 4)
+        out += "publish empty payload" to publish(Delivery.AtMostOnce, Retain.NotRetained, TopicName.of("t"), 0)
+        out += "publish 2-byte length" to publish(Delivery.atLeastOnce(id), Retain.NotRetained, TopicName.of("sensors/1"), 300)
+        out += "publish 3-byte length" to publish(Delivery.exactlyOnce(id), Retain.Retained, TopicName.of("big"), 20_000)
+        out += "publish utf8 topic" to publish(Delivery.AtMostOnce, Retain.NotRetained, TopicName.of("日本/😀"), 4)
         for (ack in Mqtt311Ack.entries) {
             out += "ack $ack" to encoded(4) { ack.encodeInto(it, PacketId.of(0x1234)) }
             out += "ack $ack max" to encoded(4) { ack.encodeInto(it, PacketId.of(65535)) }
         }
         out +=
             "subscribe one" to
-            Mqtt311Subscribe(id, listOf(Mqtt311Subscription("a/b", QoS.AtLeastOnce))).let { p ->
+            Mqtt311Subscribe(id, listOf(Mqtt311Subscription(TopicFilter.of("a/b"), QoS.AtLeastOnce))).let { p ->
                 encoded(p.wireSize()) { p.encodeInto(it) }
             }
         out += "subscribe many" to
             Mqtt311Subscribe(
                 PacketId.of(2),
                 listOf(
-                    Mqtt311Subscription("#", QoS.AtMostOnce),
-                    Mqtt311Subscription("+/+/x", QoS.AtLeastOnce),
-                    Mqtt311Subscription("a/é", QoS.ExactlyOnce),
+                    Mqtt311Subscription(TopicFilter.of("#"), QoS.AtMostOnce),
+                    Mqtt311Subscription(TopicFilter.of("+/+/x"), QoS.AtLeastOnce),
+                    Mqtt311Subscription(TopicFilter.of("a/é"), QoS.ExactlyOnce),
                 ),
             ).let { p -> encoded(p.wireSize()) { p.encodeInto(it) } }
         out +=
@@ -112,10 +114,14 @@ object V311Fixtures {
                 id,
                 listOf(SubAckReturnCode.GrantedQoS0, SubAckReturnCode.GrantedQoS2, SubAckReturnCode.Failure, SubAckReturnCode.of(0x42)),
             ).let { p -> encoded(p.wireSize()) { p.encodeInto(it) } }
-        out += "unsubscribe one" to Mqtt311Unsubscribe(id, listOf("a/b")).let { p -> encoded(p.wireSize()) { p.encodeInto(it) } }
+        out +=
+            "unsubscribe one" to
+            Mqtt311Unsubscribe(id, listOf(TopicFilter.of("a/b"))).let { p -> encoded(p.wireSize()) { p.encodeInto(it) } }
         out +=
             "unsubscribe many" to
-            Mqtt311Unsubscribe(PacketId.of(300), listOf("a/b", "c/+", "#")).let { p -> encoded(p.wireSize()) { p.encodeInto(it) } }
+            Mqtt311Unsubscribe(PacketId.of(300), listOf(TopicFilter.of("a/b"), TopicFilter.of("c/+"), TopicFilter.of("#"))).let { p ->
+                encoded(p.wireSize()) { p.encodeInto(it) }
+            }
         for (e in Mqtt311Empty.entries) out += "empty $e" to encoded(2) { e.encodeInto(it) }
         return out
     }

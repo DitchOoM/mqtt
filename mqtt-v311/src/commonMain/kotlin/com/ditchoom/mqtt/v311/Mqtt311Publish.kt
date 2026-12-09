@@ -7,6 +7,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.FixedHeader
+import com.ditchoom.mqtt.core.LentTopicName
 import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.MqttFrames
@@ -15,6 +16,7 @@ import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TextKind
 import com.ditchoom.mqtt.core.TextProblem
+import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.core.WireField
 import com.ditchoom.mqtt.core.narrowed
 import kotlin.jvm.JvmInline
@@ -48,14 +50,21 @@ value class Mqtt311PublishHead internal constructor(
 
     val payloadLength: Int get() = headerBytes + remainingLength - payloadOffset
 
-    /** The topic name as a string. Allocates the string. */
-    fun topic(input: ReadBuffer): String = MqttText.read(input, input.position() + headerBytes + 2, topicLength)
-
-    /** Runs [block] with [input] narrowed to the topic name's bytes, then restores it. Allocates nothing. */
+    /**
+     * Runs [block] with the topic name, lent: a view of [input]'s bytes, valid only inside [block] (every use after it
+     * throws [com.ditchoom.mqtt.core.LentTopicAfterScope]). Allocates nothing; [LentTopicName.owned] copies it.
+     */
     inline fun <R> withTopic(
         input: ReadBuffer,
-        block: (ReadBuffer) -> R,
-    ): R = narrowed(input, topicOffset, topicLength, block)
+        block: (LentTopicName) -> R,
+    ): R {
+        val lent = LentTopicName.open(input, input.position() + topicOffset, topicLength)
+        try {
+            return block(lent)
+        } finally {
+            LentTopicName.close(lent)
+        }
+    }
 
     /** Runs [block] with [input] narrowed to the payload, which must be whole in [input], then restores it. */
     inline fun <R> withPayload(
@@ -126,12 +135,12 @@ object Mqtt311Publish {
         return Mqtt311PublishHead.of(flags, packetId, topicLength, frame.remainingLength)
     }
 
-    /** Bytes the whole PUBLISH takes. @throws com.ditchoom.mqtt.core.MqttEncodeException for a topic that cannot be sent. */
+    /** Bytes the whole PUBLISH takes. a topic is valid by construction, so none can be refused. */
     fun wireSize(
         delivery: Delivery,
-        topic: String,
+        topic: TopicName,
         payloadBytes: Int,
-    ): Int = MqttFrames.totalBytes(PacketType.Publish, remainingLength(delivery, topicSize(topic), payloadBytes))
+    ): Int = MqttFrames.totalBytes(PacketType.Publish, remainingLength(delivery, topic.utf8Length, payloadBytes))
 
     /**
      * Writes the whole PUBLISH: header, topic, identifier, then [payload]'s remaining bytes
@@ -143,7 +152,7 @@ object Mqtt311Publish {
         out: WriteBuffer,
         delivery: Delivery,
         retain: Retain,
-        topic: String,
+        topic: TopicName,
         payload: ReadBuffer,
     ) {
         val payloadBytes = payload.remaining()
@@ -159,7 +168,7 @@ object Mqtt311Publish {
         out: WriteBuffer,
         delivery: Delivery,
         retain: Retain,
-        topic: String,
+        topic: TopicName,
         payloadBytes: Int,
     ) = writeHead(out, delivery, retain, topic, payloadBytes, 0)
 
@@ -167,29 +176,17 @@ object Mqtt311Publish {
         out: WriteBuffer,
         delivery: Delivery,
         retain: Retain,
-        topic: String,
+        topic: TopicName,
         payloadBytes: Int,
         roomForPayload: Int,
     ) {
-        val topicSize = topicSize(topic)
-        val remaining = remainingLength(delivery, topicSize, payloadBytes)
+        val remaining = remainingLength(delivery, topic.utf8Length, payloadBytes)
         val total = MqttFrames.totalBytes(PacketType.Publish, remaining)
         MqttFrames.requireRoom(out, total - payloadBytes + roomForPayload)
         val first = (PacketType.Publish.nibble shl 4) or delivery.headerFlags() or (if (retain == Retain.Retained) 1 else 0)
         MqttFrames.writeHeader(out, first, remaining.toInt())
-        MqttText.write(out, topic, topicSize)
+        MqttText.write(out, topic)
         delivery.fold({}, { id, _ -> out.writeShort(id.value.toShort()) })
-    }
-
-    private fun topicSize(topic: String): Int {
-        val size = MqttText.size(topic, WireField.TopicName, TextKind.TopicName)
-        if (size == 0) {
-            throw com.ditchoom.mqtt.core.MqttEncodeException(
-                com.ditchoom.mqtt.core.EncodeRefusal
-                    .InvalidText(WireField.TopicName, TextProblem.Empty),
-            )
-        }
-        return size
     }
 
     private fun remainingLength(

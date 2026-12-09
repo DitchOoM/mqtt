@@ -30,12 +30,28 @@ fun oracleOutcome(bytes: ByteArray): String {
             when (frame.type.nibble) {
                 3 -> {
                     val head = OraclePublish.head(input, frame)
-                    val topic = head.topic(input)
+                    val topic = head.withTopic(input, { "" }, { it.toString() })
                     val properties = head.properties(input)
                     val payload = head.withPayload(input) { it.remainingBytes() }
                     val again =
-                        encoded(OraclePublish.wireSize(head.delivery, topic, properties, payload.size)) {
-                            OraclePublish.encodeInto(it, head.delivery, head.retain, topic, properties, bufferOf(payload))
+                        encoded(
+                            OraclePublish.wireSize(
+                                head.delivery,
+                                com.ditchoom.mqtt.v5
+                                    .topicOf(topic, properties),
+                                properties,
+                                payload.size,
+                            ),
+                        ) {
+                            OraclePublish.encodeInto(
+                                it,
+                                head.delivery,
+                                head.retain,
+                                com.ditchoom.mqtt.v5
+                                    .topicOf(topic, properties),
+                                properties,
+                                bufferOf(payload),
+                            )
                         }
                     "publish ${head.delivery} ${head.retain} topic=$topic alias=${head.topicAlias(input)} $properties " +
                         "payload=${payload.toHex()} offset=${head.payloadOffset(input)} -> ${again.toHex()}"

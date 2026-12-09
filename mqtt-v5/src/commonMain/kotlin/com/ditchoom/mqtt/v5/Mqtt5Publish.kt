@@ -6,8 +6,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.EncodeRefusal
 import com.ditchoom.mqtt.core.FixedHeader
+import com.ditchoom.mqtt.core.LentTopicName
 import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.MqttEncodeException
@@ -16,7 +16,8 @@ import com.ditchoom.mqtt.core.MqttText
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TextKind
-import com.ditchoom.mqtt.core.TextProblem
+import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.core.ValueOutOfRange
 import com.ditchoom.mqtt.core.VariableByteInteger
 import com.ditchoom.mqtt.core.WireField
 import com.ditchoom.mqtt.core.narrowed
@@ -47,14 +48,24 @@ value class Mqtt5PublishHead internal constructor(
 
     private val propertiesOffset: Int get() = topicOffset + topicLength + (if (flags and 0b0110 != 0) 2 else 0)
 
-    /** The topic name as a string (empty for an aliased PUBLISH). Allocates the string. */
-    fun topic(input: ReadBuffer): String = MqttText.read(input, input.position() + topicOffset, topicLength)
-
-    /** Runs [block] with [input] narrowed to the topic name's bytes, then restores it. Allocates nothing. */
+    /**
+     * Runs [named] with the topic name, lent (a view of [input]'s bytes, valid only inside [named]; every use after it
+     * throws [com.ditchoom.mqtt.core.LentTopicAfterScope]), or [aliased] with the Topic Alias when the PUBLISH carries
+     * no name. Allocates nothing; [LentTopicName.owned] copies the name.
+     */
     inline fun <R> withTopic(
         input: ReadBuffer,
-        block: (ReadBuffer) -> R,
-    ): R = narrowed(input, topicOffset, topicLength, block)
+        aliased: (TopicAlias) -> R,
+        named: (LentTopicName) -> R,
+    ): R {
+        if (topicLength == 0) return aliased(topicAlias(input))
+        val lent = LentTopicName.open(input, input.position() + topicOffset, topicLength)
+        try {
+            return named(lent)
+        } finally {
+            LentTopicName.close(lent)
+        }
+    }
 
     /** The Topic Alias, read from the lent properties. Allocates nothing. */
     fun topicAlias(input: ReadBuffer): TopicAlias {
@@ -101,6 +112,34 @@ value class Mqtt5PublishHead internal constructor(
             Mqtt5PublishHead(
                 remainingLength.toLong() or (topicLength.toLong() shl 28) or (packetId.toLong() shl 44) or (flags.toLong() shl 60),
             )
+    }
+}
+
+/**
+ * The topic of a 5.0 PUBLISH to send (§3.3.2.1): its name, or only the Topic Alias an earlier PUBLISH of this connection
+ * bound to a name. A name may also carry an alias in [PublishProperties.topicAlias], which binds it.
+ */
+sealed interface PublishTopic {
+    /** The PUBLISH names its topic. */
+    class Named(
+        val name: TopicName,
+    ) : PublishTopic {
+        override fun toString(): String = "PublishTopic.Named($name)"
+    }
+
+    /**
+     * The PUBLISH carries an empty topic name and the Topic Alias.
+     *
+     * @throws ValueOutOfRange for [TopicAlias.None]: an alias-only PUBLISH has an alias.
+     */
+    class Aliased(
+        val alias: TopicAlias,
+    ) : PublishTopic {
+        init {
+            if (alias == TopicAlias.None) throw ValueOutOfRange(ValueOutOfRange.Field.TopicAlias, 0)
+        }
+
+        override fun toString(): String = "PublishTopic.Aliased($alias)"
     }
 }
 
@@ -201,22 +240,29 @@ object Mqtt5Publish {
         return Mqtt5PublishHead.of(flags, packetId, topicLength, frame.remainingLength)
     }
 
-    /** Bytes the whole PUBLISH takes. @throws MqttEncodeException */
+    /** Bytes the whole PUBLISH takes. @throws MqttEncodeException for properties that cannot be sent. */
     fun wireSize(
         delivery: Delivery,
-        topic: String,
+        topic: TopicName,
         properties: PublishProperties,
         payloadBytes: Int,
-    ): Int {
-        val topicSize = topicSize(topic, properties)
-        val block = PropertyWriter.size { properties.write(this) }
-        return MqttFrames.totalBytes(PacketType.Publish, remainingLength(delivery, topicSize, block, payloadBytes))
-    }
+    ): Int = sizeOf(delivery, topic, properties, properties.topicAlias, payloadBytes)
+
+    /** As above for a [PublishTopic]: an [PublishTopic.Aliased] one sends an empty name and its alias. */
+    fun wireSize(
+        delivery: Delivery,
+        topic: PublishTopic,
+        properties: PublishProperties,
+        payloadBytes: Int,
+    ): Int =
+        when (topic) {
+            is PublishTopic.Named -> sizeOf(delivery, topic.name, properties, properties.topicAlias, payloadBytes)
+            is PublishTopic.Aliased -> sizeOf(delivery, null, properties, topic.alias, payloadBytes)
+        }
 
     /**
      * Writes the whole PUBLISH, then [payload]'s remaining bytes ([payload]'s position is left
-     * where it was). An empty [topic] needs a [TopicAlias] in [properties]. Checks everything before
-     * writing anything.
+     * where it was). Checks everything before writing anything.
      *
      * @throws MqttEncodeException
      */
@@ -224,12 +270,30 @@ object Mqtt5Publish {
         out: WriteBuffer,
         delivery: Delivery,
         retain: Retain,
-        topic: String,
+        topic: TopicName,
         properties: PublishProperties,
         payload: ReadBuffer,
     ) {
         val payloadBytes = payload.remaining()
-        writeHead(out, delivery, retain, topic, properties, payloadBytes, payloadBytes)
+        writeHead(out, delivery, retain, topic, properties, properties.topicAlias, payloadBytes, payloadBytes)
+        MqttText.writeBytes(out, payload)
+    }
+
+    /** As above for a [PublishTopic]: an [PublishTopic.Aliased] one sends an empty name and its alias. */
+    fun encodeInto(
+        out: WriteBuffer,
+        delivery: Delivery,
+        retain: Retain,
+        topic: PublishTopic,
+        properties: PublishProperties,
+        payload: ReadBuffer,
+    ) {
+        val payloadBytes = payload.remaining()
+        when (topic) {
+            is PublishTopic.Named ->
+                writeHead(out, delivery, retain, topic.name, properties, properties.topicAlias, payloadBytes, payloadBytes)
+            is PublishTopic.Aliased -> writeHead(out, delivery, retain, null, properties, topic.alias, payloadBytes, payloadBytes)
+        }
         MqttText.writeBytes(out, payload)
     }
 
@@ -238,41 +302,62 @@ object Mqtt5Publish {
         out: WriteBuffer,
         delivery: Delivery,
         retain: Retain,
-        topic: String,
+        topic: TopicName,
         properties: PublishProperties,
         payloadBytes: Int,
-    ) = writeHead(out, delivery, retain, topic, properties, payloadBytes, 0)
+    ) = writeHead(out, delivery, retain, topic, properties, properties.topicAlias, payloadBytes, 0)
 
+    /** As above for a [PublishTopic]. */
+    fun encodeHeadInto(
+        out: WriteBuffer,
+        delivery: Delivery,
+        retain: Retain,
+        topic: PublishTopic,
+        properties: PublishProperties,
+        payloadBytes: Int,
+    ) = when (topic) {
+        is PublishTopic.Named -> writeHead(out, delivery, retain, topic.name, properties, properties.topicAlias, payloadBytes, 0)
+        is PublishTopic.Aliased -> writeHead(out, delivery, retain, null, properties, topic.alias, payloadBytes, 0)
+    }
+
+    private fun sizeOf(
+        delivery: Delivery,
+        name: TopicName?,
+        properties: PublishProperties,
+        alias: TopicAlias,
+        payloadBytes: Int,
+    ): Int {
+        val block = PropertyWriter.size { properties.write(this, alias) }
+        return MqttFrames.totalBytes(PacketType.Publish, remainingLength(delivery, name?.utf8Length ?: 0, block, payloadBytes))
+    }
+
+    /** [name] is null only for an aliased PUBLISH; [alias] is the Topic Alias to send ([TopicAlias.None] for none). */
     private fun writeHead(
         out: WriteBuffer,
         delivery: Delivery,
         retain: Retain,
-        topic: String,
+        name: TopicName?,
         properties: PublishProperties,
+        alias: TopicAlias,
         payloadBytes: Int,
         roomForPayload: Int,
     ) {
-        val topicSize = topicSize(topic, properties)
-        val block = if (properties === PublishProperties.None) 0 else PropertyWriter.size { properties.write(this) }
-        val remaining = remainingLength(delivery, topicSize, block, payloadBytes)
+        val block =
+            if (properties === PublishProperties.None &&
+                alias == TopicAlias.None
+            ) {
+                0
+            } else {
+                PropertyWriter.size { properties.write(this, alias) }
+            }
+        val remaining = remainingLength(delivery, name?.utf8Length ?: 0, block, payloadBytes)
         val total = MqttFrames.totalBytes(PacketType.Publish, remaining)
         MqttFrames.requireRoom(out, total - payloadBytes + roomForPayload)
         val first = (PacketType.Publish.nibble shl 4) or delivery.headerFlags() or (if (retain == Retain.Retained) 1 else 0)
         MqttFrames.writeHeader(out, first, remaining.toInt())
-        MqttText.write(out, topic, topicSize)
+        if (name != null) MqttText.write(out, name) else out.writeShort(0)
         delivery.fold({}, { id, _ -> out.writeShort(id.value.toShort()) })
-        if (block == 0) out.writeByte(0) else PropertyWriter.write(out, block) { properties.write(this) }
-    }
-
-    private fun topicSize(
-        topic: String,
-        properties: PublishProperties,
-    ): Int {
-        val size = MqttText.size(topic, WireField.TopicName, TextKind.TopicName)
-        if (size == 0 && properties.topicAlias == TopicAlias.None) {
-            throw MqttEncodeException(EncodeRefusal.InvalidText(WireField.TopicName, TextProblem.Empty))
-        }
-        return size
+        if (block == 0) out.writeByte(0) else PropertyWriter.write(out, block) { properties.write(this, alias) }
     }
 
     private fun remainingLength(

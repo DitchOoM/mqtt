@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.core.TopicFilter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -149,6 +150,59 @@ class Mqtt5RoundTripTest {
     }
 
     @Test
+    fun anAliasedPublishRoundTripsAndDecodesWithAnEmptyName() {
+        val delivery = Delivery.atLeastOnce(PacketId.of(9))
+        val aliased = PublishTopic.Aliased(TopicAlias.of(300))
+        val payload = "hi".encodeToByteArray()
+        val size = Mqtt5Publish.wireSize(delivery, aliased, PublishProperties.None, payload.size)
+        val bytes =
+            encoded(size) { Mqtt5Publish.encodeInto(it, delivery, Retain.Retained, aliased, PublishProperties.None, bufferOf(payload)) }
+        // On the wire: an empty name (00 00), the packet id, one property (0x23 alias), the payload.
+        assertContentEquals(hex("33 0a 00 00 00 09 03 23 01 2c 68 69"), bytes)
+        val input = bufferOf(bytes)
+        val frame =
+            com.ditchoom.mqtt.core.MqttFrames.peek(input, com.ditchoom.mqtt.core.ProtocolVersion.V5, 1000).fold({
+                it
+            }, { error("need $it") })
+        val head = Mqtt5Publish.head(input, frame)
+        assertEquals(Retain.Retained, head.retain)
+        assertEquals(delivery, head.delivery)
+        assertEquals(TopicAlias.of(300), head.withTopic(input, { it }, { error("the PUBLISH names no topic") }))
+        assertEquals("hi", head.withPayload(input) { it.readString(it.remaining()) })
+        // The same bytes through the model the helpers decode into: no topic text, the alias in the properties.
+        val view = decodeAny(bytes) as PublishView
+        assertEquals("", view.topic)
+        assertEquals(TopicAlias.of(300), view.properties.topicAlias)
+        assertContentEquals(bytes, encodeAny(view))
+        // A name that also carries an alias binds it: the name is sent, so the topic reads back.
+        val named =
+            PublishTopic.Named(
+                com.ditchoom.mqtt.core.TopicName
+                    .of("a/b"),
+            )
+        val bound = PublishProperties.None.withTopicAlias(TopicAlias.of(5))
+        val boundBytes =
+            encoded(Mqtt5Publish.wireSize(delivery, named, bound, 0)) {
+                Mqtt5Publish.encodeInto(it, delivery, Retain.NotRetained, named, bound, bufferOf(ByteArray(0)))
+            }
+        val boundInput = bufferOf(boundBytes)
+        val boundHead =
+            Mqtt5Publish.head(
+                boundInput,
+                com.ditchoom.mqtt.core.MqttFrames
+                    .peek(
+                        boundInput,
+                        com.ditchoom.mqtt.core.ProtocolVersion.V5,
+                        1000,
+                    ).fold({
+                        it
+                    }, { error("need $it") }),
+            )
+        assertEquals("a/b", boundHead.withTopic(boundInput, { error("named") }, { it.toString() }))
+        assertEquals(TopicAlias.of(5), boundHead.topicAlias(boundInput))
+    }
+
+    @Test
     fun aliasedPublishHasEmptyTopicAndItsAlias() {
         val bytes =
             publishBytes(
@@ -165,7 +219,8 @@ class Mqtt5RoundTripTest {
             }, { error("need $it") })
         val head = Mqtt5Publish.head(input, frame)
         assertEquals(0, head.topicLength)
-        assertEquals("", head.topic(input))
+        assertEquals("", head.withTopic(input, { "" }, { it.toString() }))
+        assertEquals(TopicAlias.of(7), head.withTopic(input, { it }, { error("named") }))
         assertEquals(TopicAlias.of(7), head.topicAlias(input))
         assertEquals(1, head.payloadLength(input))
         val plain = bufferOf(publishBytes(Delivery.AtMostOnce, Retain.NotRetained, "t", PublishProperties.None, ByteArray(0)))
@@ -234,14 +289,19 @@ class Mqtt5RoundTripTest {
         assertEquals(RetainHandling.DoNotSend, o.retainHandling)
         assertEquals(0b10_1110, o.raw)
         val withId =
-            Mqtt5Subscribe(PacketId.of(9), listOf(Mqtt5Subscription("a", SubscriptionOptions.of(QoS.AtMostOnce))))
+            Mqtt5Subscribe(PacketId.of(9), listOf(Mqtt5Subscription(TopicFilter.of("a"), SubscriptionOptions.of(QoS.AtMostOnce))))
                 .withProperties(SubscribeProperties.None.withSubscriptionIdentifier(SubscriptionIdentifier.of(42)))
         val decoded = assertIs<Mqtt5Subscribe>(decodeAny(encodeAny(withId)))
         assertEquals(SubscriptionIdentifier.of(42), decoded.properties.subscriptionIdentifier)
         val plain =
             assertIs<Mqtt5Subscribe>(
                 decodeAny(
-                    encodeAny(Mqtt5Subscribe(PacketId.of(9), listOf(Mqtt5Subscription("a", SubscriptionOptions.of(QoS.AtMostOnce))))),
+                    encodeAny(
+                        Mqtt5Subscribe(
+                            PacketId.of(9),
+                            listOf(Mqtt5Subscription(TopicFilter.of("a"), SubscriptionOptions.of(QoS.AtMostOnce))),
+                        ),
+                    ),
                 ),
             )
         assertSame(SubscribeProperties.None, plain.properties)
@@ -259,9 +319,13 @@ class Mqtt5RoundTripTest {
         assertSame(AckProperties.None, s.properties)
         val u =
             assertIs<Mqtt5Unsubscribe>(
-                decodeAny(encodeAny(Mqtt5Unsubscribe(PacketId.of(3), listOf("a/b")).withUserProperties(UserProperties.of("z", "")))),
+                decodeAny(
+                    encodeAny(
+                        Mqtt5Unsubscribe(PacketId.of(3), listOf(TopicFilter.of("a/b"))).withUserProperties(UserProperties.of("z", "")),
+                    ),
+                ),
             )
-        assertEquals(listOf("a/b"), u.filters)
+        assertEquals(listOf("a/b"), u.filters.map { it.toString() })
         assertEquals("", u.userProperties.value(0))
         val ua =
             assertIs<Mqtt5UnsubAck>(

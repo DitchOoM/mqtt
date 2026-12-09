@@ -113,7 +113,7 @@ jobs:
         run: |
           version="${{ github.event.inputs.version }}"
           tag="v${version}"
-          maven_url="https://central.sonatype.com/artifact/com.ditchoom/mqtt-client/${version}"
+          maven_url="https://central.sonatype.com/artifact/com.ditchoom/mqtt-base-models/${version}"
 
           body=$(gh release view "$tag" --repo="$GITHUB_REPOSITORY" --json body -q .body)
           pr_line=$(echo "$body" | head -1)
@@ -124,7 +124,7 @@ jobs:
               --notes="$(cat <<EOF
           ${pr_line}
 
-          **Maven Central:** [com.ditchoom:mqtt-client:${version}](${maven_url})
+          **Maven Central:** [com.ditchoom:mqtt-base-models:${version}](${maven_url})
           EOF
           )"
 

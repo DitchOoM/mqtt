@@ -9,7 +9,6 @@ on:
       - 'models-base/src/**'
       - 'models-v4/src/**'
       - 'models-v5/src/**'
-      - 'mqtt-client/src/**'
       - '.github/workflows/docs.yaml'
   release:
     types: [published]

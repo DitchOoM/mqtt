@@ -117,8 +117,7 @@ android {
     }
 }
 
-// Deterministic fuzz tests are opt-in so default test runs stay fast; mirrors the
-// integrationTests gating in mqtt-client/build.gradle.kts.
+// Deterministic fuzz tests are opt-in so default test runs stay fast.
 // Run with: ./gradlew :models-base:jvmTest -PfuzzTests
 val fuzzTestPatterns =
     listOf(

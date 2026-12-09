@@ -46,7 +46,6 @@ kotlin {
             implementation("com.ditchoom:mqtt-base-models:$mqttVersion")
             implementation("com.ditchoom:mqtt-4-models:$mqttVersion")
             implementation("com.ditchoom:mqtt-5-models:$mqttVersion")
-            implementation("com.ditchoom:mqtt-client:$mqttVersion")
         }
     }
 }

@@ -35,11 +35,11 @@ jobs:
       # was genuinely built.
       - name: Resolve built version
         run: |
-          version=$(ls /tmp/linux-repo/com/ditchoom/mqtt-client/ 2>/dev/null \
+          version=$(ls /tmp/linux-repo/com/ditchoom/mqtt-base-models/ 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
           if [ -z "$version" ]; then
-            echo "::error::No mqtt-client version present in the downloaded maven-local " \
-              "(/tmp/linux-repo/com/ditchoom/mqtt-client/). build-linux's publish didn't produce " \
+            echo "::error::No mqtt-base-models version present in the downloaded maven-local " \
+              "(/tmp/linux-repo/com/ditchoom/mqtt-base-models/). build-linux's publish didn't produce " \
               "the artifacts — failing loudly rather than guessing a version to validate."
             exit 1
           fi
@@ -74,7 +74,7 @@ jobs:
           done
 
           # Merge root module metadata for each module
-          for module in mqtt-base-models mqtt-4-models mqtt-5-models mqtt-client; do
+          for module in mqtt-base-models mqtt-4-models mqtt-5-models; do
             LINUX_MODULE="$LINUX_BASE/$module/$version/$module-$version.module"
             APPLE_MODULE="$APPLE_BASE/$module/$version/$module-$version.module"
             MERGED_MODULE="$MERGED/$module/$version/$module-$version.module"
@@ -131,7 +131,7 @@ jobs:
 
           PLATFORMS="jvm js linuxx64 linuxarm64 macosarm64 macosx64 iosarm64 iossimulatorarm64"
 
-          for module in mqtt-base-models mqtt-4-models mqtt-5-models mqtt-client; do
+          for module in mqtt-base-models mqtt-4-models mqtt-5-models; do
             echo "--- ${module} module metadata ---"
             MODULE_FILE="${BASE}/${module}/${version}/${module}-${version}.module"
             if [ ! -f "$MODULE_FILE" ]; then
@@ -152,7 +152,7 @@ jobs:
 
           # Apple klibs
           echo "--- Apple klibs ---"
-          for module in mqtt-base-models mqtt-4-models mqtt-5-models mqtt-client; do
+          for module in mqtt-base-models mqtt-4-models mqtt-5-models; do
             for target in macosarm64 macosx64 iosarm64 iossimulatorarm64; do
               KLIB=$(find "${BASE}/${module}-${target}" -name "${module}-${target}-${version}.klib" 2>/dev/null | head -1)
               if [ -z "$KLIB" ]; then
@@ -193,7 +193,7 @@ jobs:
           echo ""
 
           echo "--- Android & Metadata Artifacts ---"
-          for module in mqtt-base-models mqtt-4-models mqtt-5-models mqtt-client; do
+          for module in mqtt-base-models mqtt-4-models mqtt-5-models; do
             AAR_DIR="${BASE}/${module}-android/${version}"
             if [ -d "$AAR_DIR" ]; then
               AAR=$(find "$AAR_DIR" -name "*.aar" | head -1)

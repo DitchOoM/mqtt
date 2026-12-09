@@ -72,7 +72,7 @@ jobs:
 
       - name: Get version
         id: version
-        run: echo "version=$(./gradlew -q :mqtt-client:nextVersion ${{ inputs.gradle-args }})" >> $GITHUB_OUTPUT
+        run: echo "version=$(./gradlew -q :models-base:nextVersion ${{ inputs.gradle-args }})" >> $GITHUB_OUTPUT
 
       - name: Run Apple target tests
         run: ./gradlew macosArm64Test iosSimulatorArm64Test ${{ inputs.gradle-args }}

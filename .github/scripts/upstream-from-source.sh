@@ -14,19 +14,28 @@ CATALOG=gradle/libs.versions.toml
 REFS_FILE=.github/upstream-refs
 CENTRAL=https://repo1.maven.org/maven2/com/ditchoom
 M2="$HOME/.m2/repository/com/ditchoom"
-LIBS=(socket websocket)
+# socket is the 5.0 sans-io line (the catalog's sansio pin): the 4.x client that needed socket 4.x and websocket was
+# retired with mqtt-client.
+LIBS=(socket)
 
 # The artifact mqtt consumes from each library; its POM proves the version is published.
 artifact() {
   case "$1" in
     buffer) echo buffer ;;
     socket) echo socket ;;
-    websocket) echo websocket-tcp ;;
+  esac
+}
+
+# The catalog key that pins each library.
+catalog_key() {
+  case "$1" in
+    socket) echo sansio ;;
+    *) echo "$1" ;;
   esac
 }
 
 catalog_version() {
-  sed -n "s/^$1 = \"\\(.*\\)\"$/\\1/p" "$CATALOG"
+  sed -n "s/^$(catalog_key "$1") = \"\\(.*\\)\"$/\\1/p" "$CATALOG"
 }
 
 on_central() {
@@ -55,7 +64,6 @@ resolve_sha() {
 ref_input() {
   case "$1" in
     socket) echo "${SOCKET_REF:-}" ;;
-    websocket) echo "${WEBSOCKET_REF:-}" ;;
   esac
 }
 
@@ -80,7 +88,7 @@ plan_central() {
     failed=1
   fi
   [ "$failed" -eq 0 ] || exit 1
-  printf '## Upstream libraries\nRelease: buffer, socket and websocket all resolve from Maven Central.\n' >> "$GITHUB_STEP_SUMMARY"
+  printf '## Upstream libraries\nRelease: buffer and socket both resolve from Maven Central.\n' >> "$GITHUB_STEP_SUMMARY"
 }
 
 plan_auto() {
@@ -104,8 +112,7 @@ plan_auto() {
     build+="$lib=$sha=$version "
     key+="-$lib-$version-$sha"
     case "$lib" in
-      socket) paths+="$M2/socket/$version"$'\n'"$M2/socket-*/$version"$'\n'"$M2/network-monitor*/$version"$'\n' ;;
-      websocket) paths+="$M2/websocket*/$version"$'\n' ;;
+      socket) paths+="$M2/socket/$version"$'\n'"$M2/socket-*/$version"$'\n'"$M2/network-monitor*/$version"$'\n'"$M2/outcome*/$version"$'\n'"$M2/sans-io*/$version"$'\n' ;;
     esac
     summary+="| $lib | $version | source: \`$ref\` @ \`${sha:0:9}\` |\n"
   done
@@ -117,19 +124,6 @@ plan_auto() {
     echo "UPSTREAM_PATHS"
   } >> "$GITHUB_OUTPUT"
   printf '%b' "$summary" >> "$GITHUB_STEP_SUMMARY"
-}
-
-# websocket reads HostManager.host at configuration time, which throws on a linux aarch64 host.
-# There it configures no native target anyway (only an Apple or linux x64 host adds them), so the
-# arm64 build names that host directly.
-is_linux_arm64() {
-  [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = aarch64 ]
-}
-
-patch_linux_arm64_host() {
-  grep -rl --include=build.gradle.kts 'HostManager\.host$' . | while read -r f; do
-    sed -i 's/org\.jetbrains\.kotlin\.konan\.target\.HostManager\.host$/org.jetbrains.kotlin.konan.target.KonanTarget.LINUX_ARM64/' "$f"
-  done
 }
 
 build_one() {
@@ -151,16 +145,10 @@ build_one() {
         if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] && ! command -v aarch64-linux-gnu-gcc > /dev/null; then
           sudo apt-get update -q && sudo apt-get install -yq gcc-aarch64-linux-gnu
         fi
-        "${gradle[@]}" :publishToMavenLocal :network-monitor:publishToMavenLocal
-        ;;
-      websocket)
-        if is_linux_arm64; then
-          patch_linux_arm64_host
-          # Android's build tools are x86_64-only, so this host publishes only what its leg resolves.
-          "${gradle[@]}" publishJvmPublicationToMavenLocal publishJsPublicationToMavenLocal publishKotlinMultiplatformPublicationToMavenLocal
-        else
-          "${gradle[@]}" publishToMavenLocal
-        fi
+        # What mqtt resolves from the 5.0 line, and what those pull in (socket-loop is the JVM socket's own).
+        "${gradle[@]}" :publishToMavenLocal :outcome:publishToMavenLocal :sans-io:publishToMavenLocal \
+          :sans-io-call:publishToMavenLocal :sans-io-testkit:publishToMavenLocal :socket-loop:publishToMavenLocal \
+          :socket-network:publishToMavenLocal :network-monitor:publishToMavenLocal
         ;;
     esac
   )

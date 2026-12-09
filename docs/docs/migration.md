@@ -192,12 +192,12 @@ val quic =
     MqttEndpoint(
         host = "broker.example.com",
         port = 14567,
-        transport = QuicTransport(QuicOptions(alpnProtocols = listOf("mqtt"), persistentStreams = true)),
+        transport = QuicTransport(QuicOptions(alpnProtocols = listOf("mqtt"), streamReadPolicy = ReadPolicy.UntilClosed)),
     )
 ```
 
-`tlsVerifyCerts = false` becomes `QuicOptions(verifyPeer = false)`. See
-[Transports](./recipes/transports.md#quic-experimental) for why `persistentStreams = true` matters.
+`tlsVerifyCerts = false` becomes `QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)`. See
+[Transports](./recipes/transports.md#quic-experimental) for why `streamReadPolicy = ReadPolicy.UntilClosed` matters.
 
 ### WebTransport
 

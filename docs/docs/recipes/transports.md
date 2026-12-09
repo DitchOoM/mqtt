@@ -99,13 +99,13 @@ val quic =
     MqttEndpoint(
         host = "broker.example.com",
         port = 14567,
-        transport = QuicTransport(QuicOptions(alpnProtocols = listOf("mqtt"), persistentStreams = true)),
+        transport = QuicTransport(QuicOptions(alpnProtocols = listOf("mqtt"), streamReadPolicy = ReadPolicy.UntilClosed)),
     )
 ```
 
-- QUIC is always encrypted. Certificate checks are set on `QuicOptions` (`verifyPeer`,
+- QUIC is always encrypted. Certificate checks are set on `QuicOptions` (`peerVerification`,
   `trustedCaCertificatesPem`), not on `TransportConfig.tls`.
-- Set `persistentStreams = true`. A QUIC stream takes its read deadline from `QuicOptions`, not from
+- Set `streamReadPolicy = ReadPolicy.UntilClosed`. A QUIC stream takes its read deadline from `QuicOptions`, not from
   the endpoint's `TransportConfig`, and the default bounds each read to 15 seconds, which ends an idle
   MQTT session.
 - `QuicOptions.idleTimeout` defaults to 30 seconds. Keep the MQTT `keepAliveSeconds` below it, or set
@@ -153,7 +153,7 @@ val endpoint =
         transport =
             FallbackTransport(
                 listOf(
-                    QuicTransport(QuicOptions(alpnProtocols = listOf("mqtt"), persistentStreams = true)),
+                    QuicTransport(QuicOptions(alpnProtocols = listOf("mqtt"), streamReadPolicy = ReadPolicy.UntilClosed)),
                     WebSocketTransport(websocketEndpoint = "/mqtt", protocols = listOf("mqtt")),
                 ),
             ),

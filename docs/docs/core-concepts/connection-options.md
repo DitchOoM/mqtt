@@ -70,7 +70,7 @@ val endpoint = MqttEndpoint("localhost", 8883, config = selfSigned)
 | `allowExpiredCertificates` | `false` |
 | `allowSelfSigned` | `false` |
 
-`TlsConfig.DEFAULT` is the verifying configuration and `TlsConfig.INSECURE` turns every check off.
+`TlsConfig.Default` is the verifying configuration and `TlsConfig.Insecure` turns every check off.
 Relax verification only for local and test brokers. The port does not decide whether TLS is used.
 
 ## Timeouts and reads

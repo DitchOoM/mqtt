@@ -13,7 +13,7 @@ ksp = "2.3.13"
 socket = "4.26.0"
 # The sans-io contract and its error model (socket 5.0 alpha06), published locally with -Pversion=5.0.0-a6local until it
 # reaches Central. mqtt-client (the 4.x client) still rides socket 4.26: it needs the deleted 4.x transport.
-sansio = "5.0.0-a6local-crash"
+sansio = "5.0.0-a6local-threw2"
 # Lincheck model-checks the client's shared state (JVM tests only). Group id is org.jetbrains.lincheck as of 3.x.
 lincheck = "3.7"
 # While a pinned socket or websocket version is not on Maven Central yet, CI builds it from source

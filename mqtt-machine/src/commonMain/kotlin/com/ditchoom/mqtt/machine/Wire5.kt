@@ -234,6 +234,12 @@ internal class Wire5(
 
     override val windowExceeded: DisconnectReason get() = ReasonCode.ReceiveMaximumExceeded
 
+    override val topicAliasMaximum: Int = connect.properties.topicAliasMaximum
+
+    override fun topicAlias(input: ReadBuffer): Int = Mqtt5Publish.head(input, header).topicAlias(input).fold({ 0 }, { it })
+
+    override val topicAliasInvalid: DisconnectReason get() = ReasonCode.TopicAliasInvalid
+
     private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
         if (reason == ReasonCode.NormalDisconnection) Mqtt5Disconnect.Normal else Mqtt5Disconnect(reason, DisconnectProperties.None)
 }

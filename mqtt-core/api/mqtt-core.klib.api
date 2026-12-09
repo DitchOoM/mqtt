@@ -734,6 +734,7 @@ final value class com.ditchoom.mqtt.core/LentTopicName { // com.ditchoom.mqtt.co
         final fun end(com.ditchoom.mqtt.core/LentTopicName) // com.ditchoom.mqtt.core/LentTopicName.Companion.end|end(com.ditchoom.mqtt.core.LentTopicName){}[0]
         final fun lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
         final fun open(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.open|open(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun over(com.ditchoom.mqtt.core/TopicName): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.over|over(com.ditchoom.mqtt.core.TopicName){}[0]
     }
 }
 

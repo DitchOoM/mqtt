@@ -99,6 +99,15 @@ internal interface Wire<C> {
 
     /** The code a server broke our announced window with (5.0: Receive Maximum exceeded). */
     val windowExceeded: C
+
+    /** How many Topic Aliases we accept from the server (5.0: our CONNECT's Topic Alias Maximum); 0 on 3.1.1, which has none. */
+    val topicAliasMaximum: Int
+
+    /** The Topic Alias the whole PUBLISH at [input]'s position carries, 0 when it has none (always on 3.1.1). */
+    fun topicAlias(input: ReadBuffer): Int
+
+    /** The code for a Topic Alias past our maximum (5.0: Topic Alias invalid). */
+    val topicAliasInvalid: C
 }
 
 /** What a PUBLISH past the inbound window is: a broken rule (5.0 announces the window) or one to hold (3.1.1). */

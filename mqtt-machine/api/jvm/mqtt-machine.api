@@ -54,6 +54,18 @@ public final class com/ditchoom/mqtt/InFlightTooFew : java/lang/IllegalArgumentE
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/InvalidTopicAlias : com/ditchoom/mqtt/MqttViolation {
+	public fun <init> (II)V
+	public final fun getAlias ()I
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public final fun getMaximum ()I
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/MalformedPacket : com/ditchoom/mqtt/MqttViolation {
 	public fun <init> (Lcom/ditchoom/mqtt/core/DecodeFailure;)V
 	public fun getAt-Sj986dQ ()I
@@ -260,6 +272,17 @@ public final class com/ditchoom/mqtt/UnexpectedPacket : com/ditchoom/mqtt/MqttVi
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/UnknownTopicAlias : com/ditchoom/mqtt/MqttViolation {
+	public fun <init> (I)V
+	public final fun getAlias ()I
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 

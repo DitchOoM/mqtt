@@ -69,6 +69,10 @@ value class LentTopicName
                 length: Int,
             ): LentTopicName = lend(buffer, at, length)
 
+            /** Lends [name]'s own bytes until [end]: a topic the client resolved (a Topic Alias) read the way a received one is. */
+            @MqttCodecInternals
+            fun over(name: TopicName): LentTopicName = lend(name.utf8, 0, name.utf8Length)
+
             /** Ends [lent]'s lease: every later use of it, and of every copy of it, throws. */
             @MqttCodecInternals
             fun close(lent: LentTopicName) = end(lent)

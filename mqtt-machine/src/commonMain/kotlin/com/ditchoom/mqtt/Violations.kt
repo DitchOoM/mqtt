@@ -58,3 +58,26 @@ public class ReceiveMaximumExceeded(
 
     override fun toString(): String = render()
 }
+
+/** The server sent a Topic Alias past the Topic Alias Maximum ([maximum]) our CONNECT announced: 0, the default, accepts none. */
+public class InvalidTopicAlias(
+    public val alias: Int,
+    public val maximum: Int,
+) : MqttViolation {
+    override val code: WireCode get() = ReasonCode.TopicAliasInvalid
+    override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.3.2.3.4")
+    override val path: String get() = "Mqtt/Publish/InvalidTopicAlias"
+
+    override fun toString(): String = render()
+}
+
+/** The server sent a PUBLISH with only a Topic Alias ([alias]) that no earlier PUBLISH on this connection set. */
+public class UnknownTopicAlias(
+    public val alias: Int,
+) : MqttViolation {
+    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.3.2.3.4")
+    override val path: String get() = "Mqtt/Publish/UnknownTopicAlias"
+
+    override fun toString(): String = render()
+}

@@ -67,6 +67,7 @@ internal interface Proto<C> {
         keepAlive: Int,
         start: SessionStart,
         window: Int,
+        topicAliasMaximum: Int = 0,
     ): Wire<C>
 
     fun connAck(
@@ -121,6 +122,7 @@ internal object V311 : Proto<Unit> {
         keepAlive: Int,
         start: SessionStart,
         window: Int,
+        topicAliasMaximum: Int,
     ) = Wire311(Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(keepAlive)).withSessionStart(start), window)
 
     override fun connAck(
@@ -182,6 +184,7 @@ internal object V5 : Proto<DisconnectReason> {
         keepAlive: Int,
         start: SessionStart,
         window: Int,
+        topicAliasMaximum: Int,
     ): Wire<DisconnectReason> {
         val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
         return Wire5(
@@ -189,7 +192,10 @@ internal object V5 : Proto<DisconnectReason> {
                 .withKeepAlive(KeepAlive.seconds(keepAlive))
                 .withSessionStart(start)
                 .withProperties(
-                    ConnectProperties.Default.withSessionExpiry(expiry).withReceiveMaximum(ReceiveMaximum.of(window)),
+                    ConnectProperties.Default
+                        .withSessionExpiry(expiry)
+                        .withReceiveMaximum(ReceiveMaximum.of(window))
+                        .withTopicAliasMaximum(topicAliasMaximum),
                 ),
         )
     }
@@ -302,16 +308,25 @@ internal class RecordingInbound : Inbound {
     val atMostOnce = ArrayList<String>()
     val ordered = ArrayList<Pair<Seq, String>>()
 
-    override fun atMostOnce(kept: Kept) {
+    /** The topic of every delivery, in arrival order. */
+    val topics = ArrayList<InboundTopic>()
+
+    override fun atMostOnce(
+        kept: Kept,
+        topic: InboundTopic,
+    ) {
         atMostOnce += kept.bytes.hex()
+        topics += topic
         kept.release()
     }
 
     override fun ordered(
         seq: Seq,
         kept: Kept,
+        topic: InboundTopic,
     ) {
         ordered += seq to kept.bytes.hex()
+        topics += topic
         kept.release()
     }
 
@@ -387,10 +402,11 @@ internal class Rig<C : Any>(
     start: SessionStart = SessionStart.Resume,
     window: Int = 16,
     limits: Limits = Limits.Default,
+    topicAliasMaximum: Int = 0,
 ) {
     val clock = VirtualClock()
     val inbound = RecordingInbound()
-    val wire: Wire<C> = proto.wire(keepAlive, start, window)
+    val wire: Wire<C> = proto.wire(keepAlive, start, window, topicAliasMaximum)
     val machines = MqttMachines(wire, limits, inbound, 15.seconds)
     val session = Session(machines, limits, Reconnect.Never)
     lateinit var link: MachineHarness

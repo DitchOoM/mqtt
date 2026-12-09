@@ -178,6 +178,12 @@ internal class Wire311(
 
     override val windowExceeded: Unit get() = Unit
 
+    override val topicAliasMaximum: Int get() = 0
+
+    override fun topicAlias(input: ReadBuffer): Int = 0
+
+    override val topicAliasInvalid: Unit get() = Unit
+
     /** PUBACK, PUBREC, PUBREL or PUBCOMP by type nibble; the machine routes only those here. */
     private fun ackKind(nibble: Int): Mqtt311AckKind =
         when (nibble) {

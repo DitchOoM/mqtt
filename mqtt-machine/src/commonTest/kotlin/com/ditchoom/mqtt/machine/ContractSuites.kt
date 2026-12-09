@@ -91,7 +91,10 @@ abstract class MqttContractSuite<C : Any> internal constructor(
         lateinit var machines: MqttMachines<C>
         val inbound =
             object : Inbound {
-                override fun atMostOnce(kept: Kept) {
+                override fun atMostOnce(
+                    kept: Kept,
+                    topic: InboundTopic,
+                ) {
                     log.event("q0 ${kept.bytes.hex()}")
                     kept.release()
                 }
@@ -99,6 +102,7 @@ abstract class MqttContractSuite<C : Any> internal constructor(
                 override fun ordered(
                     seq: Seq,
                     kept: Kept,
+                    topic: InboundTopic,
                 ) {
                     log.event("q ${kept.bytes.hex()}")
                     kept.release()

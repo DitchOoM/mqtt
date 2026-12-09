@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.mqtt.InvalidTopicAlias
 import com.ditchoom.mqtt.MalformedPacket
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.ReceiveMaximumExceeded
@@ -60,6 +61,9 @@ internal class MqttMachine<C>(
 
     // Acknowledgements owed for retired inbound places, in order: id | qos << 16 | reason << 18.
     private val acks = IntArray(wire.inboundWindow)
+
+    // The server's Topic Alias mappings; per link, so none carries over to the next connection.
+    private val aliases = InboundAliases(wire.topicAliasMaximum)
     private var acksHead = 0
     private var acksCount = 0
     private val pubComps = IdSet()
@@ -237,12 +241,22 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         val delivery = wire.publishDelivery(input.bytes)
+        val topic =
+            try {
+                val view = wire.inbound(input.bytes)
+                aliases.topicOf(input.bytes, input.bytes.position() + view.topicOffset, view.topicLength, wire.topicAlias(input.bytes))
+            } catch (refused: TopicAliasRefused) {
+                // Closed for it: the packet is dropped.
+                input.bytes.position(input.bytes.position() + size)
+                violate(if (refused.violation is InvalidTopicAlias) wire.topicAliasInvalid else wire.protocolError, refused.violation)
+                return
+            }
         val kept = input.keep(size)
         if (delivery.qos == QoS.AtMostOnce) {
-            m.inbound.atMostOnce(kept)
+            m.inbound.atMostOnce(kept, topic)
             return
         }
-        if (heldCount == 0 && admit(kept, now)) return
+        if (heldCount == 0 && admit(kept, topic, now)) return
         if (wire.pastWindow == PastWindow.Violation) {
             kept.release()
             violate(wire.windowExceeded, ReceiveMaximumExceeded(wire.inboundWindow))
@@ -264,6 +278,7 @@ internal class MqttMachine<C>(
     /** Gives a QoS 1/2 PUBLISH its place, or answers false when the window is full. */
     private fun admit(
         kept: Kept,
+        topic: InboundTopic,
         now: Nanos,
     ): Boolean {
         val msg = kept.bytes
@@ -292,7 +307,7 @@ internal class MqttMachine<C>(
         }
         return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
             m.handled[id] = HandledRecord.IN_PROGRESS
-            m.inbound.ordered(seq, kept)
+            m.inbound.ordered(seq, kept, topic)
             true
         }
     }
@@ -465,7 +480,7 @@ internal class MqttMachine<C>(
         while (heldCount > 0) {
             val kept = held[heldHead]!!
             val size = kept.bytes.remaining().toLong()
-            if (!admit(kept, now)) break
+            if (!admit(kept, InboundTopic.InFrame, now)) break
             held[heldHead] = null
             heldHead = (heldHead + 1) % held.size
             heldCount--

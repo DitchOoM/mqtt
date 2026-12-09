@@ -373,6 +373,7 @@ public final class com/ditchoom/mqtt/core/LentTopicName$Companion {
 	public final fun getOver-VO5dRhk ()J
 	public final fun lend-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
 	public final fun open-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
+	public final fun over-mtAmBoI (Lcom/ditchoom/mqtt/core/TopicName;)J
 }
 
 public final class com/ditchoom/mqtt/core/LentTopics : com/ditchoom/mqtt/core/LeaseTable {

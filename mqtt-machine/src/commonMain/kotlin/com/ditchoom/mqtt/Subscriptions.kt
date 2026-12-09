@@ -6,6 +6,8 @@ import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.machine.InboundTopic
 import com.ditchoom.mqtt.machine.InboundView
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -71,11 +73,20 @@ public class MqttMessage internal constructor() {
     internal fun bind(
         bytes: ReadBuffer,
         layout: InboundView,
+        topic: InboundTopic,
     ) {
         val start = bytes.position()
         packet = bytes
-        lent = LentTopicName.open(bytes, start + layout.topicOffset, layout.topicLength)
-        topicLength = layout.topicLength
+        when (topic) {
+            InboundTopic.InFrame -> {
+                lent = LentTopicName.open(bytes, start + layout.topicOffset, layout.topicLength)
+                topicLength = layout.topicLength
+            }
+            is InboundTopic.Resolved -> {
+                lent = LentTopicName.over(topic.name)
+                topicLength = topic.name.utf8Length
+            }
+        }
         payloadAt = start + layout.payloadOffset
         end = bytes.limit()
         flags = layout.flags
@@ -127,6 +138,7 @@ internal class Delivery : Pooled {
     var seq: Seq = Seq(0)
     var ordered: Boolean = false
     var layout: InboundView = InboundView(0)
+    var topic: InboundTopic = InboundTopic.InFrame
     var epoch: Int = 0
 
     /** This entry's own view of the packet, from its first byte. */
@@ -162,6 +174,9 @@ internal class Route(
         at: Int,
         length: Int,
     ): Boolean = matcher.matchesValidated(bytes, at, length)
+
+    /** Lane: whether this route's filter matches the topic [name], one a Topic Alias resolved to. */
+    fun matches(name: TopicName): Boolean = matcher.matches(name)
 
     /** Lane: queues [d]; false when it cannot be taken (QoS 0 past its bound, or ended). */
     fun offer(d: Delivery): Boolean {
@@ -238,7 +253,7 @@ internal class Route(
             core.finish(d, failed = false)
             return
         }
-        message.bind(d.bytes, primary.layout)
+        message.bind(d.bytes, primary.layout, primary.topic)
         var failed = false
         try {
             when (val bound = request.handlerBound) {

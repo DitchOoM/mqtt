@@ -181,6 +181,23 @@ final class com.ditchoom.mqtt/InFlightTooFew : kotlin/IllegalArgumentException {
         final fun <get-message>(): kotlin/String // com.ditchoom.mqtt/InFlightTooFew.message.<get-message>|<get-message>(){}[0]
 }
 
+final class com.ditchoom.mqtt/InvalidTopicAlias : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/InvalidTopicAlias|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.mqtt/InvalidTopicAlias.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+    final val alias // com.ditchoom.mqtt/InvalidTopicAlias.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/Int // com.ditchoom.mqtt/InvalidTopicAlias.alias.<get-alias>|<get-alias>(){}[0]
+    final val code // com.ditchoom.mqtt/InvalidTopicAlias.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/InvalidTopicAlias.code.<get-code>|<get-code>(){}[0]
+    final val maximum // com.ditchoom.mqtt/InvalidTopicAlias.maximum|{}maximum[0]
+        final fun <get-maximum>(): kotlin/Int // com.ditchoom.mqtt/InvalidTopicAlias.maximum.<get-maximum>|<get-maximum>(){}[0]
+    final val path // com.ditchoom.mqtt/InvalidTopicAlias.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/InvalidTopicAlias.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt/InvalidTopicAlias.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/InvalidTopicAlias.spec.<get-spec>|<get-spec>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/InvalidTopicAlias.toString|toString(){}[0]
+}
+
 final class com.ditchoom.mqtt/MalformedPacket : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/MalformedPacket|null[0]
     constructor <init>(com.ditchoom.mqtt.core/DecodeFailure) // com.ditchoom.mqtt/MalformedPacket.<init>|<init>(com.ditchoom.mqtt.core.DecodeFailure){}[0]
 
@@ -333,6 +350,21 @@ final class com.ditchoom.mqtt/UnexpectedPacket : com.ditchoom.mqtt/MqttViolation
         final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt/UnexpectedPacket.type.<get-type>|<get-type>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt/UnexpectedPacket.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt/UnknownTopicAlias : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/UnknownTopicAlias|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.mqtt/UnknownTopicAlias.<init>|<init>(kotlin.Int){}[0]
+
+    final val alias // com.ditchoom.mqtt/UnknownTopicAlias.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/Int // com.ditchoom.mqtt/UnknownTopicAlias.alias.<get-alias>|<get-alias>(){}[0]
+    final val code // com.ditchoom.mqtt/UnknownTopicAlias.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/UnknownTopicAlias.code.<get-code>|<get-code>(){}[0]
+    final val path // com.ditchoom.mqtt/UnknownTopicAlias.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/UnknownTopicAlias.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt/UnknownTopicAlias.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/UnknownTopicAlias.spec.<get-spec>|<get-spec>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/UnknownTopicAlias.toString|toString(){}[0]
 }
 
 final object com.ditchoom.mqtt/MqttReconnect { // com.ditchoom.mqtt/MqttReconnect|null[0]

@@ -33,6 +33,7 @@ internal class ClientRig<C : Any>(
     private val scope: TestScope,
     settings: MqttSettings = MqttSettings.Default,
     start: SessionStart = SessionStart.Resume,
+    topicAliasMaximum: Int = 0,
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock)
@@ -46,7 +47,7 @@ internal class ClientRig<C : Any>(
                 Mqtt5Connect("rig")
                     .withKeepAlive(KeepAlive.seconds(0))
                     .withSessionStart(start)
-                    .withProperties(ConnectProperties.Default.withSessionExpiry(expiry)),
+                    .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
                 settings,
             )
         }

@@ -6,6 +6,7 @@ import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.DisconnectOp
+import com.ditchoom.mqtt.machine.InboundTopic
 import com.ditchoom.mqtt.machine.ListBody
 import com.ditchoom.mqtt.machine.ListOp
 import com.ditchoom.mqtt.machine.MqttMachines
@@ -364,12 +365,16 @@ internal abstract class ClientCore<C>(
 
     // ── inbound, on the lane ────────────────────────────────────────────────────────────────────────────────────────
 
-    override fun atMostOnce(kept: Kept) = deliver(kept, Seq(0), ordered = false)
+    override fun atMostOnce(
+        kept: Kept,
+        topic: InboundTopic,
+    ) = deliver(kept, topic, Seq(0), ordered = false)
 
     override fun ordered(
         seq: Seq,
         kept: Kept,
-    ) = deliver(kept, seq, ordered = true)
+        topic: InboundTopic,
+    ) = deliver(kept, topic, seq, ordered = true)
 
     override fun connected(resumed: Boolean) {
         if (resumed) return
@@ -391,6 +396,7 @@ internal abstract class ClientCore<C>(
 
     private fun deliver(
         kept: Kept,
+        topic: InboundTopic,
         seq: Seq,
         ordered: Boolean,
     ) {
@@ -400,7 +406,10 @@ internal abstract class ClientCore<C>(
         if (matched.size < all.size) matched = arrayOfNulls(all.size)
         val at = bytes.position() + layout.topicOffset
         var n = 0
-        for (r in all) if (r.matches(bytes, at, layout.topicLength)) matched[n++] = r
+        when (topic) {
+            InboundTopic.InFrame -> for (r in all) if (r.matches(bytes, at, layout.topicLength)) matched[n++] = r
+            is InboundTopic.Resolved -> for (r in all) if (r.matches(topic.name)) matched[n++] = r
+        }
         if (n == 0) {
             unmatchedCount.addAndFetch(1)
             val catchAll = catchAll
@@ -416,6 +425,7 @@ internal abstract class ClientCore<C>(
         d.seq = seq
         d.ordered = ordered
         d.layout = layout
+        d.topic = topic
         d.epoch = epoch.load()
         d.bytes = bytes
         d.primary = d

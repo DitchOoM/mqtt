@@ -192,7 +192,7 @@ client.awaitConnectivity()
 
 // 4. Observe messages on a topic filter. A Codec<P> decodes the payload; OpaquePublishPayloadCodec
 //    hands you the raw bytes. Register the observer before/at subscribe time.
-val messages = client.observe(TopicFilter.fromOrThrow("test/+"), OpaquePublishPayloadCodec)
+val messages = client.observe(TopicFilter.of("test/+"), OpaquePublishPayloadCodec)
 scope.launch {
     messages.take(1).collect { (publish, payload) ->
         val text = payload.handle.asReadBuffer().let { it.readString(it.remaining(), Charset.UTF8) }
@@ -223,7 +223,7 @@ client.publish(topicName = "t", payload = bytes /* ReadBuffer */, qos = QualityO
 
 // Typed — supply a Codec<P> (hand-written or KSP-generated via @ProtocolMessage):
 client.publish(topic = "t", payload = myValue, payloadCodec = MyCodec, qos = QualityOfService.AT_LEAST_ONCE)
-client.observe(TopicFilter.fromOrThrow("t"), MyCodec).collect { (publish, value) -> /* value: P */ }
+client.observe(TopicFilter.of("t"), MyCodec).collect { (publish, value) -> /* value: P */ }
 ```
 
 `OpaquePublishPayloadCodec` is the built-in codec for raw application bytes. See the

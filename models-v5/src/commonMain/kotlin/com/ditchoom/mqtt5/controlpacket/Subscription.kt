@@ -24,7 +24,7 @@ data class Subscription(
             retainAsPublished: Boolean = false,
             retainHandlingList: RetainHandling = SEND_RETAINED_MESSAGES_AT_TIME_OF_SUBSCRIBE,
         ) = from(
-            listOf(TopicFilter.fromOrThrow(topic)),
+            listOf(TopicFilter.of(topic)),
             listOf(qos),
             listOf(noLocal),
             listOf(retainAsPublished),

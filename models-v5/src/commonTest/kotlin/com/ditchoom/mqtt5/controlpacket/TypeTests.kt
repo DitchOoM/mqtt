@@ -31,7 +31,7 @@ class TypeTests {
     fun controlPacketTypeValueMatchesSpecForPUBLISH() {
         assertEquals(
             3,
-            ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("t")).controlPacketValue,
+            ControlPacketV5.Publish.ofRaw(topic = TopicName.of("t")).controlPacketValue,
             controlPacketSpectMatchError,
         )
     }
@@ -139,7 +139,7 @@ class TypeTests {
     fun controlPacketTypeDirectionOfFlowPUBLISH() {
         assertEquals(
             BIDIRECTIONAL,
-            ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("t")).direction,
+            ControlPacketV5.Publish.ofRaw(topic = TopicName.of("t")).direction,
             controlPacketSpectMatchError,
         )
     }

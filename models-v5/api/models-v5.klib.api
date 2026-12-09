@@ -17,7 +17,7 @@ sealed interface <#A: out com.ditchoom.buffer.codec/Payload> com.ditchoom.mqtt5.
     open fun serialize(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.serialize|serialize(com.ditchoom.buffer.WriteBuffer){}[0]
 
     final class <#A1: com.ditchoom.buffer.codec/Payload> Publish : com.ditchoom.mqtt.controlpacket/PublishMessage, com.ditchoom.mqtt5.controlpacket/ControlPacketV5<#A1> { // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish|null[0]
-        constructor <init>(com.ditchoom.mqtt.controlpacket/MqttFixedHeader, kotlin/String, kotlin/UShort? = ..., kotlin.collections/List<com.ditchoom.mqtt5.controlpacket.properties/MqttProperty> = ..., #A1) // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.<init>|<init>(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;kotlin.String;kotlin.UShort?;kotlin.collections.List<com.ditchoom.mqtt5.controlpacket.properties.MqttProperty>;1:0){}[0]
+        constructor <init>(com.ditchoom.mqtt.controlpacket/MqttFixedHeader, com.ditchoom.mqtt.controlpacket/TopicName, kotlin/UShort? = ..., kotlin.collections/List<com.ditchoom.mqtt5.controlpacket.properties/MqttProperty> = ..., #A1) // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.<init>|<init>(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;com.ditchoom.mqtt.controlpacket.TopicName;kotlin.UShort?;kotlin.collections.List<com.ditchoom.mqtt5.controlpacket.properties.MqttProperty>;1:0){}[0]
 
         final val controlPacketValue // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.controlPacketValue|{}controlPacketValue[0]
             final fun <get-controlPacketValue>(): kotlin/Byte // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.controlPacketValue.<get-controlPacketValue>|<get-controlPacketValue>(){}[0]
@@ -43,17 +43,15 @@ sealed interface <#A: out com.ditchoom.buffer.codec/Payload> com.ditchoom.mqtt5.
             final fun <get-retain>(): kotlin/Boolean // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.retain.<get-retain>|<get-retain>(){}[0]
         final val topic // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.topic|{}topic[0]
             final fun <get-topic>(): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.topic.<get-topic>|<get-topic>(){}[0]
-        final val topicName // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.topicName|{}topicName[0]
-            final fun <get-topicName>(): kotlin/String // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.topicName.<get-topicName>|<get-topicName>(){}[0]
         final val typedProperties // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.typedProperties|{}typedProperties[0]
             final fun <get-typedProperties>(): com.ditchoom.mqtt5.controlpacket/PublishProperties // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.typedProperties.<get-typedProperties>|<get-typedProperties>(){}[0]
 
         final fun component1(): com.ditchoom.mqtt.controlpacket/MqttFixedHeader // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.component2|component2(){}[0]
+        final fun component2(): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.component2|component2(){}[0]
         final fun component3(): kotlin/UShort? // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.component3|component3(){}[0]
         final fun component4(): kotlin.collections/List<com.ditchoom.mqtt5.controlpacket.properties/MqttProperty> // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.component4|component4(){}[0]
         final fun component5(): #A1 // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.component5|component5(){}[0]
-        final fun copy(com.ditchoom.mqtt.controlpacket/MqttFixedHeader = ..., kotlin/String = ..., kotlin/UShort? = ..., kotlin.collections/List<com.ditchoom.mqtt5.controlpacket.properties/MqttProperty> = ..., #A1 = ...): com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish<#A1> // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.copy|copy(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;kotlin.String;kotlin.UShort?;kotlin.collections.List<com.ditchoom.mqtt5.controlpacket.properties.MqttProperty>;1:0){}[0]
+        final fun copy(com.ditchoom.mqtt.controlpacket/MqttFixedHeader = ..., com.ditchoom.mqtt.controlpacket/TopicName = ..., kotlin/UShort? = ..., kotlin.collections/List<com.ditchoom.mqtt5.controlpacket.properties/MqttProperty> = ..., #A1 = ...): com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish<#A1> // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.copy|copy(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;com.ditchoom.mqtt.controlpacket.TopicName;kotlin.UShort?;kotlin.collections.List<com.ditchoom.mqtt5.controlpacket.properties.MqttProperty>;1:0){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.equals|equals(kotlin.Any?){}[0]
         final fun expectedResponse(com.ditchoom.mqtt.controlpacket.format/ReasonCode, kotlin/String?, kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>>): com.ditchoom.mqtt.controlpacket/ControlPacket? // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.expectedResponse|expectedResponse(com.ditchoom.mqtt.controlpacket.format.ReasonCode;kotlin.String?;kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish.hashCode|hashCode(){}[0]
@@ -587,8 +585,8 @@ final class <#A: com.ditchoom.buffer.codec/Payload> com.ditchoom.mqtt5.controlpa
             final fun <get-packetId>(): kotlin/UShort? // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.packetId.<get-packetId>|<get-packetId>(){}[0]
         final val properties // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.properties|{}properties[0]
             final fun <get-properties>(): kotlin.collections/List<com.ditchoom.mqtt5.controlpacket.properties/MqttProperty> // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.properties.<get-properties>|<get-properties>(){}[0]
-        final val topicName // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.topicName|{}topicName[0]
-            final fun <get-topicName>(): kotlin/String // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.topicName.<get-topicName>|<get-topicName>(){}[0]
+        final val topic // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.topic|{}topic[0]
+            final fun <get-topic>(): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.topic.<get-topic>|<get-topic>(){}[0]
 
         final fun complete(com.ditchoom.buffer.codec/Decoder<#A1>): com.ditchoom.mqtt5.controlpacket/ControlPacketV5.Publish<#A1> // com.ditchoom.mqtt5.controlpacket/ControlPacketV5PublishCodec.Partial.complete|complete(com.ditchoom.buffer.codec.Decoder<1:0>){}[0]
     }

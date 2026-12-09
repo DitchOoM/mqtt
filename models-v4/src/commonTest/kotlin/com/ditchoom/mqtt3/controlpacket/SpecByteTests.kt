@@ -44,7 +44,9 @@ class SpecByteTests {
             header =
                 com.ditchoom.mqtt.controlpacket
                     .MqttFixedHeader(makePublishHeaderByteV4(dup, qos, retain)),
-            topicName = topic,
+            topic =
+                com.ditchoom.mqtt.controlpacket.TopicName
+                    .of(topic),
             packetId =
                 if (packetIdentifier == com.ditchoom.mqtt.controlpacket.NO_PACKET_ID) {
                     null
@@ -453,7 +455,7 @@ class SpecByteTests {
                     password = "x",
                     will =
                         WillConfig.Enabled(
-                            TopicName.fromOrThrow("w"),
+                            TopicName.of("w"),
                             willPayload,
                             AT_LEAST_ONCE,
                             retain = false,
@@ -740,7 +742,7 @@ class SpecByteTests {
                     cleanSession = true,
                     will =
                         WillConfig.Enabled(
-                            TopicName.fromOrThrow("d"),
+                            TopicName.of("d"),
                             willPayload,
                             EXACTLY_ONCE,
                             retain = true,

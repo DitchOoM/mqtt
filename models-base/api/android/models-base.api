@@ -605,51 +605,30 @@ public final class com/ditchoom/mqtt/controlpacket/InvalidMqttUtf8StringMalforme
 	public fun <init> (Ljava/lang/String;ILjava/lang/String;)V
 }
 
-public abstract class com/ditchoom/mqtt/controlpacket/Level {
-	public fun getNextLevel ()Lcom/ditchoom/mqtt/controlpacket/Level;
-	public abstract fun getValue ()Ljava/lang/String;
-	public final fun isPostfixedWithSlash ()Z
-	public final fun isPrefixedWithSlash ()Z
-	public abstract fun matches (Lcom/ditchoom/mqtt/controlpacket/Level;)Z
-	public final fun setPostfixedWithSlash (Z)V
-	public final fun setPrefixedWithSlash (Z)V
-	public final fun stringValue ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/controlpacket/Level$MultiLevelWildcard : com/ditchoom/mqtt/controlpacket/Level {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/controlpacket/Level$MultiLevelWildcard;
-	public fun getValue ()Ljava/lang/String;
-	public fun matches (Lcom/ditchoom/mqtt/controlpacket/Level;)Z
+public final class com/ditchoom/mqtt/controlpacket/InvalidTopic : com/ditchoom/outcome/Rejected {
+	public fun <init> (Lcom/ditchoom/mqtt/controlpacket/TopicProblem;)V
+	public final fun getProblem ()Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/controlpacket/Level$SingleLevelWildcard : com/ditchoom/mqtt/controlpacket/Level {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/mqtt/controlpacket/Level;)V
-	public synthetic fun <init> (Lcom/ditchoom/mqtt/controlpacket/Level;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/mqtt/controlpacket/Level;
-	public final fun copy (Lcom/ditchoom/mqtt/controlpacket/Level;)Lcom/ditchoom/mqtt/controlpacket/Level$SingleLevelWildcard;
-	public static synthetic fun copy$default (Lcom/ditchoom/mqtt/controlpacket/Level$SingleLevelWildcard;Lcom/ditchoom/mqtt/controlpacket/Level;ILjava/lang/Object;)Lcom/ditchoom/mqtt/controlpacket/Level$SingleLevelWildcard;
+public final class com/ditchoom/mqtt/controlpacket/LentTopicName {
+	public static final synthetic fun box-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/controlpacket/LentTopicName;
+	public static fun constructor-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/ReadBuffer;
+	public static final fun contentEquals-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/controlpacket/TopicName;)Z
 	public fun equals (Ljava/lang/Object;)Z
-	public fun getNextLevel ()Lcom/ditchoom/mqtt/controlpacket/Level;
-	public fun getValue ()Ljava/lang/String;
+	public static fun equals-impl (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public static final fun getUtf8Length-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
+	public static final fun hash-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
 	public fun hashCode ()I
-	public fun matches (Lcom/ditchoom/mqtt/controlpacket/Level;)Z
+	public static fun hashCode-impl (Lcom/ditchoom/buffer/ReadBuffer;)I
+	public static final fun matches-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/controlpacket/TopicFilter;)Z
+	public static final fun owned-impl (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/controlpacket/TopicName;
+	public static final fun startsWith-impl (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
+	public static final fun toCharSequence-impl (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/CharSequence;
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/controlpacket/Level$StringLevel : com/ditchoom/mqtt/controlpacket/Level {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/controlpacket/Level;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/mqtt/controlpacket/Level;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/mqtt/controlpacket/Level;)Lcom/ditchoom/mqtt/controlpacket/Level$StringLevel;
-	public static synthetic fun copy$default (Lcom/ditchoom/mqtt/controlpacket/Level$StringLevel;Ljava/lang/String;Lcom/ditchoom/mqtt/controlpacket/Level;ILjava/lang/Object;)Lcom/ditchoom/mqtt/controlpacket/Level$StringLevel;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getNextLevel ()Lcom/ditchoom/mqtt/controlpacket/Level;
-	public fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun matches (Lcom/ditchoom/mqtt/controlpacket/Level;)Z
-	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/buffer/ReadBuffer;
 }
 
 public final class com/ditchoom/mqtt/controlpacket/MqttFixedHeader {
@@ -862,56 +841,86 @@ public final class com/ditchoom/mqtt/controlpacket/StringKt {
 }
 
 public abstract interface class com/ditchoom/mqtt/controlpacket/Topic {
-	public static final field Companion Lcom/ditchoom/mqtt/controlpacket/Topic$Companion;
-	public abstract fun getRoot ()Lcom/ditchoom/mqtt/controlpacket/Level;
-	public fun matches (Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
+	public abstract fun getUtf8Length ()I
+	public abstract fun startsWith (Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
+	public abstract fun toCharSequence ()Ljava/lang/CharSequence;
 	public abstract fun toString ()Ljava/lang/String;
+	public abstract fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 
-public final class com/ditchoom/mqtt/controlpacket/Topic$Companion {
-	public final fun fromOrNull (Ljava/lang/String;Lcom/ditchoom/mqtt/controlpacket/Topic$Type;)Lcom/ditchoom/mqtt/controlpacket/Topic;
-	public final fun fromOrThrow (Ljava/lang/String;Lcom/ditchoom/mqtt/controlpacket/Topic$Type;)Lcom/ditchoom/mqtt/controlpacket/Topic;
-}
-
-public final class com/ditchoom/mqtt/controlpacket/Topic$DefaultImpls {
-	public static fun matches (Lcom/ditchoom/mqtt/controlpacket/Topic;Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
-}
-
-public final class com/ditchoom/mqtt/controlpacket/Topic$Type : java/lang/Enum {
-	public static final field Filter Lcom/ditchoom/mqtt/controlpacket/Topic$Type;
-	public static final field Name Lcom/ditchoom/mqtt/controlpacket/Topic$Type;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/Topic$Type;
-	public static fun values ()[Lcom/ditchoom/mqtt/controlpacket/Topic$Type;
+public final class com/ditchoom/mqtt/controlpacket/TopicBytes {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/controlpacket/TopicBytes;
+	public static final field MAX_BYTES I
+	public final fun ascii (J)Z
+	public final fun hash (J)I
+	public final fun hashOf (Lcom/ditchoom/buffer/ReadBuffer;II)I
+	public final fun isValid (J)Z
+	public final fun matches (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun problem (J)Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public final fun scan (Lcom/ditchoom/buffer/ReadBuffer;IIZ)J
+	public final fun startsWith (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
 }
 
 public final class com/ditchoom/mqtt/controlpacket/TopicFilter : com/ditchoom/mqtt/controlpacket/Topic {
 	public static final field Companion Lcom/ditchoom/mqtt/controlpacket/TopicFilter$Companion;
 	public fun equals (Ljava/lang/Object;)Z
-	public fun getRoot ()Lcom/ditchoom/mqtt/controlpacket/Level;
+	public fun getUtf8Length ()I
 	public fun hashCode ()I
-	public fun matches (Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
 	public final fun matches (Lcom/ditchoom/mqtt/controlpacket/TopicName;)Z
+	public final fun matches-jcDhsUc (Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public fun startsWith (Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
+	public fun toCharSequence ()Ljava/lang/CharSequence;
 	public fun toString ()Ljava/lang/String;
+	public fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 
 public final class com/ditchoom/mqtt/controlpacket/TopicFilter$Companion {
-	public final fun fromOrNull (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/TopicFilter;
-	public final fun fromOrThrow (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/TopicFilter;
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/TopicFilter;
+	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun parse-lPfEYJk (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/mqtt/controlpacket/TopicName : com/ditchoom/mqtt/controlpacket/Topic {
+public final class com/ditchoom/mqtt/controlpacket/TopicName : com/ditchoom/buffer/codec/Payload, com/ditchoom/mqtt/controlpacket/Topic {
 	public static final field Companion Lcom/ditchoom/mqtt/controlpacket/TopicName$Companion;
 	public fun equals (Ljava/lang/Object;)Z
-	public fun getRoot ()Lcom/ditchoom/mqtt/controlpacket/Level;
+	public fun getUtf8Length ()I
 	public fun hashCode ()I
-	public fun matches (Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
+	public fun startsWith (Lcom/ditchoom/mqtt/controlpacket/Topic;)Z
+	public fun toCharSequence ()Ljava/lang/CharSequence;
 	public fun toString ()Ljava/lang/String;
+	public fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 
 public final class com/ditchoom/mqtt/controlpacket/TopicName$Companion {
-	public final fun fromOrNull (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/TopicName;
-	public final fun fromOrThrow (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/TopicName;
+	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;IILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/TopicName;
+	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun parse-lPfEYJk (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/mqtt/controlpacket/TopicNameCodec : com/ditchoom/buffer/codec/Codec {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/controlpacket/TopicNameCodec;
+	public fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt/controlpacket/TopicName;
+	public synthetic fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/lang/Object;
+	public fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/controlpacket/TopicName;Lcom/ditchoom/buffer/codec/EncodeContext;)V
+	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
+	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun sizeHint (Lcom/ditchoom/mqtt/controlpacket/TopicName;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt/controlpacket/TopicName;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+}
+
+public final class com/ditchoom/mqtt/controlpacket/TopicProblem : java/lang/Enum {
+	public static final field Empty Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public static final field IllFormedUtf8 Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public static final field MisplacedWildcard Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public static final field NullCharacter Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public static final field TooLong Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public static final field WildcardInName Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
+	public static fun values ()[Lcom/ditchoom/mqtt/controlpacket/TopicProblem;
 }
 
 public final class com/ditchoom/mqtt/controlpacket/Type : java/lang/Enum {

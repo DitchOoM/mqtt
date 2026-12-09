@@ -591,15 +591,15 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubRel : com
 
 public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish : com/ditchoom/mqtt/controlpacket/PublishMessage, com/ditchoom/mqtt5/controlpacket/ControlPacketV5 {
 	public static final field Companion Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish$Companion;
-	public synthetic fun <init> (BLjava/lang/String;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (BLjava/lang/String;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (BLcom/ditchoom/mqtt/controlpacket/TopicName;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (BLcom/ditchoom/mqtt/controlpacket/TopicName;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-b78-hV8 ()B
-	public final fun component2 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/mqtt/controlpacket/TopicName;
 	public final fun component3-XRpZGF0 ()Lkotlin/UShort;
 	public final fun component4 ()Ljava/util/List;
 	public final fun component5 ()Lcom/ditchoom/buffer/codec/Payload;
-	public final fun copy-JaTVDyM (BLjava/lang/String;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;
-	public static synthetic fun copy-JaTVDyM$default (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;BLjava/lang/String;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;ILjava/lang/Object;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;
+	public final fun copy-JaTVDyM (BLcom/ditchoom/mqtt/controlpacket/TopicName;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;
+	public static synthetic fun copy-JaTVDyM$default (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;BLcom/ditchoom/mqtt/controlpacket/TopicName;Lkotlin/UShort;Ljava/util/List;Lcom/ditchoom/buffer/codec/Payload;ILjava/lang/Object;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;
 	public fun encodeBody (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun expectedResponse (Lcom/ditchoom/mqtt/controlpacket/format/ReasonCode;Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/mqtt/controlpacket/ControlPacket;
@@ -618,7 +618,6 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish : co
 	public fun getQualityOfService ()Lcom/ditchoom/mqtt/controlpacket/QualityOfService;
 	public fun getRetain ()Z
 	public fun getTopic ()Lcom/ditchoom/mqtt/controlpacket/TopicName;
-	public final fun getTopicName ()Ljava/lang/String;
 	public final fun getTypedProperties ()Lcom/ditchoom/mqtt5/controlpacket/PublishProperties;
 	public fun hashCode ()I
 	public fun maybeCopyWithNewPacketIdentifier (I)Lcom/ditchoom/mqtt/controlpacket/PublishMessage;
@@ -945,7 +944,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PublishCodec$
 	public final fun getHeader-b78-hV8 ()B
 	public final fun getPacketId-XRpZGF0 ()Lkotlin/UShort;
 	public final fun getProperties ()Ljava/util/List;
-	public final fun getTopicName ()Ljava/lang/String;
+	public final fun getTopic ()Lcom/ditchoom/mqtt/controlpacket/TopicName;
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5SubAckCodec : com/ditchoom/buffer/codec/FrameDetector {

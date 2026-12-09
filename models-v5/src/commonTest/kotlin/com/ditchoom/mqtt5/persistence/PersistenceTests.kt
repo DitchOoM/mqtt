@@ -56,7 +56,7 @@ class PersistenceTests {
             buffer.position(0)
             val pub =
                 ControlPacketV5.Publish.ofRaw(
-                    topic = TopicName.fromOrThrow("test"),
+                    topic = TopicName.of("test"),
                     qos = QualityOfService.AT_LEAST_ONCE,
                     payload = buffer,
                     properties =
@@ -93,7 +93,7 @@ class PersistenceTests {
             buffer.position(0)
             val pub =
                 ControlPacketV5.Publish.ofRaw(
-                    topic = TopicName.fromOrThrow("test"),
+                    topic = TopicName.of("test"),
                     qos = QualityOfService.EXACTLY_ONCE,
                     payload = buffer,
                     properties =
@@ -135,7 +135,7 @@ class PersistenceTests {
             val packetId = 2
             val pub =
                 ControlPacketV5.Publish.ofRaw(
-                    topic = TopicName.fromOrThrow("test"),
+                    topic = TopicName.of("test"),
                     qos = QualityOfService.AT_LEAST_ONCE,
                     payload = buffer,
                     packetIdentifier = packetId,
@@ -163,7 +163,7 @@ class PersistenceTests {
             val packetId = 3
             val pub =
                 ControlPacketV5.Publish.ofRaw(
-                    topic = TopicName.fromOrThrow("test"),
+                    topic = TopicName.of("test"),
                     qos = QualityOfService.EXACTLY_ONCE,
                     payload = buffer,
                     packetIdentifier = packetId,
@@ -193,9 +193,9 @@ class PersistenceTests {
         runTest {
             val (persistence, broker) = setupPersistence()
             val topicMap = HashMap<TopicFilter, QualityOfService>()
-            val topic0 = TopicFilter.fromOrThrow("topic0")
-            val topic1 = TopicFilter.fromOrThrow("topic1")
-            val topic2 = TopicFilter.fromOrThrow("topic2")
+            val topic0 = TopicFilter.of("topic0")
+            val topic1 = TopicFilter.of("topic1")
+            val topic2 = TopicFilter.of("topic2")
             topicMap[topic0] = QualityOfService.AT_MOST_ONCE
             topicMap[topic1] = QualityOfService.AT_LEAST_ONCE
             topicMap[topic2] = QualityOfService.EXACTLY_ONCE
@@ -309,7 +309,7 @@ class PersistenceTests {
                 cleanStart = true,
                 will =
                     com.ditchoom.mqtt.controlpacket.WillConfig.Enabled(
-                        topic = TopicName.fromOrThrow("testWill"),
+                        topic = TopicName.of("testWill"),
                         payload = BufferFactory.Default.allocate(0),
                         qos = com.ditchoom.mqtt.controlpacket.QualityOfService.AT_MOST_ONCE,
                         retain = false,

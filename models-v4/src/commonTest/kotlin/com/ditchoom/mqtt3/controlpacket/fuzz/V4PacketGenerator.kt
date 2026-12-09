@@ -67,7 +67,7 @@ internal fun randomValidV4Packet(rng: Random): ControlPacketV4<OpaquePublishPayl
             val will =
                 if (rng.nextBoolean()) {
                     WillConfig.Enabled(
-                        TopicName.fromOrThrow(randomTopicName(rng)),
+                        TopicName.of(randomTopicName(rng)),
                         bytesToReadBuffer(randomAlnum(rng, 0, 16).encodeToByteArray()),
                         randomQos(rng),
                         rng.nextBoolean(),
@@ -92,7 +92,7 @@ internal fun randomValidV4Packet(rng: Random): ControlPacketV4<OpaquePublishPayl
         3 -> {
             val qos = randomQos(rng)
             PublishMessageV4.ofRaw(
-                topic = TopicName.fromOrThrow(randomTopicName(rng)),
+                topic = TopicName.of(randomTopicName(rng)),
                 qos = qos,
                 payload = bytesToReadBuffer(randomAlnum(rng, 0, 32).encodeToByteArray()),
                 dup = qos != QualityOfService.AT_MOST_ONCE && rng.nextBoolean(),
@@ -148,7 +148,7 @@ internal fun assertV4PacketsEqual(
     when {
         expected is PublishMessageV4<*> && actual is PublishMessageV4<*> -> {
             assertEquals(expected.header, actual.header)
-            assertEquals(expected.topicName, actual.topicName)
+            assertEquals(expected.topic, actual.topic)
             assertEquals(expected.packetId, actual.packetId)
             assertEquals(
                 (expected.payload as OpaquePublishPayload).asUtf8String(),

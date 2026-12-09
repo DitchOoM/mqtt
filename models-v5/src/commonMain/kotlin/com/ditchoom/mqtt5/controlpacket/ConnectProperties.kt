@@ -157,7 +157,7 @@ data class ConnectWillProperties(
             val payloadFormatIndicator = p.single<PayloadFormatIndicator>()?.isUtf8 ?: false
             val messageExpiryIntervalSeconds = p.single<MessageExpiryInterval>()?.seconds?.toLong()
             val contentType = p.single<ContentType>()?.value
-            val responseTopic = p.single<ResponseTopic>()?.let { TopicName.fromOrThrow(it.value) }
+            val responseTopic = p.single<ResponseTopic>()?.let { TopicName.of(it.value) }
             val correlationData = p.single<CorrelationData>()?.value?.asReadBuffer()
             val userProperty = p.list<UserProperty>().map { it.key to it.value }
             p.rejectUnknown()

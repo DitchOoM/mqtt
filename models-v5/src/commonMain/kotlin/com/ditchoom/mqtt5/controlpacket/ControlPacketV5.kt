@@ -47,6 +47,7 @@ import com.ditchoom.mqtt.controlpacket.PublishMessage
 import com.ditchoom.mqtt.controlpacket.QualityOfService
 import com.ditchoom.mqtt.controlpacket.TopicFilter
 import com.ditchoom.mqtt.controlpacket.TopicName
+import com.ditchoom.mqtt.controlpacket.TopicNameCodec
 import com.ditchoom.mqtt.controlpacket.WillConfig
 import com.ditchoom.mqtt.controlpacket.format.ReasonCode
 import com.ditchoom.mqtt.controlpacket.format.ReasonCode.ADMINISTRATIVE_ACTION
@@ -296,7 +297,7 @@ sealed interface ControlPacketV5<out P : Payload> : com.ditchoom.mqtt.controlpac
                     payload != null
                 ) {
                     WillConfig.Enabled(
-                        TopicName.fromOrThrow(willTopicString),
+                        TopicName.of(willTopicString),
                         payload.handle.asReadBuffer(),
                         QualityOfService.fromBooleans(connectFlags.willQosBit2, connectFlags.willQosBit1),
                         connectFlags.willRetain,
@@ -454,7 +455,7 @@ sealed interface ControlPacketV5<out P : Payload> : com.ditchoom.mqtt.controlpac
     @ProtocolMessage
     data class Publish<P : Payload>(
         val header: MqttFixedHeader,
-        @LengthPrefixed val topicName: String,
+        @LengthPrefixed @UseCodec(TopicNameCodec::class) override val topic: TopicName,
         @When("header.publishHasPacketIdentifier") val packetId: UShort? = null,
         @LengthPrefixed @UseCodec(MqttRemainingLengthCodec::class) val properties: List<MqttProperty> = emptyList(),
         @RemainingBytes val payload: P,
@@ -474,7 +475,6 @@ sealed interface ControlPacketV5<out P : Payload> : com.ditchoom.mqtt.controlpac
         override val flags: Byte get() = (header.raw.toInt() and 0x0F).toByte()
 
         // ── PublishMessage typed accessors (derived from `header`) ──
-        override val topic: TopicName get() = TopicName.fromOrThrow(topicName)
         override val qualityOfService: QualityOfService
             get() =
                 QualityOfService.fromBooleans(
@@ -568,7 +568,7 @@ sealed interface ControlPacketV5<out P : Payload> : com.ditchoom.mqtt.controlpac
                     )
                 return Publish(
                     header = header,
-                    topicName = topic.toString(),
+                    topic = topic,
                     packetId = pid,
                     properties = properties.props,
                     payload = opaque,
@@ -1095,7 +1095,7 @@ sealed interface ControlPacketV5<out P : Payload> : com.ditchoom.mqtt.controlpac
         constructor(
             topic: String,
             userProperty: List<Pair<String, String>> = emptyList(),
-        ) : this(setOf(TopicFilter.fromOrThrow(topic)), userProperty)
+        ) : this(setOf(TopicFilter.of(topic)), userProperty)
 
         init {
             // §3.10.1: reserved low-nibble bits MUST be 0010.
@@ -1115,7 +1115,7 @@ sealed interface ControlPacketV5<out P : Payload> : com.ditchoom.mqtt.controlpac
         override val packetIdentifier: Int get() = packetId.toInt()
 
         override val topics: Set<TopicFilter>
-            get() = topicEntries.mapTo(linkedSetOf()) { TopicFilter.fromOrThrow(it.topicFilter) }
+            get() = topicEntries.mapTo(linkedSetOf()) { TopicFilter.of(it.topicFilter) }
 
         override fun copyWithNewPacketIdentifier(packetIdentifier: Int): IUnsubscribeRequest = copy(packetId = packetIdentifier.toUShort())
     }
@@ -1379,7 +1379,7 @@ internal fun fromSubscriptionEntry(entry: SubscriptionV5Entry): Subscription {
     val rap = (opts shr 3) and 0x1 == 1
     val nl = (opts shr 2) and 0x1 == 1
     val qos = QualityOfService.fromBooleans((opts shr 1) and 0x1 == 1, opts and 0x1 == 1)
-    return Subscription(TopicFilter.fromOrThrow(entry.topicFilter), qos, nl, rap, retainHandling)
+    return Subscription(TopicFilter.of(entry.topicFilter), qos, nl, rap, retainHandling)
 }
 
 internal fun decodeSubAckReasonCode(byte: UByte): ReasonCode =

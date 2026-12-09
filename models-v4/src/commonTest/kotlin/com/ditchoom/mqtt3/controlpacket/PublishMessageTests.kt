@@ -29,7 +29,9 @@ class PublishMessageTests {
     ): PublishMessageV4<OpaquePublishPayload> =
         PublishMessageV4(
             header = MqttFixedHeader(makePublishHeaderByteV4(dup, qos, retain)),
-            topicName = topic,
+            topic =
+                com.ditchoom.mqtt.controlpacket.TopicName
+                    .of(topic),
             packetId = if (packetId == com.ditchoom.mqtt.controlpacket.NO_PACKET_ID) null else packetId.toUShort(),
             payload = opaquePublishPayloadOf(payloadString),
         )

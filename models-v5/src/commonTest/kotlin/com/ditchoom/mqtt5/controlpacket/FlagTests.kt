@@ -32,7 +32,7 @@ class FlagTests {
 
     @Test
     fun controlPacketFlagsMatchSpecForPUBLISH_dup_false_Qos_AtMostOnce_Retain_false() {
-        val detailed = ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("t"))
+        val detailed = ControlPacketV5.Publish.ofRaw(topic = TopicName.of("t"))
         assertEquals(detailed.controlPacketValue, 0x03, "invalid byte controlPacketValue")
         assertEquals(detailed.flags, 0b0, controlPacketSpectMatchError)
     }
@@ -42,7 +42,7 @@ class FlagTests {
         val expected = 0b1000.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_MOST_ONCE,
                 dup = true,
                 retain = false,
@@ -56,7 +56,7 @@ class FlagTests {
         val expected = 0b1.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_MOST_ONCE,
                 dup = false,
                 retain = true,
@@ -70,7 +70,7 @@ class FlagTests {
         val expected = 0b1001.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_MOST_ONCE,
                 dup = true,
                 retain = true,
@@ -84,7 +84,7 @@ class FlagTests {
         val expected = 0b10.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_LEAST_ONCE,
                 dup = false,
                 retain = false,
@@ -125,7 +125,7 @@ class FlagTests {
         val expected = 0b1010.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_LEAST_ONCE,
                 dup = true,
                 retain = false,
@@ -140,7 +140,7 @@ class FlagTests {
         val expected = 0b11.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_LEAST_ONCE,
                 dup = false,
                 retain = true,
@@ -155,7 +155,7 @@ class FlagTests {
         val expected = 0b1011.toByte()
         val simple =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_LEAST_ONCE,
                 dup = true,
                 retain = true,
@@ -170,7 +170,7 @@ class FlagTests {
         val expected = 0b100.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = EXACTLY_ONCE,
                 dup = false,
                 retain = false,
@@ -185,7 +185,7 @@ class FlagTests {
         val expected = 0b1100.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = EXACTLY_ONCE,
                 dup = true,
                 retain = false,
@@ -200,7 +200,7 @@ class FlagTests {
         val expected = 0b101.toByte()
         val detailed =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = EXACTLY_ONCE,
                 dup = false,
                 retain = true,
@@ -215,7 +215,7 @@ class FlagTests {
         val expected = 0b1101.toByte()
         val simple =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = EXACTLY_ONCE,
                 dup = true,
                 retain = true,

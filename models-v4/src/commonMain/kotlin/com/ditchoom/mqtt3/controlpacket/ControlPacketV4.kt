@@ -48,6 +48,7 @@ import com.ditchoom.mqtt.controlpacket.QualityOfService.AT_MOST_ONCE
 import com.ditchoom.mqtt.controlpacket.QualityOfService.EXACTLY_ONCE
 import com.ditchoom.mqtt.controlpacket.TopicFilter
 import com.ditchoom.mqtt.controlpacket.TopicName
+import com.ditchoom.mqtt.controlpacket.TopicNameCodec
 import com.ditchoom.mqtt.controlpacket.WillConfig
 import com.ditchoom.mqtt.controlpacket.format.ReasonCode
 import com.ditchoom.mqtt.controlpacket.format.ReasonCode.GRANTED_QOS_0
@@ -68,7 +69,7 @@ data class SubscriptionEntry(
     @LengthPrefixed val filter: String,
     val qos: UByte,
 ) : ISubscription {
-    override val topicFilter: TopicFilter get() = TopicFilter.fromOrThrow(filter)
+    override val topicFilter: TopicFilter get() = TopicFilter.of(filter)
     override val maximumQos: QualityOfService
         get() =
             QualityOfService.fromBooleans(
@@ -325,7 +326,7 @@ data class ConnectionRequest(
                 payload != null
             ) {
                 WillConfig.Enabled(
-                    TopicName.fromOrThrow(willTopicString),
+                    TopicName.of(willTopicString),
                     payload.handle.asReadBuffer(),
                     QualityOfService.fromBooleans(
                         (connectFlags.willQos shr 1) and 1 == 1,
@@ -362,7 +363,7 @@ data class ConnectionRequest(
         get() =
             Payload(
                 clientId = clientId,
-                willTopic = willTopicString?.let { TopicName.fromOrThrow(it) },
+                willTopic = willTopicString?.let { TopicName.of(it) },
                 // Will payload bytes preserved verbatim via the OpaquePublishPayload
                 // wire carrier; the legacy `ReadBuffer?` accessor surfaces a view over
                 // those bytes without re-copying.
@@ -628,7 +629,7 @@ private fun wirePasswordBytes(source: String): OwnedBytesHandle {
 @ProtocolMessage
 data class PublishMessageV4<P : Payload>(
     val header: MqttFixedHeader,
-    @LengthPrefixed val topicName: String,
+    @LengthPrefixed @UseCodec(TopicNameCodec::class) override val topic: TopicName,
     @When("header.publishHasPacketIdentifier") val packetId: UShort? = null,
     @RemainingBytes val payload: P,
 ) : ControlPacketV4<P>,
@@ -646,7 +647,6 @@ data class PublishMessageV4<P : Payload>(
     override val direction: DirectionOfFlow get() = DirectionOfFlow.BIDIRECTIONAL
     override val flags: Byte get() = (header.raw.toInt() and 0x0F).toByte()
 
-    override val topic: TopicName get() = TopicName.fromOrThrow(topicName)
     override val qualityOfService: QualityOfService
         get() =
             QualityOfService.fromBooleans(
@@ -744,7 +744,7 @@ data class PublishMessageV4<P : Payload>(
                 )
             return PublishMessageV4(
                 header = header,
-                topicName = topic.toString(),
+                topic = topic,
                 packetId = pid,
                 payload = opaque,
             )
@@ -1008,7 +1008,7 @@ data class UnsubscribeRequest(
     }
 
     override val packetIdentifier: Int get() = packetId.toInt()
-    override val topics: Set<TopicFilter> get() = topicEntries.map { TopicFilter.fromOrThrow(it.filter) }.toSet()
+    override val topics: Set<TopicFilter> get() = topicEntries.map { TopicFilter.of(it.filter) }.toSet()
     override val controlPacketValue: Byte get() = IUnsubscribeRequest.controlPacketValue
     override val direction: DirectionOfFlow get() = DirectionOfFlow.CLIENT_TO_SERVER
     override val flags: Byte get() = 0b10
@@ -1145,7 +1145,7 @@ data class Subscription(
             }
             val subscriptions = mutableSetOf<ISubscription>()
             topics.forEachIndexed { index, topic ->
-                subscriptions += Subscription(TopicFilter.fromOrThrow(topic), qos[index])
+                subscriptions += Subscription(TopicFilter.of(topic), qos[index])
             }
             return subscriptions
         }

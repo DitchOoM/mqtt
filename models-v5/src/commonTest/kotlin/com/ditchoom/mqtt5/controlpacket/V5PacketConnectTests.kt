@@ -110,7 +110,7 @@ class V5PacketConnectTests {
                 clientId = "c",
                 will =
                     WillConfig.Enabled(
-                        topic = TopicName.fromOrThrow("will/topic"),
+                        topic = TopicName.of("will/topic"),
                         payload = payload,
                         qos = QualityOfService.AT_LEAST_ONCE,
                         retain = true,

@@ -94,6 +94,21 @@ final enum class com.ditchoom.mqtt.controlpacket/QualityOfService : kotlin/Enum<
     }
 }
 
+final enum class com.ditchoom.mqtt.controlpacket/TopicProblem : kotlin/Enum<com.ditchoom.mqtt.controlpacket/TopicProblem> { // com.ditchoom.mqtt.controlpacket/TopicProblem|null[0]
+    enum entry Empty // com.ditchoom.mqtt.controlpacket/TopicProblem.Empty|null[0]
+    enum entry IllFormedUtf8 // com.ditchoom.mqtt.controlpacket/TopicProblem.IllFormedUtf8|null[0]
+    enum entry MisplacedWildcard // com.ditchoom.mqtt.controlpacket/TopicProblem.MisplacedWildcard|null[0]
+    enum entry NullCharacter // com.ditchoom.mqtt.controlpacket/TopicProblem.NullCharacter|null[0]
+    enum entry TooLong // com.ditchoom.mqtt.controlpacket/TopicProblem.TooLong|null[0]
+    enum entry WildcardInName // com.ditchoom.mqtt.controlpacket/TopicProblem.WildcardInName|null[0]
+
+    final val entries // com.ditchoom.mqtt.controlpacket/TopicProblem.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.controlpacket/TopicProblem> // com.ditchoom.mqtt.controlpacket/TopicProblem.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.mqtt.controlpacket/TopicProblem // com.ditchoom.mqtt.controlpacket/TopicProblem.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.mqtt.controlpacket/TopicProblem> // com.ditchoom.mqtt.controlpacket/TopicProblem.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.mqtt.controlpacket/Type : kotlin/Enum<com.ditchoom.mqtt.controlpacket/Type> { // com.ditchoom.mqtt.controlpacket/Type|null[0]
     enum entry BINARY_DATA // com.ditchoom.mqtt.controlpacket/Type.BINARY_DATA|null[0]
     enum entry BYTE // com.ditchoom.mqtt.controlpacket/Type.BYTE|null[0]
@@ -459,27 +474,13 @@ sealed interface com.ditchoom.mqtt.controlpacket/PacketIdParse { // com.ditchoom
 }
 
 sealed interface com.ditchoom.mqtt.controlpacket/Topic { // com.ditchoom.mqtt.controlpacket/Topic|null[0]
-    abstract val root // com.ditchoom.mqtt.controlpacket/Topic.root|{}root[0]
-        abstract fun <get-root>(): com.ditchoom.mqtt.controlpacket/Level // com.ditchoom.mqtt.controlpacket/Topic.root.<get-root>|<get-root>(){}[0]
+    abstract val utf8Length // com.ditchoom.mqtt.controlpacket/Topic.utf8Length|{}utf8Length[0]
+        abstract fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.controlpacket/Topic.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
 
+    abstract fun startsWith(com.ditchoom.mqtt.controlpacket/Topic): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Topic.startsWith|startsWith(com.ditchoom.mqtt.controlpacket.Topic){}[0]
+    abstract fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.controlpacket/Topic.toCharSequence|toCharSequence(){}[0]
     abstract fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/Topic.toString|toString(){}[0]
-    open fun matches(com.ditchoom.mqtt.controlpacket/Topic): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Topic.matches|matches(com.ditchoom.mqtt.controlpacket.Topic){}[0]
-
-    final enum class Type : kotlin/Enum<com.ditchoom.mqtt.controlpacket/Topic.Type> { // com.ditchoom.mqtt.controlpacket/Topic.Type|null[0]
-        enum entry Filter // com.ditchoom.mqtt.controlpacket/Topic.Type.Filter|null[0]
-        enum entry Name // com.ditchoom.mqtt.controlpacket/Topic.Type.Name|null[0]
-
-        final val entries // com.ditchoom.mqtt.controlpacket/Topic.Type.entries|#static{}entries[0]
-            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.controlpacket/Topic.Type> // com.ditchoom.mqtt.controlpacket/Topic.Type.entries.<get-entries>|<get-entries>#static(){}[0]
-
-        final fun valueOf(kotlin/String): com.ditchoom.mqtt.controlpacket/Topic.Type // com.ditchoom.mqtt.controlpacket/Topic.Type.valueOf|valueOf#static(kotlin.String){}[0]
-        final fun values(): kotlin/Array<com.ditchoom.mqtt.controlpacket/Topic.Type> // com.ditchoom.mqtt.controlpacket/Topic.Type.values|values#static(){}[0]
-    }
-
-    final object Companion { // com.ditchoom.mqtt.controlpacket/Topic.Companion|null[0]
-        final fun fromOrNull(kotlin/String, com.ditchoom.mqtt.controlpacket/Topic.Type): com.ditchoom.mqtt.controlpacket/Topic? // com.ditchoom.mqtt.controlpacket/Topic.Companion.fromOrNull|fromOrNull(kotlin.String;com.ditchoom.mqtt.controlpacket.Topic.Type){}[0]
-        final fun fromOrThrow(kotlin/String, com.ditchoom.mqtt.controlpacket/Topic.Type): com.ditchoom.mqtt.controlpacket/Topic // com.ditchoom.mqtt.controlpacket/Topic.Companion.fromOrThrow|fromOrThrow(kotlin.String;com.ditchoom.mqtt.controlpacket.Topic.Type){}[0]
-    }
+    abstract fun writeUtf8To(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.controlpacket/Topic.writeUtf8To|writeUtf8To(com.ditchoom.buffer.WriteBuffer){}[0]
 }
 
 sealed interface com.ditchoom.mqtt.controlpacket/WillConfig { // com.ditchoom.mqtt.controlpacket/WillConfig|null[0]
@@ -536,6 +537,15 @@ final class com.ditchoom.mqtt.controlpacket/InvalidMqttUtf8StringMalformedPacket
     constructor <init>(kotlin/String, kotlin/Int, kotlin/String) // com.ditchoom.mqtt.controlpacket/InvalidMqttUtf8StringMalformedPacketException.<init>|<init>(kotlin.String;kotlin.Int;kotlin.String){}[0]
 }
 
+final class com.ditchoom.mqtt.controlpacket/InvalidTopic : com.ditchoom.outcome/Rejected { // com.ditchoom.mqtt.controlpacket/InvalidTopic|null[0]
+    constructor <init>(com.ditchoom.mqtt.controlpacket/TopicProblem) // com.ditchoom.mqtt.controlpacket/InvalidTopic.<init>|<init>(com.ditchoom.mqtt.controlpacket.TopicProblem){}[0]
+
+    final val problem // com.ditchoom.mqtt.controlpacket/InvalidTopic.problem|{}problem[0]
+        final fun <get-problem>(): com.ditchoom.mqtt.controlpacket/TopicProblem // com.ditchoom.mqtt.controlpacket/InvalidTopic.problem.<get-problem>|<get-problem>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/InvalidTopic.toString|toString(){}[0]
+}
+
 final class com.ditchoom.mqtt.controlpacket/OpaquePublishPayload : com.ditchoom.buffer.codec/Payload { // com.ditchoom.mqtt.controlpacket/OpaquePublishPayload|null[0]
     constructor <init>(com.ditchoom.buffer.codec/OwnedBytesHandle) // com.ditchoom.mqtt.controlpacket/OpaquePublishPayload.<init>|<init>(com.ditchoom.buffer.codec.OwnedBytesHandle){}[0]
 
@@ -553,31 +563,41 @@ final class com.ditchoom.mqtt.controlpacket/PacketIdsExhaustedException : kotlin
 }
 
 final class com.ditchoom.mqtt.controlpacket/TopicFilter : com.ditchoom.mqtt.controlpacket/Topic { // com.ditchoom.mqtt.controlpacket/TopicFilter|null[0]
-    final val root // com.ditchoom.mqtt.controlpacket/TopicFilter.root|{}root[0]
-        final fun <get-root>(): com.ditchoom.mqtt.controlpacket/Level // com.ditchoom.mqtt.controlpacket/TopicFilter.root.<get-root>|<get-root>(){}[0]
+    final val utf8Length // com.ditchoom.mqtt.controlpacket/TopicFilter.utf8Length|{}utf8Length[0]
+        final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.controlpacket/TopicFilter.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicFilter.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.controlpacket/TopicFilter.hashCode|hashCode(){}[0]
+    final fun matches(com.ditchoom.mqtt.controlpacket/LentTopicName): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicFilter.matches|matches(com.ditchoom.mqtt.controlpacket.LentTopicName){}[0]
     final fun matches(com.ditchoom.mqtt.controlpacket/TopicName): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicFilter.matches|matches(com.ditchoom.mqtt.controlpacket.TopicName){}[0]
+    final fun startsWith(com.ditchoom.mqtt.controlpacket/Topic): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicFilter.startsWith|startsWith(com.ditchoom.mqtt.controlpacket.Topic){}[0]
+    final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.controlpacket/TopicFilter.toCharSequence|toCharSequence(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/TopicFilter.toString|toString(){}[0]
+    final fun writeUtf8To(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.controlpacket/TopicFilter.writeUtf8To|writeUtf8To(com.ditchoom.buffer.WriteBuffer){}[0]
 
     final object Companion { // com.ditchoom.mqtt.controlpacket/TopicFilter.Companion|null[0]
-        final fun fromOrNull(kotlin/String): com.ditchoom.mqtt.controlpacket/TopicFilter? // com.ditchoom.mqtt.controlpacket/TopicFilter.Companion.fromOrNull|fromOrNull(kotlin.String){}[0]
-        final fun fromOrThrow(kotlin/String): com.ditchoom.mqtt.controlpacket/TopicFilter // com.ditchoom.mqtt.controlpacket/TopicFilter.Companion.fromOrThrow|fromOrThrow(kotlin.String){}[0]
+        final fun of(kotlin/String): com.ditchoom.mqtt.controlpacket/TopicFilter // com.ditchoom.mqtt.controlpacket/TopicFilter.Companion.of|of(kotlin.String){}[0]
+        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.controlpacket/TopicFilter> // com.ditchoom.mqtt.controlpacket/TopicFilter.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.controlpacket/TopicFilter> // com.ditchoom.mqtt.controlpacket/TopicFilter.Companion.parse|parse(kotlin.String){}[0]
     }
 }
 
-final class com.ditchoom.mqtt.controlpacket/TopicName : com.ditchoom.mqtt.controlpacket/Topic { // com.ditchoom.mqtt.controlpacket/TopicName|null[0]
-    final val root // com.ditchoom.mqtt.controlpacket/TopicName.root|{}root[0]
-        final fun <get-root>(): com.ditchoom.mqtt.controlpacket/Level // com.ditchoom.mqtt.controlpacket/TopicName.root.<get-root>|<get-root>(){}[0]
+final class com.ditchoom.mqtt.controlpacket/TopicName : com.ditchoom.buffer.codec/Payload, com.ditchoom.mqtt.controlpacket/Topic { // com.ditchoom.mqtt.controlpacket/TopicName|null[0]
+    final val utf8Length // com.ditchoom.mqtt.controlpacket/TopicName.utf8Length|{}utf8Length[0]
+        final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.controlpacket/TopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicName.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.controlpacket/TopicName.hashCode|hashCode(){}[0]
+    final fun startsWith(com.ditchoom.mqtt.controlpacket/Topic): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicName.startsWith|startsWith(com.ditchoom.mqtt.controlpacket.Topic){}[0]
+    final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.controlpacket/TopicName.toCharSequence|toCharSequence(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/TopicName.toString|toString(){}[0]
+    final fun writeUtf8To(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.controlpacket/TopicName.writeUtf8To|writeUtf8To(com.ditchoom.buffer.WriteBuffer){}[0]
 
     final object Companion { // com.ditchoom.mqtt.controlpacket/TopicName.Companion|null[0]
-        final fun fromOrNull(kotlin/String): com.ditchoom.mqtt.controlpacket/TopicName? // com.ditchoom.mqtt.controlpacket/TopicName.Companion.fromOrNull|fromOrNull(kotlin.String){}[0]
-        final fun fromOrThrow(kotlin/String): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt.controlpacket/TopicName.Companion.fromOrThrow|fromOrThrow(kotlin.String){}[0]
+        final fun of(kotlin/String): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt.controlpacket/TopicName.Companion.of|of(kotlin.String){}[0]
+        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.controlpacket/TopicName> // com.ditchoom.mqtt.controlpacket/TopicName.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.controlpacket/TopicName> // com.ditchoom.mqtt.controlpacket/TopicName.Companion.parse|parse(kotlin.String){}[0]
+        final inline fun <#A2: kotlin/Any?> lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Function1<com.ditchoom.mqtt.controlpacket/TopicProblem, #A2>, kotlin/Function1<com.ditchoom.mqtt.controlpacket/LentTopicName, #A2>): #A2 // com.ditchoom.mqtt.controlpacket/TopicName.Companion.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Function1<com.ditchoom.mqtt.controlpacket.TopicProblem,0:0>;kotlin.Function1<com.ditchoom.mqtt.controlpacket.LentTopicName,0:0>){0§<kotlin.Any?>}[0]
     }
 }
 
@@ -636,6 +656,23 @@ final class com.ditchoom.mqtt/MissingCodecException : com.ditchoom.mqtt/MqttExce
 
     final val topicName // com.ditchoom.mqtt/MissingCodecException.topicName|{}topicName[0]
         final fun <get-topicName>(): kotlin/String // com.ditchoom.mqtt/MissingCodecException.topicName.<get-topicName>|<get-topicName>(){}[0]
+}
+
+final value class com.ditchoom.mqtt.controlpacket/LentTopicName { // com.ditchoom.mqtt.controlpacket/LentTopicName|null[0]
+    constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.controlpacket/LentTopicName.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+    final val utf8Length // com.ditchoom.mqtt.controlpacket/LentTopicName.utf8Length|{}utf8Length[0]
+        final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.controlpacket/LentTopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
+
+    final fun contentEquals(com.ditchoom.mqtt.controlpacket/TopicName): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/LentTopicName.contentEquals|contentEquals(com.ditchoom.mqtt.controlpacket.TopicName){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/LentTopicName.equals|equals(kotlin.Any?){}[0]
+    final fun hash(): kotlin/Int // com.ditchoom.mqtt.controlpacket/LentTopicName.hash|hash(){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.controlpacket/LentTopicName.hashCode|hashCode(){}[0]
+    final fun matches(com.ditchoom.mqtt.controlpacket/TopicFilter): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/LentTopicName.matches|matches(com.ditchoom.mqtt.controlpacket.TopicFilter){}[0]
+    final fun owned(): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt.controlpacket/LentTopicName.owned|owned(){}[0]
+    final fun startsWith(com.ditchoom.mqtt.controlpacket/Topic): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/LentTopicName.startsWith|startsWith(com.ditchoom.mqtt.controlpacket.Topic){}[0]
+    final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.controlpacket/LentTopicName.toCharSequence|toCharSequence(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/LentTopicName.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.mqtt.controlpacket/MqttFixedHeader { // com.ditchoom.mqtt.controlpacket/MqttFixedHeader|null[0]
@@ -702,64 +739,6 @@ open class com.ditchoom.mqtt/ProtocolError : com.ditchoom.mqtt/MqttException { /
     constructor <init>(kotlin/String) // com.ditchoom.mqtt/ProtocolError.<init>|<init>(kotlin.String){}[0]
 }
 
-sealed class com.ditchoom.mqtt.controlpacket/Level { // com.ditchoom.mqtt.controlpacket/Level|null[0]
-    abstract val value // com.ditchoom.mqtt.controlpacket/Level.value|{}value[0]
-        abstract fun <get-value>(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.value.<get-value>|<get-value>(){}[0]
-    open val nextLevel // com.ditchoom.mqtt.controlpacket/Level.nextLevel|{}nextLevel[0]
-        open fun <get-nextLevel>(): com.ditchoom.mqtt.controlpacket/Level? // com.ditchoom.mqtt.controlpacket/Level.nextLevel.<get-nextLevel>|<get-nextLevel>(){}[0]
-
-    final var isPostfixedWithSlash // com.ditchoom.mqtt.controlpacket/Level.isPostfixedWithSlash|{}isPostfixedWithSlash[0]
-        final fun <get-isPostfixedWithSlash>(): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.isPostfixedWithSlash.<get-isPostfixedWithSlash>|<get-isPostfixedWithSlash>(){}[0]
-        final fun <set-isPostfixedWithSlash>(kotlin/Boolean) // com.ditchoom.mqtt.controlpacket/Level.isPostfixedWithSlash.<set-isPostfixedWithSlash>|<set-isPostfixedWithSlash>(kotlin.Boolean){}[0]
-    final var isPrefixedWithSlash // com.ditchoom.mqtt.controlpacket/Level.isPrefixedWithSlash|{}isPrefixedWithSlash[0]
-        final fun <get-isPrefixedWithSlash>(): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.isPrefixedWithSlash.<get-isPrefixedWithSlash>|<get-isPrefixedWithSlash>(){}[0]
-        final fun <set-isPrefixedWithSlash>(kotlin/Boolean) // com.ditchoom.mqtt.controlpacket/Level.isPrefixedWithSlash.<set-isPrefixedWithSlash>|<set-isPrefixedWithSlash>(kotlin.Boolean){}[0]
-
-    abstract fun matches(com.ditchoom.mqtt.controlpacket/Level): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.matches|matches(com.ditchoom.mqtt.controlpacket.Level){}[0]
-    final fun stringValue(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.stringValue|stringValue(){}[0]
-
-    final class SingleLevelWildcard : com.ditchoom.mqtt.controlpacket/Level { // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard|null[0]
-        constructor <init>(com.ditchoom.mqtt.controlpacket/Level? = ...) // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.<init>|<init>(com.ditchoom.mqtt.controlpacket.Level?){}[0]
-
-        final val nextLevel // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.nextLevel|{}nextLevel[0]
-            final fun <get-nextLevel>(): com.ditchoom.mqtt.controlpacket/Level? // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.nextLevel.<get-nextLevel>|<get-nextLevel>(){}[0]
-        final val value // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.value|{}value[0]
-            final fun <get-value>(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.value.<get-value>|<get-value>(){}[0]
-
-        final fun component1(): com.ditchoom.mqtt.controlpacket/Level? // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.component1|component1(){}[0]
-        final fun copy(com.ditchoom.mqtt.controlpacket/Level? = ...): com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.copy|copy(com.ditchoom.mqtt.controlpacket.Level?){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.hashCode|hashCode(){}[0]
-        final fun matches(com.ditchoom.mqtt.controlpacket/Level): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.matches|matches(com.ditchoom.mqtt.controlpacket.Level){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.SingleLevelWildcard.toString|toString(){}[0]
-    }
-
-    final class StringLevel : com.ditchoom.mqtt.controlpacket/Level { // com.ditchoom.mqtt.controlpacket/Level.StringLevel|null[0]
-        constructor <init>(kotlin/String, com.ditchoom.mqtt.controlpacket/Level?) // com.ditchoom.mqtt.controlpacket/Level.StringLevel.<init>|<init>(kotlin.String;com.ditchoom.mqtt.controlpacket.Level?){}[0]
-
-        final val nextLevel // com.ditchoom.mqtt.controlpacket/Level.StringLevel.nextLevel|{}nextLevel[0]
-            final fun <get-nextLevel>(): com.ditchoom.mqtt.controlpacket/Level? // com.ditchoom.mqtt.controlpacket/Level.StringLevel.nextLevel.<get-nextLevel>|<get-nextLevel>(){}[0]
-        final val value // com.ditchoom.mqtt.controlpacket/Level.StringLevel.value|{}value[0]
-            final fun <get-value>(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.StringLevel.value.<get-value>|<get-value>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.StringLevel.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.mqtt.controlpacket/Level? // com.ditchoom.mqtt.controlpacket/Level.StringLevel.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.mqtt.controlpacket/Level? = ...): com.ditchoom.mqtt.controlpacket/Level.StringLevel // com.ditchoom.mqtt.controlpacket/Level.StringLevel.copy|copy(kotlin.String;com.ditchoom.mqtt.controlpacket.Level?){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.StringLevel.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.controlpacket/Level.StringLevel.hashCode|hashCode(){}[0]
-        final fun matches(com.ditchoom.mqtt.controlpacket/Level): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.StringLevel.matches|matches(com.ditchoom.mqtt.controlpacket.Level){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.StringLevel.toString|toString(){}[0]
-    }
-
-    final object MultiLevelWildcard : com.ditchoom.mqtt.controlpacket/Level { // com.ditchoom.mqtt.controlpacket/Level.MultiLevelWildcard|null[0]
-        final val value // com.ditchoom.mqtt.controlpacket/Level.MultiLevelWildcard.value|{}value[0]
-            final fun <get-value>(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.MultiLevelWildcard.value.<get-value>|<get-value>(){}[0]
-
-        final fun matches(com.ditchoom.mqtt.controlpacket/Level): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/Level.MultiLevelWildcard.matches|matches(com.ditchoom.mqtt.controlpacket.Level){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.controlpacket/Level.MultiLevelWildcard.toString|toString(){}[0]
-    }
-}
-
 final object com.ditchoom.mqtt.controlpacket/MqttFixedHeaderCodec : com.ditchoom.buffer.codec/Codec<com.ditchoom.mqtt.controlpacket/MqttFixedHeader> { // com.ditchoom.mqtt.controlpacket/MqttFixedHeaderCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.mqtt.controlpacket/MqttFixedHeader // com.ditchoom.mqtt.controlpacket/MqttFixedHeaderCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.controlpacket/MqttFixedHeader, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.mqtt.controlpacket/MqttFixedHeaderCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.controlpacket.MqttFixedHeader;com.ditchoom.buffer.codec.EncodeContext){}[0]
@@ -783,6 +762,26 @@ final object com.ditchoom.mqtt.controlpacket/OpaquePublishPayloadCodec : com.dit
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.controlpacket/OpaquePublishPayload, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.mqtt.controlpacket/OpaquePublishPayloadCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.controlpacket.OpaquePublishPayload;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.mqtt.controlpacket/OpaquePublishPayloadCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
     final fun wireSize(com.ditchoom.mqtt.controlpacket/OpaquePublishPayload, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.mqtt.controlpacket/OpaquePublishPayloadCodec.wireSize|wireSize(com.ditchoom.mqtt.controlpacket.OpaquePublishPayload;com.ditchoom.buffer.codec.EncodeContext){}[0]
+}
+
+final object com.ditchoom.mqtt.controlpacket/TopicBytes { // com.ditchoom.mqtt.controlpacket/TopicBytes|null[0]
+    final const val MAX_BYTES // com.ditchoom.mqtt.controlpacket/TopicBytes.MAX_BYTES|{}MAX_BYTES[0]
+        final fun <get-MAX_BYTES>(): kotlin/Int // com.ditchoom.mqtt.controlpacket/TopicBytes.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
+
+    final fun ascii(kotlin/Long): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicBytes.ascii|ascii(kotlin.Long){}[0]
+    final fun hash(kotlin/Long): kotlin/Int // com.ditchoom.mqtt.controlpacket/TopicBytes.hash|hash(kotlin.Long){}[0]
+    final fun hashOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.mqtt.controlpacket/TopicBytes.hashOf|hashOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun isValid(kotlin/Long): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicBytes.isValid|isValid(kotlin.Long){}[0]
+    final fun matches(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicBytes.matches|matches(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun problem(kotlin/Long): com.ditchoom.mqtt.controlpacket/TopicProblem // com.ditchoom.mqtt.controlpacket/TopicBytes.problem|problem(kotlin.Long){}[0]
+    final fun scan(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Boolean): kotlin/Long // com.ditchoom.mqtt.controlpacket/TopicBytes.scan|scan(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Boolean){}[0]
+    final fun startsWith(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.controlpacket/TopicBytes.startsWith|startsWith(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+}
+
+final object com.ditchoom.mqtt.controlpacket/TopicNameCodec : com.ditchoom.buffer.codec/Codec<com.ditchoom.mqtt.controlpacket/TopicName> { // com.ditchoom.mqtt.controlpacket/TopicNameCodec|null[0]
+    final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt.controlpacket/TopicNameCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
+    final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.controlpacket/TopicName, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.mqtt.controlpacket/TopicNameCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.controlpacket.TopicName;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    final fun wireSize(com.ditchoom.mqtt.controlpacket/TopicName, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.mqtt.controlpacket/TopicNameCodec.wireSize|wireSize(com.ditchoom.mqtt.controlpacket.TopicName;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
 final object com.ditchoom.mqtt.controlpacket/VariableByteIntegerCodec : com.ditchoom.buffer.codec/Codec<kotlin/UInt> { // com.ditchoom.mqtt.controlpacket/VariableByteIntegerCodec|null[0]

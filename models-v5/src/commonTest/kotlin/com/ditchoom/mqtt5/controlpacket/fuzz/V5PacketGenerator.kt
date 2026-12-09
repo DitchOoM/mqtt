@@ -94,7 +94,7 @@ internal fun randomValidV5Packet(rng: Random): ControlPacketV5<OpaquePublishPayl
             val will =
                 if (rng.nextBoolean()) {
                     WillConfig.Enabled(
-                        TopicName.fromOrThrow(randomTopicName(rng)),
+                        TopicName.of(randomTopicName(rng)),
                         bytesToReadBuffer(randomAlnum(rng, 0, 16).encodeToByteArray()),
                         randomQos(rng),
                         rng.nextBoolean(),
@@ -129,7 +129,7 @@ internal fun randomValidV5Packet(rng: Random): ControlPacketV5<OpaquePublishPayl
         3 -> {
             val qos = randomQos(rng)
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow(randomTopicName(rng)),
+                topic = TopicName.of(randomTopicName(rng)),
                 qos = qos,
                 payload = bytesToReadBuffer(randomAlnum(rng, 0, 32).encodeToByteArray()),
                 dup = qos != QualityOfService.AT_MOST_ONCE && rng.nextBoolean(),
@@ -277,7 +277,7 @@ internal fun assertV5PacketsEqual(
     when {
         expected is ControlPacketV5.Publish<*> && actual is ControlPacketV5.Publish<*> -> {
             assertEquals(expected.header, actual.header)
-            assertEquals(expected.topicName, actual.topicName)
+            assertEquals(expected.topic, actual.topic)
             assertEquals(expected.packetId, actual.packetId)
             assertEquals(expected.properties, actual.properties)
             assertEquals(

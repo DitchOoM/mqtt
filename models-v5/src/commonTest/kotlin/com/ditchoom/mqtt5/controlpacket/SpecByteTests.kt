@@ -119,7 +119,7 @@ class SpecByteTests {
                     cleanStart = true,
                     userName = "u",
                     password = "x",
-                    will = WillConfig.Enabled(TopicName.fromOrThrow("w"), willPayload, AT_LEAST_ONCE, retain = false),
+                    will = WillConfig.Enabled(TopicName.of("w"), willPayload, AT_LEAST_ONCE, retain = false),
                 )
             }
         // flags = username(1) password(1) willRetain(0) willQos(01) willFlag(1) cleanStart(1) reserved(0)
@@ -251,7 +251,7 @@ class SpecByteTests {
 
     @Test
     fun publishQos0TopicANoPayloadExactBytes() {
-        val buf = packetBuffer { ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("a")) }
+        val buf = packetBuffer { ControlPacketV5.Publish.ofRaw(topic = TopicName.of("a")) }
         assertEquals(6, buf.remaining())
         assertEquals(0x30u, buf.readUnsignedByte()) // type=3, flags=0000
         assertEquals(0x04u, buf.readUnsignedByte()) // RL=4
@@ -265,7 +265,7 @@ class SpecByteTests {
     fun publishQos1TopicAPacketId1ExactBytes() {
         val buf =
             packetBuffer {
-                ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("a"), qos = AT_LEAST_ONCE, packetIdentifier = 1)
+                ControlPacketV5.Publish.ofRaw(topic = TopicName.of("a"), qos = AT_LEAST_ONCE, packetIdentifier = 1)
             }
         assertEquals(8, buf.remaining())
         assertEquals(0x32u, buf.readUnsignedByte()) // type=3, flags=0010 (QoS 1)
@@ -282,7 +282,7 @@ class SpecByteTests {
     fun publishQos2TopicAPacketId1ExactBytes() {
         val buf =
             packetBuffer {
-                ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("a"), qos = EXACTLY_ONCE, packetIdentifier = 1)
+                ControlPacketV5.Publish.ofRaw(topic = TopicName.of("a"), qos = EXACTLY_ONCE, packetIdentifier = 1)
             }
         assertEquals(8, buf.remaining())
         assertEquals(0x34u, buf.readUnsignedByte()) // type=3, flags=0100 (QoS 2)
@@ -336,7 +336,7 @@ class SpecByteTests {
         val buf =
             packetBuffer {
                 ControlPacketV5.Publish.ofRaw(
-                    topic = TopicName.fromOrThrow("a"),
+                    topic = TopicName.of("a"),
                     qos = AT_LEAST_ONCE,
                     packetIdentifier = 1,
                     dup = true,
@@ -361,7 +361,7 @@ class SpecByteTests {
         val buf =
             packetBuffer {
                 ControlPacketV5.Publish.ofRaw(
-                    topic = TopicName.fromOrThrow("a"),
+                    topic = TopicName.of("a"),
                     properties = PublishProperties(contentType = "json"),
                 )
             }
@@ -385,7 +385,7 @@ class SpecByteTests {
     fun publishMaxPacketIdExactBytes() {
         val buf =
             packetBuffer {
-                ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("a"), qos = AT_LEAST_ONCE, packetIdentifier = 0xFFFF)
+                ControlPacketV5.Publish.ofRaw(topic = TopicName.of("a"), qos = AT_LEAST_ONCE, packetIdentifier = 0xFFFF)
             }
         assertEquals(8, buf.remaining())
         assertEquals(0x32u, buf.readUnsignedByte()) // type=3, QoS 1
@@ -597,7 +597,7 @@ class SpecByteTests {
             packetBuffer {
                 UnsubscribeRequest(
                     packetIdentifier = 10.toUShort(),
-                    topics = setOf(TopicFilter.fromOrThrow("a/b"), TopicFilter.fromOrThrow("c/d")),
+                    topics = setOf(TopicFilter.of("a/b"), TopicFilter.of("c/d")),
                 )
             }
         assertEquals(15, buf.remaining())

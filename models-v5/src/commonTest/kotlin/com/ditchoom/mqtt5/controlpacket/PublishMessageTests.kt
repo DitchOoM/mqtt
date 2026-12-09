@@ -37,7 +37,7 @@ class PublishMessageTests {
     fun serialize() {
         val expected =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("a"),
+                topic = TopicName.of("a"),
                 qos = QualityOfService.AT_LEAST_ONCE,
                 packetIdentifier = 1,
             )
@@ -76,7 +76,7 @@ class PublishMessageTests {
 
     @Test
     fun payloadFormatIndicatorDefault() {
-        val expected = ControlPacketV5.Publish.ofRaw(topic = TopicName.fromOrThrow("t"))
+        val expected = ControlPacketV5.Publish.ofRaw(topic = TopicName.of("t"))
         val buffer = BufferFactory.Default.allocate(expected.packetSize())
         expected.serialize(buffer)
         buffer.resetForRead()
@@ -97,7 +97,7 @@ class PublishMessageTests {
     fun payloadFormatIndicatorTrue() {
         val expected =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(payloadFormatIndicator = true),
             )
         val buffer = BufferFactory.Default.allocate(expected.packetSize())
@@ -125,7 +125,7 @@ class PublishMessageTests {
     fun payloadFormatIndicatorFalse() {
         val expected =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(payloadFormatIndicator = false),
             )
         val buffer = BufferFactory.Default.allocate(expected.packetSize())
@@ -166,7 +166,7 @@ class PublishMessageTests {
     fun messageExpiryInterval() {
         val msg =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(messageExpiryInterval = 2),
             )
         val buffer = BufferFactory.Default.allocate(msg.packetSize())
@@ -210,7 +210,7 @@ class PublishMessageTests {
     fun topicAlias() {
         val expected =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(topicAlias = 2),
             )
         val buffer = BufferFactory.Default.allocate(expected.packetSize())
@@ -238,7 +238,7 @@ class PublishMessageTests {
         }
         assertFails {
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(topicAlias = 0),
             )
         }
@@ -264,8 +264,8 @@ class PublishMessageTests {
     fun responseTopic() {
         val actual =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
-                properties = PublishProperties(responseTopic = TopicName.fromOrThrow("t/as")),
+                topic = TopicName.of("t"),
+                properties = PublishProperties(responseTopic = TopicName.of("t/as")),
             )
         val buffer = BufferFactory.Default.allocate(actual.packetSize())
         actual.serialize(buffer)
@@ -319,7 +319,7 @@ class PublishMessageTests {
         yoyoBuffer.position(0)
         val actual =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(correlationData = yoyoBuffer),
             )
         val buffer = BufferFactory.Default.allocate(actual.packetSize())
@@ -378,7 +378,7 @@ class PublishMessageTests {
 
         val request =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = props,
             )
         val buffer = BufferFactory.Default.allocate(100)
@@ -396,7 +396,7 @@ class PublishMessageTests {
     fun subscriptionIdentifier() {
         val actual =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(subscriptionIdentifier = setOf(2L)),
             )
         val buffer = BufferFactory.Default.allocate(actual.packetSize())
@@ -425,7 +425,7 @@ class PublishMessageTests {
     fun contentType() {
         val actual =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 properties = PublishProperties(contentType = "t/as"),
             )
         val buffer = BufferFactory.Default.allocate(actual.packetSize())

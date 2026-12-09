@@ -1,0 +1,103 @@
+package com.ditchoom.mqtt.controlpacket
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.MqttFrames
+import com.ditchoom.mqtt.core.PacketId
+import com.ditchoom.mqtt.core.ProtocolVersion
+import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.v5.Mqtt5Publish
+import com.ditchoom.mqtt.v5.PublishProperties
+import java.lang.management.ManagementFactory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * Decode, validate and route a received PUBLISH on the lent topic allocates nothing. Each gate is the least of 8 rounds
+ * of 10,000 messages, so a one-off JIT compile request charged to the thread cannot fail it; a per-message allocation
+ * can. Run under C2 by `jvmTest` and under C1 only by `jvmTestC1`.
+ */
+class TopicAllocationGateTest {
+    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    private var sink = 0L
+
+    private val exact = Array(100) { TopicName.of("sensors/room$it/temperature") }
+    private val wildcards =
+        Array(20) { TopicFilter.of(if (it % 2 == 0) "alerts/zone$it/#" else "metrics/+/host$it/cpu") }
+
+    // 3 hit an exact subscription, 1 a wildcard, 1 nothing; the loop rotates through them
+    private val frames: Array<ReadBuffer> =
+        arrayOf(
+            "sensors/room7/temperature",
+            "sensors/room93/temperature",
+            "sensors/room50/temperature",
+            "alerts/zone4/fire/floor2",
+            "unrouted/é/日本",
+        ).map { frame(it) }.toTypedArray()
+
+    private fun frame(topic: String): ReadBuffer {
+        val payload = BufferFactory.Default.allocate(64)
+        payload.fill(7)
+        payload.resetForRead()
+        val delivery = Delivery.atLeastOnce(PacketId.of(5))
+        val size = Mqtt5Publish.wireSize(delivery, topic, PublishProperties.None, 64)
+        val out = BufferFactory.Default.allocate(size)
+        Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, topic, PublishProperties.None, payload)
+        out.resetForRead()
+        return out
+    }
+
+    private fun route(lent: LentTopicName): Int {
+        var hits = 0
+        val hash = lent.hash()
+        for (name in exact) if (name.hash == hash && lent.contentEquals(name)) hits++
+        for (filter in wildcards) if (filter.matches(lent)) hits++
+        return hits
+    }
+
+    private inline fun gate(
+        name: String,
+        op: (Int) -> Unit,
+    ) {
+        repeat(20_000) { op(it) }
+        var least = Long.MAX_VALUE
+        repeat(8) {
+            val before = threads.getCurrentThreadAllocatedBytes()
+            for (i in 0 until 10_000) op(i)
+            val after = threads.getCurrentThreadAllocatedBytes()
+            least = minOf(least, after - before)
+        }
+        println("ALLOC $name: least of 8 x 10000 = $least B")
+        assertEquals(0L, least, "$name allocated $least B per 10,000 messages")
+    }
+
+    @Test
+    fun decodeValidateAndRouteALentTopicAllocatesNothing() {
+        gate("PUBLISH QoS1: decode + validate + route over 100 exact + 20 wildcard") { i ->
+            val input = frames[i % frames.size]
+            val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { fail() })
+            val head = Mqtt5Publish.head(input, frame)
+            sink +=
+                head.withTopic(input) { topic ->
+                    TopicName.lend(topic, topic.position(), topic.remaining(), { fail("refused: $it") }) { route(it) }
+                }
+        }
+        assertTrue(sink > 0)
+    }
+
+    @Test
+    fun theRoutingAnswersAreWhatTheSubscriptionsSay() {
+        val answers =
+            frames.map { input ->
+                val frame = MqttFrames.peek(input, ProtocolVersion.V5, 1 shl 20).fold({ it }, { fail() })
+                Mqtt5Publish.head(input, frame).withTopic(input) { topic ->
+                    TopicName.lend(topic, topic.position(), topic.remaining(), { fail("refused: $it") }) { route(it) }
+                }
+            }
+        assertEquals(listOf(1, 1, 1, 1, 0), answers)
+    }
+}

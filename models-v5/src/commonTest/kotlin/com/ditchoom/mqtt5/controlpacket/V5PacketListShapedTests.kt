@@ -75,9 +75,9 @@ class V5PacketListShapedTests {
                 packetIdentifier = 5,
                 topics =
                     listOf(
-                        TopicFilter.fromOrThrow("topic1"),
-                        TopicFilter.fromOrThrow("topic2"),
-                        TopicFilter.fromOrThrow("topic3"),
+                        TopicFilter.of("topic1"),
+                        TopicFilter.of("topic2"),
+                        TopicFilter.of("topic3"),
                     ),
                 qos =
                     listOf(
@@ -224,7 +224,7 @@ class V5PacketListShapedTests {
         assertEquals(0xA2.toByte(), buf.readByte())
         buf.position(0)
         val decoded = decodeV5(buf) as UnsubscribeRequest
-        assertEquals(setOf(TopicFilter.fromOrThrow("a/b")), decoded.topics)
+        assertEquals(setOf(TopicFilter.of("a/b")), decoded.topics)
     }
 
     @Test
@@ -232,7 +232,7 @@ class V5PacketListShapedTests {
         val pkt =
             UnsubscribeRequest(
                 packetIdentifier = 10.toUShort(),
-                topics = setOf(TopicFilter.fromOrThrow("a/b"), TopicFilter.fromOrThrow("c/d")),
+                topics = setOf(TopicFilter.of("a/b"), TopicFilter.of("c/d")),
                 userProperty = listOf("trace" to "abc"),
             )
         val buf = pkt.serialize()

@@ -17,7 +17,7 @@ like. There is no built-in string codec, so read the buffer directly:
 ```kotlin
 client.subscribe("t", OpaquePublishPayloadCodec, QualityOfService.AT_LEAST_ONCE).subAck.await()
 
-client.observe(TopicFilter.fromOrThrow("t"), OpaquePublishPayloadCodec).collect { (publish, payload) ->
+client.observe(TopicFilter.of("t"), OpaquePublishPayloadCodec).collect { (publish, payload) ->
     val text = payload.handle.asReadBuffer().let { it.readString(it.remaining(), Charset.UTF8) }
     println("Received on ${publish.topic}: $text")
 }
@@ -38,7 +38,7 @@ For a typed payload, supply a `Codec<P>` (where `P : Payload`) to the typed over
 client.publish(topic = "t", payload = myValue, payloadCodec = MyCodec, qos = QualityOfService.AT_LEAST_ONCE)
 
 // Observe decoded values:
-client.observe(TopicFilter.fromOrThrow("t"), MyCodec).collect { (publish, value) -> /* value: P */ }
+client.observe(TopicFilter.of("t"), MyCodec).collect { (publish, value) -> /* value: P */ }
 
 // Or handle them at subscribe time:
 client.subscribe("t", MyCodec, QualityOfService.AT_LEAST_ONCE) { publish, value -> /* value: P */ }

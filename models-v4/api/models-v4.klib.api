@@ -62,7 +62,7 @@ final class <#A: com.ditchoom.buffer.codec/Payload> com.ditchoom.mqtt3.controlpa
 }
 
 final class <#A: com.ditchoom.buffer.codec/Payload> com.ditchoom.mqtt3.controlpacket/PublishMessageV4 : com.ditchoom.mqtt.controlpacket/PublishMessage, com.ditchoom.mqtt3.controlpacket/ControlPacketV4<#A> { // com.ditchoom.mqtt3.controlpacket/PublishMessageV4|null[0]
-    constructor <init>(com.ditchoom.mqtt.controlpacket/MqttFixedHeader, kotlin/String, kotlin/UShort? = ..., #A) // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.<init>|<init>(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;kotlin.String;kotlin.UShort?;1:0){}[0]
+    constructor <init>(com.ditchoom.mqtt.controlpacket/MqttFixedHeader, com.ditchoom.mqtt.controlpacket/TopicName, kotlin/UShort? = ..., #A) // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.<init>|<init>(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;com.ditchoom.mqtt.controlpacket.TopicName;kotlin.UShort?;1:0){}[0]
 
     final val controlPacketValue // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.controlPacketValue|{}controlPacketValue[0]
         final fun <get-controlPacketValue>(): kotlin/Byte // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.controlPacketValue.<get-controlPacketValue>|<get-controlPacketValue>(){}[0]
@@ -86,14 +86,12 @@ final class <#A: com.ditchoom.buffer.codec/Payload> com.ditchoom.mqtt3.controlpa
         final fun <get-retain>(): kotlin/Boolean // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.retain.<get-retain>|<get-retain>(){}[0]
     final val topic // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.topic|{}topic[0]
         final fun <get-topic>(): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.topic.<get-topic>|<get-topic>(){}[0]
-    final val topicName // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.topicName|{}topicName[0]
-        final fun <get-topicName>(): kotlin/String // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.topicName.<get-topicName>|<get-topicName>(){}[0]
 
     final fun component1(): com.ditchoom.mqtt.controlpacket/MqttFixedHeader // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.component1|component1(){}[0]
-    final fun component2(): kotlin/String // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.component2|component2(){}[0]
+    final fun component2(): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.component2|component2(){}[0]
     final fun component3(): kotlin/UShort? // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.component3|component3(){}[0]
     final fun component4(): #A // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.component4|component4(){}[0]
-    final fun copy(com.ditchoom.mqtt.controlpacket/MqttFixedHeader = ..., kotlin/String = ..., kotlin/UShort? = ..., #A = ...): com.ditchoom.mqtt3.controlpacket/PublishMessageV4<#A> // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.copy|copy(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;kotlin.String;kotlin.UShort?;1:0){}[0]
+    final fun copy(com.ditchoom.mqtt.controlpacket/MqttFixedHeader = ..., com.ditchoom.mqtt.controlpacket/TopicName = ..., kotlin/UShort? = ..., #A = ...): com.ditchoom.mqtt3.controlpacket/PublishMessageV4<#A> // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.copy|copy(com.ditchoom.mqtt.controlpacket.MqttFixedHeader;com.ditchoom.mqtt.controlpacket.TopicName;kotlin.UShort?;1:0){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.equals|equals(kotlin.Any?){}[0]
     final fun expectedResponse(com.ditchoom.mqtt.controlpacket.format/ReasonCode, kotlin/String?, kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>>): com.ditchoom.mqtt.controlpacket/ControlPacket? // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.expectedResponse|expectedResponse(com.ditchoom.mqtt.controlpacket.format.ReasonCode;kotlin.String?;kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt3.controlpacket/PublishMessageV4.hashCode|hashCode(){}[0]
@@ -120,8 +118,8 @@ final class <#A: com.ditchoom.buffer.codec/Payload> com.ditchoom.mqtt3.controlpa
             final fun <get-header>(): com.ditchoom.mqtt.controlpacket/MqttFixedHeader // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.header.<get-header>|<get-header>(){}[0]
         final val packetId // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.packetId|{}packetId[0]
             final fun <get-packetId>(): kotlin/UShort? // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.packetId.<get-packetId>|<get-packetId>(){}[0]
-        final val topicName // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.topicName|{}topicName[0]
-            final fun <get-topicName>(): kotlin/String // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.topicName.<get-topicName>|<get-topicName>(){}[0]
+        final val topic // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.topic|{}topic[0]
+            final fun <get-topic>(): com.ditchoom.mqtt.controlpacket/TopicName // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.topic.<get-topic>|<get-topic>(){}[0]
 
         final fun complete(com.ditchoom.buffer.codec/Decoder<#A1>): com.ditchoom.mqtt3.controlpacket/PublishMessageV4<#A1> // com.ditchoom.mqtt3.controlpacket/PublishMessageV4Codec.Partial.complete|complete(com.ditchoom.buffer.codec.Decoder<1:0>){}[0]
     }

@@ -76,11 +76,16 @@ kotlin {
     applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.buffer)
+            api(libs.buffer)
             implementation(libs.buffer.codec)
+            api(libs.outcome)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+        }
+        // The allocation gate drives the real PUBLISH head from mqtt-v5 (the lent topic bytes the machine routes on).
+        jvmTest.dependencies {
+            implementation(project(":mqtt-v5"))
         }
     }
 }
@@ -155,3 +160,13 @@ tasks
             it.name.startsWith("dokkaGenerate") ||
             (it.name.startsWith("ksp") && it.name != "kspCommonMainKotlinMetadata")
     }.configureEach { dependsOn("kspCommonMainKotlinMetadata") }
+
+// The topic allocation gate must hold without C2 escape analysis too: the same JVM tests again under C1 only.
+// Run with ./gradlew :models-base:jvmTestC1
+val jvmTestC1 by tasks.registering(Test::class) {
+    val jvmTest = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = jvmTest.testClassesDirs
+    classpath = jvmTest.classpath
+    jvmArgs("-XX:TieredStopAtLevel=1")
+    filter { includeTestsMatching("*AllocationGate*") }
+}

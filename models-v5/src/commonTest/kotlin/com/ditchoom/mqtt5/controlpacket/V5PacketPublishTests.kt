@@ -51,12 +51,12 @@ class V5PacketPublishTests {
     fun qos0NoPacketIdRoundTrip() {
         val original =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t/a"),
+                topic = TopicName.of("t/a"),
                 qos = AT_MOST_ONCE,
                 payload = makePayload("hello"),
             )
         val decoded = roundTrip(original)
-        assertEquals(original.topicName, decoded.topicName)
+        assertEquals(original.topic, decoded.topic)
         assertEquals(AT_MOST_ONCE, decoded.qualityOfService)
         assertEquals(NO_PACKET_ID, decoded.packetIdentifier)
         assertNull(decoded.packetId)
@@ -69,7 +69,7 @@ class V5PacketPublishTests {
     fun qos1PacketIdRoundTrip() {
         val original =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t/a"),
+                topic = TopicName.of("t/a"),
                 qos = AT_LEAST_ONCE,
                 packetIdentifier = 42,
                 payload = makePayload("body"),
@@ -85,7 +85,7 @@ class V5PacketPublishTests {
     fun qos2PacketIdRoundTrip() {
         val original =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t/a"),
+                topic = TopicName.of("t/a"),
                 qos = EXACTLY_ONCE,
                 packetIdentifier = 0xFFFF,
                 payload = ReadBuffer.EMPTY_BUFFER,
@@ -99,7 +99,7 @@ class V5PacketPublishTests {
     fun dupAndRetainHeaderBitsRoundTrip() {
         val original =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t/a"),
+                topic = TopicName.of("t/a"),
                 qos = AT_LEAST_ONCE,
                 packetIdentifier = 1,
                 dup = true,
@@ -116,7 +116,7 @@ class V5PacketPublishTests {
     fun emptyPropertyBagDecodesAsEmpty() {
         val original =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t/a"),
+                topic = TopicName.of("t/a"),
                 qos = AT_MOST_ONCE,
                 payload = makePayload("p"),
                 properties = PublishProperties(),
@@ -130,7 +130,7 @@ class V5PacketPublishTests {
     fun nonEmptyPropertyBagRoundTrip() {
         val original =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t/a"),
+                topic = TopicName.of("t/a"),
                 qos = AT_LEAST_ONCE,
                 packetIdentifier = 7,
                 payload = makePayload("p"),
@@ -152,7 +152,7 @@ class V5PacketPublishTests {
         val invalid =
             ControlPacketV5.Publish<com.ditchoom.mqtt.controlpacket.OpaquePublishPayload>(
                 header = MqttFixedHeader(0x30u),
-                topicName = "t/a",
+                topic = TopicName.of("t/a"),
                 packetId = 1u, // QoS 0 with packet id — invalid per [MQTT-2.3.1-1]
                 properties = emptyList(),
                 payload = opaquePublishPayloadOf(""),
@@ -166,7 +166,7 @@ class V5PacketPublishTests {
         val invalid =
             ControlPacketV5.Publish<com.ditchoom.mqtt.controlpacket.OpaquePublishPayload>(
                 header = MqttFixedHeader(0x32u), // QoS 1
-                topicName = "t/a",
+                topic = TopicName.of("t/a"),
                 packetId = null,
                 properties = emptyList(),
                 payload = opaquePublishPayloadOf(""),
@@ -181,7 +181,7 @@ class V5PacketPublishTests {
         assertFailsWith<com.ditchoom.mqtt.MalformedPacketException> {
             ControlPacketV5.Publish<com.ditchoom.mqtt.controlpacket.OpaquePublishPayload>(
                 header = MqttFixedHeader(0x36u),
-                topicName = "t/a",
+                topic = TopicName.of("t/a"),
                 packetId = null,
                 properties = emptyList(),
                 payload = opaquePublishPayloadOf(""),
@@ -193,7 +193,7 @@ class V5PacketPublishTests {
     fun expectedResponseShapeMatchesQos() {
         val q0 =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_MOST_ONCE,
                 payload = ReadBuffer.EMPTY_BUFFER,
             )
@@ -201,7 +201,7 @@ class V5PacketPublishTests {
 
         val q1 =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_LEAST_ONCE,
                 packetIdentifier = 1,
                 payload = ReadBuffer.EMPTY_BUFFER,
@@ -210,7 +210,7 @@ class V5PacketPublishTests {
 
         val q2 =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = EXACTLY_ONCE,
                 packetIdentifier = 1,
                 payload = ReadBuffer.EMPTY_BUFFER,
@@ -222,7 +222,7 @@ class V5PacketPublishTests {
     fun setDupFlagFlipsBit() {
         val q1 =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_LEAST_ONCE,
                 packetIdentifier = 1,
                 payload = ReadBuffer.EMPTY_BUFFER,
@@ -240,7 +240,7 @@ class V5PacketPublishTests {
     fun maybeCopyWithNewPacketIdentifierAtQos0Returnsself() {
         val q0 =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t"),
+                topic = TopicName.of("t"),
                 qos = AT_MOST_ONCE,
                 payload = ReadBuffer.EMPTY_BUFFER,
             )
@@ -254,7 +254,7 @@ class V5PacketPublishTests {
         // §3.3.2.3.5: User Property can repeat. Round-trip preserves order.
         val original =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("t/a"),
+                topic = TopicName.of("t/a"),
                 qos = AT_MOST_ONCE,
                 payload = ReadBuffer.EMPTY_BUFFER,
                 properties =

@@ -34,7 +34,7 @@ class UpstreamCodecBugRegressionTest {
     fun propertyListOver64BytesRoundTrips() {
         val packet =
             ControlPacketV5.Publish.ofRaw(
-                topic = TopicName.fromOrThrow("3ELi"),
+                topic = TopicName.of("3ELi"),
                 payload = bytesToReadBuffer("Pvf32JhdvP4mx".encodeToByteArray()),
                 properties =
                     PublishProperties(

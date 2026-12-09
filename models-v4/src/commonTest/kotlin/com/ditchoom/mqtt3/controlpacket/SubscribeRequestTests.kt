@@ -140,7 +140,7 @@ class SubscribeRequestTests {
 
     @Test
     fun serializeDeserialize() {
-        val subscribeRequest = SubscribeRequest(2, setOf(Subscription(TopicFilter.fromOrThrow("test"))))
+        val subscribeRequest = SubscribeRequest(2, setOf(Subscription(TopicFilter.of("test"))))
         assertEquals(subscribeRequest.packetIdentifier, 2)
         val subs = subscribeRequest.subscriptions
         val firstSub = subs.first()

@@ -57,7 +57,7 @@ suspend fun run(scope: CoroutineScope) {
     client.awaitConnectivity()
 
     // 4. Observe messages. A Codec<P> decodes the payload; OpaquePublishPayloadCodec = raw bytes.
-    val messages = client.observe(TopicFilter.fromOrThrow("test/+"), OpaquePublishPayloadCodec)
+    val messages = client.observe(TopicFilter.of("test/+"), OpaquePublishPayloadCodec)
     scope.launch {
         messages.take(1).collect { (publish, payload) ->
             val text = payload.handle.asReadBuffer().let { it.readString(it.remaining(), Charset.UTF8) }

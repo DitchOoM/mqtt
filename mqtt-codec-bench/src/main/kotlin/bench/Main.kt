@@ -144,7 +144,7 @@ private fun cases(n: Int): List<Case> {
     val list = ArrayList<Case>()
     for (size in intArrayOf(16, 1024)) {
         val pay = payload(size)
-        val topic = TopicName.fromOrThrow(TOPIC)
+        val topic = TopicName.of(TOPIC)
         val oldV4 = Array(n) { PublishMessageV4.ofRaw(topic, QualityOfService.AT_LEAST_ONCE, pay.also { it.position(0) }, packetIdentifier = 1 + it % 65000) }
         pay.position(0)
         val ids = Array(n) { Delivery.atLeastOnce(PacketId.of(1 + it % 65000)) }
@@ -243,7 +243,7 @@ private fun cases(n: Int): List<Case> {
         val old =
             Array(n) {
                 ControlPacketV5.Publish.ofRaw(
-                    TopicName.fromOrThrow(TOPIC),
+                    TopicName.of(TOPIC),
                     QualityOfService.AT_LEAST_ONCE,
                     pay.also { it.position(0) },
                     packetIdentifier = 1 + it % 65000,

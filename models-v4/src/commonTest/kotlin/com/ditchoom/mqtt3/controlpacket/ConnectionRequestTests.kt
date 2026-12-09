@@ -571,7 +571,7 @@ class ConnectionRequestTests {
         val connectionRequest =
             ConnectionRequest(
                 clientId = "",
-                will = WillConfig.Enabled(TopicName.fromOrThrow("t"), willPayload, AT_MOST_ONCE),
+                will = WillConfig.Enabled(TopicName.of("t"), willPayload, AT_MOST_ONCE),
             )
         val buffer = BufferFactory.Default.allocate(packetSizeV4(connectionRequest))
         serializeV4(connectionRequest, buffer)
@@ -883,7 +883,7 @@ class ConnectionRequestTests {
                 cleanSession = false,
                 will =
                     WillConfig.Enabled(
-                        TopicName.fromOrThrow("will/topic"),
+                        TopicName.of("will/topic"),
                         willBuf,
                         QualityOfService.AT_LEAST_ONCE,
                         retain = true,

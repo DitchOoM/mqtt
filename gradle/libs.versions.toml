@@ -30,9 +30,9 @@ buffer = { module = "com.ditchoom:buffer", version.ref = "buffer" }
 buffer-codec = { module = "com.ditchoom:buffer-codec", version.ref = "buffer" }
 buffer-codec-processor = { module = "com.ditchoom:buffer-codec-processor", version.ref = "buffer" }
 outcome = { module = "com.ditchoom:outcome", version.ref = "sansio" }
-sans-io = { module = "com.ditchoom:sans-io", version.ref = "sansio" }
+sans-io = { module = "com.ditchoom:sans-io", version = { strictly = "5.0.0-a6local-states" } }
 sans-io-testkit = { module = "com.ditchoom:sans-io-testkit", version.ref = "sansio" }
-sans-io-call = { module = "com.ditchoom:sans-io-call", version.ref = "sansio" }
+sans-io-call = { module = "com.ditchoom:sans-io-call", version = { strictly = "5.0.0-a6local-states" } }
 # socket 5.0 (sans-io transports): only the new client's end-to-end tests use it; mqtt itself never depends on socket.
 socket-sansio = { module = "com.ditchoom:socket", version.ref = "sansio" }
 socket-tcp = { module = "com.ditchoom:socket-tcp", version.ref = "sansio" }

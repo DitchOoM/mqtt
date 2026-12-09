@@ -119,6 +119,10 @@ internal abstract class ClientCore<C>(
                 val closed = session.runOn(transport)
                 last = closed.last.asEnd()
                 closed
+            } catch (e: Throwable) {
+                // Our own code threw on the lane: the routes end as the session's waiters did, never as a clean end.
+                if (e !is CancellationException) last = End.Threw(e)
+                throw e
             } finally {
                 for (r in routes.exchange(emptyArray())) r.end(last)
                 catchAll?.end(last)

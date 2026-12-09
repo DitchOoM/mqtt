@@ -479,7 +479,7 @@ internal class MqttMachine<C>(
             Phase.Aborting -> Next.abort(abortWith)
             Phase.AwaitConnAck ->
                 if (now.raw >= connAckBy) {
-                    m.record(End.Lost(LossKind.IdleTimeout))
+                    m.record(End.Lost(LossKind.HandshakeUnanswered)) // the broker never answered CONNECT
                     Next.abort(abortWith)
                 } else {
                     Next.wakeAt(Nanos(connAckBy))

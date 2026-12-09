@@ -69,7 +69,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.open()
         r.link.advance(15.seconds.inWholeNanoseconds)
         assertTrue(r.link.isEnded)
-        assertEquals(LossKind.IdleTimeout, assertIs<End.Lost>(r.verdict()).why)
+        assertEquals(LossKind.HandshakeUnanswered, assertIs<End.Lost>(r.verdict()).why)
     }
 
     @Test

@@ -83,6 +83,7 @@ kotlin {
             implementation(project(mapOf("path" to ":mqtt-v5", "configuration" to "referenceClasses")))
             implementation(libs.lincheck)
             implementation(libs.socket.sansio)
+            implementation(libs.socket.tcp)
         }
     }
 }

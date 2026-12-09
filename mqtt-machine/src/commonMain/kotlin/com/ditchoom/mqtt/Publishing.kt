@@ -3,11 +3,11 @@ package com.ditchoom.mqtt
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
-import com.ditchoom.sansio.call.HandlerFailed
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration
 
@@ -160,7 +160,7 @@ public sealed interface HandlerFailure {
     /** The handler threw: [failure] carries what. */
     public class Threw(
         override val topic: TopicName,
-        public val failure: HandlerFailed,
+        public val failure: End.Threw,
     ) : HandlerFailure {
         override fun toString(): String = "HandlerFailure.Threw($topic, $failure)"
     }

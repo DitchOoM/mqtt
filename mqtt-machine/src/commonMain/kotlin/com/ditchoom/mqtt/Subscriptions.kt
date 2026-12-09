@@ -14,7 +14,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.call.CallResult
-import com.ditchoom.sansio.call.HandlerFailed
 import com.ditchoom.sansio.call.ReceiveStream
 import com.ditchoom.sansio.call.StreamState
 import kotlinx.coroutines.TimeoutCancellationException
@@ -272,7 +271,7 @@ internal class Route(
             throw cancelled
         } catch (thrown: Throwable) {
             failed = true
-            core.failed(HandlerFailure.Threw(message.topic.owned(), HandlerFailed(thrown)))
+            core.failed(HandlerFailure.Threw(message.topic.owned(), End.Threw(thrown)))
         }
         message.unbind()
         core.finish(d, failed)

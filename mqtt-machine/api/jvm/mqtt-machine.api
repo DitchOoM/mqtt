@@ -35,8 +35,8 @@ public abstract interface class com/ditchoom/mqtt/HandlerFailure {
 }
 
 public final class com/ditchoom/mqtt/HandlerFailure$Threw : com/ditchoom/mqtt/HandlerFailure {
-	public fun <init> (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/sansio/call/HandlerFailed;)V
-	public final fun getFailure ()Lcom/ditchoom/sansio/call/HandlerFailed;
+	public fun <init> (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/outcome/End$Threw;)V
+	public final fun getFailure ()Lcom/ditchoom/outcome/End$Threw;
 	public fun getTopic ()Lcom/ditchoom/mqtt/core/TopicName;
 	public fun toString ()Ljava/lang/String;
 }

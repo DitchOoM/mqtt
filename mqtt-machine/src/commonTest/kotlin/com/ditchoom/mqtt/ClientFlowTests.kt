@@ -19,10 +19,14 @@ import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.call.StreamState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -117,7 +121,9 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.link.finish() // the broker closes the connection after our DISCONNECT
             r.step()
             assertSame(End.WeFinished, answer().fold({ error("published: $it") }, { it }))
-            assertIs<SessionState.Closed>(r.mqtt.state.value)
+            // The state reaches the StateFlow through the session's observer, off the lane: wait for it in real time.
+            val seen = withContext(Dispatchers.Default) { withTimeout(10.seconds) { r.mqtt.state.first { it is SessionState.Closed } } }
+            assertIs<SessionState.Closed>(seen)
         }
 
     // ── inbound ─────────────────────────────────────────────────────────────────────────────────────────────────────

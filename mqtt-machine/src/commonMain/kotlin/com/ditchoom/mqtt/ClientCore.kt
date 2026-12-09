@@ -25,12 +25,11 @@ import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
-import com.ditchoom.sansio.SessionState
-import com.ditchoom.sansio.SessionWatch
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Session
 import com.ditchoom.sansio.call.SessionStates
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.channels.BufferOverflow
@@ -62,15 +61,14 @@ internal abstract class ClientCore<C>(
     private val transport: Transport,
     internal val wire: Wire<C>,
     internal val settings: MqttSettings,
-) : com.ditchoom.mqtt.machine.Inbound,
-    SessionWatch {
+) : com.ditchoom.mqtt.machine.Inbound {
     init {
         if (settings.limits.maxInFlightOps <= CONTROL_PLACES) throw InFlightTooFew(settings.limits.maxInFlightOps)
     }
 
     internal val states = SessionStates()
     internal val machines = MqttMachines(wire, settings.limits, this, settings.connAckWithin)
-    internal val session: Session = Session(machines, settings.limits, settings.reconnect, this)
+    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states)
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
@@ -141,8 +139,6 @@ internal abstract class ClientCore<C>(
             session.submit(seq)
         }
     }
-
-    override fun changed(state: SessionState) = states.changed(state)
 
     // ── publish ─────────────────────────────────────────────────────────────────────────────────────────────────────
 

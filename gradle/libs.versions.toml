@@ -16,7 +16,7 @@ ksp = "2.3.13"
 # While the pinned sansio version is not on Maven Central yet, CI builds socket from source into mavenLocal at this
 # exact version (.github/actions/upstream-from-source; the ref is in .github/upstream-refs). A release resolves only
 # from Central and fails if it cannot.
-sansio = "5.0.0-a6local-noread"
+sansio = "5.0.0-a6local-tcp"
 # Lincheck model-checks the client's shared state (JVM tests only). Group id is org.jetbrains.lincheck as of 3.x.
 lincheck = "3.7"
 kotlinxBenchmark = "0.5.0"
@@ -35,6 +35,7 @@ sans-io-testkit = { module = "com.ditchoom:sans-io-testkit", version.ref = "sans
 sans-io-call = { module = "com.ditchoom:sans-io-call", version.ref = "sansio" }
 # socket 5.0 (sans-io transports): only the new client's end-to-end tests use it; mqtt itself never depends on socket.
 socket-sansio = { module = "com.ditchoom:socket", version.ref = "sansio" }
+socket-tcp = { module = "com.ditchoom:socket-tcp", version.ref = "sansio" }
 socket-network = { module = "com.ditchoom:socket-network", version.ref = "sansio" }
 network-monitor = { module = "com.ditchoom:network-monitor", version.ref = "sansio" }
 lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck" }

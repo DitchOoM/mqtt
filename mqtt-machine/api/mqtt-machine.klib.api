@@ -39,10 +39,10 @@ sealed interface com.ditchoom.mqtt/HandlerFailure { // com.ditchoom.mqtt/Handler
         abstract fun <get-topic>(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt/HandlerFailure.topic.<get-topic>|<get-topic>(){}[0]
 
     final class Threw : com.ditchoom.mqtt/HandlerFailure { // com.ditchoom.mqtt/HandlerFailure.Threw|null[0]
-        constructor <init>(com.ditchoom.mqtt.core/TopicName, com.ditchoom.sansio.call/HandlerFailed) // com.ditchoom.mqtt/HandlerFailure.Threw.<init>|<init>(com.ditchoom.mqtt.core.TopicName;com.ditchoom.sansio.call.HandlerFailed){}[0]
+        constructor <init>(com.ditchoom.mqtt.core/TopicName, com.ditchoom.outcome/End.Threw) // com.ditchoom.mqtt/HandlerFailure.Threw.<init>|<init>(com.ditchoom.mqtt.core.TopicName;com.ditchoom.outcome.End.Threw){}[0]
 
         final val failure // com.ditchoom.mqtt/HandlerFailure.Threw.failure|{}failure[0]
-            final fun <get-failure>(): com.ditchoom.sansio.call/HandlerFailed // com.ditchoom.mqtt/HandlerFailure.Threw.failure.<get-failure>|<get-failure>(){}[0]
+            final fun <get-failure>(): com.ditchoom.outcome/End.Threw // com.ditchoom.mqtt/HandlerFailure.Threw.failure.<get-failure>|<get-failure>(){}[0]
         final val topic // com.ditchoom.mqtt/HandlerFailure.Threw.topic|{}topic[0]
             final fun <get-topic>(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt/HandlerFailure.Threw.topic.<get-topic>|<get-topic>(){}[0]
 

@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.v5
 
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.outcome.WireCode
 
 /**
  * An MQTT 5.0 reason code (§2.4). Frozen: the 5.0 spec fixes the set, so these cases never grow.
@@ -8,8 +9,13 @@ import com.ditchoom.mqtt.core.QoS
  * ([ConnAckReason], [PubAckReason], …) so a `when` over one is exhaustive without `else`. A byte
  * a packet may not carry decodes as [Unrecognized], one shared instance per byte.
  */
-sealed interface ReasonCode {
+sealed interface ReasonCode : WireCode {
     val raw: Int
+
+    override val wire: Long get() = raw.toLong()
+
+    /** The case's name, as the 5.0 specification spells it with the spaces left out. */
+    override val name: String get() = toString()
 
     /** Codes of 0x80 and above report a failure (§2.4). */
     val isFailure: Boolean get() = raw >= 0x80

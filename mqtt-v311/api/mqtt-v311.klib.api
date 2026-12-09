@@ -50,9 +50,13 @@ final enum class com.ditchoom.mqtt.v311/Mqtt311Empty : kotlin/Enum<com.ditchoom.
     }
 }
 
-sealed interface com.ditchoom.mqtt.v311/ConnectReturnCode { // com.ditchoom.mqtt.v311/ConnectReturnCode|null[0]
+sealed interface com.ditchoom.mqtt.v311/ConnectReturnCode : com.ditchoom.outcome/WireCode { // com.ditchoom.mqtt.v311/ConnectReturnCode|null[0]
     abstract val raw // com.ditchoom.mqtt.v311/ConnectReturnCode.raw|{}raw[0]
         abstract fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/ConnectReturnCode.raw.<get-raw>|<get-raw>(){}[0]
+    open val name // com.ditchoom.mqtt.v311/ConnectReturnCode.name|{}name[0]
+        open fun <get-name>(): kotlin/String // com.ditchoom.mqtt.v311/ConnectReturnCode.name.<get-name>|<get-name>(){}[0]
+    open val wire // com.ditchoom.mqtt.v311/ConnectReturnCode.wire|{}wire[0]
+        open fun <get-wire>(): kotlin/Long // com.ditchoom.mqtt.v311/ConnectReturnCode.wire.<get-wire>|<get-wire>(){}[0]
 
     sealed interface Refusal : com.ditchoom.mqtt.v311/ConnectReturnCode // com.ditchoom.mqtt.v311/ConnectReturnCode.Refusal|null[0]
 
@@ -66,11 +70,15 @@ sealed interface com.ditchoom.mqtt.v311/ConnectReturnCode { // com.ditchoom.mqtt
     final object Accepted : com.ditchoom.mqtt.v311/ConnectReturnCode { // com.ditchoom.mqtt.v311/ConnectReturnCode.Accepted|null[0]
         final val raw // com.ditchoom.mqtt.v311/ConnectReturnCode.Accepted.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/ConnectReturnCode.Accepted.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/ConnectReturnCode.Accepted.toString|toString(){}[0]
     }
 
     final object BadUsernameOrPassword : com.ditchoom.mqtt.v311/ConnectReturnCode.Refusal { // com.ditchoom.mqtt.v311/ConnectReturnCode.BadUsernameOrPassword|null[0]
         final val raw // com.ditchoom.mqtt.v311/ConnectReturnCode.BadUsernameOrPassword.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/ConnectReturnCode.BadUsernameOrPassword.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/ConnectReturnCode.BadUsernameOrPassword.toString|toString(){}[0]
     }
 
     final object Companion { // com.ditchoom.mqtt.v311/ConnectReturnCode.Companion|null[0]
@@ -80,21 +88,29 @@ sealed interface com.ditchoom.mqtt.v311/ConnectReturnCode { // com.ditchoom.mqtt
     final object IdentifierRejected : com.ditchoom.mqtt.v311/ConnectReturnCode.Refusal { // com.ditchoom.mqtt.v311/ConnectReturnCode.IdentifierRejected|null[0]
         final val raw // com.ditchoom.mqtt.v311/ConnectReturnCode.IdentifierRejected.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/ConnectReturnCode.IdentifierRejected.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/ConnectReturnCode.IdentifierRejected.toString|toString(){}[0]
     }
 
     final object NotAuthorized : com.ditchoom.mqtt.v311/ConnectReturnCode.Refusal { // com.ditchoom.mqtt.v311/ConnectReturnCode.NotAuthorized|null[0]
         final val raw // com.ditchoom.mqtt.v311/ConnectReturnCode.NotAuthorized.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/ConnectReturnCode.NotAuthorized.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/ConnectReturnCode.NotAuthorized.toString|toString(){}[0]
     }
 
     final object ServerUnavailable : com.ditchoom.mqtt.v311/ConnectReturnCode.Refusal { // com.ditchoom.mqtt.v311/ConnectReturnCode.ServerUnavailable|null[0]
         final val raw // com.ditchoom.mqtt.v311/ConnectReturnCode.ServerUnavailable.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/ConnectReturnCode.ServerUnavailable.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/ConnectReturnCode.ServerUnavailable.toString|toString(){}[0]
     }
 
     final object UnacceptableProtocolVersion : com.ditchoom.mqtt.v311/ConnectReturnCode.Refusal { // com.ditchoom.mqtt.v311/ConnectReturnCode.UnacceptableProtocolVersion|null[0]
         final val raw // com.ditchoom.mqtt.v311/ConnectReturnCode.UnacceptableProtocolVersion.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/ConnectReturnCode.UnacceptableProtocolVersion.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/ConnectReturnCode.UnacceptableProtocolVersion.toString|toString(){}[0]
     }
 }
 

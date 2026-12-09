@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.outcome.WireCode
 import kotlin.jvm.JvmInline
 
 /**
@@ -91,31 +92,47 @@ enum class Mqtt311Empty(
 }
 
 /** A CONNACK return code (§3.2.2.3). Frozen: the 3.1.1 set never grows; other bytes are [Unrecognized]. */
-sealed interface ConnectReturnCode {
+sealed interface ConnectReturnCode : WireCode {
     val raw: Int
+
+    override val wire: Long get() = raw.toLong()
+
+    override val name: String get() = toString()
 
     object Accepted : ConnectReturnCode {
         override val raw: Int get() = 0
+
+        override fun toString(): String = "Accepted"
     }
 
     object UnacceptableProtocolVersion : Refusal {
         override val raw: Int get() = 1
+
+        override fun toString(): String = "UnacceptableProtocolVersion"
     }
 
     object IdentifierRejected : Refusal {
         override val raw: Int get() = 2
+
+        override fun toString(): String = "IdentifierRejected"
     }
 
     object ServerUnavailable : Refusal {
         override val raw: Int get() = 3
+
+        override fun toString(): String = "ServerUnavailable"
     }
 
     object BadUsernameOrPassword : Refusal {
         override val raw: Int get() = 4
+
+        override fun toString(): String = "BadUsernameOrPassword"
     }
 
     object NotAuthorized : Refusal {
         override val raw: Int get() = 5
+
+        override fun toString(): String = "NotAuthorized"
     }
 
     /** Every code but [Accepted]: the server refused the connection. */

@@ -260,11 +260,15 @@ sealed interface com.ditchoom.mqtt.v5/PubRelReason : com.ditchoom.mqtt.v5/Reason
     }
 }
 
-sealed interface com.ditchoom.mqtt.v5/ReasonCode { // com.ditchoom.mqtt.v5/ReasonCode|null[0]
+sealed interface com.ditchoom.mqtt.v5/ReasonCode : com.ditchoom.outcome/WireCode { // com.ditchoom.mqtt.v5/ReasonCode|null[0]
     abstract val raw // com.ditchoom.mqtt.v5/ReasonCode.raw|{}raw[0]
         abstract fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v5/ReasonCode.raw.<get-raw>|<get-raw>(){}[0]
     open val isFailure // com.ditchoom.mqtt.v5/ReasonCode.isFailure|{}isFailure[0]
         open fun <get-isFailure>(): kotlin/Boolean // com.ditchoom.mqtt.v5/ReasonCode.isFailure.<get-isFailure>|<get-isFailure>(){}[0]
+    open val name // com.ditchoom.mqtt.v5/ReasonCode.name|{}name[0]
+        open fun <get-name>(): kotlin/String // com.ditchoom.mqtt.v5/ReasonCode.name.<get-name>|<get-name>(){}[0]
+    open val wire // com.ditchoom.mqtt.v5/ReasonCode.wire|{}wire[0]
+        open fun <get-wire>(): kotlin/Long // com.ditchoom.mqtt.v5/ReasonCode.wire.<get-wire>|<get-wire>(){}[0]
 
     final class Unrecognized : com.ditchoom.mqtt.v5/AuthReason, com.ditchoom.mqtt.v5/ConnAckReason.Refusal, com.ditchoom.mqtt.v5/DisconnectReason, com.ditchoom.mqtt.v5/PubAckReason, com.ditchoom.mqtt.v5/PubRelReason, com.ditchoom.mqtt.v5/SubAckReason, com.ditchoom.mqtt.v5/UnsubAckReason { // com.ditchoom.mqtt.v5/ReasonCode.Unrecognized|null[0]
         final val raw // com.ditchoom.mqtt.v5/ReasonCode.Unrecognized.raw|{}raw[0]

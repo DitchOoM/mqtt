@@ -83,7 +83,7 @@ object OpaquePublishPayloadCodec : Codec<OpaquePublishPayload> {
     override fun wireSize(
         value: OpaquePublishPayload,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(value.handle.byteSize())
+    ): WireSize = WireSize.exact(value.handle.byteSize())
 
     override fun peekFrameSize(
         stream: StreamProcessor,

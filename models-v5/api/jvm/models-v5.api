@@ -812,6 +812,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5AuthCodec : c
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5AuthCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Auth;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Auth;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Auth;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -820,6 +821,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5Codec : com/d
 	public fun <init> (Lcom/ditchoom/buffer/codec/Codec;)V
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -833,6 +835,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5ConnAckCodec 
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5ConnAckCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$ConnAck;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$ConnAck;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$ConnAck;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -840,6 +843,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5ConnectCodec 
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5ConnectCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Connect;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Connect;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Connect;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -847,6 +851,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5DisconnectCod
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5DisconnectCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Disconnect;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Disconnect;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Disconnect;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -877,6 +882,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PingReqCodec 
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5PingReqCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PingReq;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PingReq;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PingReq;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -884,6 +890,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PingRespCodec
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5PingRespCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PingResp;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PingResp;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PingResp;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -891,6 +898,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PubAckCodec :
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5PubAckCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubAck;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubAck;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubAck;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -898,6 +906,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PubCompCodec 
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5PubCompCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubComp;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubComp;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubComp;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -905,6 +914,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PubRecCodec :
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5PubRecCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubRec;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubRec;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubRec;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -912,6 +922,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PubRelCodec :
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5PubRelCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubRel;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubRel;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$PubRel;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -920,6 +931,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5PublishCodec 
 	public fun <init> (Lcom/ditchoom/buffer/codec/Codec;)V
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Publish;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -940,6 +952,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5SubAckCodec :
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5SubAckCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$SubAck;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$SubAck;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$SubAck;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -947,6 +960,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5SubscribeCode
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5SubscribeCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Subscribe;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Subscribe;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Subscribe;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -954,6 +968,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5UnsubAckCodec
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5UnsubAckCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$UnsubAck;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$UnsubAck;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$UnsubAck;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -961,6 +976,7 @@ public final class com/ditchoom/mqtt5/controlpacket/ControlPacketV5UnsubscribeCo
 	public static final field INSTANCE Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5UnsubscribeCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Unsubscribe;
 	public final fun encode (Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Unsubscribe;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt5/controlpacket/ControlPacketV5$Unsubscribe;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 }
 
@@ -1017,8 +1033,8 @@ public final class com/ditchoom/mqtt5/controlpacket/SubAckReasonCodeV5Codec : co
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/SubAckReasonCodeV5;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/SubAckReasonCodeV5;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/SubAckReasonCodeV5;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/Subscription : com/ditchoom/mqtt/controlpacket/ISubscription {
@@ -1076,8 +1092,8 @@ public final class com/ditchoom/mqtt5/controlpacket/SubscriptionV5EntryCodec : c
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/SubscriptionV5Entry;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/SubscriptionV5Entry;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/SubscriptionV5Entry;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/TopicFilterV5Entry {
@@ -1100,8 +1116,8 @@ public final class com/ditchoom/mqtt5/controlpacket/TopicFilterV5EntryCodec : co
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/TopicFilterV5Entry;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/TopicFilterV5Entry;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/TopicFilterV5Entry;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/UnsubAckReasonCodeV5 {
@@ -1124,8 +1140,8 @@ public final class com/ditchoom/mqtt5/controlpacket/UnsubAckReasonCodeV5Codec : 
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/UnsubAckReasonCodeV5;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/UnsubAckReasonCodeV5;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/UnsubAckReasonCodeV5;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/AssignedClientIdentifier : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1152,8 +1168,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/AssignedClientIde
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/AssignedClientIdentifier;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/AssignedClientIdentifier;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/AssignedClientIdentifier;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/Authentication {
@@ -1193,8 +1209,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/AuthenticationDat
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/AuthenticationData;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/AuthenticationData;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/AuthenticationData;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/AuthenticationMethod : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1221,8 +1237,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/AuthenticationMet
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/AuthenticationMethod;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/AuthenticationMethod;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/AuthenticationMethod;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/ContentType : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1249,8 +1265,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/ContentTypeCodec 
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/ContentType;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/ContentType;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/ContentType;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/CorrelationData : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1277,8 +1293,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/CorrelationDataCo
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/CorrelationData;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/CorrelationData;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/CorrelationData;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/MaximumPacketSize : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1305,8 +1321,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/MaximumPacketSize
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/MaximumPacketSize;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/MaximumPacketSize;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/MaximumPacketSize;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/MaximumQos : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1333,8 +1349,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/MaximumQosCodec :
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/MaximumQos;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/MaximumQos;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/MaximumQos;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/MessageExpiryInterval : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1361,8 +1377,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/MessageExpiryInte
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/MessageExpiryInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/MessageExpiryInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/MessageExpiryInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public abstract interface class com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1377,8 +1393,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/MqttPropertyCodec
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/MqttProperty;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/MqttProperty;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/MqttProperty;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/MqttPropertyCodecExtKt {
@@ -1413,8 +1429,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/PayloadFormatIndi
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/PayloadFormatIndicator;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/PayloadFormatIndicator;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/PayloadFormatIndicator;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/PropertyExtractor {
@@ -1448,8 +1464,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/PropertyIdCodec :
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun sizeHint-C8HR_v0 (BLcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public fun wireSize-C8HR_v0 (BLcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-_qxA8O4 (BLcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/ReasonString : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1476,8 +1492,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/ReasonStringCodec
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/ReasonString;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/ReasonString;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/ReasonString;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/ReceiveMaximum : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1504,8 +1520,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/ReceiveMaximumCod
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/ReceiveMaximum;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/ReceiveMaximum;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/ReceiveMaximum;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/RequestProblemInformation : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1532,8 +1548,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/RequestProblemInf
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/RequestProblemInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/RequestProblemInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/RequestProblemInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/RequestResponseInformation : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1560,8 +1576,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/RequestResponseIn
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/RequestResponseInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/RequestResponseInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/RequestResponseInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/ResponseInformation : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1588,8 +1604,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/ResponseInformati
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/ResponseInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/ResponseInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/ResponseInformation;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/ResponseTopic : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1616,8 +1632,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/ResponseTopicCode
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/ResponseTopic;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/ResponseTopic;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/ResponseTopic;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/RetainAvailable : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1644,8 +1660,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/RetainAvailableCo
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/RetainAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/RetainAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/RetainAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/ServerKeepAlive : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1672,8 +1688,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/ServerKeepAliveCo
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/ServerKeepAlive;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/ServerKeepAlive;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/ServerKeepAlive;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/ServerReference : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1700,8 +1716,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/ServerReferenceCo
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/ServerReference;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/ServerReference;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/ServerReference;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/SessionExpiryInterval : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1728,8 +1744,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/SessionExpiryInte
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/SessionExpiryInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/SessionExpiryInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/SessionExpiryInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/SharedSubscriptionAvailable : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1756,8 +1772,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/SharedSubscriptio
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/SharedSubscriptionAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/SharedSubscriptionAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/SharedSubscriptionAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifier : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1799,8 +1815,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdent
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifierAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifierAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifierAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifierCodec : com/ditchoom/buffer/codec/Codec {
@@ -1812,8 +1828,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdent
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifier;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifier;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/SubscriptionIdentifier;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/TopicAlias : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1840,8 +1856,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/TopicAliasCodec :
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/TopicAlias;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/TopicAlias;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/TopicAlias;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/TopicAliasMaximum : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1868,8 +1884,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/TopicAliasMaximum
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/TopicAliasMaximum;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/TopicAliasMaximum;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/TopicAliasMaximum;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/UserProperty : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1898,8 +1914,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/UserPropertyCodec
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/UserProperty;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/UserProperty;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/UserProperty;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/WildcardSubscriptionAvailable : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1926,8 +1942,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/WildcardSubscript
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/WildcardSubscriptionAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/WildcardSubscriptionAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/WildcardSubscriptionAvailable;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/controlpacket/properties/WillDelayInterval : com/ditchoom/mqtt5/controlpacket/properties/MqttProperty {
@@ -1954,8 +1970,8 @@ public final class com/ditchoom/mqtt5/controlpacket/properties/WillDelayInterval
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
 	public fun sizeHint (Lcom/ditchoom/mqtt5/controlpacket/properties/WillDelayInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/mqtt5/controlpacket/properties/WillDelayInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/mqtt5/controlpacket/properties/WillDelayInterval;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/mqtt5/persistence/DefaultPersistenceKt {

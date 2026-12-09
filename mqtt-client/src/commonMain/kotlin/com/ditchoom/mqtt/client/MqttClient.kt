@@ -6,7 +6,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Payload
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.mqtt.Persistence
 import com.ditchoom.mqtt.client.net.EndpointConnector
 import com.ditchoom.mqtt.client.net.MqttConnector
@@ -448,15 +447,15 @@ class MqttClient internal constructor(
         factory: BufferFactory,
     ): ReadBuffer {
         val ctx = EncodeContext.Empty
-        return when (val size = codec.wireSize(value, ctx)) {
-            is WireSize.Exact -> {
-                val buf = factory.allocate(size.bytes)
+        return codec.wireSize(value, ctx).fold(
+            exact = { bytes ->
+                val buf = factory.allocate(bytes)
                 codec.encode(buf, value, ctx)
                 buf.resetForRead()
                 buf
-            }
-            WireSize.BackPatch -> encodeBackPatch(value, codec, ctx, factory)
-        }
+            },
+            unknown = { encodeBackPatch(value, codec, ctx, factory) },
+        )
     }
 
     private fun <P> encodeBackPatch(

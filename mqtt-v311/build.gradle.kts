@@ -62,6 +62,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":mqtt-core"))
+            // The reason and return codes are outcome's WireCode: what an end of the link carries.
+            api(libs.outcome)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

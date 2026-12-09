@@ -55,7 +55,7 @@ class RemainingLengthFuzzTest {
             val encoded = encodeVbi(value)
             fuzzCase(i, seed, encoded) {
                 assertEquals(
-                    WireSize.Exact(encoded.size),
+                    WireSize.exact(encoded.size),
                     MqttRemainingLengthCodec.wireSize(value, EncodeContext.Empty),
                     "wireSize disagrees with encoded byte count for $value",
                 )

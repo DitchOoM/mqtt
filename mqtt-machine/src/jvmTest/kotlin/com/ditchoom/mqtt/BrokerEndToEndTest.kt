@@ -10,9 +10,9 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.SessionState
-import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.transport
+import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.tcp.transport
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first

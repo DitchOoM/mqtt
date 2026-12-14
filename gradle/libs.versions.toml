@@ -1,6 +1,6 @@
 
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 androidGradlePlugin = "9.5.1"
 ktlint = "14.2.0"
 mavenPublish = "0.37.0"

@@ -13,7 +13,6 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.WorkMeter
-import com.ditchoom.sansio.testkit.conformance.script
 
 /** What one `peek` of the bytes held so far answered. */
 private sealed interface Peeked {

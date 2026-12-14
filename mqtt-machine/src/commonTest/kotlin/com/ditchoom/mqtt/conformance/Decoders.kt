@@ -22,8 +22,8 @@ import com.ditchoom.mqtt.wire.Mqtt5PubRelKind
 import com.ditchoom.mqtt.wire.Mqtt5Publish
 import com.ditchoom.mqtt.wire.Mqtt5SubAck
 import com.ditchoom.mqtt.wire.Mqtt5Subscribe
-import com.ditchoom.mqtt.wire.Mqtt5Unsubscribe
 import com.ditchoom.mqtt.wire.Mqtt5UnsubAck
+import com.ditchoom.mqtt.wire.Mqtt5Unsubscribe
 
 /*
  * The generated decoders, one line per whole packet: what the client and a broker would read of it. Every accessor of the

@@ -159,7 +159,7 @@ internal val mqtt311Statements: List<CaseId.External> =
         "MQTT-7.0.0-2",
         "MQTT-7.1.1-1",
         "MQTT-7.1.2-1",
-    ).map { CaseId.Oasis("mqtt-3.1.1", it) }
+    ).map { Oasis("mqtt-3.1.1", it) }
 
 internal val mqtt5Statements: List<CaseId.External> =
     listOf(
@@ -414,4 +414,4 @@ internal val mqtt5Statements: List<CaseId.External> =
         "MQTT-6.0.0-2",
         "MQTT-6.0.0-3",
         "MQTT-6.0.0-4",
-    ).map { CaseId.Oasis("mqtt-5.0", it) }
+    ).map { Oasis("mqtt-5.0", it) }

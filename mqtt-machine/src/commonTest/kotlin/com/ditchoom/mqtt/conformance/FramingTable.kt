@@ -47,7 +47,7 @@ internal abstract class FramingTable(
     private fun clause(
         clause: String,
         rule: String,
-    ) = CaseId.OasisClause(spec, clause, rule)
+    ) = OasisClause(spec, clause, rule)
 
     /** The statement a flag nibble of [type] is held to: the receiver's rule of 3.1.1, the packet's own rule, or the table's. */
     private fun flagStatement(type: Int): String =

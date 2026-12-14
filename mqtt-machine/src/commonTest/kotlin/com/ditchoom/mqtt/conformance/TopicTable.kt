@@ -157,7 +157,7 @@ internal abstract class TopicTable(
         ) + sizeRows()
 
     private fun sizeRows(): List<Case<Events>> {
-        val max = TopicMax
+        val max = TOPIC_MAX
         return listOf(
             row(OasisClause(statements.spec, statements.tooLong, "name: 65535 bytes"), packet("fe" + "61".repeat(max)), "Name(Ok)"),
             row(
@@ -242,7 +242,7 @@ internal abstract class TopicTable(
     private fun problem(failure: Any): String = (failure as com.ditchoom.mqtt.core.InvalidTopic).problem.name
 
     private companion object {
-        const val TopicMax = 65535
+        const val TOPIC_MAX = 65535
     }
 }
 

@@ -64,6 +64,12 @@ internal interface Wire<C> {
     /** SUBACK or UNSUBACK: the identifier and one raw code per entry (UNSUBACK on 3.1.1 has none). */
     fun listAck(input: ReadBuffer): ListAckView
 
+    /** Whether [raw] is a code this version defines for a [type] (SubAck or UnsubAck) entry; any other byte is reserved. */
+    fun definedListCode(
+        type: PacketType,
+        raw: Int,
+    ): Boolean
+
     /** A PINGRESP's (or 3.1.1's other empty packets') length check. */
     fun checkEmpty()
 

@@ -15,6 +15,8 @@ internal class IdSet {
         }
     }
 
+    operator fun contains(id: Int): Boolean = words[id ushr 6] and (1L shl (id and 63)) != 0L
+
     /** The smallest identifier held; call only when [size] is above zero. */
     fun first(): Int {
         for (w in 0 until WORDS) {

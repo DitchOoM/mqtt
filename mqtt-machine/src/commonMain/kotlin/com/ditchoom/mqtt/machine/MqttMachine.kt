@@ -4,10 +4,13 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.InvalidTopicAlias
+import com.ditchoom.mqtt.LateDuplicateAck
 import com.ditchoom.mqtt.MalformedPacket
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.ReceiveMaximumExceeded
+import com.ditchoom.mqtt.ReservedAckCode
 import com.ditchoom.mqtt.UnexpectedPacket
+import com.ditchoom.mqtt.UnknownPacketId
 import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
@@ -136,7 +139,7 @@ internal class MqttMachine<C>(
             type == PacketType.Publish -> return publish(input, size, now)
             type == PacketType.PubAck || type == PacketType.PubRec || type == PacketType.PubComp -> acknowledged(type, wire.ack(bytes))
             type == PacketType.PubRel -> released(wire.ack(bytes).id)
-            type == PacketType.SubAck || type == PacketType.UnsubAck -> answered(wire.listAck(bytes))
+            type == PacketType.SubAck || type == PacketType.UnsubAck -> answered(type, wire.listAck(bytes))
             else -> return unexpected(bytes, type, size)
         }
         bytes.position(bytes.position() + size)
@@ -196,7 +199,8 @@ internal class MqttMachine<C>(
         type: PacketType,
         ack: AckView,
     ) {
-        val op = m.byId[ack.id] as? PublishOp ?: return
+        val op = m.opFor(ack.id) ?: return unmatched(type, ack.id)
+        if (op !is PublishOp) return
         val failed = ack.reason >= 0x80
         when (type) {
             PacketType.PubAck ->
@@ -224,14 +228,32 @@ internal class MqttMachine<C>(
         }
     }
 
+    /**
+     * An acknowledgement for an identifier no operation holds. One this session never used is refused; one that
+     * already finished is a late duplicate, refused unless the app tolerates it (then dropped, and told to the observer).
+     */
+    private fun unmatched(
+        type: PacketType,
+        id: Int,
+    ) {
+        if (!m.used.contains(id)) return violate(wire.protocolError, UnknownPacketId(type, id))
+        if (!m.rules.tolerated(LateDuplicateAck) { "$type id $id" }) violate(wire.protocolError, LateDuplicateAck)
+    }
+
     private fun released(id: Int) {
         m.handled[id] = HandledRecord.NONE
         pubComps.add(id)
     }
 
-    private fun answered(ack: ListAckView) {
-        val op = m.byId[ack.id] as? ListOp ?: return
-        if (!op.sent) return
+    private fun answered(
+        type: PacketType,
+        ack: ListAckView,
+    ) {
+        val op = m.opFor(ack.id) ?: return unmatched(type, ack.id)
+        if (op !is ListOp || !op.sent) return
+        for (code in ack.codes) {
+            if (!wire.definedListCode(type, code)) return violate(wire.protocolError, ReservedAckCode(type, code))
+        }
         op.codes = ack.codes
         m.finish(op, MqttOutcome.of(MqttOutcome.ANSWERED, 0))
     }

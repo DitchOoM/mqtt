@@ -9,13 +9,16 @@ import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.render
+import com.ditchoom.sansio.Conformance
+import com.ditchoom.sansio.Tolerable
+import com.ditchoom.sansio.Violation
 
 /**
  * The server broke a rule of MQTT and the client closed the link for it (§4.13: DISCONNECT with the reason on 5.0, the
  * network connection closed on 3.1.1). The layer under [End.Violated] for this protocol; the leaves' [code] is the 5.0
  * reason both versions are described by.
  */
-public sealed interface MqttViolation : End.Violated {
+public sealed interface MqttViolation : Violation {
     override val at: FrameKind get() = FrameKind.None
 
     override val evidence: Evidence get() = Evidence.None
@@ -80,4 +83,66 @@ public class UnknownTopicAlias(
     override val path: String get() = "Mqtt/Publish/UnknownTopicAlias"
 
     override fun toString(): String = render()
+}
+
+/**
+ * The leaves of [MqttViolation] an app may relax with `MqttSettings.tolerate`: declared once here so a leaf is
+ * `object X : MqttTolerable`, not a restatement of the protocol. A rule with no [Tolerable] (every other leaf) cannot be
+ * named by `tolerate`: it does not compile.
+ */
+public interface MqttTolerable :
+    MqttViolation,
+    Tolerable<MqttViolation>
+
+/** A SUBACK or UNSUBACK entry carries code [raw], which the specification reserves (a code no version defines for [type]). Refused. */
+public class ReservedAckCode(
+    public val type: PacketType,
+    public val raw: Int,
+) : MqttViolation {
+    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.9.3 and 3.11.3, 3.1.1 section 3.9.3")
+    override val path: String get() = "Mqtt/Ack/ReservedAckCode"
+
+    override fun toString(): String = render()
+}
+
+/** The server acknowledged packet identifier [id] with [type], and no operation of this session ever used that identifier. Refused. */
+public class UnknownPacketId(
+    public val type: PacketType,
+    public val id: Int,
+) : MqttViolation {
+    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 4.3.2 and 4.3.3, 3.1.1 section 4.3.2")
+    override val path: String get() = "Mqtt/Ack/UnknownPacketId"
+
+    override fun toString(): String = render()
+}
+
+/**
+ * The server acknowledged an operation that already finished: a second PUBACK, PUBCOMP, SUBACK or UNSUBACK for a packet
+ * identifier this session used before. Refused, unless the app tolerates it (some brokers repeat an ack after a
+ * reconnect); then it is dropped and reported as `PeerRuleTolerated`. A singleton, so the machine tells it by identity.
+ */
+public object LateDuplicateAck : MqttTolerable {
+    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 4.3.2, 3.1.1 section 4.3.2")
+    override val path: String get() = "Mqtt/Ack/LateDuplicateAck"
+
+    override fun toString(): String = render()
+}
+
+/** What MQTT declares about its violations: every leaf, the one that may be relaxed, and the server bytes that provoke each. */
+public object MqttConformance : Conformance<MqttViolation> {
+    override val protocol: String get() = "Mqtt"
+    override val leaves: List<MqttViolation> =
+        listOf(
+            MalformedPacket(DecodeFailure.ReservedPacketType(0)),
+            UnexpectedPacket(PacketType.PingReq),
+            ReceiveMaximumExceeded(1),
+            InvalidTopicAlias(1, 0),
+            UnknownTopicAlias(1),
+            ReservedAckCode(PacketType.SubAck, 0x05),
+            UnknownPacketId(PacketType.PubAck, 1),
+            LateDuplicateAck,
+        )
 }

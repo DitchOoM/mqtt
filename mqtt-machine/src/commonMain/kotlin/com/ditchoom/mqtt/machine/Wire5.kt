@@ -188,6 +188,25 @@ internal class Wire5(
             ListAckView(ack.packetId.value, IntArray(ack.reasons.size) { ack.reasons[it].raw })
         }
 
+    override fun definedListCode(
+        type: PacketType,
+        raw: Int,
+    ): Boolean =
+        if (type == PacketType.UnsubAck) {
+            raw == 0x00 || raw == 0x11 || raw == 0x80 || raw == 0x83 || raw == 0x87 || raw == 0x8F || raw == 0x91
+        } else {
+            raw <= 2 ||
+                raw == 0x80 ||
+                raw == 0x83 ||
+                raw == 0x87 ||
+                raw == 0x8F ||
+                raw == 0x91 ||
+                raw == 0x97 ||
+                raw == 0x9E ||
+                raw == 0xA1 ||
+                raw == 0xA2
+        }
+
     override fun checkEmpty() {
         Mqtt5PingKind.PingResp.decode(packet, header)
     }

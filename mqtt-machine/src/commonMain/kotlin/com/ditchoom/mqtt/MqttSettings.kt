@@ -4,8 +4,13 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.PeerPolicy
+import com.ditchoom.sansio.PeerRuleTolerated
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
+import com.ditchoom.sansio.Tolerable
+import com.ditchoom.sansio.Violation
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -25,23 +30,49 @@ public class MqttSettings private constructor(
     public val connAckWithin: Duration,
     public val closeWithin: Duration,
     public val unmatched: Unmatched,
+    /**
+     * How this client treats the server: the rules it lets pass (none by default: strict) and the observer told of each
+     * ([PeerRuleTolerated]) and of what the session did. The one slot every protocol's settings hold.
+     */
+    public val peer: PeerPolicy<MqttViolation>,
 ) {
-    public fun withLimits(limits: Limits): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched)
+    public fun withLimits(limits: Limits): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
 
-    public fun withReconnect(reconnect: Reconnect): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched)
+    public fun withReconnect(reconnect: Reconnect): MqttSettings =
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
 
-    public fun withConnAckWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, time, closeWithin, unmatched)
+    public fun withConnAckWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, time, closeWithin, unmatched, peer)
 
-    public fun withCloseWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, time, unmatched)
+    public fun withCloseWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, time, unmatched, peer)
 
-    public fun withUnmatched(unmatched: Unmatched): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched)
+    /**
+     * Also lets [leaf] pass: `tolerate(LateDuplicateAck)`. Only a leaf marked [Tolerable] compiles; each one let through
+     * is told to [observer] as a [PeerRuleTolerated].
+     */
+    public fun <T> tolerate(leaf: T): MqttSettings where T : Tolerable<MqttViolation>, T : Violation = withPeer(peer.tolerate(leaf))
+
+    /** Also tells [observer] what the session did and each server rule let pass. */
+    public fun withObserver(observer: Observer): MqttSettings = withPeer(peer.withObserver(observer))
+
+    public fun withPeer(peer: PeerPolicy<MqttViolation>): MqttSettings =
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
+
+    public fun withUnmatched(unmatched: Unmatched): MqttSettings =
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
 
     override fun toString(): String = "MqttSettings($limits, $reconnect, connAck $connAckWithin, close $closeWithin, $unmatched)"
 
     public companion object {
         /** [Limits.Default], [MqttReconnect.Default], CONNACK within 15 s, close within 5 s, unmatched acknowledged and counted. */
         public val Default: MqttSettings =
-            MqttSettings(Limits.Default, MqttReconnect.Default, 15.seconds, 5.seconds, Unmatched.AckAndCount)
+            MqttSettings(
+                Limits.Default,
+                MqttReconnect.Default,
+                15.seconds,
+                5.seconds,
+                Unmatched.AckAndCount,
+                PeerPolicy.strict(),
+            )
     }
 }
 

@@ -143,6 +143,11 @@ internal class Wire311(
             ListAckView(ack.packetId.value, IntArray(ack.returnCodes.size) { ack.returnCodes[it].raw })
         }
 
+    override fun definedListCode(
+        type: PacketType,
+        raw: Int,
+    ): Boolean = type == PacketType.UnsubAck || raw == 0 || raw == 1 || raw == 2 || raw == 0x80
+
     override fun checkEmpty() {
         Mqtt311EmptyKind.PingResp.decode(packet, header)
     }

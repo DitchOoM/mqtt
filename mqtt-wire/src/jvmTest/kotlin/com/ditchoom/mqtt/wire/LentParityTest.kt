@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt.wire
 
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.text.readString

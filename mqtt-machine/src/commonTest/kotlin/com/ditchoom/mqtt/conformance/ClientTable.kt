@@ -1,5 +1,7 @@
 package com.ditchoom.mqtt.conformance
 
+import com.ditchoom.mqtt.LateDuplicateAck
+import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
@@ -11,7 +13,12 @@ import com.ditchoom.mqtt.machine.V5
 import com.ditchoom.mqtt.machine.hex
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.PeerPolicy
+import com.ditchoom.sansio.PeerRuleTolerated
 import com.ditchoom.sansio.testkit.conformance.Case
+import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
@@ -27,7 +34,11 @@ internal abstract class ClientTable<C : Any>(
     private val proto: Proto<C>,
     private val spec: String,
     name: String,
+    private val peer: PeerPolicy<MqttViolation> = PeerPolicy.strict(),
 ) : ConformanceTable<Events>(name) {
+    /** Rows that start from a live link with an operation in flight: what runs after CONNACK, before the peer's packets. */
+    private val setups = HashMap<CaseId, (Rig<C>) -> Unit>()
+
     override val workBudget get() = WorkBudget(base = 20_000, perByte = 4_000)
 
     private fun server(vararg packets: com.ditchoom.buffer.ReadBuffer) =
@@ -149,32 +160,118 @@ internal abstract class ClientTable<C : Any>(
             ),
             clause(
                 "§4.3.2",
-                "an acknowledgement for a PUBLISH never sent is ignored",
+                "an acknowledgement for a PUBLISH never sent is refused",
                 connAck,
                 ack(PacketType.PubAck, 7),
-                lines = emptyList(),
+                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
             ),
-            clause("§4.3.3", "a PUBREC for a PUBLISH never sent is ignored", connAck, ack(PacketType.PubRec, 7), lines = emptyList()),
             clause(
                 "§4.3.3",
-                "a PUBCOMP for a PUBLISH never sent is ignored",
+                "a PUBREC for a PUBLISH never sent is refused",
+                connAck,
+                ack(PacketType.PubRec, 7),
+                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+            ),
+            clause(
+                "§4.3.3",
+                "a PUBCOMP for a PUBLISH never sent is refused",
                 connAck,
                 ack(PacketType.PubComp, 7),
-                lines = emptyList(),
+                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
             ),
             clause(
                 "§3.9",
-                "a SUBACK for a SUBSCRIBE never sent is ignored",
+                "a SUBACK for a SUBSCRIBE never sent is refused",
                 connAck,
                 proto.subAck(3, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
-                lines = emptyList(),
+                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
             ),
             clause(
                 "§3.11",
-                "an UNSUBACK for an UNSUBSCRIBE never sent is ignored",
+                "an UNSUBACK for an UNSUBSCRIBE never sent is refused",
                 connAck,
                 proto.unsubAck(3),
+                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+            ),
+            subscribed(
+                "§3.9.3",
+                "a SUBACK entry the version reserves is refused",
+                proto.subAckRaw(1, 0x05),
+                lines = listOf("wrote(${closing()})", "ended(ReservedAckCode)"),
+            ),
+            subscribed(
+                "§3.9.3",
+                "a SUBACK that grants the subscription settles it",
+                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
                 lines = emptyList(),
+            ),
+            published(
+                "§4.3.2",
+                "a second PUBACK for a PUBLISH that finished is refused as a late duplicate",
+                ack(PacketType.PubAck, 1),
+                ack(PacketType.PubAck, 1),
+                lines = listOf("wrote(${closing()})", "ended(LateDuplicateAck)"),
+            ),
+            subscribed(
+                "§3.9",
+                "a second SUBACK for a SUBSCRIBE that finished is refused as a late duplicate",
+                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                lines = listOf("wrote(${closing()})", "ended(LateDuplicateAck)"),
+            ),
+        )
+
+    /** A row run on a live link with a QoS 1 PUBLISH (packet identifier 1) in flight, then [packets] from the server. */
+    protected fun published(
+        statement: String,
+        rule: String,
+        vararg packets: com.ditchoom.buffer.ReadBuffer,
+        lines: List<String>,
+    ): Case<Events> =
+        clause(statement, rule, *packets, lines = lines).also { case ->
+            setups[case.id] = { r -> check(r.publish(com.ditchoom.mqtt.core.QoS.AtLeastOnce).second.value == 1) }
+        }
+
+    /** As [published], with a SUBSCRIBE (packet identifier 1) in flight. */
+    protected fun subscribed(
+        statement: String,
+        rule: String,
+        vararg packets: com.ditchoom.buffer.ReadBuffer,
+        lines: List<String>,
+    ): Case<Events> =
+        clause(statement, rule, *packets, lines = lines).also { case ->
+            setups[case.id] = { r -> check(r.subscribe().second.value == 1) }
+        }
+
+    /** What the lenient column pins: each [com.ditchoom.sansio.Tolerable] leaf's rows, and what stays refused beside them. */
+    protected fun lenientRows(): List<Case<Events>> =
+        listOf(
+            published(
+                "§4.3.2",
+                "a second PUBACK for a PUBLISH that finished is tolerated, and told",
+                ack(PacketType.PubAck, 1),
+                ack(PacketType.PubAck, 1),
+                lines = listOf("tolerated(Mqtt/Ack/LateDuplicateAck)"),
+            ),
+            subscribed(
+                "§3.9",
+                "a second SUBACK for a SUBSCRIBE that finished is tolerated, and told",
+                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                lines = listOf("tolerated(Mqtt/Ack/LateDuplicateAck)"),
+            ),
+            clause(
+                "§4.3.2",
+                "an acknowledgement for a PUBLISH never sent is still refused when late duplicates are tolerated",
+                connAck,
+                ack(PacketType.PubAck, 7),
+                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+            ),
+            subscribed(
+                "§3.9.3",
+                "a SUBACK entry the version reserves is still refused when late duplicates are tolerated",
+                proto.subAckRaw(1, 0x05),
+                lines = listOf("wrote(${closing()})", "ended(ReservedAckCode)"),
             ),
         )
 
@@ -186,8 +283,16 @@ internal abstract class ClientTable<C : Any>(
         case: Case<Events>,
         steps: List<Step>,
     ): Events {
-        val r = Rig(proto)
-        r.open()
+        val seen = ArrayList<Observed>()
+        val r = Rig(proto, peer = peer.withObserver(Observer { seen += it }))
+        val setup = setups[case.id]
+        if (setup == null) {
+            r.open()
+        } else {
+            r.live()
+            setup(r)
+            r.written() // the PUBLISH or SUBSCRIBE the row starts from; the row pins what the client writes after it
+        }
         val link = r.link
         for (step in steps) {
             WorkMeter.charge(1)
@@ -205,6 +310,7 @@ internal abstract class ClientTable<C : Any>(
             lines += "ordered($kept)"
             if (!link.isEnded) r.settle(seq)
         }
+        for (e in seen) if (e is PeerRuleTolerated) lines += "tolerated(${e.rule.path})"
         val wrote = r.written()
         if (wrote.isNotEmpty()) lines += "wrote($wrote)"
         if (link.isEnded) lines += "ended(${r.machines.verdict(End.WeReset(EndCode.None))::class.simpleName})"
@@ -222,4 +328,23 @@ internal class Mqtt5ClientTable : ClientTable<com.ditchoom.mqtt.v5.DisconnectRea
     override fun closing() = "e00182"
 
     override fun rows() = common("MQTT-4.3.2-4", "MQTT-4.3.3-8")
+}
+
+internal class Mqtt311LenientClientTable :
+    ClientTable<Unit>(V311, MQTT_311, "mqtt311-client-lenient", PeerPolicy.strict<MqttViolation>().tolerate(LateDuplicateAck)) {
+    override fun closing() = "e000"
+
+    override fun rows() = lenientRows()
+}
+
+internal class Mqtt5LenientClientTable :
+    ClientTable<com.ditchoom.mqtt.v5.DisconnectReason>(
+        V5,
+        MQTT_5,
+        "mqtt5-client-lenient",
+        PeerPolicy.strict<MqttViolation>().tolerate(LateDuplicateAck),
+    ) {
+    override fun closing() = "e00182"
+
+    override fun rows() = lenientRows()
 }

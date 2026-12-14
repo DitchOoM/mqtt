@@ -27,10 +27,12 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Session
 import com.ditchoom.sansio.call.SessionStates
+import com.ditchoom.sansio.call.rules
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
@@ -42,6 +44,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 
@@ -67,8 +70,15 @@ internal abstract class ClientCore<C>(
     }
 
     internal val states = SessionStates()
-    internal val machines = MqttMachines(wire, settings.limits, this, settings.connAckWithin)
-    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states)
+    internal val machines =
+        MqttMachines(
+            wire,
+            settings.limits,
+            this,
+            settings.connAckWithin,
+            settings.peer.rules(Where.Session("mqtt#${SessionNumbers.incrementAndFetch()}")),
+        )
+    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer)
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
@@ -620,3 +630,6 @@ internal class ClientDisconnect(
 
     override fun ended(end: Failure) = Unit
 }
+
+/** The number a session's observed facts name it by (`mqtt#3`), process-wide. */
+private val SessionNumbers = AtomicLong(1)

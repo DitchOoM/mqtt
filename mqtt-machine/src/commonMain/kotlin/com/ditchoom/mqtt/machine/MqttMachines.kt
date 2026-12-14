@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.machine
 
+import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -9,6 +10,7 @@ import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.OrderedRing
+import com.ditchoom.sansio.PeerRules
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
@@ -61,6 +63,8 @@ internal class MqttMachines<C>(
     internal val limits: com.ditchoom.sansio.Limits,
     internal val inbound: Inbound,
     internal val connAckWithin: Duration,
+    /** What the app lets the server get away with, and who is told; strict, telling nobody, by default. */
+    internal val rules: PeerRules<MqttViolation> = PeerRules.strict(),
 ) : MachineFactory {
     /** The send queue's capacity: a power of two holding every place the session can have. */
     private val places: Int = 1 shl (Int.SIZE_BITS - (limits.maxInFlightOps - 1).countLeadingZeroBits())
@@ -83,6 +87,11 @@ internal class MqttMachines<C>(
     internal lateinit var ring: OrderedRing
         private set
     internal val handled = HandledRecord()
+
+    // ── what the peer may and may not do (lane) ─────────────────────────────────────────────────────────────────────
+
+    /** Packet identifiers any operation of this session ever used: an ack for one that is free is late, not unknown. */
+    internal val used = IdSet()
 
     // ── how the last link ended, as the machine saw it (lane) ───────────────────────────────────────────────────────
     private var verdict: Verdict = Verdict.Unset
@@ -179,9 +188,13 @@ internal class MqttMachines<C>(
     /** [op] ran: it waits for its first write. */
     internal fun ran(op: MqttOp) {
         byId[op.packetId] = op
+        used.add(op.packetId)
         queue[(queueHead + queued) % queue.size] = op
         queued++
     }
+
+    /** The op holding [id], or null for a free identifier or one past the table (a peer may name any 16-bit value). */
+    internal fun opFor(id: Int): MqttOp? = if (id < byId.size) byId[id] else null
 
     internal fun peekQueued(): MqttOp = queue[queueHead]!!
 

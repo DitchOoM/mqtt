@@ -23,8 +23,12 @@ import kotlin.test.assertTrue
  */
 class ToleranceAllocationGateTest {
     private companion object {
-        /** The fact (header, three references) and its detail string, with room for the lane's own bookkeeping. */
-        const val MAX_FACT_BYTES = 128L
+        /**
+         * What one tolerated duplicate told to an observer costs, exactly: the fact (a 12 B header and three 4 B references,
+         * 24 B), its detail "PubAck id 1" (a 24 B String and a Latin-1 byte[11], 32 B). No lambda capture and no boxing: the
+         * check is inline. The least of 8 rounds, so a JIT compile request's one-off charge does not count.
+         */
+        const val FACT_AND_DETAIL_BYTES = 24L + 24L + 32L
     }
 
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -86,13 +90,9 @@ class ToleranceAllocationGateTest {
         val control = refeed(rig, V311.pingResp())
         val tolerated = refeed(rig, V311.ack(PacketType.PubAck, 1, 0))
         println("tolerated late duplicate, observed: control $control B, duplicate $tolerated B per 5000 packets, told $told")
-        // The observer is promised this occurrence (PeerRuleTolerated with its detail "PubAck id 1"): one small fact and its
-        // text, nothing for the check itself. Unobserved the same packet costs 0 B (the test above).
-        val perPacket = (tolerated - control) / 5_000
-        assertTrue(
-            perPacket in 1..MAX_FACT_BYTES,
-            "$perPacket B per tolerated packet, more than the fact and its detail ($MAX_FACT_BYTES B)",
-        )
+        // The observer is promised this occurrence (PeerRuleTolerated with its detail "PubAck id 1"): the fact and its text,
+        // nothing for the check itself. Unobserved the same packet costs 0 B (the test above).
+        assertEquals(FACT_AND_DETAIL_BYTES * 5_000, tolerated - control, "B per 5000 tolerated packets, net of the harness")
         assertTrue(told > 0)
     }
 }

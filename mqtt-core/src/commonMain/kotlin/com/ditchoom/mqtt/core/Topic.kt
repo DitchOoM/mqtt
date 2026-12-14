@@ -5,7 +5,10 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.text.readString
+import com.ditchoom.buffer.text.writeString
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
@@ -266,7 +269,7 @@ private fun fromText(
     val size = text.utf8Size()
     if (size < 1) return Made.No(TopicProblem.Empty)
     if (size > TopicBytes.MAX_BYTES) return Made.No(TopicProblem.TooLong)
-    val bytes = BufferFactory.managed().allocate(size)
+    val bytes = BufferFactory.managed().allocate(size.bytes)
     bytes.writeString(text, Charset.UTF8)
     bytes.resetForRead()
     val scan = TopicBytes.scan(bytes, 0, size, filter)
@@ -279,7 +282,7 @@ internal fun copyOf(
     at: Int,
     length: Int,
 ): PlatformBuffer {
-    val copy = BufferFactory.managed().allocate(length)
+    val copy = BufferFactory.managed().allocate(length.bytes)
     copy.write(source, at, length)
     copy.resetForRead()
     return copy

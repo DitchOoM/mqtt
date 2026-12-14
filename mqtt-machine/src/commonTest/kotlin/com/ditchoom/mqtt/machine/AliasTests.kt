@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.machine
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.InvalidTopicAlias
 import com.ditchoom.mqtt.MalformedPacket
@@ -138,7 +139,7 @@ class AliasTests {
     @Test
     fun anAliasOfZeroIsAProtocolError() {
         val r = live(10)
-        val packet = BufferFactory.Default.allocate(64)
+        val packet = BufferFactory.Default.allocate(64.bytes)
         Mqtt5Publish.encodeInto(
             packet,
             Delivery.AtMostOnce,

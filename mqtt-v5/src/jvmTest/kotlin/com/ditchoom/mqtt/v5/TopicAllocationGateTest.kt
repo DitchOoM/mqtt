@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.v5
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.LentTopicName
 import com.ditchoom.mqtt.core.MqttFrames
@@ -41,13 +42,13 @@ class TopicAllocationGateTest {
         ).map { frame(it) }.toTypedArray()
 
     private fun frame(topic: String): ReadBuffer {
-        val payload = BufferFactory.Default.allocate(64)
+        val payload = BufferFactory.Default.allocate(64.bytes)
         payload.fill(7)
         payload.resetForRead()
         val delivery = Delivery.atLeastOnce(PacketId.of(5))
         val name = TopicName.of(topic)
         val size = Mqtt5Publish.wireSize(delivery, name, PublishProperties.None, 64)
-        val out = BufferFactory.Default.allocate(size)
+        val out = BufferFactory.Default.allocate(size.bytes)
         Mqtt5Publish.encodeInto(out, delivery, Retain.NotRetained, name, PublishProperties.None, payload)
         out.resetForRead()
         return out

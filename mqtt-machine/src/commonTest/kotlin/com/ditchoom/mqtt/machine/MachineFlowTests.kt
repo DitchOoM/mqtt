@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.machine
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.ConnectRefused
 import com.ditchoom.mqtt.MalformedPacket
 import com.ditchoom.mqtt.ReceiveMaximumExceeded
@@ -374,7 +375,7 @@ class Mqtt311MachineTest : MachineFlowTests<Unit>(V311) {
 
     @Test
     fun pastTheStoreBoundTheSessionEndsOverrunAndTheBrokerRedelivers() {
-        val one = V311.publish(Delivery.atLeastOnce(PacketId.of(1)), "t/a", "1").remaining().toLong()
+        val one = V311.publish(Delivery.atLeastOnce(PacketId.of(1)), "t/a", "1").remaining().bytes
         val r = Rig(V311, window = 1, limits = Limits.Default.withMaxHeldBytes(one))
         r.live()
         r.link.feed(V311.publish(Delivery.atLeastOnce(PacketId.of(1)), "t/a", "1"))

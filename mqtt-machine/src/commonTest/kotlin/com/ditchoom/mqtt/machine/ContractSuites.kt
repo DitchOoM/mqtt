@@ -3,6 +3,7 @@
 package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.ConnectRefused
 import com.ditchoom.mqtt.ConnectRefusedForNow
 import com.ditchoom.mqtt.MalformedPacket
@@ -113,7 +114,7 @@ abstract class MqttContractSuite<C : Any> internal constructor(
 
                 override fun linkEnded() = Unit
             }
-        val limits = Limits.Default.withMaxMessageBytes(LIMIT.toLong())
+        val limits = Limits.Default.withMaxMessageBytes(LIMIT.bytes)
         machines = MqttMachines(proto.wire(0, SessionStart.Clean, 16), limits, inbound, 15.seconds)
         val session = Session(machines, limits, Reconnect.Never)
         val driven = session.driven

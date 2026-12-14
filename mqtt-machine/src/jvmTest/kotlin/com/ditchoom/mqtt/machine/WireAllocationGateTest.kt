@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
@@ -49,14 +50,14 @@ class WireAllocationGateTest {
     }
 
     private fun bytes(write: (WriteBuffer) -> Unit): PlatformBuffer {
-        val b = BufferFactory.Default.allocate(256)
+        val b = BufferFactory.Default.allocate(256.bytes)
         write(b)
         b.resetForRead()
         return b
     }
 
     private val delivery = Delivery.atLeastOnce(PacketId.of(5))
-    private val payload = bytes { it.writeBytes(ByteArray(64)) }
+    private val payload = bytes { it.writeBytes(ByteArray(64), 0, 64) }
 
     private fun <C> readsAndWrites(
         version: String,
@@ -74,7 +75,7 @@ class WireAllocationGateTest {
             val ack = wire.ack(pubAck)
             sink += ack.id + ack.reason
         }
-        val out = BufferFactory.Default.allocate(1024)
+        val out = BufferFactory.Default.allocate(1024.bytes)
         gate("$version PUBACK write") {
             out.position(0)
             if (out.remaining() >= wire.ackSize(0)) wire.writeAck(out, PacketType.PubAck, 5, 0)

@@ -1,8 +1,11 @@
 package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.text.writeString
 import com.ditchoom.buffer.toReadBuffer
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -16,8 +19,8 @@ class AliasAllocationGateTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private fun name(text: String): ReadBuffer {
-        val b = BufferFactory.Default.allocate(64)
-        b.writeString(text)
+        val b = BufferFactory.Default.allocate(64.bytes)
+        b.writeString(text, Charset.UTF8)
         b.resetForRead()
         return b
     }

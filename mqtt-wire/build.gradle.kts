@@ -41,17 +41,14 @@ kotlin {
     }
 
     if (nativeHost == com.ditchoom.gradle.NativeHost.Apple) {
-        macosX64()
         macosArm64()
         iosArm64()
         iosSimulatorArm64()
         iosX64()
         tvosArm64()
         tvosSimulatorArm64()
-        tvosX64()
         watchosArm64()
         watchosSimulatorArm64()
-        watchosX64()
     }
 
     if (nativeHost == com.ditchoom.gradle.NativeHost.LinuxX64) {

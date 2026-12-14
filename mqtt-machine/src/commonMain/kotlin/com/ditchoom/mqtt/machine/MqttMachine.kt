@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.InvalidTopicAlias
 import com.ditchoom.mqtt.MalformedPacket
 import com.ditchoom.mqtt.MqttViolation
@@ -38,7 +39,7 @@ internal class MqttMachine<C>(
     Probe {
     private val wire = m.wire
     private val maxPacketBytes =
-        m.limits.maxMessageBytes
+        m.limits.maxMessageBytes.inWholeBytes
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
 
@@ -106,7 +107,7 @@ internal class MqttMachine<C>(
                 }
             if (need > 0) {
                 if (mark == Mark.Finished) truncated(bytes, need)
-                return Want.atLeast(need)
+                return Want.atLeast(need.bytes)
             }
         }
         // Finished at a packet boundary: the link's own end (`End.ByPeer.Finished`) follows; to MQTT a close without
@@ -263,10 +264,10 @@ internal class MqttMachine<C>(
             return
         }
         val bytes = size.toLong()
-        if (heldCount == held.size || heldBytes + bytes > m.limits.maxHeldBytes) {
+        if (heldCount == held.size || heldBytes + bytes > m.limits.maxHeldBytes.inWholeBytes) {
             kept.release()
             val which = if (heldCount == held.size) Limit.HeldMessages else Limit.HeldBytes
-            m.record(End.Overrun(which, if (which == Limit.HeldMessages) held.size.toLong() else m.limits.maxHeldBytes))
+            m.record(End.Overrun(which, if (which == Limit.HeldMessages) held.size.toLong() else m.limits.maxHeldBytes.inWholeBytes))
             abort()
             return
         }

@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.EncodeRefusal
@@ -214,7 +215,7 @@ class Mqtt5MalformedTest {
                 ),
             )
         assertSame(EncodeRefusal.NoLocalOnSharedSubscription, refusal { sub.wireSize() })
-        val out = BufferFactory.Default.allocate(64)
+        val out = BufferFactory.Default.allocate(64.bytes)
         assertSame(EncodeRefusal.NoLocalOnSharedSubscription, refusal { sub.encodeInto(out) })
         assertEquals(0, out.position())
     }
@@ -232,7 +233,7 @@ class Mqtt5MalformedTest {
             size: Int,
             write: (com.ditchoom.buffer.WriteBuffer) -> Unit,
         ) {
-            val out = BufferFactory.Default.allocate(size - 1)
+            val out = BufferFactory.Default.allocate((size - 1).bytes)
             val r = assertIs<EncodeRefusal.NoRoom>(refusal { write(out) })
             assertEquals(size, r.needed)
             assertEquals(size - 1, r.remaining)

@@ -3,6 +3,7 @@ package com.ditchoom.mqtt
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.KeepAlive
@@ -104,11 +105,11 @@ class ClientAllocationGateTest {
 
     private fun <C : Any> publishes(proto: Proto<C>) {
         val c = live(proto)
-        val payload = BufferFactory.Default.allocate(64)
-        payload.writeBytes(ByteArray(64))
+        val payload = BufferFactory.Default.allocate(64.bytes)
+        payload.writeBytes(ByteArray(64), 0, 64)
         payload.resetForRead()
         // The kit's link writes into a managed (heap) buffer; the baseline writes into the same kind.
-        val out = BufferFactory.managed().allocate(1024)
+        val out = BufferFactory.managed().allocate(1024.bytes)
         val sensors = TopicName.of("sensors/a/b")
         val body: PublishBody =
             if (proto === V311) {
@@ -150,7 +151,7 @@ class ClientAllocationGateTest {
         val one = proto.publish(Delivery.AtMostOnce, "sensors/a/b", "x".repeat(64))
 
         fun batch(n: Int): PlatformBuffer {
-            val b = BufferFactory.Default.allocate(one.remaining() * n)
+            val b = BufferFactory.Default.allocate((one.remaining() * n).bytes)
             repeat(n) { b.write(one.slice()) }
             b.resetForRead()
             return b

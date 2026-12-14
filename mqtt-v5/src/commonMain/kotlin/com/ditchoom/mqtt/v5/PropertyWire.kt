@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.getUnsignedShort
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.MqttDecodeException

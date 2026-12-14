@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.core.DecodeFailure
 import com.ditchoom.mqtt.core.EncodeRefusal
 import com.ditchoom.mqtt.core.FixedHeader
@@ -25,13 +26,13 @@ fun hex(s: String): ByteArray {
 fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
 fun bufferOf(bytes: ByteArray): ReadBuffer {
-    val b = BufferFactory.Default.allocate(bytes.size)
-    b.writeBytes(bytes)
+    val b = BufferFactory.Default.allocate(bytes.size.bytes)
+    b.writeBytes(bytes, 0, bytes.size)
     b.resetForRead()
     return b
 }
 
-fun writable(size: Int): PlatformBuffer = BufferFactory.Default.allocate(size)
+fun writable(size: Int): PlatformBuffer = BufferFactory.Default.allocate(size.bytes)
 
 fun PlatformBuffer.written(): ByteArray {
     resetForRead()

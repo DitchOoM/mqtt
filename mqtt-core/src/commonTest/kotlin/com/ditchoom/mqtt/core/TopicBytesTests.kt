@@ -3,7 +3,9 @@ package com.ditchoom.mqtt.core
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.text.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -13,14 +15,14 @@ import kotlin.test.assertTrue
 
 class TopicBytesTests {
     private fun bytesOf(vararg b: Int): PlatformBuffer {
-        val buffer = BufferFactory.managed().allocate(maxOf(b.size, 1))
+        val buffer = BufferFactory.managed().allocate((maxOf(b.size, 1)).bytes)
         for (x in b) buffer.writeByte(x.toByte())
         buffer.resetForRead()
         return buffer
     }
 
     private fun textBytes(text: String): PlatformBuffer {
-        val buffer = BufferFactory.managed().allocate(text.encodeToByteArray().size)
+        val buffer = BufferFactory.managed().allocate(text.encodeToByteArray().size.bytes)
         buffer.writeString(text, Charset.UTF8)
         buffer.resetForRead()
         return buffer

@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.v311
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
@@ -36,8 +37,8 @@ class Mqtt311AllocationGateTest {
     }
 
     private fun packet(bytes: ByteArray): ReadBuffer {
-        val b = BufferFactory.Default.allocate(bytes.size)
-        b.writeBytes(bytes)
+        val b = BufferFactory.Default.allocate(bytes.size.bytes)
+        b.writeBytes(bytes, 0, bytes.size)
         b.resetForRead()
         return b
     }
@@ -123,7 +124,7 @@ class Mqtt311AllocationGateTest {
 
     @Test
     fun encodes() {
-        val out = BufferFactory.Default.allocate(256)
+        val out = BufferFactory.Default.allocate(256.bytes)
         val topic = TopicName.of("sensors/7/temp")
         val payload = packet(ByteArray(16) { it.toByte() })
         val delivery = Delivery.atLeastOnce(PacketId.of(42))

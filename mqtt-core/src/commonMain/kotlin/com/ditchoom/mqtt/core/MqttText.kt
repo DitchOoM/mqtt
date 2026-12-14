@@ -6,7 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.text.readString
+import com.ditchoom.buffer.text.writeString
 
 /** What a UTF-8 string field must also satisfy beyond §1.5.4. */
 enum class TextKind {
@@ -114,7 +117,7 @@ object MqttText {
         start: Int,
         length: Int,
     ): ReadBuffer {
-        val copy = BufferFactory.managed().allocate(length)
+        val copy = BufferFactory.managed().allocate(length.bytes)
         if (length > 0) {
             val savedPosition = input.position()
             val savedLimit = input.limit()

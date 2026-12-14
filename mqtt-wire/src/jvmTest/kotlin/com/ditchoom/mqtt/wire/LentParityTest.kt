@@ -1,7 +1,10 @@
 package com.ditchoom.mqtt.wire
 
+import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.text.readString
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.EncodeRefusal
 import com.ditchoom.mqtt.core.InvalidTopic
@@ -193,7 +196,7 @@ class LentParityTest {
         for ((text, expected) in cases) {
             val (problem, onWire) = expected
             assertEquals(problem, TopicName.parse(text).fold({ error("accepted $text") }, { (it as InvalidTopic).problem }), text)
-            val out = BufferFactory.Default.allocate(64)
+            val out = BufferFactory.Default.allocate(64.bytes)
             val refused =
                 assertFailsWith<MqttEncodeException> {
                     Mqtt5Publish.encodeInto(out, d, Retain.NotRetained, text, GenPublishProperties.None, bufferOf(ByteArray(1)))
@@ -204,7 +207,7 @@ class LentParityTest {
     }
 
     private fun refusal(encode: (com.ditchoom.buffer.PlatformBuffer) -> Unit): String {
-        val out = BufferFactory.Default.allocate(64)
+        val out = BufferFactory.Default.allocate(64.bytes)
         return try {
             encode(out)
             "wrote ${out.position()}"
@@ -233,7 +236,7 @@ class LentParityTest {
         assertEquals(Delivery.exactlyOnce(PacketId.of(77)).redelivered(), head.delivery)
         assertEquals(Retain.Retained, head.retain)
         assertEquals(3, head.topicLength)
-        assertEquals("s/x", head.withTopic(input) { it.readString(it.remaining()) })
+        assertEquals("s/x", head.withTopic(input) { it.readString(it.remaining(), Charset.UTF8) })
         assertEquals(TopicAlias.of(9), head.topicAlias(input))
         assertEquals(7, head.payloadLength(input))
         assertEquals(0, input.position())

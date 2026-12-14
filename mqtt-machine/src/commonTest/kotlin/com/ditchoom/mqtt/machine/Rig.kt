@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.KeepAlive
@@ -291,7 +292,7 @@ private fun sample(qos: QoS): Delivery =
     }
 
 internal fun bytes(write: (WriteBuffer) -> Unit): ReadBuffer {
-    val b = BufferFactory.Default.allocate(1 shl 12)
+    val b = BufferFactory.Default.allocate((1 shl 12).bytes)
     write(b)
     b.resetForRead()
     return b

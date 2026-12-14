@@ -1,5 +1,7 @@
 package com.ditchoom.mqtt
 
+import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.text.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.QoS
@@ -10,7 +12,7 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.SessionState
-import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +60,7 @@ class BrokerEndToEndTest {
                 val receiving =
                     launch {
                         sub.receiveEach {
-                            val text = it.payload.readString(it.payload.remaining())
+                            val text = it.payload.readString(it.payload.remaining(), Charset.UTF8)
                             synchronized(got) { got += "${it.topic.toString().removePrefix("$id/")}:$text@${it.qos}" }
                             if (text == "fail") throw IllegalStateException("handler failure on purpose")
                         }

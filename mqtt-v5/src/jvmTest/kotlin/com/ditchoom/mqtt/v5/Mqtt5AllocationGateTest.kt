@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
@@ -107,7 +108,7 @@ class Mqtt5AllocationGateTest {
 
     @Test
     fun encodeIntoAReusedBuffer() {
-        val out = BufferFactory.Default.allocate(1024)
+        val out = BufferFactory.Default.allocate(1024.bytes)
         val payload = bufferOf(ByteArray(64))
         val delivery = Delivery.atLeastOnce(PacketId.of(5))
         val sensors = TopicName.of("sensors/a/b")

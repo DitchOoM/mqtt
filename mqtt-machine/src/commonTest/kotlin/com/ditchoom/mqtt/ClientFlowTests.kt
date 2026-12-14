@@ -1,5 +1,7 @@
 package com.ditchoom.mqtt
 
+import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.text.readString
 import com.ditchoom.mqtt.ClientRig.Companion.QOS1
 import com.ditchoom.mqtt.ClientRig.Companion.payload
 import com.ditchoom.mqtt.ClientRig.Companion.q1
@@ -133,7 +135,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val seen = ArrayList<String>()
             backgroundScope.launch {
                 sub.receiveEach {
-                    seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining())
+                    seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining(), Charset.UTF8)
                     release.await()
                 }
             }
@@ -227,7 +229,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.live()
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QoS.AtMostOnce))
             val seen = ArrayList<String>()
-            backgroundScope.launch { sub.receiveEach { seen += it.payload.readString(it.payload.remaining()) } }
+            backgroundScope.launch { sub.receiveEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
             r.publishIn(Delivery.AtMostOnce, "t", "a")
             r.publishIn(Delivery.AtMostOnce, "t", "b")
             assertEquals(listOf("a", "b"), seen)
@@ -243,10 +245,10 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val b = r.subscribed(MqttSubscribe(TopicFilter.of("t/#"), QOS1))
             val release = CompletableDeferred<Unit>()
             val seen = ArrayList<String>()
-            backgroundScope.launch { a.receiveEach { seen += "a:" + it.payload.readString(it.payload.remaining()) } }
+            backgroundScope.launch { a.receiveEach { seen += "a:" + it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
             backgroundScope.launch {
                 b.receiveEach {
-                    seen += "b:" + it.payload.readString(it.payload.remaining())
+                    seen += "b:" + it.payload.readString(it.payload.remaining(), Charset.UTF8)
                     release.await()
                 }
             }
@@ -332,7 +334,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val seen = ArrayList<String>()
             backgroundScope.launch {
                 sub.receiveEach {
-                    seen += it.payload.readString(it.payload.remaining()) + (if (it.duplicate) "(dup)" else "")
+                    seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) + (if (it.duplicate) "(dup)" else "")
                     if (seen.size == 1) release.await()
                 }
             }
@@ -548,7 +550,7 @@ class Mqtt5ClientTest : ClientFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>(V
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("sensors/#"), QoS.AtMostOnce))
             val seen = ArrayList<String>()
             backgroundScope.launch {
-                sub.receiveEach { seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining()) }
+                sub.receiveEach { seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining(), Charset.UTF8) }
             }
             r.feed(aliased("sensors/a", 2, "one"))
             r.feed(aliased("", 2, "two"))

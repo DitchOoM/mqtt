@@ -1,5 +1,7 @@
 package com.ditchoom.mqtt.v5
 
+import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.text.readString
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.PacketId
@@ -168,7 +170,7 @@ class Mqtt5RoundTripTest {
         assertEquals(Retain.Retained, head.retain)
         assertEquals(delivery, head.delivery)
         assertEquals(TopicAlias.of(300), head.withTopic(input, { it }, { error("the PUBLISH names no topic") }))
-        assertEquals("hi", head.withPayload(input) { it.readString(it.remaining()) })
+        assertEquals("hi", head.withPayload(input) { it.readString(it.remaining(), Charset.UTF8) })
         // The same bytes through the model the helpers decode into: no topic text, the alias in the properties.
         val view = decodeAny(bytes) as PublishView
         assertEquals("", view.topic)

@@ -3,7 +3,9 @@ package com.ditchoom.mqtt.core
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.text.writeString
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -15,7 +17,7 @@ import kotlin.test.assertTrue
 /** A reader paused in the middle of its operation on one thread while the block ends and the slot is reused on another. */
 class LentLeaseThreadedTest {
     private fun frame(text: String): PlatformBuffer {
-        val buffer = BufferFactory.managed().allocate(text.length * 4)
+        val buffer = BufferFactory.managed().allocate((text.length * 4).bytes)
         buffer.writeString(text, Charset.UTF8)
         buffer.resetForRead()
         return buffer

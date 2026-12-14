@@ -67,8 +67,8 @@ internal abstract class ClientCore<C>(
     }
 
     internal val states = SessionStates()
-    internal val machines = MqttMachines(wire, settings.limits, this, settings.connAckWithin)
-    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states)
+    internal val machines = MqttMachines(wire, settings.limits, this, settings.connAckWithin, settings.tolerance)
+    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states, settings.observer)
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)

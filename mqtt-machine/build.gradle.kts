@@ -76,6 +76,9 @@ kotlin {
             // withNetworkMonitor(): a network change redials at once instead of waiting out the backoff.
             implementation(libs.socket.network)
             implementation(libs.network.monitor)
+            // A typed misbehaving broker on a FakeNetwork, and the recording observer (the consumer test kit).
+            implementation(libs.testkit)
+            implementation(libs.socket.tcp)
         }
         jvmTest.dependencies {
             // The hand-written codecs, the allocation gates' baseline (compiled test classes of the model modules).

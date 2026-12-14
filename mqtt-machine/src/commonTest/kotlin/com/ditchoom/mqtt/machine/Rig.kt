@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.PacketId
@@ -46,15 +47,18 @@ import com.ditchoom.mqtt.wire.Mqtt5Publish
 import com.ditchoom.mqtt.wire.Mqtt5SubAck
 import com.ditchoom.mqtt.wire.Mqtt5UnsubAck
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Tolerance
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.fail
@@ -99,6 +103,12 @@ internal interface Proto<C> {
     ): ReadBuffer
 
     fun pingResp(): ReadBuffer
+
+    /** A SUBACK whose one entry is the byte [code], reserved or not. */
+    fun subAckRaw(
+        id: Int,
+        code: Int,
+    ): ReadBuffer
 
     fun unsubAck(id: Int): ReadBuffer
 
@@ -156,6 +166,11 @@ internal object V311 : Proto<Unit> {
     ) = bytes {
         Mqtt311SubAck(PacketId.of(id), listOf(SubAckReturnCode.of(granted.level))).encodeInto(it)
     }
+
+    override fun subAckRaw(
+        id: Int,
+        code: Int,
+    ) = bytes { Mqtt311SubAck(PacketId.of(id), listOf(SubAckReturnCode.of(code))).encodeInto(it) }
 
     override fun pingResp() = bytes { Mqtt311EmptyKind.PingResp.encodeInto(it) }
 
@@ -252,6 +267,11 @@ internal object V5 : Proto<DisconnectReason> {
     ) = bytes {
         Mqtt5SubAck(PacketId.of(id), AckProperties.None, listOf(SubAckReason.of(granted.level))).encodeInto(it)
     }
+
+    override fun subAckRaw(
+        id: Int,
+        code: Int,
+    ) = bytes { Mqtt5SubAck(PacketId.of(id), AckProperties.None, listOf(SubAckReason.of(code))).encodeInto(it) }
 
     override fun pingResp() = bytes { Mqtt5PingKind.PingResp.encodeInto(it) }
 
@@ -407,12 +427,14 @@ internal class Rig<C : Any>(
     window: Int = 16,
     limits: Limits = Limits.Default,
     topicAliasMaximum: Int = 0,
+    tolerance: Tolerance<MqttViolation> = Tolerance.none(),
+    observer: Observer = Observer.None,
 ) {
     val clock = VirtualClock()
     val inbound = RecordingInbound()
     val wire: Wire<C> = proto.wire(keepAlive, start, window, topicAliasMaximum)
-    val machines = MqttMachines(wire, limits, inbound, 15.seconds)
-    val session = Session(machines, limits, Reconnect.Never)
+    val machines = MqttMachines(wire, limits, inbound, 15.seconds, tolerance)
+    val session = Session(machines, limits, Reconnect.Never, observer, DrainStart { it.drain() })
     lateinit var link: MachineHarness
         private set
 
@@ -447,6 +469,11 @@ internal class Rig<C : Any>(
             }
         if (::link.isInitialized && !link.isEnded) link.flush()
         return id
+    }
+
+    fun subscribe(filter: String = "a/b"): Pair<RecList, PacketId> {
+        val op = RecList(machines, proto.subscribeBody(filter, QoS.AtLeastOnce))
+        return op to submit(op)
     }
 
     fun publish(

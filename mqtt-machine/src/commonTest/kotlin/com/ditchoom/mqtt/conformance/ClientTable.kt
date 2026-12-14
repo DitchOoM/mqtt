@@ -65,43 +65,46 @@ internal abstract class ClientTable<C : Any>(
     /** What the client writes to end the connection over a violation: nothing on 3.1.1, a DISCONNECT with its reason on 5.0. */
     protected abstract fun closing(): String
 
-    protected fun common(): List<Case<Events>> =
+    protected fun common(
+        qos1: String,
+        qos2: String,
+    ): List<Case<Events>> =
         listOf(
             clause(
-                "MQTT-3.2.0-1",
+                "MQTT-3.3.4-1",
                 "a QoS 0 PUBLISH after CONNACK is delivered",
                 connAck,
                 pub(Delivery.AtMostOnce),
                 lines = listOf("delivered(${pub(Delivery.AtMostOnce).hex()})"),
             ),
             clause(
-                "MQTT-3.2.0-1",
+                "MQTT-4.8.0-1",
                 "a PUBLISH before CONNACK closes the link",
                 pub(Delivery.AtMostOnce),
                 lines = listOf("wrote(${closing()})", "ended(UnexpectedPacket)"),
             ),
             clause(
-                "MQTT-3.2.0-1",
+                "§3.2.0",
                 "a PINGRESP before CONNACK is not acted on (the rule binds the server)",
                 proto.pingResp(),
                 lines = emptyList(),
             ),
             clause(
-                "MQTT-3.2.2-4",
+                "§3.2.2",
                 "a refusing CONNACK ends the link as refused",
                 proto.refusedConnAck(),
                 lines = listOf("ended(ConnectRefused)"),
             ),
             clause(
-                "MQTT-3.2.0-2",
+                "MQTT-4.8.0-1",
                 "a second CONNACK closes the link",
                 connAck,
                 connAck,
                 lines = listOf("wrote(${closing()})", "ended(UnexpectedPacket)"),
             ),
-            clause("MQTT-3.12.4-1", "a PINGRESP after CONNACK is accepted", connAck, proto.pingResp(), lines = emptyList()),
+            clause("§3.13", "a PINGRESP after CONNACK is accepted", connAck, proto.pingResp(), lines = emptyList()),
             clause(
-                "MQTT-3.12.4-1",
+                "§3.13",
                 "an unsolicited PINGRESP twice is accepted",
                 connAck,
                 proto.pingResp(),
@@ -109,35 +112,35 @@ internal abstract class ClientTable<C : Any>(
                 lines = emptyList(),
             ),
             clause(
-                "MQTT-3.1.0-1",
+                "MQTT-4.8.0-1",
                 "a PINGREQ from the server closes the link",
                 connAck,
                 proto.pingReq(),
                 lines = listOf("wrote(${closing()})", "ended(UnexpectedPacket)"),
             ),
             clause(
-                "MQTT-4.3.2-2",
+                qos1,
                 "a QoS 1 PUBLISH is delivered and acknowledged with PUBACK of its id",
                 connAck,
                 pub(Delivery.atLeastOnce(PacketId.of(1))),
                 lines = listOf("ordered(${pub(Delivery.atLeastOnce(PacketId.of(1))).hex()})", "wrote(${ack(PacketType.PubAck, 1).hex()})"),
             ),
             clause(
-                "MQTT-4.3.3-2",
+                qos2,
                 "a QoS 2 PUBLISH is delivered and acknowledged with PUBREC of its id",
                 connAck,
                 pub(Delivery.exactlyOnce(PacketId.of(2))),
                 lines = listOf("ordered(${pub(Delivery.exactlyOnce(PacketId.of(2))).hex()})", "wrote(${ack(PacketType.PubRec, 2).hex()})"),
             ),
             clause(
-                "MQTT-4.3.3-2",
+                "§4.3.3",
                 "a PUBREL for a PUBLISH not held is answered with PUBCOMP",
                 connAck,
                 ack(PacketType.PubRel, 7),
                 lines = listOf("wrote(${ack(PacketType.PubComp, 7).hex()})"),
             ),
             clause(
-                "MQTT-4.3.3-2",
+                "§4.3.3",
                 "a duplicate QoS 2 PUBLISH while the first is unsettled is delivered once, acknowledged once",
                 connAck,
                 pub(Delivery.exactlyOnce(PacketId.of(2))),
@@ -145,29 +148,29 @@ internal abstract class ClientTable<C : Any>(
                 lines = listOf("ordered(${pub(Delivery.exactlyOnce(PacketId.of(2))).hex()})", "wrote(${ack(PacketType.PubRec, 2).hex()})"),
             ),
             clause(
-                "MQTT-4.3.2-2",
+                "§4.3.2",
                 "an acknowledgement for a PUBLISH never sent is ignored",
                 connAck,
                 ack(PacketType.PubAck, 7),
                 lines = emptyList(),
             ),
-            clause("MQTT-4.3.3-2", "a PUBREC for a PUBLISH never sent is ignored", connAck, ack(PacketType.PubRec, 7), lines = emptyList()),
+            clause("§4.3.3", "a PUBREC for a PUBLISH never sent is ignored", connAck, ack(PacketType.PubRec, 7), lines = emptyList()),
             clause(
-                "MQTT-4.3.3-2",
+                "§4.3.3",
                 "a PUBCOMP for a PUBLISH never sent is ignored",
                 connAck,
                 ack(PacketType.PubComp, 7),
                 lines = emptyList(),
             ),
             clause(
-                "MQTT-3.8.4-1",
+                "§3.9",
                 "a SUBACK for a SUBSCRIBE never sent is ignored",
                 connAck,
                 proto.subAck(3, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
                 lines = emptyList(),
             ),
             clause(
-                "MQTT-3.10.4-1",
+                "§3.11",
                 "an UNSUBACK for an UNSUBSCRIBE never sent is ignored",
                 connAck,
                 proto.unsubAck(3),
@@ -212,11 +215,11 @@ internal abstract class ClientTable<C : Any>(
 internal class Mqtt311ClientTable : ClientTable<Unit>(V311, MQTT_311, "mqtt311-client") {
     override fun closing() = "e000"
 
-    override fun rows() = common()
+    override fun rows() = common("MQTT-4.3.2-2", "MQTT-4.3.3-2")
 }
 
 internal class Mqtt5ClientTable : ClientTable<com.ditchoom.mqtt.v5.DisconnectReason>(V5, MQTT_5, "mqtt5-client") {
     override fun closing() = "e00182"
 
-    override fun rows() = common()
+    override fun rows() = common("MQTT-4.3.2-4", "MQTT-4.3.3-8")
 }

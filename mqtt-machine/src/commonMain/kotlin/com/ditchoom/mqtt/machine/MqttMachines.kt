@@ -90,6 +90,7 @@ internal class MqttMachines<C>(
     internal val handled = HandledRecord()
 
     // ── what the peer may and may not do (lane) ─────────────────────────────────────────────────────────────────────
+
     /** Packet identifiers any operation of this session ever used: an ack for one that is free is late, not unknown. */
     internal val used = IdSet()
     internal var rules: PeerRules<MqttViolation> = PeerRules.strict()

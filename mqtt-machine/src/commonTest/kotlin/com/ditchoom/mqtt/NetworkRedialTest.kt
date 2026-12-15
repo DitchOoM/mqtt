@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -59,6 +60,8 @@ class NetworkRedialTest {
         override val clock: TestClock,
         private val config: TransportConfig,
     ) : Transport {
+        override val memory: BufferFactory get() = config.bufferFactory
+
         val dialsAt = ArrayList<Long>()
 
         override suspend fun run(session: Driven): Failure {

@@ -44,7 +44,7 @@ import kotlinx.coroutines.flow.asSharedFlow
  * scope.launch { mqtt.run() }                               // dials, pumps, reconnects until close()
  * mqtt.publish("sensors/7/temp", reading, QoS.AtLeastOnce)  // suspends to Acked
  * val sub = mqtt.subscribe("sensors/+/temp", QoS.AtLeastOnce).fold({ it }, { return })
- * sub.receiveEach { show(it.payload) }                      // PUBACK leaves after the block, in arrival order
+ * sub.readEach { show(it.payload) }                      // PUBACK leaves after the block, in arrival order
  * ```
  *
  * Every call is safe from any thread, the main thread included: nothing blocks.

@@ -2,6 +2,7 @@
 
 package bench
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -55,11 +56,11 @@ open class PublishBenchmark {
 
     @Setup
     fun setUp() {
-        payload = BufferFactory.Default.allocate(payloadBytes)
+        payload = BufferFactory.Default.allocate(payloadBytes.bytes)
         repeat(payloadBytes) { payload.writeByte(it.toByte()) }
         payload.resetForRead()
-        out = BufferFactory.Default.allocate(payloadBytes + 256)
-        publish = BufferFactory.Default.allocate(payloadBytes + 256)
+        out = BufferFactory.Default.allocate((payloadBytes + 256).bytes)
+        publish = BufferFactory.Default.allocate((payloadBytes + 256).bytes)
         HandPublish.encodeInto(publish, delivery, Retain.NotRetained, TOPIC_NAME, HandPublishProperties.None, payload)
         publish.resetForRead()
         check(encodedGenerated() == encodedHandWritten()) { "the codecs disagree on the bytes" }
@@ -132,10 +133,10 @@ open class PubAckBenchmark {
 
     @Setup
     fun setUp() {
-        pubAck = BufferFactory.Default.allocate(16)
+        pubAck = BufferFactory.Default.allocate(16.bytes)
         HandPubAckKind.PubAck.encodeInto(pubAck, id, ReasonCode.Success, HandAckProperties.None)
         pubAck.resetForRead()
-        out = BufferFactory.Default.allocate(16)
+        out = BufferFactory.Default.allocate(16.bytes)
         checkUsersBuffer(out)
     }
 

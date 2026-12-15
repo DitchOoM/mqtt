@@ -134,7 +134,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val release = CompletableDeferred<Unit>()
             val seen = ArrayList<String>()
             backgroundScope.launch {
-                sub.receiveEach {
+                sub.readEach {
                     seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining(), Charset.UTF8)
                     release.await()
                 }
@@ -156,8 +156,8 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val fast = r.subscribed(MqttSubscribe(TopicFilter.of("fast"), QOS1))
             val release = CompletableDeferred<Unit>()
             var fastHandled = 0
-            backgroundScope.launch { slow.receiveEach { release.await() } }
-            backgroundScope.launch { fast.receiveEach { fastHandled++ } }
+            backgroundScope.launch { slow.readEach { release.await() } }
+            backgroundScope.launch { fast.readEach { fastHandled++ } }
             r.publishIn(q1(1), "slow", "a")
             r.publishIn(q1(2), "fast", "b")
             assertEquals(1, fastHandled, "later messages are still delivered and handled")
@@ -180,7 +180,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QOS1))
             val failures = ArrayList<HandlerFailure>()
             backgroundScope.launch { r.mqtt.handlerFailures.collect { failures += it } }
-            backgroundScope.launch { sub.receiveEach { throw IllegalStateException("boom") } }
+            backgroundScope.launch { sub.readEach { throw IllegalStateException("boom") } }
             r.step()
             r.publishIn(q1(3), "t", "x")
             assertEquals(listOf(r.ack(PacketType.PubAck, 3, 0x80)), r.packets())
@@ -197,7 +197,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QOS1).withHandlerBound(HandlerBound.Within(5.seconds)))
             val failures = ArrayList<HandlerFailure>()
             backgroundScope.launch { r.mqtt.handlerFailures.collect { failures += it } }
-            backgroundScope.launch { sub.receiveEach { CompletableDeferred<Unit>().await() } }
+            backgroundScope.launch { sub.readEach { CompletableDeferred<Unit>().await() } }
             r.step()
             r.publishIn(q1(4), "t", "x")
             assertEquals(emptyList(), r.packets())
@@ -214,7 +214,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.live()
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QoS.ExactlyOnce))
             var handled = 0
-            backgroundScope.launch { sub.receiveEach { handled++ } }
+            backgroundScope.launch { sub.readEach { handled++ } }
             r.publishIn(q2(9), "t", "x")
             assertEquals(1, handled)
             assertEquals(listOf(r.ack(PacketType.PubRec, 9)), r.packets())
@@ -229,7 +229,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.live()
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("t"), QoS.AtMostOnce))
             val seen = ArrayList<String>()
-            backgroundScope.launch { sub.receiveEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
+            backgroundScope.launch { sub.readEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
             r.publishIn(Delivery.AtMostOnce, "t", "a")
             r.publishIn(Delivery.AtMostOnce, "t", "b")
             assertEquals(listOf("a", "b"), seen)
@@ -245,9 +245,9 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val b = r.subscribed(MqttSubscribe(TopicFilter.of("t/#"), QOS1))
             val release = CompletableDeferred<Unit>()
             val seen = ArrayList<String>()
-            backgroundScope.launch { a.receiveEach { seen += "a:" + it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
+            backgroundScope.launch { a.readEach { seen += "a:" + it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
             backgroundScope.launch {
-                b.receiveEach {
+                b.readEach {
                     seen += "b:" + it.payload.readString(it.payload.remaining(), Charset.UTF8)
                     release.await()
                 }
@@ -333,7 +333,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val release = CompletableDeferred<Unit>()
             val seen = ArrayList<String>()
             backgroundScope.launch {
-                sub.receiveEach {
+                sub.readEach {
                     seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) + (if (it.duplicate) "(dup)" else "")
                     if (seen.size == 1) release.await()
                 }
@@ -498,7 +498,7 @@ class Mqtt311ClientTest : ClientFlowTests<Unit>(V311) {
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("in"), QOS1))
             val answers = ArrayList<PublishState>()
             backgroundScope.launch {
-                sub.receiveEach {
+                sub.readEach {
                     answers +=
                         r.mqtt
                             .publish(
@@ -550,7 +550,7 @@ class Mqtt5ClientTest : ClientFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>(V
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("sensors/#"), QoS.AtMostOnce))
             val seen = ArrayList<String>()
             backgroundScope.launch {
-                sub.receiveEach { seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining(), Charset.UTF8) }
+                sub.readEach { seen += it.topic.toString() + ":" + it.payload.readString(it.payload.remaining(), Charset.UTF8) }
             }
             r.feed(aliased("sensors/a", 2, "one"))
             r.feed(aliased("", 2, "two"))

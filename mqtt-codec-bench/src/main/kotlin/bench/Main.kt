@@ -2,6 +2,9 @@
 
 package bench
 
+import com.ditchoom.buffer.readBytes
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -52,10 +55,10 @@ fun main(args: Array<String>) {
     println("jvm=${System.getProperty("java.vm.version")} n=$n rounds=$rounds warmup=$warm")
     for (case in cases(n)) {
         if (only != null && !case.name.contains(only)) continue
-        val input = BufferFactory.Default.allocate(case.bytes.size)
+        val input = BufferFactory.Default.allocate(case.bytes.size.bytes)
         input.writeBytes(case.bytes)
         input.resetForRead()
-        val out = BufferFactory.Default.allocate(case.bytes.size * 2 + 1024)
+        val out = BufferFactory.Default.allocate((case.bytes.size * 2 + 1024).bytes)
         val times = case.runs.associate { it.first to ArrayList<Double>() }
         val bytes = case.runs.associate { it.first to ArrayList<Double>() }
         for (r in 0 until warm + rounds) {
@@ -100,14 +103,14 @@ private fun concat(
     n: Int,
     all: (PlatformBuffer) -> Unit,
 ): ByteArray {
-    val b = BufferFactory.Default.allocate(n * 1400 + 64)
+    val b = BufferFactory.Default.allocate((n * 1400 + 64).bytes)
     all(b)
     b.resetForRead()
     return b.readByteArray(b.remaining())
 }
 
 private fun payload(size: Int): PlatformBuffer {
-    val p = BufferFactory.Default.allocate(size)
+    val p = BufferFactory.Default.allocate(size.bytes)
     repeat(size) { p.writeByte((it * 31).toByte()) }
     p.resetForRead()
     return p

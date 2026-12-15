@@ -121,7 +121,7 @@ internal abstract class ClientCore<C>(
             val unmatched = settings.unmatched
             val helper =
                 if (catchAll != null && unmatched is Unmatched.To) {
-                    launch { catchAll.receiveEach { unmatched.handler.unmatched(it) } }
+                    launch { catchAll.readEach { unmatched.handler.unmatched(it) } }
                 } else {
                     null
                 }

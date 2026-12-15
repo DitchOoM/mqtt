@@ -39,7 +39,7 @@ import kotlin.test.assertTrue
  *   buffer, where buffer's JVM `writeString` still wraps the topic in a CharBuffer (56 B); into a native buffer, as
  *   socket's transports write, it is 0;
  * - a message from the link through routing and the hand-off to its handler costs nothing per message: feeding twice as
- *   many messages per wake costs the same, with the handler a plain lambda (`receiveEach` takes a `FlowCollector`; a
+ *   many messages per wake costs the same, with the handler a plain lambda (`readEach` takes a `FlowCollector`; a
  *   suspend-lambda handler cost its frame, 40 B a message, under C1). What a wake costs (the parked consumer's
  *   continuation) is bounded.
  * Everything runs on the test's thread over the kit's scripted transport. Each figure is the least of 8 rounds;
@@ -142,7 +142,7 @@ class ClientAllocationGateTest {
         val loop = Loop()
         suspend {
             val sub = c.mqtt.subscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce).fold({ it }, { error("refused $it") })
-            sub.receiveEach { sink += it.payload.remaining() }
+            sub.readEach { sink += it.payload.remaining() }
         }.startCoroutine(Continuation(loop) { it.getOrThrow() })
         loop.drain()
         val written = c.link.writtenHex()

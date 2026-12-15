@@ -59,7 +59,7 @@ class BrokerEndToEndTest {
                 val watching = launch { mqtt.handlerFailures.collect { failures += it } }
                 val receiving =
                     launch {
-                        sub.receiveEach {
+                        sub.readEach {
                             val text = it.payload.readString(it.payload.remaining(), Charset.UTF8)
                             synchronized(got) { got += "${it.topic.toString().removePrefix("$id/")}:$text@${it.qos}" }
                             if (text == "fail") throw IllegalStateException("handler failure on purpose")

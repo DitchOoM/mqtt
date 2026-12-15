@@ -106,7 +106,7 @@ public class MqttMessage internal constructor() {
  * gets its message acknowledged with a failure (5.0: 0x80; 3.1.1: a plain acknowledgement), reported on
  * [Mqtt.handlerFailures], not redelivered. A link lost while a handler runs means the server redelivers.
  *
- * One receiver at a time. There is no `Flow` here; to have one: `flow { subscription.receiveEach { emit(it.payload…) } }`.
+ * One receiver at a time. There is no `Flow` here; to have one: `flow { subscription.readEach { emit(it.payload…) } }`.
  */
 public interface MqttSubscription : ReceiveStream<MqttMessage> {
     /** The filter as subscribed. */
@@ -119,7 +119,7 @@ public interface MqttSubscription : ReceiveStream<MqttMessage> {
     public suspend fun unsubscribe(): CallResult<Unit>
 }
 
-/** A second [receiveEach] or [receive] on a subscription while one runs. */
+/** A second [readEach] or [read] on a subscription while one runs. */
 public class AlreadyReceiving(
     public val filter: TopicFilter,
 ) : IllegalStateException() {
@@ -204,7 +204,7 @@ internal class Route(
         drainIfIdle()
     }
 
-    override suspend fun receiveEach(each: FlowCollector<MqttMessage>): End {
+    override suspend fun readEach(each: FlowCollector<MqttMessage>): End {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         try {
             while (true) {
@@ -217,7 +217,7 @@ internal class Route(
         }
     }
 
-    override suspend fun <R> receive(block: suspend (MqttMessage) -> R): Outcome<R> {
+    override suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R> {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         try {
             while (true) {

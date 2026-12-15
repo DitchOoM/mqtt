@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.ConnectRefused
 import com.ditchoom.mqtt.ConnectRefusedForNow
 import com.ditchoom.mqtt.MalformedPacket
@@ -19,10 +20,10 @@ import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
+import com.ditchoom.mqtt.onlyRun
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
@@ -93,20 +94,20 @@ abstract class MqttContractSuite<C : Any> internal constructor(
         val inbound =
             object : Inbound {
                 override fun atMostOnce(
-                    kept: Kept,
+                    kept: ByteSegments,
                     topic: InboundTopic,
                 ) {
-                    log.event("q0 ${kept.bytes.hex()}")
-                    kept.release()
+                    log.event("q0 ${kept.onlyRun().hex()}")
+                    kept.close()
                 }
 
                 override fun ordered(
                     seq: Seq,
-                    kept: Kept,
+                    kept: ByteSegments,
                     topic: InboundTopic,
                 ) {
-                    log.event("q ${kept.bytes.hex()}")
-                    kept.release()
+                    log.event("q ${kept.onlyRun().hex()}")
+                    kept.close()
                     machines.settle(seq, Settlement.Done)
                 }
 

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.core.Delivery
@@ -16,6 +17,7 @@ import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.SessionStart
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.onlyRun
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v311.Mqtt311Subscription
 import com.ditchoom.mqtt.v311.SubAckReturnCode
@@ -48,7 +50,6 @@ import com.ditchoom.mqtt.wire.Mqtt5SubAck
 import com.ditchoom.mqtt.wire.Mqtt5UnsubAck
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.DrainStart
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
@@ -336,22 +337,22 @@ internal class RecordingInbound : Inbound {
     val topics = ArrayList<InboundTopic>()
 
     override fun atMostOnce(
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
     ) {
-        atMostOnce += kept.bytes.hex()
+        atMostOnce += kept.onlyRun().hex()
         topics += topic
-        kept.release()
+        kept.close()
     }
 
     override fun ordered(
         seq: Seq,
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
     ) {
-        ordered += seq to kept.bytes.hex()
+        ordered += seq to kept.onlyRun().hex()
         topics += topic
-        kept.release()
+        kept.close()
     }
 
     var connects = ArrayList<Boolean>()

@@ -1,8 +1,13 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.mqtt.machine
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.mqtt.InvalidTopicAlias
 import com.ditchoom.mqtt.LateDuplicateAck
 import com.ditchoom.mqtt.MalformedPacket
@@ -14,13 +19,13 @@ import com.ditchoom.mqtt.UnknownPacketId
 import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.onlyRun
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -76,7 +81,8 @@ internal class MqttMachine<C>(
     private var resendAt = 0
 
     // 3.1.1: messages past the window wait here, in arrival order, within the held-messages and held-bytes bounds.
-    private val held = arrayOfNulls<Kept>(if (wire.pastWindow == PastWindow.Held) m.limits.maxHeldMessages else 0)
+    // Raw handles of the held packets: an array of the value class would box each one.
+    private val held = LongArray(if (wire.pastWindow == PastWindow.Held) m.limits.maxHeldMessages else 0)
     private var heldHead = 0
     private var heldCount = 0
     private var heldBytes = 0L
@@ -281,30 +287,30 @@ internal class MqttMachine<C>(
         }
         if (heldCount == 0 && admit(kept, topic, now)) return
         if (wire.pastWindow == PastWindow.Violation) {
-            kept.release()
+            kept.close()
             violate(wire.windowExceeded, ReceiveMaximumExceeded(wire.inboundWindow))
             return
         }
         val bytes = size.toLong()
         if (heldCount == held.size || heldBytes + bytes > m.limits.maxHeldBytes.inWholeBytes) {
-            kept.release()
+            kept.close()
             val which = if (heldCount == held.size) Limit.HeldMessages else Limit.HeldBytes
             m.record(End.Overrun(which, if (which == Limit.HeldMessages) held.size.toLong() else m.limits.maxHeldBytes.inWholeBytes))
             abort()
             return
         }
-        held[(heldHead + heldCount) % held.size] = kept
+        held[(heldHead + heldCount) % held.size] = handleOf(kept)
         heldCount++
         heldBytes += bytes
     }
 
     /** Gives a QoS 1/2 PUBLISH its place, or answers false when the window is full. */
     private fun admit(
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
         now: Nanos,
     ): Boolean {
-        val msg = kept.bytes
+        val msg = kept.onlyRun()
         wire.peek(msg, Int.MAX_VALUE) // the header its decode reads
         val delivery = wire.publishDelivery(msg)
         val id = delivery.fold({ 0 }, { packetId, _ -> packetId.value })
@@ -312,7 +318,7 @@ internal class MqttMachine<C>(
         when (m.handled[id]) {
             HandledRecord.IN_PROGRESS -> {
                 // The server sent it again while it is still being handled: its acknowledgement is already owed.
-                kept.release()
+                kept.close()
                 return true
             }
             HandledRecord.DONE, HandledRecord.ABANDONED -> {
@@ -320,7 +326,7 @@ internal class MqttMachine<C>(
                     // Handled before the link died: acknowledge from the record, in order, without running it again.
                     val how = if (m.handled[id] == HandledRecord.DONE) Settlement.Done else Settlement.Abandoned
                     return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
-                        kept.release()
+                        kept.close()
                         m.ring.settle(seq, how)
                         true
                     }
@@ -501,10 +507,10 @@ internal class MqttMachine<C>(
             acksCount++
         }
         while (heldCount > 0) {
-            val kept = held[heldHead]!!
-            val size = kept.bytes.remaining().toLong()
+            val kept = byteSegmentsOf(held[heldHead])
+            val size = kept.size.inWholeBytes
             if (!admit(kept, InboundTopic.InFrame, now)) break
-            held[heldHead] = null
+            held[heldHead] = 0L
             heldHead = (heldHead + 1) % held.size
             heldCount--
             heldBytes -= size
@@ -558,8 +564,8 @@ internal class MqttMachine<C>(
                 }
         }
         while (heldCount > 0) {
-            held[heldHead]!!.release()
-            held[heldHead] = null
+            byteSegmentsOf(held[heldHead]).close()
+            held[heldHead] = 0L
             heldHead = (heldHead + 1) % held.size
             heldCount--
         }

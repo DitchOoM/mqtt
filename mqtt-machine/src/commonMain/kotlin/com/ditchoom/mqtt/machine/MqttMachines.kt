@@ -1,10 +1,10 @@
 package com.ditchoom.mqtt.machine
 
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
@@ -25,7 +25,7 @@ import kotlin.time.Duration
 internal interface Inbound {
     /** A QoS 0 PUBLISH, whole, at the start of [kept], with its [topic]. Nothing is acknowledged. */
     fun atMostOnce(
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
     )
 
@@ -35,7 +35,7 @@ internal interface Inbound {
      */
     fun ordered(
         seq: Seq,
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
     )
 

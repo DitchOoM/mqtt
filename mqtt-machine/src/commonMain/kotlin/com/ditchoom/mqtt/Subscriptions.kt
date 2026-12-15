@@ -11,7 +11,6 @@ import com.ditchoom.mqtt.machine.InboundTopic
 import com.ditchoom.mqtt.machine.InboundView
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.ReceiveStream
@@ -133,7 +132,9 @@ public class AlreadyReceiving(
  */
 internal class Delivery : Pooled {
     override var nextFree: Pooled? = null
-    lateinit var kept: Kept
+
+    // The raw handle of the kept packet: a value class cannot be lateinit, and a handle holds no sentinel object.
+    var kept: Long = 0L
     var seq: Seq = Seq(0)
     var ordered: Boolean = false
     var layout: InboundView = InboundView(0)

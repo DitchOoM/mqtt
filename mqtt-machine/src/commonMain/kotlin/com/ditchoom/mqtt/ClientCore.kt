@@ -1,6 +1,11 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
@@ -14,13 +19,13 @@ import com.ditchoom.mqtt.machine.MqttOutcome
 import com.ditchoom.mqtt.machine.PublishBody
 import com.ditchoom.mqtt.machine.PublishOp
 import com.ditchoom.mqtt.machine.Wire
+import com.ditchoom.mqtt.onlyRun
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -372,13 +377,13 @@ internal abstract class ClientCore<C>(
     // ── inbound, on the lane ────────────────────────────────────────────────────────────────────────────────────────
 
     override fun atMostOnce(
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
     ) = deliver(kept, topic, Seq(0), ordered = false)
 
     override fun ordered(
         seq: Seq,
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
     ) = deliver(kept, topic, seq, ordered = true)
 
@@ -401,12 +406,12 @@ internal abstract class ClientCore<C>(
     internal fun epochNow(): Int = epoch.load()
 
     private fun deliver(
-        kept: Kept,
+        kept: ByteSegments,
         topic: InboundTopic,
         seq: Seq,
         ordered: Boolean,
     ) {
-        val bytes = kept.bytes
+        val bytes = kept.onlyRun()
         val layout = wire.inbound(bytes)
         val all = routes.load()
         if (matched.size < all.size) matched = arrayOfNulls(all.size)
@@ -420,14 +425,14 @@ internal abstract class ClientCore<C>(
             unmatchedCount.addAndFetch(1)
             val catchAll = catchAll
             if (catchAll == null) {
-                kept.release()
+                kept.close()
                 if (ordered) machines.settle(seq, Settlement.Done)
                 return
             }
             matched[n++] = catchAll
         }
         val d = deliveries.take()
-        d.kept = kept
+        d.kept = handleOf(kept)
         d.seq = seq
         d.ordered = ordered
         d.layout = layout
@@ -469,10 +474,11 @@ internal abstract class ClientCore<C>(
         val seq = p.seq
         val ordered = p.ordered
         val how = if (p.abandoned.load() != 0) Settlement.Abandoned else Settlement.Done
-        val kept = p.kept
+        val kept = byteSegmentsOf(p.kept)
+        p.kept = 0L
         p.bytes = ReadBuffer.EMPTY_BUFFER
         deliveries.give(p)
-        kept.release()
+        kept.close()
         if (ordered) machines.settle(seq, how)
     }
 

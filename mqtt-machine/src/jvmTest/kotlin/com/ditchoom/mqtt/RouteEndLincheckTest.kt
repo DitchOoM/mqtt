@@ -1,18 +1,22 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.foreignByteSegments
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.machine.InboundView
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.outcome.End
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.StreamState
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
+import org.jetbrains.lincheck.datastructures.forClasses
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 
@@ -28,14 +32,15 @@ class RouteEndModel {
     private val made = AtomicInteger(0)
     private val released = AtomicInteger(0)
 
-    private inner class Counted : Kept {
-        private val once = AtomicInteger(0)
-        override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
-
-        override fun release() {
-            check(once.incrementAndGet() == 1) { "released twice" }
-            released.incrementAndGet()
-        }
+    /** One kept message over no bytes; its release is counted and must come once. */
+    private fun counted(): Long {
+        val once = AtomicInteger(0)
+        return handleOf(
+            foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) {
+                check(once.incrementAndGet() == 1) { "released twice" }
+                released.incrementAndGet()
+            },
+        )
     }
 
     /** The lane routing one QoS 0 message to the route, as `ClientCore.deliver` does. */
@@ -43,7 +48,7 @@ class RouteEndModel {
     fun deliver() {
         made.incrementAndGet()
         val d = Delivery()
-        d.kept = Counted()
+        d.kept = counted()
         d.ordered = false
         d.layout = InboundView(0)
         d.primary = d
@@ -69,6 +74,9 @@ class RouteEndLincheckTest {
     @Test
     fun anEndFromTheCallersThreadStrandsNothingTheLaneRouted() =
         ModelCheckingOptions()
+            // The kept bytes' handle table is buffer's, model checked there (ByteSegmentsLincheckTest): one step here,
+            // so this checks the route's end, not the table's insides again.
+            .addGuarantee(forClasses(*SEGMENT_TABLE).allMethods().treatAsAtomic())
             .iterations(60)
             .invocationsPerIteration(2_000)
             .threads(2)
@@ -77,3 +85,13 @@ class RouteEndLincheckTest {
             .actorsAfter(1)
             .check(RouteEndModel::class.java)
 }
+
+private val SEGMENT_TABLE =
+    arrayOf(
+        "com.ditchoom.buffer.pool.ByteSegments",
+        "com.ditchoom.buffer.pool.ByteSegmentsKt",
+        "com.ditchoom.buffer.pool.SegmentRunsKt",
+        "com.ditchoom.buffer.pool.SegTable",
+        "com.ditchoom.buffer.pool.SegSlot",
+        "com.ditchoom.buffer.pool.SegLink",
+    )

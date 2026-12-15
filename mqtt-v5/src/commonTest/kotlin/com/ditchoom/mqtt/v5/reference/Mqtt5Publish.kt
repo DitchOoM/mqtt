@@ -2,6 +2,8 @@
 
 package com.ditchoom.mqtt.v5
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.getUnsignedShort
@@ -79,7 +81,16 @@ value class Mqtt5PublishHead internal constructor(
         val at = input.position() + propertiesOffset
         if (input[at].toInt() == 0) return PublishProperties.None
         val sink = PublishProperties.Sink()
-        PropertyReader.read(input, input.position() + headerBytes, at, input.position() + headerBytes + remainingLength, Host.Publish, sink)
+        context(BufferFactory.Default) {
+            PropertyReader.read(
+                input,
+                input.position() + headerBytes,
+                at,
+                input.position() + headerBytes + remainingLength,
+                Host.Publish,
+                sink,
+            )
+        }
         return sink.build()
     }
 
@@ -234,7 +245,7 @@ object Mqtt5Publish {
             if (packetId == 0) throw MqttDecodeException(DecodeFailure.ZeroPacketId(PacketType.Publish))
         }
         val propertiesAt = topicAt + fixed
-        PropertyReader.read(input, topicAt, propertiesAt, bodyEnd, Host.Publish, Discard)
+        context(BufferFactory.Default) { PropertyReader.read(input, topicAt, propertiesAt, bodyEnd, Host.Publish, Discard) }
         if (topicLength == 0 && PropertyScan.find(input, propertiesAt, Prop.TOPIC_ALIAS) < 0) {
             throw MqttDecodeException(DecodeFailure.TopicNameMissing)
         }

@@ -2,9 +2,12 @@
 
 package com.ditchoom.mqtt
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.mqtt.core.EncodedTopic
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.machine.InboundView
@@ -66,7 +69,15 @@ class RouteEndModel {
     }
 
     private companion object {
-        fun route(core: ClientCore<*>): Route = Route(core, MqttSubscribe(TopicFilter.of("t"), QoS.AtMostOnce), 4)
+        fun route(core: ClientCore<*>): Route =
+            Route(
+                core,
+                MqttSubscribe(TopicFilter.of("t"), QoS.AtMostOnce),
+                4,
+                context(BufferFactory.Default) {
+                    EncodedTopic.encode(TopicFilter.of("t"))
+                },
+            )
     }
 }
 

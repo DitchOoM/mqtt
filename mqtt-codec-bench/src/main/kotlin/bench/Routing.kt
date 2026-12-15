@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.EncodedTopic
 import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.ProtocolVersion
@@ -112,8 +113,9 @@ private fun frame(topic: String): ReadBuffer {
 private val frames = Array(topics.size) { frame(topics[it]) }
 
 private val oldSubs: Array<OldTree.Level> = Array(120) { OldTree.parse(if (it < 100) exactText[it] else wildText[it - 100]) }
-private val newExact = Array(100) { TopicName.of(exactText[it]) }
-private val newWild = Array(20) { TopicFilter.of(wildText[it]) }
+// What a connection routes by: each subscription's bytes, encoded once into the connection's memory (here plain native memory).
+private val newExact = context(BufferFactory.Default) { Array(100) { EncodedTopic.encode(TopicName.of(exactText[it])) } }
+private val newWild = context(BufferFactory.Default) { Array(20) { EncodedTopic.encode(TopicFilter.of(wildText[it])) } }
 
 private fun oldRound(n: Int): Int {
     var hits = 0
@@ -153,7 +155,7 @@ private fun newRound(n: Int): Int {
                 var h = 0
                 val hash = lent.hash()
                 for (name in newExact) if (name.hashCode() == hash && lent.contentEquals(name)) h++
-                for (filter in newWild) if (filter.matches(lent)) h++
+                for (filter in newWild) if (lent.matches(filter)) h++
                 h
             }
     }

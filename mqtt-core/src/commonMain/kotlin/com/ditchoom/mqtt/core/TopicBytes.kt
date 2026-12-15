@@ -142,6 +142,274 @@ internal object TopicBytes {
         return (hash.toLong() shl 32) or (if (ascii) ASCII else NON_ASCII)
     }
 
+    /**
+     * [scan] over the UTF-8 that [text] encodes to, without encoding it: the same verdict, hash (of the UTF-8 bytes) and
+     * ASCII flag the byte scan gives for those bytes. Allocation-free.
+     */
+    fun scanText(
+        text: String,
+        filter: Boolean,
+    ): Long {
+        // A lone surrogate has no UTF-8 encoding: refuse it rather than let an encoder substitute for it.
+        var k = 0
+        var size = 0
+        while (k < text.length) {
+            val c = text[k]
+            if (c.isHighSurrogate()) {
+                if (k + 1 >= text.length || !text[k + 1].isLowSurrogate()) return failed(TopicProblem.IllFormedUtf8)
+                size += 4
+                k++
+            } else if (c.isLowSurrogate()) {
+                return failed(TopicProblem.IllFormedUtf8)
+            } else {
+                size +=
+                    if (c.code < 0x80) {
+                        1
+                    } else if (c.code < 0x800) {
+                        2
+                    } else {
+                        3
+                    }
+            }
+            k++
+        }
+        if (size < 1) return failed(TopicProblem.Empty)
+        if (size > MAX_BYTES) return failed(TopicProblem.TooLong)
+        var i = 0
+        var hash = 0
+        var ascii = true
+        var levelStart = true
+        var sawHash = false
+        var wildcardFault = 0L
+        val n = text.length
+        while (i < n) {
+            val c = text[i].code
+            if (sawHash && wildcardFault == 0L) wildcardFault = failed(TopicProblem.MisplacedWildcard)
+            if (c < 0x80) {
+                when (c) {
+                    0 -> {
+                        return failed(TopicProblem.NullCharacter)
+                    }
+
+                    PLUS, HASH -> {
+                        if (wildcardFault == 0L) {
+                            if (!filter) {
+                                wildcardFault = failed(TopicProblem.WildcardInName)
+                            } else if (!levelStart) {
+                                wildcardFault = failed(TopicProblem.MisplacedWildcard)
+                            } else if (c == HASH) {
+                                sawHash = true
+                            } else if (i + 1 < n && text[i + 1].code != SLASH) {
+                                wildcardFault = failed(TopicProblem.MisplacedWildcard)
+                            }
+                        }
+                    }
+                }
+                levelStart = c == SLASH
+                hash = 31 * hash + c
+                i++
+                continue
+            }
+            ascii = false
+            levelStart = false
+            if (c < 0x800) {
+                hash = 31 * hash + (0xC0 or (c shr 6))
+                hash = 31 * hash + (0x80 or (c and 0x3F))
+                i++
+            } else if (c in 0xD800..0xDBFF) {
+                val cp = 0x10000 + ((c - 0xD800) shl 10) + (text[i + 1].code - 0xDC00)
+                hash = 31 * hash + (0xF0 or (cp shr 18))
+                hash = 31 * hash + (0x80 or ((cp shr 12) and 0x3F))
+                hash = 31 * hash + (0x80 or ((cp shr 6) and 0x3F))
+                hash = 31 * hash + (0x80 or (cp and 0x3F))
+                i += 2
+            } else {
+                hash = 31 * hash + (0xE0 or (c shr 12))
+                hash = 31 * hash + (0x80 or ((c shr 6) and 0x3F))
+                hash = 31 * hash + (0x80 or (c and 0x3F))
+                i++
+            }
+        }
+        if (wildcardFault != 0L) return wildcardFault
+        return (hash.toLong() shl 32) or (if (ascii) ASCII else NON_ASCII)
+    }
+
+    /** The UTF-8 size of the (valid) [text]. */
+    fun utf8SizeOf(text: String): Int {
+        var size = 0
+        var k = 0
+        while (k < text.length) {
+            val c = text[k].code
+            if (c in 0xD800..0xDBFF) {
+                size += 4
+                k++
+            } else {
+                size +=
+                    if (c < 0x80) {
+                        1
+                    } else if (c < 0x800) {
+                        2
+                    } else {
+                        3
+                    }
+            }
+            k++
+        }
+        return size
+    }
+
+    /** Whether the UTF-8 of the valid [text] is exactly the [length] bytes at [at] of [bytes]. */
+    fun equalsText(
+        bytes: ReadBuffer,
+        at: Int,
+        length: Int,
+        text: String,
+    ): Boolean = textBytes(bytes, at, length, text, whole = true)
+
+    /** Whether the [length] bytes at [at] of [bytes] begin with the UTF-8 of the valid [text]. */
+    fun startsWithText(
+        bytes: ReadBuffer,
+        at: Int,
+        length: Int,
+        text: String,
+    ): Boolean = textBytes(bytes, at, length, text, whole = false)
+
+    private fun textBytes(
+        bytes: ReadBuffer,
+        at: Int,
+        length: Int,
+        text: String,
+        whole: Boolean,
+    ): Boolean {
+        var bi = at
+        val end = at + length
+        var i = 0
+        while (i < text.length) {
+            val c = text[i].code
+            if (c < 0x80) {
+                if (bi >= end || (bytes[bi].toInt() and 0xFF) != c) return false
+                bi++
+                i++
+                continue
+            }
+            val cp: Int
+            if (c in 0xD800..0xDBFF) {
+                cp = 0x10000 + ((c - 0xD800) shl 10) + (text[i + 1].code - 0xDC00)
+                i += 2
+            } else {
+                cp = c
+                i++
+            }
+            val need =
+                if (cp < 0x800) {
+                    2
+                } else if (cp < 0x10000) {
+                    3
+                } else {
+                    4
+                }
+            if (bi + need > end) return false
+            val b0 =
+                when (need) {
+                    2 -> 0xC0 or (cp shr 6)
+                    3 -> 0xE0 or (cp shr 12)
+                    else -> 0xF0 or (cp shr 18)
+                }
+            if ((bytes[bi].toInt() and 0xFF) != b0) return false
+            for (k in 1 until need) {
+                val b = 0x80 or ((cp shr (6 * (need - 1 - k))) and 0x3F)
+                if ((bytes[bi + k].toInt() and 0xFF) != b) return false
+            }
+            bi += need
+        }
+        return !whole || bi == end
+    }
+
+    /** The text of the valid UTF-8 [length] bytes at [at] of [bytes]; reads by absolute index, so no position moves. */
+    fun decode(
+        bytes: ReadBuffer,
+        at: Int,
+        length: Int,
+        ascii: Boolean,
+    ): String {
+        val chars = CharArray(length)
+        if (ascii) {
+            for (i in 0 until length) chars[i] = bytes[at + i].toInt().toChar()
+            return chars.concatToString()
+        }
+        var n = 0
+        var i = at
+        val end = at + length
+        while (i < end) {
+            val b0 = bytes[i].toInt() and 0xFF
+            when {
+                b0 < 0x80 -> {
+                    chars[n++] = b0.toChar()
+                    i++
+                }
+
+                b0 < 0xE0 -> {
+                    chars[n++] = (((b0 and 0x1F) shl 6) or (bytes[i + 1].toInt() and 0x3F)).toChar()
+                    i += 2
+                }
+
+                b0 < 0xF0 -> {
+                    chars[n++] =
+                        (((b0 and 0x0F) shl 12) or ((bytes[i + 1].toInt() and 0x3F) shl 6) or (bytes[i + 2].toInt() and 0x3F)).toChar()
+                    i += 3
+                }
+
+                else -> {
+                    val cp =
+                        ((b0 and 0x07) shl 18) or ((bytes[i + 1].toInt() and 0x3F) shl 12) or
+                            ((bytes[i + 2].toInt() and 0x3F) shl 6) or (bytes[i + 3].toInt() and 0x3F)
+                    val v = cp - 0x10000
+                    chars[n++] = (0xD800 + (v shr 10)).toChar()
+                    chars[n++] = (0xDC00 + (v and 0x3FF)).toChar()
+                    i += 4
+                }
+            }
+        }
+        return chars.concatToString(0, n)
+    }
+
+    /**
+     * Whether filter text [f] matches topic name text [t] (§4.7), as [matches] does on their UTF-8 bytes: the separators
+     * and wildcards are ASCII, which never occurs inside a multi-byte sequence, so comparing characters agrees with
+     * comparing bytes. Allocation-free.
+     */
+    fun matchesText(
+        f: String,
+        t: String,
+    ): Boolean {
+        val fLength = f.length
+        val tLength = t.length
+        if (tLength > 0 && t[0] == '$' && fLength > 0 && (f[0] == '+' || f[0] == '#')) return false
+        var fi = 0
+        var ti = 0
+        while (true) {
+            if (fi < fLength && f[fi] == '#') return true
+            if (fi < fLength && f[fi] == '+') {
+                fi++
+                while (ti < tLength && t[ti] != '/') ti++
+            } else {
+                while (fi < fLength && f[fi] != '/') {
+                    if (ti >= tLength || t[ti] != f[fi]) return false
+                    fi++
+                    ti++
+                }
+                if (ti < tLength && t[ti] != '/') return false
+            }
+            val filterDone = fi >= fLength
+            val topicDone = ti >= tLength
+            if (filterDone && topicDone) return true
+            if (topicDone) return fi + 2 == fLength && f[fi + 1] == '#'
+            if (filterDone) return false
+            fi++
+            ti++
+        }
+    }
+
     private fun failed(problem: TopicProblem): Long = FIRST_PROBLEM + problem.ordinal
 
     fun isValid(scan: Long): Boolean = (scan and 0xFF) < FIRST_PROBLEM

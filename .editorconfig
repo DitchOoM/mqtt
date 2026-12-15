@@ -1,0 +1,6 @@
+root = true
+
+[*.{kt,kts}]
+# ktlint 1.8 turned these on; 1.5 did not, and the sources are written without them.
+ktlint_standard_when-entry-bracing = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled

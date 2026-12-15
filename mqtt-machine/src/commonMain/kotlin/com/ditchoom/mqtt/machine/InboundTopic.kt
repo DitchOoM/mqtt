@@ -1,20 +1,40 @@
+@file:OptIn(com.ditchoom.mqtt.core.MqttCodecInternals::class)
+
 package com.ditchoom.mqtt.machine
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.InvalidTopicAlias
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.UnknownTopicAlias
-import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.core.EncodedTopic
+import kotlin.concurrent.atomics.AtomicInt
 
 /** Where an inbound PUBLISH's topic name is: in its own bytes, or already owned because a Topic Alias named it. */
 internal sealed interface InboundTopic {
     /** The name is in the PUBLISH's own bytes. Also what an alias table holds for an alias nothing set. */
     object InFrame : InboundTopic
 
-    /** The name a Topic Alias stands for: owned, so it outlives the PUBLISH and a later remapping of the alias. */
+    /**
+     * The name a Topic Alias stands for, in the connection's memory: it outlives the PUBLISH and a later remapping of the
+     * alias because each delivery holding it counts as a holder, and the alias table counts as one. The last to let go
+     * gives the memory back.
+     */
     class Resolved(
-        val name: TopicName,
-    ) : InboundTopic
+        val name: EncodedTopic,
+    ) : InboundTopic {
+        private val holders = AtomicInt(1)
+
+        /** One more holder (a delivery), taken while another still holds. */
+        fun retain() {
+            holders.addAndFetch(1)
+        }
+
+        /** A holder lets go; the last gives the memory back. Any thread. */
+        fun release() {
+            if (holders.addAndFetch(-1) == 0) name.close()
+        }
+    }
 }
 
 /** A PUBLISH's Topic Alias broke a rule of §3.3.2.3.4: the link is closed for [violation]. */
@@ -40,6 +60,7 @@ internal class InboundAliases(
      * is [alias] (0 for none): [InboundTopic.InFrame] for a plain name. @throws TopicAliasRefused for an alias past the
      * maximum (Topic Alias invalid) or one no name was ever set for (Protocol Error).
      */
+    context(memory: BufferFactory)
     fun topicOf(
         bytes: ReadBuffer,
         topicAt: Int,
@@ -55,15 +76,26 @@ internal class InboundAliases(
         }
         // A name with its alias: the mapping is set. The same name again keeps the mapping, with no copy.
         if (held is InboundTopic.Resolved && sameName(held.name, bytes, topicAt, topicLength)) return held
-        val owned =
-            TopicName.parse(bytes, topicAt, topicLength).fold({ it }, { throw IllegalStateException("validated when decoded") })
-        return InboundTopic.Resolved(owned).also { entries[alias - 1] = it }
+        // The name was validated when the PUBLISH was decoded.
+        val resolved = InboundTopic.Resolved(EncodedTopic.copyOf(bytes, topicAt, topicLength))
+        entries[alias - 1] = resolved
+        if (held is InboundTopic.Resolved) held.release()
+        return resolved
+    }
+
+    /** The link ended: the table lets go of every mapping; deliveries still holding one keep it until they are done. */
+    fun release() {
+        for (i in entries.indices) {
+            val held = entries[i]
+            entries[i] = InboundTopic.InFrame
+            if (held is InboundTopic.Resolved) held.release()
+        }
     }
 
     private fun sameName(
-        name: TopicName,
+        name: EncodedTopic,
         bytes: ReadBuffer,
         at: Int,
         length: Int,
-    ): Boolean = TopicName.lend(bytes, at, length, { false }) { it.contentEquals(name) }
+    ): Boolean = name.contentEquals(bytes, at, length)
 }

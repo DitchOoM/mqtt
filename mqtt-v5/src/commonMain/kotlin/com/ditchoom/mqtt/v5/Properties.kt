@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.v5
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.MqttCodecInternals
@@ -125,6 +126,8 @@ class ConnectProperties private constructor(
             length: Int,
         ) = auth.text(id, input, start, length)
 
+        context(memory: BufferFactory)
+
         override fun binary(
             id: Int,
             input: ReadBuffer,
@@ -225,6 +228,8 @@ class WillProperties private constructor(
             val t = TextProperty.Present(MqttText.read(input, start, length))
             p = if (id == Prop.CONTENT_TYPE) p.copy(contentType = t) else p.copy(responseTopic = t)
         }
+
+        context(memory: BufferFactory)
 
         override fun binary(
             id: Int,
@@ -349,6 +354,8 @@ class PublishProperties private constructor(
             val t = TextProperty.Present(MqttText.read(input, start, length))
             p = if (id == Prop.CONTENT_TYPE) p.copy(contentType = t) else p.copy(responseTopic = t)
         }
+
+        context(memory: BufferFactory)
 
         override fun binary(
             id: Int,
@@ -625,6 +632,8 @@ class ConnAckProperties private constructor(
             }
         }
 
+        context(memory: BufferFactory)
+
         override fun binary(
             id: Int,
             input: ReadBuffer,
@@ -756,6 +765,8 @@ class AuthProperties private constructor(
             if (id == Prop.AUTH_METHOD) auth.text(id, input, start, length) else super.text(id, input, start, length)
         }
 
+        context(memory: BufferFactory)
+
         override fun binary(
             id: Int,
             input: ReadBuffer,
@@ -781,6 +792,7 @@ internal class AuthCollector {
         if (id == Prop.AUTH_METHOD) method = TextProperty.Present(MqttText.read(input, start, length))
     }
 
+    context(memory: BufferFactory)
     fun binary(
         id: Int,
         input: ReadBuffer,

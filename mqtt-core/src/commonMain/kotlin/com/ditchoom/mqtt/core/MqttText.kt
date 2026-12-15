@@ -7,7 +7,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.text.readString
 import com.ditchoom.buffer.text.writeString
 
@@ -111,13 +110,14 @@ object MqttText {
         }
     }
 
-    /** An owned heap copy of the [length] bytes at absolute [start], positioned for reading. */
+    /** An owned copy of the [length] bytes at absolute [start], made in the memory in scope, positioned for reading. */
+    context(memory: BufferFactory)
     fun copy(
         input: ReadBuffer,
         start: Int,
         length: Int,
     ): ReadBuffer {
-        val copy = BufferFactory.managed().allocate(length.bytes)
+        val copy = memory.allocate(length.bytes)
         if (length > 0) {
             val savedPosition = input.position()
             val savedLimit = input.limit()

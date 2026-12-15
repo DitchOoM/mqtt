@@ -79,7 +79,7 @@ class LentLeaseThreadedTest {
     /** A batch pass paused between its filters, the block ending and the slot lent again with other bytes: the whole pass is refused. */
     @Test
     fun aBatchPassPausedBetweenFiltersWhileTheSlotIsReusedThrowsAndItsHitsAreDiscarded() {
-        val filters = arrayOf(TopicFilter.of("old/#"), TopicFilter.of("z/#"), TopicFilter.of("#"))
+        val filters = arrayOf(TopicFilter.of("old/#"), TopicFilter.of("z/#"), TopicFilter.of("#")).map { encoded(it) }.toTypedArray()
         val hits = IntArray(filters.size)
         val outcome =
             overlap("z/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz") { slot, pause ->

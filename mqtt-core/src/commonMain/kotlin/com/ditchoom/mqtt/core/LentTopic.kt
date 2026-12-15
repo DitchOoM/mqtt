@@ -28,8 +28,8 @@ value class LentTopicName
         /** The size of the topic's UTF-8 encoding; 0 only for a PUBLISH that names its topic by an alias (5.0). */
         val utf8Length: Int get() = LentTopics.read(lease) { it.length }
 
-        /** Whether [filter] matches this name (§4.7). */
-        fun matches(filter: TopicFilter): Boolean = LentTopics.read(lease) { filter.matchesValidated(it.bytes, it.at, it.length) }
+        /** Whether [filter], a subscription's filter encoded once ([EncodedTopic.encode]), matches this name (§4.7). */
+        fun matches(filter: EncodedTopic): Boolean = LentTopics.read(lease) { filter.matchesValidated(it.bytes, it.at, it.length) }
 
         /**
          * Routes this name against [filters] in one pass: the lease is checked once around the whole pass, not once a filter.
@@ -37,7 +37,7 @@ value class LentTopicName
          * Throws [LentTopicAfterScope] when the lease is over before, or by the time, the pass is done; [hits] is then to be discarded.
          */
         fun matchAll(
-            filters: Array<out TopicFilter>,
+            filters: Array<out EncodedTopic>,
             hits: IntArray,
         ): Int {
             require(hits.size >= filters.size) { "hits is shorter than filters" }
@@ -46,7 +46,7 @@ value class LentTopicName
 
         /** The same one-check pass for owned [names]: writes the index of each name equal to this one to [hits]; returns the count. */
         fun equalAll(
-            names: Array<out TopicName>,
+            names: Array<out EncodedTopic>,
             hits: IntArray,
         ): Int {
             require(hits.size >= names.size) { "hits is shorter than names" }
@@ -54,13 +54,16 @@ value class LentTopicName
         }
 
         fun startsWith(prefix: Topic): Boolean =
-            LentTopics.read(lease) { TopicBytes.startsWith(it.bytes, it.at, it.length, prefix.bytes(), 0, prefix.utf8Length) }
+            LentTopics.read(lease) { TopicBytes.startsWithText(it.bytes, it.at, it.length, prefix.toString()) }
 
-        /** The hash an owned [TopicName] of the same bytes has (one more pass). */
+        /** The hash a [TopicName] (and an [EncodedTopic]) of the same bytes has (one more pass). */
         fun hash(): Int = LentTopics.read(lease) { TopicBytes.hashOf(it.bytes, it.at, it.length) }
 
         fun contentEquals(other: TopicName): Boolean =
-            LentTopics.read(lease) { it.length == other.utf8Length && sameBytesAt(it.bytes, it.at, other.utf8) }
+            LentTopics.read(lease) { it.length == other.utf8Length && TopicBytes.equalsText(it.bytes, it.at, it.length, other.toString()) }
+
+        fun contentEquals(other: EncodedTopic): Boolean =
+            LentTopics.read(lease) { it.length == other.utf8Length && sameBytesAt(it.bytes, it.at, other.utf8, it.length) }
 
         /** An owned copy that outlives the block. */
         fun owned(): TopicName =
@@ -71,7 +74,9 @@ value class LentTopicName
         /** The text. Allocates the string. */
         override fun toString(): String =
             if (LentTopics.isOpen(lease)) {
-                LentTopics.read(lease) { s -> decodeAt(s.bytes, s.at, s.length, (s.at until s.at + s.length).all { s.bytes[it] >= 0 }) }
+                LentTopics.read(
+                    lease,
+                ) { s -> TopicBytes.decode(s.bytes, s.at, s.length, (s.at until s.at + s.length).all { s.bytes[it] >= 0 }) }
             } else {
                 "LentTopicName(over)"
             }
@@ -93,7 +98,7 @@ value class LentTopicName
 
             /** Lends [name]'s own bytes until [end]: a topic the client resolved (a Topic Alias) read the way a received one is. */
             @MqttCodecInternals
-            fun over(name: TopicName): LentTopicName = lend(name.utf8, 0, name.utf8Length)
+            fun over(name: EncodedTopic): LentTopicName = lend(name.utf8, 0, name.utf8Length)
 
             /** Ends [lent]'s lease: every later use of it, and of every copy of it, throws. */
             @MqttCodecInternals
@@ -113,7 +118,7 @@ value class LentTopicName
 
 /** The unchecked passes of [LentTopicName.matchAll] and [equalAll]: only inside [LeaseTable.read], which checks around them. */
 internal fun LeaseTable.Slot.matchAllInto(
-    filters: Array<out TopicFilter>,
+    filters: Array<out EncodedTopic>,
     hits: IntArray,
 ): Int {
     var n = 0
@@ -122,14 +127,14 @@ internal fun LeaseTable.Slot.matchAllInto(
 }
 
 internal fun LeaseTable.Slot.equalAllInto(
-    names: Array<out TopicName>,
+    names: Array<out EncodedTopic>,
     hits: IntArray,
 ): Int {
     val hash = TopicBytes.hashOf(bytes, at, length)
     var n = 0
     for (i in names.indices) {
         val name = names[i]
-        if (name.hashCode() == hash && length == name.utf8Length && sameBytesAt(bytes, at, name.utf8)) hits[n++] = i
+        if (name.hash == hash && length == name.utf8Length && sameBytesAt(bytes, at, name.utf8, length)) hits[n++] = i
     }
     return n
 }

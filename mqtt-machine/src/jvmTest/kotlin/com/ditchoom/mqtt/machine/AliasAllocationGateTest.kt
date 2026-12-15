@@ -39,21 +39,23 @@ class AliasAllocationGateTest {
     @Test
     fun aMappedAliasResolvesAndTheSameNameAgainKeepsItWithoutAllocating() {
         val aliases = InboundAliases(8)
-        val topic = name("sensors/room1/temp")
-        val at = topic.position()
-        val length = topic.remaining()
-        aliases.topicOf(topic, at, length, 3)
-        val empty = "".toReadBuffer()
-        var sink = 0
-        val named =
-            least {
-                repeat(10_000) { if (aliases.topicOf(topic, at, length, 3) !== InboundTopic.InFrame) sink++ }
-            }
-        val aliasOnly =
-            least {
-                repeat(10_000) { if (aliases.topicOf(empty, 0, 0, 3) !== InboundTopic.InFrame) sink++ }
-            }
-        assertEquals(0, named, "name + alias again, $sink")
-        assertEquals(0, aliasOnly, "alias only")
+        context(BufferFactory.Default) {
+            val topic = name("sensors/room1/temp")
+            val at = topic.position()
+            val length = topic.remaining()
+            aliases.topicOf(topic, at, length, 3)
+            val empty = "".toReadBuffer()
+            var sink = 0
+            val named =
+                least {
+                    repeat(10_000) { if (aliases.topicOf(topic, at, length, 3) !== InboundTopic.InFrame) sink++ }
+                }
+            val aliasOnly =
+                least {
+                    repeat(10_000) { if (aliases.topicOf(empty, 0, 0, 3) !== InboundTopic.InFrame) sink++ }
+                }
+            assertEquals(0, named, "name + alias again, $sink")
+            assertEquals(0, aliasOnly, "alias only")
+        }
     }
 }

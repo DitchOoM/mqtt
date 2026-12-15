@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.machine
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.outcome.End
@@ -65,6 +66,8 @@ internal class MqttMachines<C>(
     internal val connAckWithin: Duration,
     /** What the app lets the server get away with, and who is told; strict, telling nobody, by default. */
     internal val rules: PeerRules<MqttViolation> = PeerRules.strict(),
+    /** The transport's memory: what the links' machines make their own bytes in (a Topic Alias mapping). */
+    internal val memory: BufferFactory,
 ) : MachineFactory {
     /** The send queue's capacity: a power of two holding every place the session can have. */
     private val places: Int = 1 shl (Int.SIZE_BITS - (limits.maxInFlightOps - 1).countLeadingZeroBits())

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.EncodedTopic
 import com.ditchoom.mqtt.core.LentTopicName
 import com.ditchoom.mqtt.core.MqttFrames
 import com.ditchoom.mqtt.core.PacketId
@@ -27,9 +28,12 @@ class TopicAllocationGateTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
 
-    private val exact = Array(100) { TopicName.of("sensors/room$it/temperature") }
+    // What a connection routes by: each subscription's bytes, encoded once into the connection's memory.
+    private val exact = context(BufferFactory.Default) { Array(100) { EncodedTopic.encode(TopicName.of("sensors/room$it/temperature")) } }
     private val wildcards =
-        Array(20) { TopicFilter.of(if (it % 2 == 0) "alerts/zone$it/#" else "metrics/+/host$it/cpu") }
+        context(BufferFactory.Default) {
+            Array(20) { EncodedTopic.encode(TopicFilter.of(if (it % 2 == 0) "alerts/zone$it/#" else "metrics/+/host$it/cpu")) }
+        }
 
     // 3 hit an exact subscription, 1 a wildcard, 1 nothing; the loop rotates through them
     private val frames: Array<ReadBuffer> =
@@ -64,7 +68,7 @@ class TopicAllocationGateTest {
         var hits = 0
         val hash = lent.hash()
         for (name in exact) if (name.hashCode() == hash && lent.contentEquals(name)) hits++
-        for (filter in wildcards) if (filter.matches(lent)) hits++
+        for (filter in wildcards) if (lent.matches(filter)) hits++
         return hits
     }
 

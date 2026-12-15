@@ -2,6 +2,8 @@
 
 package com.ditchoom.mqtt.v311
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.core.BodyReader
@@ -127,7 +129,7 @@ fun Mqtt311Connect.Companion.decode(
             val topic = r.topicName(WireField.WillTopic)
             Mqtt311Will.Message(
                 topic,
-                r.binary(WireField.WillPayload),
+                context(BufferFactory.Default) { r.binary(WireField.WillPayload) },
                 QoS.ofLevel(willQos),
                 if (willRetain) Retain.Retained else Retain.NotRetained,
             )
@@ -139,7 +141,7 @@ fun Mqtt311Connect.Companion.decode(
             hasPassword ->
                 Mqtt311Credentials.UsernameAndPassword(
                     r.text(WireField.Username, TextKind.Plain),
-                    r.binary(WireField.Password),
+                    context(BufferFactory.Default) { r.binary(WireField.Password) },
                 )
             hasUsername -> Mqtt311Credentials.Username(r.text(WireField.Username, TextKind.Plain))
             else -> Mqtt311Credentials.None

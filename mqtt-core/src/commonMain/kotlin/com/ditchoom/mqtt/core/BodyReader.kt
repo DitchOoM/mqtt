@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.core
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 
 /** Marks the reading helpers the version codecs share. Not for applications. */
@@ -68,29 +69,32 @@ class BodyReader(
         return s
     }
 
-    /** A length-prefixed topic name, validated by the topic scan and copied once into an owned [TopicName]. */
+    /** A length-prefixed topic name, validated by the topic scan and decoded into a [TopicName]. */
     fun topicName(field: WireField): TopicName {
         val length = short(field)
         need(length, field)
         val scan = TopicBytes.scan(input, at, length, filter = false)
         if (!TopicBytes.isValid(scan)) throw MqttDecodeException(DecodeFailure.InvalidText(field, TopicBytes.problem(scan).asText()))
-        val name = TopicName(copyOf(input, at, length), TopicBytes.hash(scan), TopicBytes.ascii(scan))
+        val name =
+            TopicName(TopicBytes.decode(input, at, length, TopicBytes.ascii(scan)), length, TopicBytes.hash(scan), TopicBytes.ascii(scan))
         at += length
         return name
     }
 
-    /** A length-prefixed topic filter, validated by the topic scan and copied once into an owned [TopicFilter]. */
+    /** A length-prefixed topic filter, validated by the topic scan and decoded into a [TopicFilter]. */
     fun topicFilter(field: WireField): TopicFilter {
         val length = short(field)
         need(length, field)
         val scan = TopicBytes.scan(input, at, length, filter = true)
         if (!TopicBytes.isValid(scan)) throw MqttDecodeException(DecodeFailure.InvalidText(field, TopicBytes.problem(scan).asText()))
-        val filter = TopicFilter(copyOf(input, at, length), TopicBytes.hash(scan), TopicBytes.ascii(scan))
+        val filter =
+            TopicFilter(TopicBytes.decode(input, at, length, TopicBytes.ascii(scan)), length, TopicBytes.hash(scan), TopicBytes.ascii(scan))
         at += length
         return filter
     }
 
-    /** Length-prefixed binary data, copied out of the lent bytes. */
+    /** Length-prefixed binary data, copied out of the lent bytes into the memory in scope. */
+    context(memory: BufferFactory)
     fun binary(field: WireField): ReadBuffer {
         val length = short(field)
         need(length, field)

@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.v5
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.getUnsignedShort
@@ -160,6 +161,7 @@ internal interface PropertySink {
         length: Int,
     ) = Unit
 
+    context(memory: BufferFactory)
     fun binary(
         id: Int,
         input: ReadBuffer,
@@ -186,6 +188,7 @@ internal object PropertyReader {
      * to [sink]. Answers the index just past the block. A block past [end] is a
      * [DecodeFailure.LengthMismatch] counted from [bodyStart], like every other body field.
      */
+    context(memory: BufferFactory)
     fun read(
         input: ReadBuffer,
         bodyStart: Int,

@@ -2,10 +2,13 @@
 
 package com.ditchoom.mqtt
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.mqtt.core.EncodedTopic
+import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
@@ -82,6 +85,7 @@ internal abstract class ClientCore<C>(
             this,
             settings.connAckWithin,
             settings.peer.rules(Where.Session("mqtt#${SessionNumbers.incrementAndFetch()}")),
+            transport.memory,
         )
     internal val session: Session = Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer)
 
@@ -93,11 +97,15 @@ internal abstract class ClientCore<C>(
     private val epoch = AtomicInt(0)
     private val queueCapacity = wire.inboundWindow
     private var matched = arrayOfNulls<Route>(4)
-    private val catchAll: Route? =
-        when (settings.unmatched) {
-            Unmatched.AckAndCount -> null
-            is Unmatched.To -> Route(this, MqttSubscribe(TopicFilter.of("#"), QoS.ExactlyOnce), queueCapacity)
-        }
+
+    // Made when the session runs (it needs the connection's memory for its filter): before the first link, so before any delivery.
+    @Volatile private var catchAll: Route? = null
+
+    // Routes nothing matches against any more, waiting for the lane to give their filter bytes back.
+    private val retired = AtomicReference<List<Route>>(emptyList())
+
+    // The lane is over: a route retired now has nobody matching against it.
+    @Volatile private var laneEnded = false
     internal val unmatchedCount = AtomicLong(0)
     internal val failures = MutableSharedFlow<HandlerFailure>(0, FAILURE_BUFFER, BufferOverflow.DROP_OLDEST)
 
@@ -124,6 +132,12 @@ internal abstract class ClientCore<C>(
     suspend fun run(): SessionClosed =
         coroutineScope {
             val unmatched = settings.unmatched
+            val catchAll =
+                when (unmatched) {
+                    Unmatched.AckAndCount -> null
+                    is Unmatched.To -> context(transport.memory) { open(MqttSubscribe(TopicFilter.of("#"), QoS.ExactlyOnce)) }
+                }
+            this@ClientCore.catchAll = catchAll
             val helper =
                 if (catchAll != null && unmatched is Unmatched.To) {
                     launch { catchAll.readEach { unmatched.handler.unmatched(it) } }
@@ -140,8 +154,14 @@ internal abstract class ClientCore<C>(
                 if (e !is CancellationException) last = End.Threw(e)
                 throw e
             } finally {
-                for (r in routes.exchange(emptyArray())) r.end(last)
+                for (r in routes.exchange(emptyArray())) {
+                    r.end(last)
+                    r.release()
+                }
                 catchAll?.end(last)
+                catchAll?.release()
+                laneEnded = true
+                sweep()
                 helper?.cancel()
             }
         }
@@ -263,8 +283,13 @@ internal abstract class ClientCore<C>(
 
     // ── subscribe ───────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /** A route for [request]: its filter encoded once, in the memory in scope. */
+    context(memory: BufferFactory)
+    private fun open(request: MqttSubscribe): Route =
+        Route(this, request, queueCapacity, EncodedTopic.encode(request.filter.withoutShare()))
+
     suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> {
-        val route = Route(this, request, queueCapacity)
+        val route = context(transport.memory) { open(request) }
         // Matched before SUBSCRIBE leaves: a retained message may follow the SUBACK in the same read.
         while (true) {
             val now = routes.load()
@@ -321,6 +346,24 @@ internal abstract class ClientCore<C>(
     private fun callerLeft(route: Route) {
         drop(route)
         route.end(End.WeFinished)
+        retire(route)
+    }
+
+    /**
+     * [route] is out of the routes: its filter bytes go back on the lane (the next delivery, or the end of the run), because
+     * the lane may be matching a snapshot that still holds it. Any thread.
+     */
+    private fun retire(route: Route) {
+        while (true) {
+            val now = retired.load()
+            if (retired.compareAndSet(now, now + route)) break
+        }
+        if (laneEnded) sweep()
+    }
+
+    /** Gives back the filter bytes of every retired route. Lane, or after it ended. */
+    private fun sweep() {
+        for (r in retired.exchange(emptyList())) r.release()
     }
 
     /**
@@ -353,6 +396,7 @@ internal abstract class ClientCore<C>(
         if (code >= 0x80) {
             drop(route)
             route.end(End.PeerReset(SubAckReason.of(code)))
+            route.release()
             return false
         }
         if (route.stage == Route.PENDING) route.stage = Route.ACTIVE
@@ -363,6 +407,7 @@ internal abstract class ClientCore<C>(
     internal fun unsubscribing(route: Route) {
         drop(route)
         route.end(End.WeFinished)
+        route.release()
     }
 
     private fun drop(route: Route) {
@@ -413,6 +458,7 @@ internal abstract class ClientCore<C>(
     ) {
         val bytes = kept.onlyRun()
         val layout = wire.inbound(bytes)
+        if (retired.load().isNotEmpty()) sweep()
         val all = routes.load()
         if (matched.size < all.size) matched = arrayOfNulls(all.size)
         val at = bytes.position() + layout.topicOffset
@@ -437,6 +483,7 @@ internal abstract class ClientCore<C>(
         d.ordered = ordered
         d.layout = layout
         d.topic = topic
+        if (topic is InboundTopic.Resolved) topic.retain()
         d.epoch = epoch.load()
         d.bytes = bytes
         d.primary = d
@@ -477,6 +524,9 @@ internal abstract class ClientCore<C>(
         val kept = byteSegmentsOf(p.kept)
         p.kept = 0L
         p.bytes = ReadBuffer.EMPTY_BUFFER
+        val resolved = p.topic
+        p.topic = InboundTopic.InFrame
+        if (resolved is InboundTopic.Resolved) resolved.release()
         deliveries.give(p)
         kept.close()
         if (ordered) machines.settle(seq, how)

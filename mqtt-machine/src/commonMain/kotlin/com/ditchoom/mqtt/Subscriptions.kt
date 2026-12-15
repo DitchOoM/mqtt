@@ -1,12 +1,12 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.core.EncodedTopic
 import com.ditchoom.mqtt.core.LentTopicName
 import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.InboundTopic
 import com.ditchoom.mqtt.machine.InboundView
 import com.ditchoom.outcome.End
@@ -148,13 +148,17 @@ internal class Delivery : Pooled {
     val abandoned = AtomicInt(0)
 }
 
-/** One subscription's registration: its filter's bytes for matching on the lane, and the hand-off to its handler. */
+/**
+ * One subscription's registration: its filter's bytes for matching on the lane, and the hand-off to its handler. The
+ * [matcher] is the filter encoded once, in the connection's memory, when the subscription was made; it is given back by
+ * [release], on the lane, once nothing is routed to this subscription any more.
+ */
 internal class Route(
     private val core: ClientCore<*>,
     internal val request: MqttSubscribe,
     capacity: Int,
+    private val matcher: EncodedTopic,
 ) : MqttSubscription {
-    private val matcher: TopicFilter = request.filter.withoutShare()
     internal val handoff = Handoff<Delivery>(capacity)
     private val message = MqttMessage()
     private val atMostOnceQueued = AtomicInt(0)
@@ -176,7 +180,10 @@ internal class Route(
     ): Boolean = matcher.matchesValidated(bytes, at, length)
 
     /** Lane: whether this route's filter matches the topic [name], one a Topic Alias resolved to. */
-    fun matches(name: TopicName): Boolean = matcher.matches(name)
+    fun matches(name: EncodedTopic): Boolean = matcher.matches(name)
+
+    /** Lane (or after the lane has ended): gives the filter's bytes back. Nothing may match against this route after it. */
+    fun release() = matcher.close()
 
     /** Lane: queues [d]; false when it cannot be taken (QoS 0 past its bound, or ended). */
     fun offer(d: Delivery): Boolean {

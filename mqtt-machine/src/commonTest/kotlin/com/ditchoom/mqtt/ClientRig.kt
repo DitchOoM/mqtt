@@ -1,6 +1,8 @@
 package com.ditchoom.mqtt
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.KeepAlive
@@ -34,9 +36,10 @@ internal class ClientRig<C : Any>(
     settings: MqttSettings = MqttSettings.Default,
     start: SessionStart = SessionStart.Resume,
     topicAliasMaximum: Int = 0,
+    memory: BufferFactory = BufferFactory.managed(),
 ) {
     val clock = VirtualClock()
-    val transport = VirtualTransport(clock)
+    val transport = VirtualTransport(clock, memory)
     val mqtt: Mqtt =
         if (proto === V311) {
             Mqtt(transport, Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(start), settings)

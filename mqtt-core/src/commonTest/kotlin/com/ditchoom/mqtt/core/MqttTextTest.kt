@@ -1,5 +1,7 @@
 package com.ditchoom.mqtt.core
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -130,7 +132,7 @@ class MqttTextTest {
         val input = bufferOf(bytes)
         assertEquals(text, MqttText.read(input, 2, size))
         assertEquals(0, input.position())
-        val copy = MqttText.copy(input, 2, size)
+        val copy = context(BufferFactory.Default) { MqttText.copy(input, 2, size) }
         assertEquals(size, copy.remaining())
         assertEquals(0, input.position())
         assertEquals(bytes.size, input.limit())

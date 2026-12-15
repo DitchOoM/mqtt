@@ -196,9 +196,9 @@ class TopicBytesTests {
         val filter = TopicFilter.of("sensors/+/temp")
         val owned =
             TopicName.lend(frame, at, length, { error("valid: $it") }) { lent ->
-                assertTrue(filter.matches(lent))
-                assertTrue(lent.matches(filter))
-                assertFalse(TopicFilter.of("sensors/+/other").matches(lent))
+                assertTrue(lent.matches(encoded(filter)))
+                assertTrue(lent.matches(encoded(filter)))
+                assertFalse(lent.matches(encoded(TopicFilter.of("sensors/+/other"))))
                 assertEquals(length, lent.utf8Length)
                 assertTrue(lent.startsWith(TopicName.of("sensors/")))
                 assertEquals(TopicName.of("sensors/é/temp").hashCode(), lent.hash())
@@ -217,7 +217,7 @@ class TopicBytesTests {
         TopicName.lend(frame, 0, 9, { error("valid") }) { kept = it }
         val stale = kept!!
         assertFailsWith<LentTopicAfterScope> { stale.utf8Length }
-        assertFailsWith<LentTopicAfterScope> { stale.matches(TopicFilter.of("#")) }
+        assertFailsWith<LentTopicAfterScope> { stale.matches(encoded(TopicFilter.of("#"))) }
         assertFailsWith<LentTopicAfterScope> { stale.owned() }
     }
 

@@ -273,7 +273,13 @@ internal class MqttMachine<C>(
         val topic =
             try {
                 val view = wire.inbound(input.bytes)
-                aliases.topicOf(input.bytes, input.bytes.position() + view.topicOffset, view.topicLength, wire.topicAlias(input.bytes))
+                val alias = wire.topicAlias(input.bytes)
+                // Only a PUBLISH that uses a Topic Alias makes memory (a mapping, once); the rest is the common path.
+                if (alias == 0) {
+                    InboundTopic.InFrame
+                } else {
+                    context(m.memory) { aliases.topicOf(input.bytes, input.bytes.position() + view.topicOffset, view.topicLength, alias) }
+                }
             } catch (refused: TopicAliasRefused) {
                 // Closed for it: the packet is dropped.
                 input.bytes.position(input.bytes.position() + size)
@@ -551,6 +557,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         phase = Phase.Finished
+        aliases.release()
         m.inbound.linkEnded()
         // Unretired places are dropped: a handled one is recorded (its redelivery is acknowledged from the record), an
         // open one is forgotten (its redelivery runs the handler again). Late settles answer Superseded.

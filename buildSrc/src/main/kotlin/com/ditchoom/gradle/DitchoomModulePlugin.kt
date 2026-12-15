@@ -102,6 +102,8 @@ class DitchoomModulePlugin : Plugin<Project> {
         }
 
         project.extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+            // 1.5.0's parser refuses a context parameter (`context(memory: BufferFactory)`), which the engines now declare.
+            version.set("1.8.0")
             verbose.set(true)
             outputToConsole.set(true)
             filter {

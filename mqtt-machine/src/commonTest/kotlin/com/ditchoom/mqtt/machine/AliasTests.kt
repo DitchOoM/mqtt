@@ -56,7 +56,7 @@ class AliasTests {
             )
         }
 
-    private fun Rig<*>.resolved(i: Int): String = assertIs<InboundTopic.Resolved>(inbound.topics[i]).name.toString()
+    private fun Rig<*>.resolved(i: Int): String = assertIs<InboundTopic.Resolved>(inbound.topics[i]).name.text()
 
     private fun live(maximum: Int): Rig<com.ditchoom.mqtt.v5.DisconnectReason> = Rig(V5, topicAliasMaximum = maximum).also { it.live() }
 

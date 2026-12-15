@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.core
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -31,13 +32,13 @@ class LentTopicTest {
         val stale = lend("sensors/room1/temp")
         val other = TopicName.of("sensors/room1/temp")
         assertFailsWith<LentTopicAfterScope> { stale.utf8Length }
-        assertFailsWith<LentTopicAfterScope> { stale.matches(TopicFilter.of("sensors/#")) }
+        assertFailsWith<LentTopicAfterScope> { stale.matches(encoded(TopicFilter.of("sensors/#"))) }
         assertFailsWith<LentTopicAfterScope> { stale.startsWith(other) }
         assertFailsWith<LentTopicAfterScope> { stale.hash() }
         assertFailsWith<LentTopicAfterScope> { stale.contentEquals(other) }
         assertFailsWith<LentTopicAfterScope> { stale.owned() }
-        assertFailsWith<LentTopicAfterScope> { stale.matchAll(arrayOf(TopicFilter.of("#")), IntArray(1)) }
-        assertFailsWith<LentTopicAfterScope> { stale.equalAll(arrayOf(other), IntArray(1)) }
+        assertFailsWith<LentTopicAfterScope> { stale.matchAll(arrayOf(encoded(TopicFilter.of("#"))), IntArray(1)) }
+        assertFailsWith<LentTopicAfterScope> { stale.equalAll(arrayOf(encoded(other)), IntArray(1)) }
         assertEquals("LentTopicName(over)", stale.toString())
     }
 
@@ -148,7 +149,9 @@ class LentTopicTest {
     fun theBatchPassesAgreeWithTheSingleUses() {
         val filters =
             arrayOf(TopicFilter.of("sensors/+/temp"), TopicFilter.of("alerts/#"), TopicFilter.of("#"), TopicFilter.of("sensors/room1/temp"))
-        val names = arrayOf(TopicName.of("sensors/room2/temp"), TopicName.of("sensors/room1/temp"))
+                .map { encoded(it) }
+                .toTypedArray()
+        val names = arrayOf(TopicName.of("sensors/room2/temp"), TopicName.of("sensors/room1/temp")).map { encoded(it) }.toTypedArray()
         val bytes = frame("sensors/room1/temp")
         TopicName.lend(bytes, 0, bytes.limit(), { error("valid") }) { lent ->
             val hits = IntArray(filters.size)
@@ -160,3 +163,6 @@ class LentTopicTest {
         }
     }
 }
+
+/** [topic] encoded once, in plain native memory: what a connection keeps to route by. */
+internal fun encoded(topic: Topic): EncodedTopic = context(BufferFactory.Default) { EncodedTopic.encode(topic) }

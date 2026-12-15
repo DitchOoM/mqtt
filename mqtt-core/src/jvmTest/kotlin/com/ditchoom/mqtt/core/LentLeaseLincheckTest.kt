@@ -82,8 +82,12 @@ internal class CheckedBefore : LeaseModel() {
     }
 }
 
-private val FILTERS = arrayOf(TopicFilter.of("a/bcd"), TopicFilter.of("#"), TopicFilter.of("a/+"), TopicFilter.of("zzzzzzzzzzzzzzzz/#"))
-private val NAMES = arrayOf(TopicName.of("a/bcd"), TopicName.of(LeaseModel.NEW))
+private val FILTERS =
+    arrayOf(TopicFilter.of("a/bcd"), TopicFilter.of("#"), TopicFilter.of("a/+"), TopicFilter.of("zzzzzzzzzzzzzzzz/#"))
+        .map {
+            encoded(it)
+        }.toTypedArray()
+private val NAMES = arrayOf(TopicName.of("a/bcd"), TopicName.of(LeaseModel.NEW)).map { encoded(it) }.toTypedArray()
 
 /** The batch pass the library does: one seqlock read around the whole pass over the filters and names. */
 internal class BatchCheckedAround : LeaseModel() {

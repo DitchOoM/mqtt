@@ -2,6 +2,8 @@
 
 package com.ditchoom.mqtt.v5
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.core.BodyReader
@@ -133,19 +135,20 @@ fun Mqtt5Connect.Companion.decode(
     val keepAlive = KeepAlive.unchecked(r.short(WireField.KeepAlive))
     val propertySink = ConnectProperties.Sink()
     val propertiesAt = r.at
-    val afterProperties = PropertyReader.read(input, start, propertiesAt, end, Host.Connect, propertySink)
+    val afterProperties =
+        context(BufferFactory.Default) { PropertyReader.read(input, start, propertiesAt, end, Host.Connect, propertySink) }
     r.sub(afterProperties - r.at, WireField.PropertyLength)
     val clientId = r.text(WireField.ClientId, TextKind.Plain)
     val will =
         if (willFlag) {
             val willSink = WillProperties.Sink()
             val willAt = r.at
-            val afterWill = PropertyReader.read(input, start, willAt, end, Host.Will, willSink)
+            val afterWill = context(BufferFactory.Default) { PropertyReader.read(input, start, willAt, end, Host.Will, willSink) }
             r.sub(afterWill - r.at, WireField.PropertyLength)
             val topic = r.topicName(WireField.WillTopic)
             Mqtt5Will.Message(
                 topic,
-                r.binary(WireField.WillPayload),
+                context(BufferFactory.Default) { r.binary(WireField.WillPayload) },
                 QoS.ofLevel(willQos),
                 if (willRetain) Retain.Retained else Retain.NotRetained,
                 if (afterWill == willAt + 1) WillProperties.Default else willSink.build(),
@@ -158,9 +161,14 @@ fun Mqtt5Connect.Companion.decode(
     val credentials =
         when {
             hasUsername && hasPassword ->
-                Mqtt5Credentials.UsernameAndPassword(r.text(WireField.Username, TextKind.Plain), r.binary(WireField.Password))
+                Mqtt5Credentials.UsernameAndPassword(
+                    r.text(WireField.Username, TextKind.Plain),
+                    context(BufferFactory.Default) {
+                        r.binary(WireField.Password)
+                    },
+                )
             hasUsername -> Mqtt5Credentials.Username(r.text(WireField.Username, TextKind.Plain))
-            hasPassword -> Mqtt5Credentials.Password(r.binary(WireField.Password))
+            hasPassword -> Mqtt5Credentials.Password(context(BufferFactory.Default) { r.binary(WireField.Password) })
             else -> Mqtt5Credentials.None
         }
     r.expectEnd(WireField.Password)

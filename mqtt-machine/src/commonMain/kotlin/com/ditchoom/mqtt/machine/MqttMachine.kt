@@ -383,7 +383,7 @@ internal class MqttMachine<C>(
                 if (buf.remaining() < wire.connectSize()) return Next.Idle
                 wire.writeConnect(buf)
                 lastWrite = now.raw
-                connAckBy = now.raw + m.connAckWithin.inWholeNanoseconds
+                connAckBy = now.after(m.connAckWithin)
                 phase = Phase.AwaitConnAck
             }
             Phase.AwaitConnAck -> Unit

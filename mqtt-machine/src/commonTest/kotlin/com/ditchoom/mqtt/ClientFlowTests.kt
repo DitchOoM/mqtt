@@ -24,6 +24,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -31,6 +32,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -482,6 +485,85 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.step()
             r.takenBack(r.packets().single(), backgroundScope)
         }
+    // ── unbounded and huge waits ────────────────────────────────────────────────────────────────────────────────────
+
+    /** A client whose monotonic clock has run for thirty years, as a long-lived host's can, waiting [connAck] for CONNACK. */
+    private fun TestScope.waitingForConnAck(connAck: Duration): ClientRig<C> {
+        val r = ClientRig(proto, this, MqttSettings.Default.withConnAckWithin(connAck))
+        r.transport.advance(THIRTY_YEARS_NANOS)
+        backgroundScope.launch { r.closed = r.mqtt.run() }
+        r.step()
+        r.link = r.transport.open()
+        check(r.link.writtenHex().startsWith("10")) { "CONNECT expected" }
+        return r
+    }
+
+    private fun assertWaitsThenAccepts(
+        connAck: Duration,
+        first: Duration,
+    ) = runTest {
+        val r = waitingForConnAck(connAck)
+        r.transport.advance(first.inWholeNanoseconds)
+        r.step()
+        assertTrue(!r.link.isEnded, "a CONNACK wait of $connAck gave up after $first")
+        r.feed(proto.connAck(SessionPresent.Absent, 0xFFFF))
+        assertIs<SessionState.Live>(r.mqtt.state.value)
+    }
+
+    @Test
+    fun anInfiniteConnAckWaitNeverGivesUp() = assertWaitsThenAccepts(Duration.INFINITE, 1.days)
+
+    @Test
+    fun aHugeConnAckWaitNeverGivesUp() = assertWaitsThenAccepts(100_000.days, 1.days)
+
+    @Test
+    fun aFiniteConnAckWaitStillGivesUp() =
+        runTest {
+            val r = waitingForConnAck(15.seconds)
+            r.transport.advance(15.seconds.inWholeNanoseconds)
+            r.step()
+            assertTrue(r.link.isEnded)
+        }
+
+    private fun assertCloseWaitsForTheBroker(closeWithin: Duration) =
+        runTest {
+            val r = ClientRig(proto, this, MqttSettings.Default.withCloseWithin(closeWithin))
+            r.transport.advance(THIRTY_YEARS_NANOS)
+            r.live()
+            r.packets()
+            r.mqtt.close()
+            r.step()
+            assertTrue(r.packets().last().startsWith("e0"), "DISCONNECT expected")
+            r.transport.advance(1.days.inWholeNanoseconds)
+            r.step()
+            assertTrue(!r.link.isEnded, "a close wait of $closeWithin aborted the link after a day")
+            r.link.finish()
+            r.step()
+            assertIs<SessionState.Closed>(r.mqtt.state.value)
+        }
+
+    @Test
+    fun anInfiniteCloseWaitNeverAborts() = assertCloseWaitsForTheBroker(Duration.INFINITE)
+
+    @Test
+    fun aHugeCloseWaitNeverAborts() = assertCloseWaitsForTheBroker(100_000.days)
+
+    @Test
+    fun keepAliveZeroNeverPingsAndNeverTimesOut() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            r.packets()
+            r.transport.advance(THIRTY_YEARS_NANOS)
+            r.step()
+            assertEquals(emptyList(), r.packets(), "keep-alive 0 is off: no PINGREQ")
+            assertTrue(!r.link.isEnded)
+            assertIs<SessionState.Live>(r.mqtt.state.value)
+        }
+
+    private companion object {
+        const val THIRTY_YEARS_NANOS = 30L * 365 * 24 * 3600 * 1_000_000_000L
+    }
 }
 
 class Mqtt311ClientTest : ClientFlowTests<Unit>(V311) {

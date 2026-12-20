@@ -23,10 +23,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Routing a 5.0 PUBLISH by the Subscription Identifiers it carries costs nothing per message: the same shape as
- * [ClientAllocationGateTest]'s receive gate, over two overlapping filters whose messages name both identifiers, on a
- * topic no filter matches (so only the identifiers can have routed them). Feeding twice as many messages per wake costs
- * the same. Each figure is the least of 8 rounds; `jvmTest` runs it under C2, `jvmTestC1` under C1 only.
+ * Routing a 5.0 PUBLISH by the Subscription Identifiers it carries costs nothing per message: with one reader, feeding
+ * twice as many messages per wake costs the same (as [ClientAllocationGateTest]'s receive gate); with two overlapping
+ * filters, routing by their identifiers costs exactly what matching the topic costs. Each figure is the least of 8
+ * rounds; `jvmTest` runs it under C2, `jvmTestC1` under C1 only.
  */
 class SubscriptionIdAllocationGateTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -86,8 +86,15 @@ class SubscriptionIdAllocationGateTest {
         return idOf(written)
     }
 
-    @Test
-    fun routingByIdentifierAllocatesNothingPerMessage() {
+    private class Client(
+        val mqtt: Mqtt,
+        val link: MachineHarness,
+        val loop: Loop,
+        val ids: List<Int>,
+    )
+
+    /** A live 5.0 client with one reader per filter in [filters], each granted; [Client.ids] are their identifiers. */
+    private fun live(vararg filters: String): Client {
         val transport = VirtualTransport(VirtualClock())
         val mqtt = Mqtt5(transport, Mqtt5Connect("gate").withKeepAlive(KeepAlive.seconds(0)))
         val loop = Loop()
@@ -95,34 +102,62 @@ class SubscriptionIdAllocationGateTest {
         val link = transport.open()
         link.discardOutput()
         link.feed(V5.connAck(SessionPresent.Absent, 0xFFFF))
-        val idA = subscribed(link, mqtt, loop, "sensors/#")
-        val idB = subscribed(link, mqtt, loop, "sensors/+/b")
-        val one = publishWithIds(Delivery.AtMostOnce, "elsewhere/x", "x".repeat(64), idA, idB)
+        return Client(mqtt, link, loop, filters.map { subscribed(link, mqtt, loop, it) })
+    }
 
-        fun batch(n: Int): PlatformBuffer {
-            val b = BufferFactory.Default.allocate((one.remaining() * n).bytes)
-            repeat(n) { b.write(one.slice()) }
-            b.resetForRead()
-            return b
-        }
+    private fun Client.batch(
+        one: com.ditchoom.buffer.ReadBuffer,
+        n: Int,
+    ): PlatformBuffer {
+        val b = BufferFactory.Default.allocate((one.remaining() * n).bytes)
+        repeat(n) { b.write(one.slice()) }
+        b.resetForRead()
+        return b
+    }
 
-        fun wakes(
-            perWake: Int,
-            bytes: PlatformBuffer,
-        ) = least("5.0 QoS 0 receive by identifier, two readers, $WAKES wakes of $perWake", WAKES * perWake) {
-            for (i in 0 until WAKES) {
-                bytes.position(0)
-                link.feed(bytes)
-                loop.drain()
-            }
+    private fun Client.wakes(
+        name: String,
+        perWake: Int,
+        bytes: PlatformBuffer,
+    ) = least("$name, $WAKES wakes of $perWake", WAKES * perWake) {
+        for (i in 0 until WAKES) {
+            bytes.position(0)
+            link.feed(bytes)
+            loop.drain()
         }
+    }
+
+    /** One reader: a message routed by its identifier costs what one routed by its topic does, nothing per message. */
+    @Test
+    fun routingByIdentifierAllocatesNothingPerMessage() {
+        val c = live("sensors/+/b")
+        // Its topic matches no filter: only the identifier can have routed it.
+        val one = publishWithIds(Delivery.AtMostOnce, "elsewhere/x", "x".repeat(64), c.ids.single())
         val before = sink
-        val small = wakes(BATCH, batch(BATCH))
-        assertTrue(sink > before, "the identifiers routed the messages: their topic matches no filter")
-        assertEquals(0L, mqtt.unmatched)
-        val large = wakes(BATCH * 2, batch(BATCH * 2))
+        val small = c.wakes("5.0 QoS 0 receive by identifier", BATCH, c.batch(one, BATCH))
+        assertTrue(sink > before, "the identifier routed the messages: their topic matches no filter")
+        assertEquals(0L, c.mqtt.unmatched)
+        val large = c.wakes("5.0 QoS 0 receive by identifier", BATCH * 2, c.batch(one, BATCH * 2))
         assertEquals(small, large, "$BATCH more messages per wake cost ${large - small} B over $WAKES wakes")
         assertTrue(small <= WAKES * WAKE_BOUND, "a wake cost ${small / WAKES} B (bound $WAKE_BOUND)")
+    }
+
+    /**
+     * Two overlapping filters, one message for both: a second reader is a second view of the received bytes (a slice,
+     * allocated whichever way the readers were found). Routing by the two identifiers must cost exactly what routing by
+     * the topic does.
+     */
+    @Test
+    fun routingTwoReadersByIdentifiersCostsWhatMatchingTheirTopicsCosts() {
+        val c = live("sensors/#", "sensors/+/b")
+        val byIds = publishWithIds(Delivery.AtMostOnce, "sensors/a/b", "x".repeat(64), c.ids[0], c.ids[1])
+        val byTopic = V5.publish(Delivery.AtMostOnce, "sensors/a/b", "x".repeat(64))
+        for (perWake in listOf(BATCH, BATCH * 2)) {
+            val id = c.wakes("5.0 QoS 0 receive, two readers, by identifiers", perWake, c.batch(byIds, perWake))
+            val topic = c.wakes("5.0 QoS 0 receive, two readers, by topic (baseline)", perWake, c.batch(byTopic, perWake))
+            assertEquals(topic, id, "by identifiers: $id B; by topic: $topic B per $WAKES wakes of $perWake")
+        }
+        assertEquals(0L, c.mqtt.unmatched)
     }
 
     private companion object {
@@ -130,7 +165,7 @@ class SubscriptionIdAllocationGateTest {
         const val BATCH = 64
         const val WAKES = 100
 
-        /** Two parked handlers' resumes: their continuations and dispatches (about 2 x 136 B, as the one-reader gate). */
-        const val WAKE_BOUND = 320
+        /** A parked handler's resume: its continuation and its dispatch (136 B measured, as the receive gate). */
+        const val WAKE_BOUND = 160
     }
 }

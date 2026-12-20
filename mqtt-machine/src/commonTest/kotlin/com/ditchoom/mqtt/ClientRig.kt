@@ -60,18 +60,24 @@ internal class ClientRig<C : Any>(
     fun step() = scope.testScheduler.runCurrent()
 
     /** Starts the client, opens its first link and answers its CONNECT with CONNACK. */
-    fun live(present: SessionPresent = SessionPresent.Absent): MachineHarness {
+    fun live(
+        present: SessionPresent = SessionPresent.Absent,
+        connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
+    ): MachineHarness {
         scope.backgroundScope.launch { closed = mqtt.run() }
         step()
-        return reconnect(present)
+        return reconnect(present, connAck)
     }
 
     /** Opens the dial the session waits on and answers CONNACK. */
-    fun reconnect(present: SessionPresent = SessionPresent.Absent): MachineHarness {
+    fun reconnect(
+        present: SessionPresent = SessionPresent.Absent,
+        connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
+    ): MachineHarness {
         link = transport.open()
         val connect = link.writtenHex()
         check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }
-        link.feed(proto.connAck(present, 0xFFFF))
+        link.feed(connAck)
         step()
         return link
     }

@@ -88,7 +88,9 @@ abstract class FilterCountTests<C : Any> internal constructor(
             val other = r.subscribed(MqttSubscribe(TopicFilter.of("a/c"), QOS1))
             val left = backgroundScope.launchAnswer { other.unsubscribe() }
             r.step()
-            assertEquals("a2", r.packets().single().substring(0, 2))
+            val unsub = r.packets().single()
+            assertEquals("a2", unsub.substring(0, 2))
+            r.feed(proto.unsubAck(r.listId(unsub)))
             left().fold({ }, { error("unsubscribe failed: $it") })
         }
 

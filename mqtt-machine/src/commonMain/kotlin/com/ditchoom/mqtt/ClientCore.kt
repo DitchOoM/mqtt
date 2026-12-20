@@ -545,7 +545,7 @@ internal abstract class ClientCore<C>(
     }
 
     /** Gives back the filter bytes of every retired route. Lane, or after it ended. */
-    private fun sweep() {
+    internal fun sweep() {
         for (r in retired.exchange(emptyList())) r.release()
     }
 
@@ -1001,6 +1001,9 @@ internal class AwaitedUnsubscribe(
     private val key: String,
     private val leaving: Stage.Leaving,
 ) : Awaited(core, body) {
+    // The lane has the UNSUBSCRIBE in hand: no snapshot of the lane's holds the reader's filter bytes any more.
+    override fun ran() = core.sweep()
+
     override fun settled(outcome: OpResult) {
         core.leftBroker(key, leaving, restore = false, Place.Lane)
         answer(CallResult.ok(codes), granted = false)

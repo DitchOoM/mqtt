@@ -649,6 +649,8 @@ internal abstract class ClientCore<C>(
         if (topic is InboundTopic.Resolved) topic.retain()
         d.epoch = epoch.load()
         d.bytes = bytes
+        d.from = bytes.position()
+        d.length = bytes.remaining()
         d.primary = d
         d.abandoned.store(0)
         d.pending.store(n)
@@ -659,10 +661,8 @@ internal abstract class ClientCore<C>(
                 if (i == 0) {
                     d
                 } else {
-                    deliveries.take().also {
-                        it.primary = d
-                        it.bytes = bytes.slice()
-                    }
+                    // A reader's own view (ReadView) re-points at the primary's bytes: no slice per extra reader.
+                    deliveries.take().also { it.primary = d }
                 }
             if (!r.offer(entry)) finish(entry, failed = false)
         }
@@ -698,7 +698,6 @@ internal abstract class ClientCore<C>(
         val p = entry.primary
         if (failed) p.abandoned.store(1)
         if (entry !== p) {
-            entry.bytes = ReadBuffer.EMPTY_BUFFER
             entry.primary = entry
             deliveries.give(entry)
         }

@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.ReadView
 import com.ditchoom.mqtt.core.EncodedTopic
 import com.ditchoom.mqtt.core.LentTopicName
 import com.ditchoom.mqtt.core.MqttCodecInternals
@@ -128,7 +129,7 @@ public class AlreadyReceiving(
 /**
  * One inbound PUBLISH on its way to its handlers: the kept bytes, its place in the ordered ring, and how many handlers
  * still hold it. When several subscriptions match, the first gets this record and the others a share with a slice of
- * their own. Pooled.
+ * their own, which they read through a [ReadView] of their own. Pooled.
  */
 internal class Delivery : Pooled {
     override var nextFree: Pooled? = null
@@ -141,8 +142,12 @@ internal class Delivery : Pooled {
     var topic: InboundTopic = InboundTopic.InFrame
     var epoch: Int = 0
 
-    /** This entry's own view of the packet, from its first byte. */
+    /** The received packet, shared by every entry of one PUBLISH (its cursor never moves); set on the primary only. */
     var bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+
+    /** Where the packet starts in [bytes], and its length: each reader's [ReadView] is pointed at that range. */
+    var from: Int = 0
+    var length: Int = 0
     var primary: Delivery = this
     val pending = AtomicInt(0)
     val abandoned = AtomicInt(0)
@@ -161,6 +166,11 @@ internal class Route(
 ) : MqttSubscription {
     internal val handoff = Handoff<Delivery>(capacity)
     private val message = MqttMessage()
+
+    // This reader's view of each message, allocated once with the reader and re-pointed per message: no slice, no allocation.
+    // One receiver at a time (the hand-off's claim), so the view is never lent twice: a second receiver, inside a handler
+    // or not, throws AlreadyReceiving before it can reach [handle].
+    private val view = ReadView()
     private val atMostOnceQueued = AtomicInt(0)
     private val droppedCount = AtomicLong(0)
     private val flow = MutableStateFlow<StreamState>(StreamState.Open)
@@ -260,28 +270,35 @@ internal class Route(
             core.finish(d, failed = false)
             return
         }
-        message.bind(d.bytes, primary.layout, primary.topic)
         var failed = false
         try {
-            when (val bound = request.handlerBound) {
-                HandlerBound.None -> each(message)
-                is HandlerBound.Within ->
-                    try {
-                        withTimeout(bound.time) { each(message) }
-                    } catch (timeout: TimeoutCancellationException) {
-                        failed = true
-                        core.failed(HandlerFailure.TimedOut(message.topic.owned(), bound.time))
+            view.over(primary.bytes, primary.from, primary.length) { lent ->
+                message.bind(lent, primary.layout, primary.topic)
+                try {
+                    when (val bound = request.handlerBound) {
+                        HandlerBound.None -> each(message)
+                        is HandlerBound.Within ->
+                            try {
+                                withTimeout(bound.time) { each(message) }
+                            } catch (timeout: TimeoutCancellationException) {
+                                failed = true
+                                core.failed(HandlerFailure.TimedOut(message.topic.owned(), bound.time))
+                            }
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (thrown: Throwable) {
+                    failed = true
+                    core.failed(HandlerFailure.Threw(message.topic.owned(), End.Threw(thrown)))
+                } finally {
+                    message.unbind()
+                }
             }
         } catch (cancelled: CancellationException) {
-            message.unbind()
+            // The view's block is over before the bytes are let go of.
             core.finish(d, failed = true)
             throw cancelled
-        } catch (thrown: Throwable) {
-            failed = true
-            core.failed(HandlerFailure.Threw(message.topic.owned(), End.Threw(thrown)))
         }
-        message.unbind()
         core.finish(d, failed)
     }
 

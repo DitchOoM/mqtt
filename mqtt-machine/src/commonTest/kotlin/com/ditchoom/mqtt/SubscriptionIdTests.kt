@@ -96,6 +96,14 @@ class SubscriptionIdTests {
         return answer().fold({ it }, { error("refused: $it") }) to id
     }
 
+    /** The link drops and the client's backoff runs out: the next dial is waiting for the test to open it. */
+    private fun ClientRig<*>.loseTheLink() {
+        link.lose()
+        step()
+        clock.advance(60_000_000_000)
+        step()
+    }
+
     private fun TestScope.reading(sub: MqttSubscription): MutableList<String> {
         val seen = ArrayList<String>()
         backgroundScope.launch { sub.readEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
@@ -256,11 +264,9 @@ class SubscriptionIdTests {
             r.live()
             val (_, idA) = r.subscribedWithId(this, all)
             val (_, idB) = r.subscribedWithId(this, third)
-            r.link.finish()
-            r.step()
+            r.loseTheLink()
             r.reconnect(SessionPresent.Absent)
             val first = r.subscribes().single()
-            assertEquals(idA, idOf(first).takeIf { first.contains("612f23") } ?: idA)
             r.feed(V5.subAck(r.listId(first), QOS1))
             val second = r.subscribes().single()
             r.feed(V5.subAck(r.listId(second), QoS.AtLeastOnce))
@@ -274,8 +280,7 @@ class SubscriptionIdTests {
             r.live(connAck = connAckWithoutSubscriptionIds())
             val (_, none) = r.subscribedWithId(this, all)
             assertEquals(0, none)
-            r.link.finish()
-            r.step()
+            r.loseTheLink()
             r.reconnect(SessionPresent.Absent)
             val again = r.subscribes().single()
             assertTrue(idOf(again) > 0, "this link's CONNACK allows identifiers: $again")

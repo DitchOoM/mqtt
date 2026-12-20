@@ -6,7 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.text.writeString
+import com.ditchoom.buffer.text.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -48,7 +48,7 @@ class TopicTextTest {
 
     private fun bytesOf(text: String): PlatformBuffer {
         val buffer = BufferFactory.managed().allocate(maxOf(1, text.encodeToByteArray().size).bytes)
-        if (text.isNotEmpty()) buffer.writeString(text, Charset.UTF8)
+        if (text.isNotEmpty()) buffer.writeText(text, Charset.UTF8)
         buffer.resetForRead()
         return buffer
     }

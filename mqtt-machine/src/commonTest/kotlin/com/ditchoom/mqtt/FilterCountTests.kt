@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.text.readString
+import com.ditchoom.buffer.text.readText
 import com.ditchoom.mqtt.ClientRig.Companion.QOS1
 import com.ditchoom.mqtt.ClientRig.Companion.payload
 import com.ditchoom.mqtt.ClientRig.Companion.q1
@@ -42,7 +42,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             for (sub in r.subscribes()) r.feed(proto.subAck(r.listId(sub), QOS1))
             val b = second().fold({ it }, { error("refused: $it") })
             val seen = ArrayList<String>()
-            backgroundScope.launch { b.readEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
+            backgroundScope.launch { b.readEach { seen += it.payload.readText(it.payload.remaining(), Charset.UTF8) } }
             r.step()
 
             val left = backgroundScope.launchAnswer { a.unsubscribe() }
@@ -146,7 +146,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             r.feed(proto.subAckRaw(r.listId(r.subscribes().single()), 0x80))
             high().fold({ error("granted") }, { assertIs<SubscribeRefused>(it) })
             val seen = ArrayList<String>()
-            backgroundScope.launch { low.readEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
+            backgroundScope.launch { low.readEach { seen += it.payload.readText(it.payload.remaining(), Charset.UTF8) } }
             r.step()
             r.publishIn(ClientRig.q1(3), "a/b", "kept")
             assertEquals(listOf("kept"), seen, "the reader that held the filter before still has it")
@@ -193,7 +193,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             val kept = second().fold({ it }, { error("refused: $it") })
             assertEquals(emptyList(), r.packets(), "a reader still holds the filter: nothing is taken back")
             val seen = ArrayList<String>()
-            backgroundScope.launch { kept.readEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
+            backgroundScope.launch { kept.readEach { seen += it.payload.readText(it.payload.remaining(), Charset.UTF8) } }
             r.step()
             r.publishIn(ClientRig.q1(4), "a/b", "second")
             assertEquals(listOf("second"), seen)
@@ -285,7 +285,7 @@ class Mqtt5OptionsTest {
             assertEquals("a/b", refused.filter.toString())
             // The first reader holds the filter as it was.
             val seen = ArrayList<String>()
-            backgroundScope.launch { first.readEach { seen += it.payload.readString(it.payload.remaining(), Charset.UTF8) } }
+            backgroundScope.launch { first.readEach { seen += it.payload.readText(it.payload.remaining(), Charset.UTF8) } }
             r.step()
             r.publishIn(q1(2), "a/b", "still")
             assertEquals(listOf("still"), seen)

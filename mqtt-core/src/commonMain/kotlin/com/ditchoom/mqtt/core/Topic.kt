@@ -3,7 +3,7 @@ package com.ditchoom.mqtt.core
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.text.writeString
+import com.ditchoom.buffer.text.writeText
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 
@@ -54,7 +54,7 @@ class TopicName internal constructor(
     override fun startsWith(prefix: Topic): Boolean = text.startsWith(prefix.toString())
 
     override fun writeUtf8To(out: WriteBuffer) {
-        out.writeString(text, Charset.UTF8)
+        out.writeText(text, Charset.UTF8)
     }
 
     override fun toCharSequence(): CharSequence = text
@@ -150,7 +150,7 @@ class TopicFilter internal constructor(
     override fun startsWith(prefix: Topic): Boolean = text.startsWith(prefix.toString())
 
     override fun writeUtf8To(out: WriteBuffer) {
-        out.writeString(text, Charset.UTF8)
+        out.writeText(text, Charset.UTF8)
     }
 
     override fun toCharSequence(): CharSequence = text

@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.text.writeString
+import com.ditchoom.buffer.text.writeText
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 class LentLeaseThreadedTest {
     private fun frame(text: String): PlatformBuffer {
         val buffer = BufferFactory.managed().allocate((text.length * 4).bytes)
-        buffer.writeString(text, Charset.UTF8)
+        buffer.writeText(text, Charset.UTF8)
         buffer.resetForRead()
         return buffer
     }

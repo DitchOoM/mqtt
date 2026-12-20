@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.text.writeString
+import com.ditchoom.buffer.text.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,7 +23,7 @@ class TopicBytesTests {
 
     private fun textBytes(text: String): PlatformBuffer {
         val buffer = BufferFactory.managed().allocate(text.encodeToByteArray().size.bytes)
-        buffer.writeString(text, Charset.UTF8)
+        buffer.writeText(text, Charset.UTF8)
         buffer.resetForRead()
         return buffer
     }

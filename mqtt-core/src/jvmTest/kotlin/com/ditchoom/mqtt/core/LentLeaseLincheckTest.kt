@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.text.writeString
+import com.ditchoom.buffer.text.writeText
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import kotlin.test.Test
@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 
 private fun frame(text: String): PlatformBuffer {
     val buffer = BufferFactory.managed().allocate((text.length * 4).bytes)
-    buffer.writeString(text, Charset.UTF8)
+    buffer.writeText(text, Charset.UTF8)
     buffer.resetForRead()
     return buffer
 }

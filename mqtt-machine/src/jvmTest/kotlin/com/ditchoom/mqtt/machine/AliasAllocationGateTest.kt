@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.text.writeString
+import com.ditchoom.buffer.text.writeText
 import com.ditchoom.buffer.toReadBuffer
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -20,7 +20,7 @@ class AliasAllocationGateTest {
 
     private fun name(text: String): ReadBuffer {
         val b = BufferFactory.Default.allocate(64.bytes)
-        b.writeString(text, Charset.UTF8)
+        b.writeText(text, Charset.UTF8)
         b.resetForRead()
         return b
     }

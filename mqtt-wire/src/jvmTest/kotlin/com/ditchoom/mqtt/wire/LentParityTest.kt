@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.text.readString
+import com.ditchoom.buffer.text.readText
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.EncodeRefusal
 import com.ditchoom.mqtt.core.InvalidTopic
@@ -236,7 +236,7 @@ class LentParityTest {
         assertEquals(Delivery.exactlyOnce(PacketId.of(77)).redelivered(), head.delivery)
         assertEquals(Retain.Retained, head.retain)
         assertEquals(3, head.topicLength)
-        assertEquals("s/x", head.withTopic(input) { it.readString(it.remaining(), Charset.UTF8) })
+        assertEquals("s/x", head.withTopic(input) { it.readText(it.remaining(), Charset.UTF8) })
         assertEquals(TopicAlias.of(9), head.topicAlias(input))
         assertEquals(7, head.payloadLength(input))
         assertEquals(0, input.position())

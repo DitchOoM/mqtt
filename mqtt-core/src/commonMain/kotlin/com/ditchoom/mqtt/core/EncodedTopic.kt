@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.text.writeString
+import com.ditchoom.buffer.text.writeText
 
 /**
  * A topic's UTF-8 bytes, made once in a connection's memory, for byte-wise routing: a subscription's filter is encoded
@@ -62,7 +62,7 @@ class EncodedTopic private constructor(
         context(memory: BufferFactory)
         fun encode(topic: Topic): EncodedTopic {
             val bytes = memory.allocate(topic.utf8Length.bytes)
-            bytes.writeString(topic.toString(), Charset.UTF8)
+            bytes.writeText(topic.toString(), Charset.UTF8)
             bytes.resetForRead()
             val scan = TopicBytes.scan(bytes, 0, topic.utf8Length, filter = topic is TopicFilter)
             return EncodedTopic(bytes, topic.utf8Length, TopicBytes.hash(scan))

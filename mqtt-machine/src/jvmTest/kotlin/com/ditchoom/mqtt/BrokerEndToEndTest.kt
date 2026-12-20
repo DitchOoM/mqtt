@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.text.readString
+import com.ditchoom.buffer.text.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.QoS
@@ -60,7 +60,7 @@ class BrokerEndToEndTest {
                 val receiving =
                     launch {
                         sub.readEach {
-                            val text = it.payload.readString(it.payload.remaining(), Charset.UTF8)
+                            val text = it.payload.readText(it.payload.remaining(), Charset.UTF8)
                             synchronized(got) { got += "${it.topic.toString().removePrefix("$id/")}:$text@${it.qos}" }
                             if (text == "fail") throw IllegalStateException("handler failure on purpose")
                         }

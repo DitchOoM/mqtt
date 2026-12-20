@@ -1,6 +1,6 @@
 public final class com/ditchoom/mqtt/core/BodyReader {
 	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/PacketType;II)V
-	public final fun binary (Lcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun binary (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun byte (Lcom/ditchoom/mqtt/core/WireField;)I
 	public final fun expectEnd (Lcom/ditchoom/mqtt/core/WireField;)V
 	public final fun getAt ()I
@@ -246,6 +246,24 @@ public final class com/ditchoom/mqtt/core/EncodeRefusal$TextTooLong : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/core/EncodedTopic : java/lang/AutoCloseable {
+	public static final field Companion Lcom/ditchoom/mqtt/core/EncodedTopic$Companion;
+	public fun close ()V
+	public final fun contentEquals (Lcom/ditchoom/buffer/ReadBuffer;II)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUtf8Length ()I
+	public fun hashCode ()I
+	public final fun matches (Lcom/ditchoom/mqtt/core/EncodedTopic;)Z
+	public final fun matchesValidated (Lcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun text ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/core/EncodedTopic$Companion {
+	public final fun copyOf (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/mqtt/core/EncodedTopic;
+	public final fun encode (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/core/Topic;)Lcom/ditchoom/mqtt/core/EncodedTopic;
+}
+
 public final class com/ditchoom/mqtt/core/FixedHeader {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/core/FixedHeader;
 	public fun equals (Ljava/lang/Object;)Z
@@ -351,8 +369,9 @@ public final class com/ditchoom/mqtt/core/LentTopicName {
 	public static final field Companion Lcom/ditchoom/mqtt/core/LentTopicName$Companion;
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/core/LentTopicName;
 	public static fun constructor-impl (J)J
+	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/core/EncodedTopic;)Z
 	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/core/TopicName;)Z
-	public static final fun equalAll-impl (J[Lcom/ditchoom/mqtt/core/TopicName;[I)I
+	public static final fun equalAll-impl (J[Lcom/ditchoom/mqtt/core/EncodedTopic;[I)I
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
@@ -360,8 +379,8 @@ public final class com/ditchoom/mqtt/core/LentTopicName {
 	public static final fun hash-impl (J)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
-	public static final fun matchAll-impl (J[Lcom/ditchoom/mqtt/core/TopicFilter;[I)I
-	public static final fun matches-impl (JLcom/ditchoom/mqtt/core/TopicFilter;)Z
+	public static final fun matchAll-impl (J[Lcom/ditchoom/mqtt/core/EncodedTopic;[I)I
+	public static final fun matches-impl (JLcom/ditchoom/mqtt/core/EncodedTopic;)Z
 	public static final fun owned-impl (J)Lcom/ditchoom/mqtt/core/TopicName;
 	public static final fun startsWith-impl (JLcom/ditchoom/mqtt/core/Topic;)Z
 	public fun toString ()Ljava/lang/String;
@@ -375,7 +394,7 @@ public final class com/ditchoom/mqtt/core/LentTopicName$Companion {
 	public final fun getOver-VO5dRhk ()J
 	public final fun lend-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
 	public final fun open-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
-	public final fun over-mtAmBoI (Lcom/ditchoom/mqtt/core/TopicName;)J
+	public final fun over-mtAmBoI (Lcom/ditchoom/mqtt/core/EncodedTopic;)J
 }
 
 public final class com/ditchoom/mqtt/core/LentTopics : com/ditchoom/mqtt/core/LeaseTable {
@@ -413,7 +432,7 @@ public final class com/ditchoom/mqtt/core/MqttText {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/core/MqttText;
 	public static final field MAX_BYTES I
 	public final fun binarySize (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/WireField;)I
-	public final fun copy (Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/String;
 	public final fun size (Ljava/lang/String;Lcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)I
 	public final fun validate (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)V
@@ -559,13 +578,19 @@ public final class com/ditchoom/mqtt/core/TopicBytes {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/core/TopicBytes;
 	public static final field MAX_BYTES I
 	public final fun ascii (J)Z
+	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;IIZ)Ljava/lang/String;
+	public final fun equalsText (Lcom/ditchoom/buffer/ReadBuffer;IILjava/lang/String;)Z
 	public final fun hash (J)I
 	public final fun hashOf (Lcom/ditchoom/buffer/ReadBuffer;II)I
 	public final fun isValid (J)Z
 	public final fun matches (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun matchesText (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun problem (J)Lcom/ditchoom/mqtt/core/TopicProblem;
 	public final fun scan (Lcom/ditchoom/buffer/ReadBuffer;IIZ)J
+	public final fun scanText (Ljava/lang/String;Z)J
 	public final fun startsWith (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
+	public final fun startsWithText (Lcom/ditchoom/buffer/ReadBuffer;IILjava/lang/String;)Z
+	public final fun utf8SizeOf (Ljava/lang/String;)I
 }
 
 public final class com/ditchoom/mqtt/core/TopicFilter : com/ditchoom/mqtt/core/Topic {
@@ -575,8 +600,6 @@ public final class com/ditchoom/mqtt/core/TopicFilter : com/ditchoom/mqtt/core/T
 	public fun hashCode ()I
 	public final fun isShared ()Z
 	public final fun matches (Lcom/ditchoom/mqtt/core/TopicName;)Z
-	public final fun matches-VeSG1Io (J)Z
-	public final fun matchesValidated (Lcom/ditchoom/buffer/ReadBuffer;II)Z
 	public fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
 	public fun toCharSequence ()Ljava/lang/CharSequence;
 	public fun toString ()Ljava/lang/String;

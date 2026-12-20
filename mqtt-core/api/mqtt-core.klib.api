@@ -1,5 +1,5 @@
 // Klib ABI Dump
-// Targets: [iosArm64, iosSimulatorArm64, iosX64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosArm64, watchosSimulatorArm64]
+// Targets: [iosArm64, iosSimulatorArm64, iosX64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -501,7 +501,7 @@ final class com.ditchoom.mqtt.core/BodyReader { // com.ditchoom.mqtt.core/BodyRe
     final var at // com.ditchoom.mqtt.core/BodyReader.at|{}at[0]
         final fun <get-at>(): kotlin/Int // com.ditchoom.mqtt.core/BodyReader.at.<get-at>|<get-at>(){}[0]
 
-    final fun binary(com.ditchoom.mqtt.core/WireField): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.core/BodyReader.binary|binary(com.ditchoom.mqtt.core.WireField){}[0]
+    final fun (context(com.ditchoom.buffer/BufferFactory)).binary(com.ditchoom.mqtt.core/WireField): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.core/BodyReader.binary|binary(com.ditchoom.buffer.BufferFactory)(com.ditchoom.mqtt.core.WireField){}[0]
     final fun byte(com.ditchoom.mqtt.core/WireField): kotlin/Int // com.ditchoom.mqtt.core/BodyReader.byte|byte(com.ditchoom.mqtt.core.WireField){}[0]
     final fun expectEnd(com.ditchoom.mqtt.core/WireField) // com.ditchoom.mqtt.core/BodyReader.expectEnd|expectEnd(com.ditchoom.mqtt.core.WireField){}[0]
     final fun int(com.ditchoom.mqtt.core/WireField): kotlin/Long // com.ditchoom.mqtt.core/BodyReader.int|int(com.ditchoom.mqtt.core.WireField){}[0]
@@ -511,6 +511,25 @@ final class com.ditchoom.mqtt.core/BodyReader { // com.ditchoom.mqtt.core/BodyRe
     final fun topicFilter(com.ditchoom.mqtt.core/WireField): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt.core/BodyReader.topicFilter|topicFilter(com.ditchoom.mqtt.core.WireField){}[0]
     final fun topicName(com.ditchoom.mqtt.core/WireField): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt.core/BodyReader.topicName|topicName(com.ditchoom.mqtt.core.WireField){}[0]
     final fun vbi(com.ditchoom.mqtt.core/WireField): kotlin/Int // com.ditchoom.mqtt.core/BodyReader.vbi|vbi(com.ditchoom.mqtt.core.WireField){}[0]
+}
+
+final class com.ditchoom.mqtt.core/EncodedTopic : kotlin/AutoCloseable { // com.ditchoom.mqtt.core/EncodedTopic|null[0]
+    final val utf8Length // com.ditchoom.mqtt.core/EncodedTopic.utf8Length|{}utf8Length[0]
+        final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/EncodedTopic.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
+
+    final fun close() // com.ditchoom.mqtt.core/EncodedTopic.close|close(){}[0]
+    final fun contentEquals(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/EncodedTopic.contentEquals|contentEquals(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.core/EncodedTopic.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.core/EncodedTopic.hashCode|hashCode(){}[0]
+    final fun matches(com.ditchoom.mqtt.core/EncodedTopic): kotlin/Boolean // com.ditchoom.mqtt.core/EncodedTopic.matches|matches(com.ditchoom.mqtt.core.EncodedTopic){}[0]
+    final fun matchesValidated(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/EncodedTopic.matchesValidated|matchesValidated(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun text(): kotlin/String // com.ditchoom.mqtt.core/EncodedTopic.text|text(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.core/EncodedTopic.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.core/EncodedTopic.Companion|null[0]
+        final fun (context(com.ditchoom.buffer/BufferFactory)).copyOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.mqtt.core/EncodedTopic // com.ditchoom.mqtt.core/EncodedTopic.Companion.copyOf|copyOf(com.ditchoom.buffer.BufferFactory)(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun (context(com.ditchoom.buffer/BufferFactory)).encode(com.ditchoom.mqtt.core/Topic): com.ditchoom.mqtt.core/EncodedTopic // com.ditchoom.mqtt.core/EncodedTopic.Companion.encode|encode(com.ditchoom.buffer.BufferFactory)(com.ditchoom.mqtt.core.Topic){}[0]
+    }
 }
 
 final class com.ditchoom.mqtt.core/InvalidTopic : com.ditchoom.outcome/Rejected { // com.ditchoom.mqtt.core/InvalidTopic|null[0]
@@ -575,9 +594,7 @@ final class com.ditchoom.mqtt.core/TopicFilter : com.ditchoom.mqtt.core/Topic { 
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.core/TopicFilter.hashCode|hashCode(){}[0]
-    final fun matches(com.ditchoom.mqtt.core/LentTopicName): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.matches|matches(com.ditchoom.mqtt.core.LentTopicName){}[0]
     final fun matches(com.ditchoom.mqtt.core/TopicName): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.matches|matches(com.ditchoom.mqtt.core.TopicName){}[0]
-    final fun matchesValidated(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.matchesValidated|matchesValidated(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/TopicFilter.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]
     final fun toCharSequence(): kotlin/CharSequence // com.ditchoom.mqtt.core/TopicFilter.toCharSequence|toCharSequence(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.core/TopicFilter.toString|toString(){}[0]
@@ -717,13 +734,14 @@ final value class com.ditchoom.mqtt.core/LentTopicName { // com.ditchoom.mqtt.co
     final val utf8Length // com.ditchoom.mqtt.core/LentTopicName.utf8Length|{}utf8Length[0]
         final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
 
+    final fun contentEquals(com.ditchoom.mqtt.core/EncodedTopic): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.contentEquals|contentEquals(com.ditchoom.mqtt.core.EncodedTopic){}[0]
     final fun contentEquals(com.ditchoom.mqtt.core/TopicName): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.contentEquals|contentEquals(com.ditchoom.mqtt.core.TopicName){}[0]
-    final fun equalAll(kotlin/Array<out com.ditchoom.mqtt.core/TopicName>, kotlin/IntArray): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.equalAll|equalAll(kotlin.Array<out|com.ditchoom.mqtt.core.TopicName>;kotlin.IntArray){}[0]
+    final fun equalAll(kotlin/Array<out com.ditchoom.mqtt.core/EncodedTopic>, kotlin/IntArray): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.equalAll|equalAll(kotlin.Array<out|com.ditchoom.mqtt.core.EncodedTopic>;kotlin.IntArray){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.equals|equals(kotlin.Any?){}[0]
     final fun hash(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.hash|hash(){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.hashCode|hashCode(){}[0]
-    final fun matchAll(kotlin/Array<out com.ditchoom.mqtt.core/TopicFilter>, kotlin/IntArray): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.matchAll|matchAll(kotlin.Array<out|com.ditchoom.mqtt.core.TopicFilter>;kotlin.IntArray){}[0]
-    final fun matches(com.ditchoom.mqtt.core/TopicFilter): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.matches|matches(com.ditchoom.mqtt.core.TopicFilter){}[0]
+    final fun matchAll(kotlin/Array<out com.ditchoom.mqtt.core/EncodedTopic>, kotlin/IntArray): kotlin/Int // com.ditchoom.mqtt.core/LentTopicName.matchAll|matchAll(kotlin.Array<out|com.ditchoom.mqtt.core.EncodedTopic>;kotlin.IntArray){}[0]
+    final fun matches(com.ditchoom.mqtt.core/EncodedTopic): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.matches|matches(com.ditchoom.mqtt.core.EncodedTopic){}[0]
     final fun owned(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt.core/LentTopicName.owned|owned(){}[0]
     final fun startsWith(com.ditchoom.mqtt.core/Topic): kotlin/Boolean // com.ditchoom.mqtt.core/LentTopicName.startsWith|startsWith(com.ditchoom.mqtt.core.Topic){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.core/LentTopicName.toString|toString(){}[0]
@@ -736,7 +754,7 @@ final value class com.ditchoom.mqtt.core/LentTopicName { // com.ditchoom.mqtt.co
         final fun end(com.ditchoom.mqtt.core/LentTopicName) // com.ditchoom.mqtt.core/LentTopicName.Companion.end|end(com.ditchoom.mqtt.core.LentTopicName){}[0]
         final fun lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
         final fun open(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.open|open(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
-        final fun over(com.ditchoom.mqtt.core/TopicName): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.over|over(com.ditchoom.mqtt.core.TopicName){}[0]
+        final fun over(com.ditchoom.mqtt.core/EncodedTopic): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt.core/LentTopicName.Companion.over|over(com.ditchoom.mqtt.core.EncodedTopic){}[0]
     }
 }
 
@@ -816,8 +834,8 @@ final object com.ditchoom.mqtt.core/MqttText { // com.ditchoom.mqtt.core/MqttTex
     final const val MAX_BYTES // com.ditchoom.mqtt.core/MqttText.MAX_BYTES|{}MAX_BYTES[0]
         final fun <get-MAX_BYTES>(): kotlin/Int // com.ditchoom.mqtt.core/MqttText.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
 
+    final fun (context(com.ditchoom.buffer/BufferFactory)).copy(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.core/MqttText.copy|copy(com.ditchoom.buffer.BufferFactory)(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun binarySize(com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt.core/WireField): kotlin/Int // com.ditchoom.mqtt.core/MqttText.binarySize|binarySize(com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.core.WireField){}[0]
-    final fun copy(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.core/MqttText.copy|copy(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun read(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.mqtt.core/MqttText.read|read(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun size(kotlin/String, com.ditchoom.mqtt.core/WireField, com.ditchoom.mqtt.core/TextKind): kotlin/Int // com.ditchoom.mqtt.core/MqttText.size|size(kotlin.String;com.ditchoom.mqtt.core.WireField;com.ditchoom.mqtt.core.TextKind){}[0]
     final fun validate(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.mqtt.core/WireField, com.ditchoom.mqtt.core/TextKind) // com.ditchoom.mqtt.core/MqttText.validate|validate(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.mqtt.core.WireField;com.ditchoom.mqtt.core.TextKind){}[0]
@@ -832,13 +850,19 @@ final object com.ditchoom.mqtt.core/TopicBytes { // com.ditchoom.mqtt.core/Topic
         final fun <get-MAX_BYTES>(): kotlin/Int // com.ditchoom.mqtt.core/TopicBytes.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
 
     final fun ascii(kotlin/Long): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.ascii|ascii(kotlin.Long){}[0]
+    final fun decode(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Boolean): kotlin/String // com.ditchoom.mqtt.core/TopicBytes.decode|decode(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Boolean){}[0]
+    final fun equalsText(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/String): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.equalsText|equalsText(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.String){}[0]
     final fun hash(kotlin/Long): kotlin/Int // com.ditchoom.mqtt.core/TopicBytes.hash|hash(kotlin.Long){}[0]
     final fun hashOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.mqtt.core/TopicBytes.hashOf|hashOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun isValid(kotlin/Long): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.isValid|isValid(kotlin.Long){}[0]
     final fun matches(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.matches|matches(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun matchesText(kotlin/String, kotlin/String): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.matchesText|matchesText(kotlin.String;kotlin.String){}[0]
     final fun problem(kotlin/Long): com.ditchoom.mqtt.core/TopicProblem // com.ditchoom.mqtt.core/TopicBytes.problem|problem(kotlin.Long){}[0]
     final fun scan(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Boolean): kotlin/Long // com.ditchoom.mqtt.core/TopicBytes.scan|scan(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Boolean){}[0]
+    final fun scanText(kotlin/String, kotlin/Boolean): kotlin/Long // com.ditchoom.mqtt.core/TopicBytes.scanText|scanText(kotlin.String;kotlin.Boolean){}[0]
     final fun startsWith(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.startsWith|startsWith(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+    final fun startsWithText(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/String): kotlin/Boolean // com.ditchoom.mqtt.core/TopicBytes.startsWithText|startsWithText(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.String){}[0]
+    final fun utf8SizeOf(kotlin/String): kotlin/Int // com.ditchoom.mqtt.core/TopicBytes.utf8SizeOf|utf8SizeOf(kotlin.String){}[0]
 }
 
 final object com.ditchoom.mqtt.core/VariableByteInteger { // com.ditchoom.mqtt.core/VariableByteInteger|null[0]

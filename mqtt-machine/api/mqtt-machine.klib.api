@@ -174,6 +174,15 @@ final class com.ditchoom.mqtt/ConnectRefusedForNow : com.ditchoom.mqtt/MqttUnava
     final fun toString(): kotlin/String // com.ditchoom.mqtt/ConnectRefusedForNow.toString|toString(){}[0]
 }
 
+final class com.ditchoom.mqtt/FilterHeldWithOtherOptions : com.ditchoom.mqtt/MqttRejected { // com.ditchoom.mqtt/FilterHeldWithOtherOptions|null[0]
+    constructor <init>(com.ditchoom.mqtt.core/TopicFilter) // com.ditchoom.mqtt/FilterHeldWithOtherOptions.<init>|<init>(com.ditchoom.mqtt.core.TopicFilter){}[0]
+
+    final val filter // com.ditchoom.mqtt/FilterHeldWithOtherOptions.filter|{}filter[0]
+        final fun <get-filter>(): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt/FilterHeldWithOtherOptions.filter.<get-filter>|<get-filter>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/FilterHeldWithOtherOptions.toString|toString(){}[0]
+}
+
 final class com.ditchoom.mqtt/InFlightTooFew : kotlin/IllegalArgumentException { // com.ditchoom.mqtt/InFlightTooFew|null[0]
     constructor <init>(kotlin/Int) // com.ditchoom.mqtt/InFlightTooFew.<init>|<init>(kotlin.Int){}[0]
 
@@ -287,12 +296,21 @@ final class com.ditchoom.mqtt/MqttSubscribe { // com.ditchoom.mqtt/MqttSubscribe
         final fun <get-filter>(): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt/MqttSubscribe.filter.<get-filter>|<get-filter>(){}[0]
     final val handlerBound // com.ditchoom.mqtt/MqttSubscribe.handlerBound|{}handlerBound[0]
         final fun <get-handlerBound>(): com.ditchoom.mqtt/HandlerBound // com.ditchoom.mqtt/MqttSubscribe.handlerBound.<get-handlerBound>|<get-handlerBound>(){}[0]
+    final val localDelivery // com.ditchoom.mqtt/MqttSubscribe.localDelivery|{}localDelivery[0]
+        final fun <get-localDelivery>(): com.ditchoom.mqtt.v5/LocalDelivery // com.ditchoom.mqtt/MqttSubscribe.localDelivery.<get-localDelivery>|<get-localDelivery>(){}[0]
     final val qos // com.ditchoom.mqtt/MqttSubscribe.qos|{}qos[0]
         final fun <get-qos>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt/MqttSubscribe.qos.<get-qos>|<get-qos>(){}[0]
+    final val retainAsPublished // com.ditchoom.mqtt/MqttSubscribe.retainAsPublished|{}retainAsPublished[0]
+        final fun <get-retainAsPublished>(): com.ditchoom.mqtt.v5/RetainAsPublished // com.ditchoom.mqtt/MqttSubscribe.retainAsPublished.<get-retainAsPublished>|<get-retainAsPublished>(){}[0]
+    final val retainHandling // com.ditchoom.mqtt/MqttSubscribe.retainHandling|{}retainHandling[0]
+        final fun <get-retainHandling>(): com.ditchoom.mqtt.v5/RetainHandling // com.ditchoom.mqtt/MqttSubscribe.retainHandling.<get-retainHandling>|<get-retainHandling>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt/MqttSubscribe.toString|toString(){}[0]
     final fun withAtMostOnceQueue(kotlin/Int): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withAtMostOnceQueue|withAtMostOnceQueue(kotlin.Int){}[0]
     final fun withHandlerBound(com.ditchoom.mqtt/HandlerBound): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withHandlerBound|withHandlerBound(com.ditchoom.mqtt.HandlerBound){}[0]
+    final fun withLocalDelivery(com.ditchoom.mqtt.v5/LocalDelivery): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withLocalDelivery|withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery){}[0]
+    final fun withRetainAsPublished(com.ditchoom.mqtt.v5/RetainAsPublished): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withRetainAsPublished|withRetainAsPublished(com.ditchoom.mqtt.v5.RetainAsPublished){}[0]
+    final fun withRetainHandling(com.ditchoom.mqtt.v5/RetainHandling): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withRetainHandling|withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling){}[0]
 }
 
 final class com.ditchoom.mqtt/PublishHandle { // com.ditchoom.mqtt/PublishHandle|null[0]

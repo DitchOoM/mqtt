@@ -125,6 +125,7 @@ val lincheckTest by tasks.registering(Test::class) {
     testClassesDirs = jvmTest.testClassesDirs
     classpath = jvmTest.classpath
     useJUnitPlatform()
+    maxHeapSize = "3g"
     filter { includeTestsMatching("*Lincheck*") }
 }
 tasks.named<Test>("jvmTest") {

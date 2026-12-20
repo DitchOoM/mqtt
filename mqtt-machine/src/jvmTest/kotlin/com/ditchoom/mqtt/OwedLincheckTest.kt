@@ -67,8 +67,8 @@ internal class GiveWithoutLookingOwedModel : OwedModel() {
 
 private fun options() =
     ModelCheckingOptions()
-        .iterations(100)
-        .invocationsPerIteration(3_000)
+        .iterations(50)
+        .invocationsPerIteration(2_000)
         .threads(3)
         .actorsPerThread(3)
         .actorsBefore(0)

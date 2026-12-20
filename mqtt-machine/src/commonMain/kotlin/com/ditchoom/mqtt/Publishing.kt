@@ -157,6 +157,16 @@ public object SessionDiscarded : MqttUnavailable {
     override fun toString(): String = "Failure/Unavailable/Mqtt/SessionDiscarded"
 }
 
+/**
+ * The session had no room for a call that held one of its [limit] places. The client counts its places so this does not
+ * happen; the call was not sent and nothing changed, so the same call may work.
+ */
+public class SessionOverfull(
+    public val limit: Int,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/SessionOverfull(limit=$limit)"
+}
+
 /** The server refused CONNECT with [code] for a reason that may pass (server unavailable or busy, quota or rate exceeded): dial again. */
 public class ConnectRefusedForNow(
     public val code: WireCode,

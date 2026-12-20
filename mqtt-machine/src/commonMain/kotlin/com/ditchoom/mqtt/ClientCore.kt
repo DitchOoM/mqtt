@@ -98,8 +98,10 @@ internal abstract class ClientCore<C>(
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
     private val publishes = Pool { ClientPublish(this) }
     private val deliveries = Pool { Delivery() }
-    private val table = AtomicReference(FilterTable.Empty)
-    private val nextId = AtomicInt(0)
+    private val book = FilterBook()
+
+    // UNSUBSCRIBEs for filters nobody reads, waiting for a caller's place to be free.
+    private val owed = Owed<TakeBack>(places) { startTakeBack(it) }
     private val epoch = AtomicInt(0)
     private val queueCapacity = wire.inboundWindow
     private var matched = arrayOfNulls<Route>(4)
@@ -167,7 +169,7 @@ internal abstract class ClientCore<C>(
                 if (e !is CancellationException) last = End.Threw(e)
                 throw e
             } finally {
-                val over = table.exchange(FilterTable.Empty)
+                val over = book.takeAll()
                 for (r in over.routes) {
                     r.end(last)
                     r.release()
@@ -183,6 +185,8 @@ internal abstract class ClientCore<C>(
                 catchAll?.end(last)
                 catchAll?.release()
                 laneEnded = true
+                // No place will be free for these: the session they would have gone on has ended.
+                for (op in owed.takeAll()) book.left(op.key, op.leaving)
                 sweep()
                 helper?.cancel()
             }
@@ -219,7 +223,7 @@ internal abstract class ClientCore<C>(
         try {
             reset(op.body, topic, payload, qos, retain, properties)
         } catch (e: Throwable) {
-            places.release()
+            owed.release()
             publishes.give(op)
             throw e
         }
@@ -286,7 +290,7 @@ internal abstract class ClientCore<C>(
 
     /** Reserves and submits [op]; answers the failure when the session has ended for good, else null. */
     private fun place(op: ClientPublish): Failure? =
-        session.reserve(op, { throw IllegalStateException("a caller's place was granted but the session is full") }, { end ->
+        session.reserve(op, { overfull(op) }, { end ->
             op.waiter = null
             recycle(op)
             end
@@ -296,10 +300,17 @@ internal abstract class ClientCore<C>(
             null
         }
 
+    /** The session had no room for [op] though a caller's place was held: the count of places was wrong. [op] is not sent. */
+    private fun overfull(op: ClientPublish): Failure {
+        op.waiter = null
+        recycle(op)
+        return SessionOverfull(settings.limits.maxInFlightOps)
+    }
+
     internal fun recycle(op: ClientPublish) {
         op.waiter = null
         op.tracker = null
-        places.release()
+        owed.release()
         publishes.give(op)
     }
 
@@ -309,44 +320,6 @@ internal abstract class ClientCore<C>(
     context(memory: BufferFactory)
     private fun open(request: MqttSubscribe): Route =
         Route(this, request, queueCapacity, EncodedTopic.encode(request.filter.withoutShare()))
-
-    /** How a reader that wants a filter is let in. */
-    private sealed interface Join {
-        /** The first reader of the filter, or one raising its QoS: it sends the SUBSCRIBE that [asking] waits on. */
-        class Send(
-            val held: Held,
-            val asking: Stage.Asking,
-        ) : Join
-
-        /** Joins [held]: granted already, or asked and waiting for its answer. Nothing is sent. */
-        class Share(
-            val held: Held,
-        ) : Join
-
-        /** Waits for [until], then asks again: the filter is being given up, or a lower-QoS SUBSCRIBE is still out. */
-        class Wait(
-            val until: Job,
-        ) : Join
-
-        class Refused(
-            val failure: MqttRejected,
-        ) : Join
-    }
-
-    private class Step(
-        val table: FilterTable,
-        val join: Join,
-    )
-
-    /** What the last reader leaving a filter holds: the UNSUBSCRIBE it must send, or nothing. */
-    private sealed interface Claim {
-        object None : Claim
-
-        class Won(
-            val filter: TopicFilter,
-            val leaving: Stage.Leaving,
-        ) : Claim
-    }
 
     suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> {
         val route = context(transport.memory) { open(request) }
@@ -358,14 +331,14 @@ internal abstract class ClientCore<C>(
                 route.release()
                 throw left
             }
-            when (val join = enter(route)) {
+            when (val join = book.enter(route, heldOptions(route.request))) {
                 is Join.Send -> return send(route, join.held, join.asking)
                 is Join.Share -> {
-                    places.release()
+                    owed.release()
                     return share(route, join.held)
                 }
                 is Join.Wait -> {
-                    places.release()
+                    owed.release()
                     try {
                         join.until.join()
                     } catch (left: CancellationException) {
@@ -374,61 +347,11 @@ internal abstract class ClientCore<C>(
                     }
                 }
                 is Join.Refused -> {
-                    places.release()
+                    owed.release()
                     route.release()
                     return CallResult.failed(join.failure)
                 }
             }
-        }
-    }
-
-    /** Puts [route] in the table, as its filter's first reader or as one more. Any thread. */
-    private fun enter(route: Route): Join {
-        val options = heldOptions(route.request)
-        while (true) {
-            val now = table.load()
-            val step = admit(now, now.find(route.key), route, options)
-            if (table.compareAndSet(now, step.table)) return step.join
-        }
-    }
-
-    private fun admit(
-        now: FilterTable,
-        held: Held,
-        route: Route,
-        options: SubscriptionOptions,
-    ): Step {
-        val request = route.request
-        if (held === Held.Absent) {
-            val asking = Stage.Asking(CompletableDeferred())
-            val fresh = Held(request.filter, options, freeId(now), request.qos, asking, arrayOf(route), Prior.None)
-            return Step(now.swap(Held.Absent, fresh), Join.Send(fresh, asking))
-        }
-        val stage = held.stage
-        if (stage is Stage.Leaving) return Step(now, Join.Wait(stage.done))
-        if (held.options != options) return Step(now, Join.Refused(FilterHeldWithOtherOptions(request.filter)))
-        val joined = held.plus(route)
-        val covered = request.qos.level <= held.qos.level
-        return when (stage) {
-            is Stage.Asking -> if (covered) Step(now.swap(held, joined), Join.Share(joined)) else Step(now, Join.Wait(stage.ask))
-            Stage.Granted ->
-                if (covered) {
-                    Step(now.swap(held, joined), Join.Share(joined))
-                } else {
-                    // The broker keeps one subscription per filter: asking again at the higher QoS replaces it.
-                    val asking = Stage.Asking(CompletableDeferred())
-                    val raised = joined.with(stage = asking, qos = request.qos, prior = Prior.Was(held.with(prior = Prior.None)))
-                    Step(now.swap(held, raised), Join.Send(raised, asking))
-                }
-            is Stage.Leaving -> Step(now, Join.Wait(stage.done))
-        }
-    }
-
-    /** An identifier no [Held] of [now] has, 1 to 268,435,455 (§3.8.2.1.2), counting up so a retired one is not reused soon. */
-    private fun freeId(now: FilterTable): Int {
-        while (true) {
-            val id = (nextId.incrementAndFetch() and Int.MAX_VALUE) % MAX_SUBSCRIPTION_ID + 1
-            if (!now.inUse(id)) return id
         }
     }
 
@@ -441,7 +364,7 @@ internal abstract class ClientCore<C>(
             try {
                 subscribeBody(held)
             } catch (e: Throwable) {
-                places.release()
+                owed.release()
                 val end = End.Threw(e)
                 refuse(held.key, asking, end)
                 asking.ask.complete(AskResult.Failed(end))
@@ -465,7 +388,7 @@ internal abstract class ClientCore<C>(
                 stage.ask.await()
             } catch (left: CancellationException) {
                 callerLeft(route)
-                takeBackIfOrphaned(route.key, Place.Lane)
+                takeBackIfOrphaned(route.key, Place.Wanted)
                 throw left
             }
         return when (answer) {
@@ -482,9 +405,9 @@ internal abstract class ClientCore<C>(
     suspend fun unsubscribe(route: Route): CallResult<Unit> {
         places.acquire()
         callerLeft(route)
-        return when (val claim = claim(route.key)) {
+        return when (val claim = book.claim(route.key)) {
             Claim.None -> {
-                places.release()
+                owed.release()
                 CallResult.ok(Unit)
             }
             is Claim.Won -> {
@@ -503,18 +426,18 @@ internal abstract class ClientCore<C>(
             suspendCancellableCoroutine { waiter ->
                 op.waiter = waiter
                 waiter.invokeOnCancellation { op.callerLeft() }
-                session.reserve(op, { throw IllegalStateException("a caller's place was granted but the session is full") }, { end ->
+                session.reserve(op, { op.ended(SessionOverfull(settings.limits.maxInFlightOps)) }, { end ->
                     op.ended(end)
                 }) { seq ->
                     op.placed(session, seq)
                     session.submit(seq)
                 }
             }
-        places.release()
+        owed.release()
         return answer
     }
 
-    internal fun releasePlace() = places.release()
+    internal fun releasePlace() = owed.release()
 
     /** A reader is gone: nothing more is routed to [route], and what it holds is acknowledged. Any thread. */
     internal fun callerLeft(route: Route) {
@@ -523,14 +446,7 @@ internal abstract class ClientCore<C>(
         retire(route)
     }
 
-    private fun withdraw(route: Route) {
-        while (true) {
-            val now = table.load()
-            val held = now.find(route.key)
-            if (held.routes.none { it === route }) return
-            if (table.compareAndSet(now, now.swap(held, held.minus(route)))) return
-        }
-    }
+    private fun withdraw(route: Route) = book.withdraw(route)
 
     /**
      * [route] is out of the table: its filter bytes go back on the lane (the next delivery, or the end of the run), because
@@ -550,58 +466,39 @@ internal abstract class ClientCore<C>(
     }
 
     /**
-     * Takes [key]'s filter for leaving when it is granted and no reader is left: exactly one caller wins, and a reader that
-     * comes after waits for the UNSUBSCRIBE to be answered. Any thread.
-     */
-    private fun claim(key: String): Claim {
-        while (true) {
-            val now = table.load()
-            val held = now.find(key)
-            if (held === Held.Absent || held.routes.isNotEmpty() || held.stage !== Stage.Granted) return Claim.None
-            val leaving = Stage.Leaving(CompletableDeferred())
-            if (table.compareAndSet(now, now.swap(held, held.with(stage = leaving)))) return Claim.Won(held.filter, leaving)
-        }
-    }
-
-    /**
      * Sends the UNSUBSCRIBE for [key] when it is granted and nobody reads it any more, nobody waiting for the answer. With
-     * [Place.Caller], a caller's place was kept for it and is freed when it is answered, or at once when nothing is sent.
+     * [Place.Kept], a caller's place was kept for it and is freed when it is answered, or at once when nothing is sent. With
+     * [Place.Wanted] it takes a caller's place when one is free, and waits for one when none is: it is never dropped, so the
+     * broker never keeps a subscription nobody reads.
      */
     internal fun takeBackIfOrphaned(
         key: String,
         place: Place,
     ) {
-        when (val claim = claim(key)) {
-            Claim.None -> if (place === Place.Caller) places.release()
+        when (val claim = book.claim(key)) {
+            Claim.None -> if (place === Place.Kept) owed.release()
             is Claim.Won -> {
-                val op = TakeBack(this, unsubscribeBody(claim.filter), key, claim.leaving, place)
-                session.reserve(op, { leftBroker(key, claim.leaving, restore = true, place) }, { _ ->
-                    leftBroker(key, claim.leaving, restore = false, place)
-                }) { seq ->
-                    op.placed(session, seq)
-                    session.submit(seq)
-                }
+                val op = TakeBack(this, unsubscribeBody(claim.filter), key, claim.leaving)
+                if (place === Place.Kept) startTakeBack(op) else owed.owe(op)
             }
         }
     }
 
-    /** The UNSUBSCRIBE for [leaving] is over (answered, or the session ended, or it never fitted): the filter is gone, or back. */
+    /** Sends [op] on the caller's place this holds; the place goes back when [op] is over. */
+    private fun startTakeBack(op: TakeBack) {
+        session.reserve(op, { op.ended(SessionOverfull(settings.limits.maxInFlightOps)) }, { end ->
+            op.ended(end)
+        }) { seq ->
+            op.placed(session, seq)
+            session.submit(seq)
+        }
+    }
+
+    /** The UNSUBSCRIBE for [leaving] is over (answered, or the session ended): the filter is gone. */
     internal fun leftBroker(
         key: String,
         leaving: Stage.Leaving,
-        restore: Boolean,
-        place: Place,
-    ) {
-        while (true) {
-            val now = table.load()
-            val held = now.find(key)
-            if (held.stage !== leaving) break
-            val next = if (restore) held.with(stage = Stage.Granted) else Held.Absent
-            if (table.compareAndSet(now, now.swap(held, next))) break
-        }
-        leaving.done.complete(Unit)
-        if (place === Place.Caller) places.release()
-    }
+    ) = book.left(key, leaving)
 
     /** The sender of [asking]'s SUBSCRIBE left before taking its answer: with the filter [granted] and nobody else reading it, it is taken back. */
     internal fun answerDropped(
@@ -609,7 +506,7 @@ internal abstract class ClientCore<C>(
         granted: Boolean,
     ) {
         callerLeft(route)
-        if (granted) takeBackIfOrphaned(route.key, Place.Caller) else places.release()
+        if (granted) takeBackIfOrphaned(route.key, Place.Kept) else owed.release()
     }
 
     /** Lane: the SUBACK for [asking]'s SUBSCRIBE of [key] carried [code]. True when it granted the filter. */
@@ -623,12 +520,7 @@ internal abstract class ClientCore<C>(
             asking.ask.complete(AskResult.Refused(code))
             return false
         }
-        while (true) {
-            val now = table.load()
-            val held = now.find(key)
-            if (held.stage !== asking) break
-            if (table.compareAndSet(now, now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None)))) break
-        }
+        book.grant(key, asking)
         asking.ask.complete(AskResult.Granted(code))
         return true
     }
@@ -642,35 +534,13 @@ internal abstract class ClientCore<C>(
         asking: Stage.Asking,
         end: End,
     ) {
-        while (true) {
-            val now = table.load()
-            val held = now.find(key)
-            if (held.stage !== asking) return
-            val before = held.prior
-            val refused: List<Route>
-            val next: Held
-            if (before is Prior.Was) {
-                refused = held.routes.filter { r -> before.held.routes.none { it === r } }
-                next =
-                    before.held.with(
-                        routes =
-                            before.held.routes
-                                .filter { r -> held.routes.any { it === r } }
-                                .toTypedArray(),
-                    )
-            } else {
-                refused = held.routes.asList()
-                next = Held.Absent
-            }
-            if (table.compareAndSet(now, now.swap(held, next))) {
-                for (r in refused) {
-                    r.end(end)
-                    r.release()
-                }
-                if (next !== Held.Absent) takeBackIfOrphaned(key, Place.Lane)
-                return
-            }
+        val refusal = book.refuse(key, asking)
+        if (refusal !is Refusal.Dropped) return
+        for (r in refusal.ended) {
+            r.end(end)
+            r.release()
         }
+        if (refusal.kept !== Held.Absent) takeBackIfOrphaned(key, Place.Wanted)
     }
 
     /** Lane: a fresh session holds no subscriptions: asks again for every granted filter, one SUBSCRIBE each (one identifier per SUBSCRIBE). */
@@ -678,7 +548,7 @@ internal abstract class ClientCore<C>(
         for (i in keys.indices) {
             val key = keys[i]
             val asking = Stage.Asking(CompletableDeferred())
-            val held = reask(key, asking)
+            val held = book.reask(key, asking)
             if (held === Held.Absent) continue
             val op = Resubscribing(this, subscribeBody(held), key, asking, keys.subList(i + 1, keys.size))
             session.reserve(op, {
@@ -692,18 +562,14 @@ internal abstract class ClientCore<C>(
         }
     }
 
-    /** [key]'s filter, now asking again as [asking]; [Held.Absent] when it is not granted with readers (any more). */
-    private fun reask(
+    /** [asking]'s SUBSCRIBE was never answered: its readers end with [end], and the filter is not held. */
+    internal fun askFailed(
         key: String,
         asking: Stage.Asking,
-    ): Held {
-        while (true) {
-            val now = table.load()
-            val held = now.find(key)
-            if (held === Held.Absent || held.stage !== Stage.Granted || held.routes.isEmpty()) return Held.Absent
-            val again = held.with(stage = asking)
-            if (table.compareAndSet(now, now.swap(held, again))) return again
-        }
+        end: Failure,
+    ) {
+        refuse(key, asking, end.asEnd())
+        asking.ask.complete(AskResult.Failed(end))
     }
 
     /** Lane: [resubscribing]'s answer is in: the next filter is asked for, then. */
@@ -726,8 +592,8 @@ internal abstract class ClientCore<C>(
         if (resumed) return
         // A fresh session holds no subscriptions: ask again for every answered one.
         askAgain(
-            table
-                .load()
+            book
+                .snapshot()
                 .held
                 .filter { it.stage === Stage.Granted && it.routes.isNotEmpty() }
                 .map { it.key },
@@ -749,7 +615,7 @@ internal abstract class ClientCore<C>(
         val bytes = kept.onlyRun()
         val layout = wire.inbound(bytes)
         if (retired.load().isNotEmpty()) sweep()
-        val now = table.load()
+        val now = book.snapshot()
         val all = now.routes
         if (matched.size < all.size) matched = arrayOfNulls(all.size)
         var n = 0
@@ -857,9 +723,6 @@ internal abstract class ClientCore<C>(
 
     internal companion object {
         const val CONTROL_PLACES = 2
-
-        /** §3.8.2.1.2: a Subscription Identifier is 1 to 268,435,455. */
-        const val MAX_SUBSCRIPTION_ID = 268_435_455
 
         /** More identifiers than this on one PUBLISH are routed by topic: a broker names one per overlapping filter. */
         const val MAX_CARRIED_IDS = 16
@@ -999,9 +862,7 @@ internal class AwaitedSubscribe(
         answer(CallResult.ok(codes), granted)
     }
 
-    override fun failed(end: Failure) {
-        asking.ask.complete(AskResult.Failed(end))
-    }
+    override fun failed(end: Failure) = core.askFailed(key, asking, end)
 
     override fun dropped(granted: Boolean) = core.answerDropped(route, granted)
 }
@@ -1017,26 +878,30 @@ internal class AwaitedUnsubscribe(
     override fun ran() = core.sweep()
 
     override fun settled(outcome: OpResult) {
-        core.leftBroker(key, leaving, restore = false, Place.Lane)
+        core.leftBroker(key, leaving)
         answer(CallResult.ok(codes), granted = false)
     }
 
-    override fun failed(end: Failure) = core.leftBroker(key, leaving, restore = false, Place.Lane)
+    override fun failed(end: Failure) = core.leftBroker(key, leaving)
 
     override fun dropped(granted: Boolean) = core.releasePlace()
 }
 
-/** The UNSUBSCRIBE for a filter nobody reads: on the lane's own room, or on a caller's place that [place] frees when it is answered. */
+/** The UNSUBSCRIBE for a filter nobody reads, on a caller's place that goes back when it is over. */
 internal class TakeBack(
     private val core: ClientCore<*>,
     body: ListBody,
-    private val key: String,
-    private val leaving: Stage.Leaving,
-    private val place: Place,
+    val key: String,
+    val leaving: Stage.Leaving,
 ) : ListOp(core.machines, body) {
-    override fun settled(outcome: OpResult) = core.leftBroker(key, leaving, restore = false, place)
+    override fun settled(outcome: OpResult) = over()
 
-    override fun ended(end: Failure) = core.leftBroker(key, leaving, restore = false, place)
+    override fun ended(end: Failure) = over()
+
+    private fun over() {
+        core.leftBroker(key, leaving)
+        core.releasePlace()
+    }
 }
 
 /** The lane's own SUBSCRIBE of [key] for a fresh session; the filters in [rest] are asked for after it. */
@@ -1049,7 +914,7 @@ internal class Resubscribing(
 ) : ListOp(core.machines, body) {
     override fun settled(outcome: OpResult) {
         core.asked(key, asking, codes.firstOrNull() ?: 0)
-        core.takeBackIfOrphaned(key, Place.Lane)
+        core.takeBackIfOrphaned(key, Place.Wanted)
         core.askedAgain(rest)
     }
 

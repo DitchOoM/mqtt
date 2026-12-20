@@ -5,6 +5,10 @@ import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /*
  * What the client holds at the broker, and who reads it. The broker keeps one subscription per exact filter string
@@ -160,11 +164,226 @@ internal class FilterTable private constructor(
     }
 }
 
-/** Whose room an UNSUBSCRIBE the client sends on its own uses. */
+/** Whose place an UNSUBSCRIBE the client sends on its own uses: a caller's place, which it frees when the UNSUBSCRIBE is over. */
 internal sealed interface Place {
-    /** The lane's own two (beside the callers' places): nobody waits and nothing is freed. */
-    object Lane : Place
+    /** The caller already holds a place and keeps it for the UNSUBSCRIBE. */
+    object Kept : Place
 
-    /** A caller's place, kept for it; freed when the UNSUBSCRIBE is over. */
-    object Caller : Place
+    /** None is held: the UNSUBSCRIBE waits for a caller's place to be free (see [Owed]). */
+    object Wanted : Place
+}
+
+/** How a reader that wants a filter is let in. */
+internal sealed interface Join {
+    /** The first reader of the filter, or one raising its QoS: it sends the SUBSCRIBE that [asking] waits on. */
+    class Send(
+        val held: Held,
+        val asking: Stage.Asking,
+    ) : Join
+
+    /** Joins [held]: granted already, or asked and waiting for its answer. Nothing is sent. */
+    class Share(
+        val held: Held,
+    ) : Join
+
+    /** Waits for [until], then asks again: the filter is being given up, or a lower-QoS SUBSCRIBE is still out. */
+    class Wait(
+        val until: Job,
+    ) : Join
+
+    class Refused(
+        val failure: MqttRejected,
+    ) : Join
+}
+
+/** What the last reader leaving a filter holds: the UNSUBSCRIBE it must send, or nothing. */
+internal sealed interface Claim {
+    object None : Claim
+
+    class Won(
+        val filter: TopicFilter,
+        val leaving: Stage.Leaving,
+    ) : Claim
+}
+
+/** What a failed SUBSCRIBE did to its filter. */
+internal sealed interface Refusal {
+    /** [asking] is not what the filter waits on (any more): nothing changed. */
+    object Nothing : Refusal
+
+    /** [ended] are the readers the SUBSCRIBE was for; [kept] is the filter as held again (a raise that failed), or [Held.Absent]. */
+    class Dropped(
+        val ended: List<Route>,
+        val kept: Held,
+    ) : Refusal
+}
+
+/**
+ * The client's [FilterTable] and every change to it: each one is a compare-and-set of a new snapshot, any thread, with no
+ * I/O. What goes to the wire follows from what a change returns ([Join], [Claim], [Refusal]), so the broker sees a
+ * SUBSCRIBE only from a filter's first reader (or a reader raising its QoS) and an UNSUBSCRIBE only from its last, and
+ * never a SUBSCRIBE of a filter whose UNSUBSCRIBE is out.
+ */
+internal class FilterBook {
+    private val table = AtomicReference(FilterTable.Empty)
+    private val nextId = AtomicInt(0)
+
+    fun snapshot(): FilterTable = table.load()
+
+    /** The end of the run: the table as it was, and nothing in it any more. */
+    fun takeAll(): FilterTable = table.exchange(FilterTable.Empty)
+
+    /** Puts [route] in the table, as its filter's first reader or as one more. */
+    fun enter(
+        route: Route,
+        options: SubscriptionOptions,
+    ): Join {
+        while (true) {
+            val now = table.load()
+            val held = now.find(route.key)
+            val step = admit(now, held, route, options)
+            if (table.compareAndSet(now, step.table)) return step.join
+        }
+    }
+
+    private class Step(
+        val table: FilterTable,
+        val join: Join,
+    )
+
+    private fun admit(
+        now: FilterTable,
+        held: Held,
+        route: Route,
+        options: SubscriptionOptions,
+    ): Step {
+        val request = route.request
+        if (held === Held.Absent) {
+            val asking = Stage.Asking(CompletableDeferred())
+            val fresh = Held(request.filter, options, freeId(now), request.qos, asking, arrayOf(route), Prior.None)
+            return Step(now.swap(Held.Absent, fresh), Join.Send(fresh, asking))
+        }
+        val stage = held.stage
+        if (stage is Stage.Leaving) return Step(now, Join.Wait(stage.done))
+        if (held.options != options) return Step(now, Join.Refused(FilterHeldWithOtherOptions(request.filter)))
+        val joined = held.plus(route)
+        val covered = request.qos.level <= held.qos.level
+        return when (stage) {
+            is Stage.Asking -> if (covered) Step(now.swap(held, joined), Join.Share(joined)) else Step(now, Join.Wait(stage.ask))
+            Stage.Granted ->
+                if (covered) {
+                    Step(now.swap(held, joined), Join.Share(joined))
+                } else {
+                    // The broker keeps one subscription per filter: asking again at the higher QoS replaces it.
+                    val asking = Stage.Asking(CompletableDeferred())
+                    val raised = joined.with(stage = asking, qos = request.qos, prior = Prior.Was(held.with(prior = Prior.None)))
+                    Step(now.swap(held, raised), Join.Send(raised, asking))
+                }
+            is Stage.Leaving -> Step(now, Join.Wait(stage.done))
+        }
+    }
+
+    /** An identifier no [Held] of [now] has, 1 to 268,435,455 (§3.8.2.1.2), counting up so a retired one is not reused soon. */
+    private fun freeId(now: FilterTable): Int {
+        while (true) {
+            val id = (nextId.incrementAndFetch() and Int.MAX_VALUE) % MAX_SUBSCRIPTION_ID + 1
+            if (!now.inUse(id)) return id
+        }
+    }
+
+    /** [route] is no reader of its filter any more. */
+    fun withdraw(route: Route) {
+        while (true) {
+            val now = table.load()
+            val held = now.find(route.key)
+            if (held.routes.none { it === route }) return
+            if (table.compareAndSet(now, now.swap(held, held.minus(route)))) return
+        }
+    }
+
+    /**
+     * Takes [key]'s filter for leaving when it is granted and no reader is left: exactly one caller wins, and a reader that
+     * comes after waits for the UNSUBSCRIBE to be answered.
+     */
+    fun claim(key: String): Claim {
+        while (true) {
+            val now = table.load()
+            val held = now.find(key)
+            if (held === Held.Absent || held.routes.isNotEmpty() || held.stage !== Stage.Granted) return Claim.None
+            val leaving = Stage.Leaving(CompletableDeferred())
+            if (table.compareAndSet(now, now.swap(held, held.with(stage = leaving)))) return Claim.Won(held.filter, leaving)
+        }
+    }
+
+    /** The UNSUBSCRIBE for [leaving] is over (answered, or the session ended): the filter is gone, and whoever waits may ask again. */
+    fun left(
+        key: String,
+        leaving: Stage.Leaving,
+    ) {
+        while (true) {
+            val now = table.load()
+            val held = now.find(key)
+            if (held.stage !== leaving) break
+            if (table.compareAndSet(now, now.swap(held, Held.Absent))) break
+        }
+        leaving.done.complete(Unit)
+    }
+
+    /** The SUBSCRIBE of [asking] was granted. True when the filter was waiting on it. */
+    fun grant(
+        key: String,
+        asking: Stage.Asking,
+    ): Boolean {
+        while (true) {
+            val now = table.load()
+            val held = now.find(key)
+            if (held.stage !== asking) return false
+            if (table.compareAndSet(now, now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None)))) return true
+        }
+    }
+
+    /**
+     * The SUBSCRIBE of [asking] failed: the filter is dropped, or, when the SUBSCRIBE only raised the QoS, is held at what
+     * it was before, for the readers that had it (those that still read it).
+     */
+    fun refuse(
+        key: String,
+        asking: Stage.Asking,
+    ): Refusal {
+        while (true) {
+            val now = table.load()
+            val held = now.find(key)
+            if (held.stage !== asking) return Refusal.Nothing
+            val before = held.prior
+            val ended: List<Route>
+            val next: Held
+            if (before is Prior.Was) {
+                ended = held.routes.filter { r -> before.held.routes.none { it === r } }
+                next = before.held.with(routes = before.held.routes.filter { r -> held.routes.any { it === r } }.toTypedArray())
+            } else {
+                ended = held.routes.asList()
+                next = Held.Absent
+            }
+            if (table.compareAndSet(now, now.swap(held, next))) return Refusal.Dropped(ended, next)
+        }
+    }
+
+    /** [key]'s filter, now asking again as [asking]; [Held.Absent] when it is not granted with readers (any more). */
+    fun reask(
+        key: String,
+        asking: Stage.Asking,
+    ): Held {
+        while (true) {
+            val now = table.load()
+            val held = now.find(key)
+            if (held === Held.Absent || held.stage !== Stage.Granted || held.routes.isEmpty()) return Held.Absent
+            val again = held.with(stage = asking)
+            if (table.compareAndSet(now, now.swap(held, again))) return again
+        }
+    }
+
+    internal companion object {
+        /** §3.8.2.1.2: a Subscription Identifier is 1 to 268,435,455. */
+        const val MAX_SUBSCRIPTION_ID = 268_435_455
+    }
 }

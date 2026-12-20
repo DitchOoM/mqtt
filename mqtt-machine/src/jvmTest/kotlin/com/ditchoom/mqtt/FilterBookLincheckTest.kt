@@ -158,7 +158,10 @@ internal open class FilterBookModel {
         push(leavingQueue, leaving)
     }
 
-    private fun <T> push(queue: AtomicReference<List<T>>, item: T) {
+    private fun <T> push(
+        queue: AtomicReference<List<T>>,
+        item: T,
+    ) {
         while (true) {
             val now = queue.get()
             if (queue.compareAndSet(now, now + item)) return

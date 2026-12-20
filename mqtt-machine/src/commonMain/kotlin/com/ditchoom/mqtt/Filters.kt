@@ -359,7 +359,13 @@ internal class FilterBook {
             val next: Held
             if (before is Prior.Was) {
                 ended = held.routes.filter { r -> before.held.routes.none { it === r } }
-                next = before.held.with(routes = before.held.routes.filter { r -> held.routes.any { it === r } }.toTypedArray())
+                next =
+                    before.held.with(
+                        routes =
+                            before.held.routes
+                                .filter { r -> held.routes.any { it === r } }
+                                .toTypedArray(),
+                    )
             } else {
                 ended = held.routes.asList()
                 next = Held.Absent

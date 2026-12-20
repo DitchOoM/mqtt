@@ -45,7 +45,14 @@ class FilterBookOrderingTests {
         val b = route(QoS.AtLeastOnce)
         val wait = assertIs<Join.Wait>(enter(b))
         assertSame(won.leaving.done, wait.until, "it waits for the UNSUBSCRIBE's answer")
-        assertEquals(0, book.snapshot().find(key).routes.size, "and is not in the table meanwhile")
+        assertEquals(
+            0,
+            book
+                .snapshot()
+                .find(key)
+                .routes.size,
+            "and is not in the table meanwhile",
+        )
         book.left(key, won.leaving)
         assertTrue(wait.until.isCompleted)
         assertIs<Join.Send>(enter(b), "after the answer it is the first reader of a fresh subscription")

@@ -55,7 +55,9 @@ internal open class OwedModel {
     @Validate
     fun everythingOwedRanOnceOrWaitsForAPlaceThatIsNotFree() {
         val waiting = owed.takeAll()
-        check(ranCount.get() + waiting.size == owedCount.get()) { "owed ${owedCount.get()}, ran ${ranCount.get()}, waiting ${waiting.size}" }
+        check(
+            ranCount.get() + waiting.size == owedCount.get(),
+        ) { "owed ${owedCount.get()}, ran ${ranCount.get()}, waiting ${waiting.size}" }
         if (waiting.isNotEmpty()) check(!places.tryAcquire()) { "$waiting wait although a place is free" }
     }
 }

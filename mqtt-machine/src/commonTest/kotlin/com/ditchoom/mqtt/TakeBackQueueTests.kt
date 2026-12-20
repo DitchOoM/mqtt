@@ -3,6 +3,7 @@ package com.ditchoom.mqtt
 import com.ditchoom.mqtt.ClientRig.Companion.QOS1
 import com.ditchoom.mqtt.ClientRig.Companion.payload
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.Proto
@@ -119,7 +120,7 @@ abstract class TakeBackQueueTests<C : Any> internal constructor(
                 raising.get().fold({ error("granted") }, { assertIs<SubscribeRefused>(it) })
             }
             // Every refused filter's UNSUBSCRIBE is unanswered or waiting for a place: a caller still gets its place.
-            val published = call { r.mqtt.publish(TopicName.of("t/a"), payload("one"), QOS1) }
+            val published = call { r.mqtt.publish(TopicName.of("t/a"), payload("one"), QOS1, Retain.NotRetained, PublishState.Queued) }
             broker.until { published.done }
             published.get().fold({ }, { error("publish failed: $it") })
             broker.answerAll()

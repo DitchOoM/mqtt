@@ -270,35 +270,38 @@ internal class Route(
             core.finish(d, failed = false)
             return
         }
-        var failed = false
-        try {
-            view.over(primary.bytes, primary.from, primary.length) { lent ->
-                message.bind(lent, primary.layout, primary.topic)
-                try {
-                    when (val bound = request.handlerBound) {
-                        HandlerBound.None -> each(message)
-                        is HandlerBound.Within ->
-                            try {
-                                withTimeout(bound.time) { each(message) }
-                            } catch (timeout: TimeoutCancellationException) {
-                                failed = true
-                                core.failed(HandlerFailure.TimedOut(message.topic.owned(), bound.time))
-                            }
+        // The view's block answers whether the handler failed: nothing the block sets is captured from outside it.
+        val failed =
+            try {
+                view.over(primary.bytes, primary.from, primary.length) { lent ->
+                    message.bind(lent, primary.layout, primary.topic)
+                    var failedHere = false
+                    try {
+                        when (val bound = request.handlerBound) {
+                            HandlerBound.None -> each(message)
+                            is HandlerBound.Within ->
+                                try {
+                                    withTimeout(bound.time) { each(message) }
+                                } catch (timeout: TimeoutCancellationException) {
+                                    failedHere = true
+                                    core.failed(HandlerFailure.TimedOut(message.topic.owned(), bound.time))
+                                }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (thrown: Throwable) {
+                        failedHere = true
+                        core.failed(HandlerFailure.Threw(message.topic.owned(), End.Threw(thrown)))
+                    } finally {
+                        message.unbind()
                     }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (thrown: Throwable) {
-                    failed = true
-                    core.failed(HandlerFailure.Threw(message.topic.owned(), End.Threw(thrown)))
-                } finally {
-                    message.unbind()
+                    failedHere
                 }
+            } catch (cancelled: CancellationException) {
+                // The view's block is over before the bytes are let go of.
+                core.finish(d, failed = true)
+                throw cancelled
             }
-        } catch (cancelled: CancellationException) {
-            // The view's block is over before the bytes are let go of.
-            core.finish(d, failed = true)
-            throw cancelled
-        }
         core.finish(d, failed)
     }
 

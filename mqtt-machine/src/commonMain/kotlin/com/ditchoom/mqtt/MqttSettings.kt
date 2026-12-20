@@ -119,7 +119,10 @@ public class MqttSubscribe private constructor(
     public val atMostOnceQueue: Int,
     internal val options: SubscriptionOptions,
 ) {
-    public constructor(filter: TopicFilter, qos: QoS) : this(filter, qos, HandlerBound.None, DEFAULT_QOS0_QUEUE, SubscriptionOptions.of(qos))
+    public constructor(
+        filter: TopicFilter,
+        qos: QoS,
+    ) : this(filter, qos, HandlerBound.None, DEFAULT_QOS0_QUEUE, SubscriptionOptions.of(qos))
 
     /** 5.0: whether the server sends this client's own publishes back ([LocalDelivery.NoLocal]: not). Ignored on 3.1.1. */
     public val localDelivery: LocalDelivery get() = options.localDelivery

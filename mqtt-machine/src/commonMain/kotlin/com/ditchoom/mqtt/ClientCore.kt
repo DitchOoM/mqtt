@@ -21,13 +21,13 @@ import com.ditchoom.mqtt.machine.MqttMachines
 import com.ditchoom.mqtt.machine.MqttOutcome
 import com.ditchoom.mqtt.machine.PublishBody
 import com.ditchoom.mqtt.machine.PublishOp
+import com.ditchoom.mqtt.machine.SubscriptionIds
 import com.ditchoom.mqtt.machine.Wire
 import com.ditchoom.mqtt.onlyRun
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionOptions
-import com.ditchoom.mqtt.machine.SubscriptionIds
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -651,7 +651,13 @@ internal abstract class ClientCore<C>(
             val next: Held
             if (before is Prior.Was) {
                 refused = held.routes.filter { r -> before.held.routes.none { it === r } }
-                next = before.held.with(routes = before.held.routes.filter { r -> held.routes.any { it === r } }.toTypedArray())
+                next =
+                    before.held.with(
+                        routes =
+                            before.held.routes
+                                .filter { r -> held.routes.any { it === r } }
+                                .toTypedArray(),
+                    )
             } else {
                 refused = held.routes.asList()
                 next = Held.Absent
@@ -719,7 +725,13 @@ internal abstract class ClientCore<C>(
     override fun connected(resumed: Boolean) {
         if (resumed) return
         // A fresh session holds no subscriptions: ask again for every answered one.
-        askAgain(table.load().held.filter { it.stage === Stage.Granted && it.routes.isNotEmpty() }.map { it.key })
+        askAgain(
+            table
+                .load()
+                .held
+                .filter { it.stage === Stage.Granted && it.routes.isNotEmpty() }
+                .map { it.key },
+        )
     }
 
     override fun linkEnded() {

@@ -40,7 +40,7 @@ internal open class FilterBookModel {
     protected val routes = Array(3) { i -> route(core, qos[i]) }
     protected val key = routes[0].key
 
-    /** 0: not asked yet, 1: reads the filter, 2: gone (left, refused, or its answer found it gone). */
+    /** 0: not asked yet, 1: asking, 2: reads the filter, 3: gone (left, or refused). A reader leaves only after its subscribe returned. */
     protected val reading = AtomicIntegerArray(3)
 
     // The broker, as the wire shows it.
@@ -65,8 +65,9 @@ internal open class FilterBookModel {
             is Join.Send -> {
                 sendSubscribe(join.held.qos)
                 push(askedQueue, Asked(join.held, join.asking, i))
+                reading.compareAndSet(i, 1, 2)
             }
-            is Join.Share -> Unit
+            is Join.Share -> reading.compareAndSet(i, 1, 2)
             is Join.Wait -> reading.set(i, 0)
             is Join.Refused -> error("same options are never refused")
         }
@@ -76,7 +77,7 @@ internal open class FilterBookModel {
     fun leave(
         @Param(gen = IntGen::class, conf = "0:2") i: Int,
     ) {
-        if (!reading.compareAndSet(i, 1, 2)) return
+        if (!reading.compareAndSet(i, 2, 3)) return
         book.withdraw(routes[i])
         takeBack()
     }
@@ -90,11 +91,11 @@ internal open class FilterBookModel {
             brokerQos.set(asked.held.qos.level)
             book.grant(key, asked.asking)
             // The sender left before taking its answer: the filter may have no reader now.
-            if (reading.get(asked.sender) == 2) takeBack()
+            if (reading.get(asked.sender) == 3) takeBack()
         } else {
             val refusal = book.refuse(key, asked.asking)
             if (refusal is Refusal.Dropped) {
-                for (r in refusal.ended) reading.set(routes.indexOf(r), 2)
+                for (r in refusal.ended) reading.set(routes.indexOf(r), 3)
                 if (refusal.kept !== Held.Absent) takeBack()
             }
         }
@@ -121,7 +122,7 @@ internal open class FilterBookModel {
                 break
             }
         }
-        val readers = (0 until 3).filter { reading.get(it) == 1 }
+        val readers = (0 until 3).filter { reading.get(it) == 2 }
         val held = book.snapshot().find(key)
         if (readers.isEmpty()) {
             check(held === Held.Absent) { "nobody reads $key but the table holds $held" }

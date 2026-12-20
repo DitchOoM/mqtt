@@ -313,6 +313,12 @@ public final class com/ditchoom/mqtt/SessionDiscarded : com/ditchoom/mqtt/MqttUn
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/SessionOverfull : com/ditchoom/mqtt/MqttUnavailable {
+	public fun <init> (I)V
+	public final fun getLimit ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/SubscribeRefused : com/ditchoom/mqtt/MqttRejected {
 	public fun <init> (Lcom/ditchoom/mqtt/v5/ReasonCode;)V
 	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ReasonCode;

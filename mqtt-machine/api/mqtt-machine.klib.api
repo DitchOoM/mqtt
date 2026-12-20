@@ -370,6 +370,15 @@ final class com.ditchoom.mqtt/ReservedAckCode : com.ditchoom.mqtt/MqttViolation 
     final fun toString(): kotlin/String // com.ditchoom.mqtt/ReservedAckCode.toString|toString(){}[0]
 }
 
+final class com.ditchoom.mqtt/SessionOverfull : com.ditchoom.mqtt/MqttUnavailable { // com.ditchoom.mqtt/SessionOverfull|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.mqtt/SessionOverfull.<init>|<init>(kotlin.Int){}[0]
+
+    final val limit // com.ditchoom.mqtt/SessionOverfull.limit|{}limit[0]
+        final fun <get-limit>(): kotlin/Int // com.ditchoom.mqtt/SessionOverfull.limit.<get-limit>|<get-limit>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/SessionOverfull.toString|toString(){}[0]
+}
+
 final class com.ditchoom.mqtt/SubscribeRefused : com.ditchoom.mqtt/MqttRejected { // com.ditchoom.mqtt/SubscribeRefused|null[0]
     constructor <init>(com.ditchoom.mqtt.v5/ReasonCode) // com.ditchoom.mqtt/SubscribeRefused.<init>|<init>(com.ditchoom.mqtt.v5.ReasonCode){}[0]
 

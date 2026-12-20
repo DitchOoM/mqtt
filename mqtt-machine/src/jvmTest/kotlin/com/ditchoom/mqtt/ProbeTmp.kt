@@ -22,7 +22,7 @@ class ProbeTmp {
     @Test
     fun probe() {
         val base = BufferFactory.Default.allocate(256.bytes)
-        base.writeBytes(ByteArray(100)); base.resetForRead()
+        repeat(100) { base.writeByte(0) }; base.resetForRead()
         val view = ReadView()
         var sink = 0
         m("over") { view.over(base, 0, 100) { sink += it.remaining() } }

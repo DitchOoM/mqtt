@@ -161,10 +161,21 @@ class SubscriptionIdAllocationGateTest {
             assertTrue(sink > before, "the readers received the messages")
             topics[perWake] = c.wakes("5.0 QoS 0 receive, $readers readers, by topic", perWake, c.batch(byTopic, perWake))
             assertEquals(topics.getValue(perWake), ids.getValue(perWake), "by identifiers vs by topic, $readers readers, $perWake per wake")
-            assertTrue(ids.getValue(perWake) <= WAKES * WAKE_BOUND * readers, "$readers readers: a wake cost ${ids.getValue(perWake) / WAKES} B")
+            assertTrue(
+                ids.getValue(perWake) <= WAKES * WAKE_BOUND * readers,
+                "$readers readers: a wake cost ${ids.getValue(perWake) / WAKES} B",
+            )
         }
-        assertEquals(ids.getValue(BATCH), ids.getValue(BATCH * 2), "$readers readers by identifiers: $BATCH more messages per wake cost bytes")
-        assertEquals(topics.getValue(BATCH), topics.getValue(BATCH * 2), "$readers readers by topic: $BATCH more messages per wake cost bytes")
+        assertEquals(
+            ids.getValue(BATCH),
+            ids.getValue(BATCH * 2),
+            "$readers readers by identifiers: $BATCH more messages per wake cost bytes",
+        )
+        assertEquals(
+            topics.getValue(BATCH),
+            topics.getValue(BATCH * 2),
+            "$readers readers by topic: $BATCH more messages per wake cost bytes",
+        )
         assertEquals(0L, c.mqtt.unmatched)
     }
 
@@ -206,7 +217,10 @@ class SubscriptionIdAllocationGateTest {
         loop.drain()
         assertEquals(5, inside)
         assertTrue(reentry is AlreadyReceiving, "re-entry gave $reentry")
-        assertTrue(runCatching { kept.remaining() }.exceptionOrNull() is com.ditchoom.buffer.ViewGone, "a kept payload is gone after its handler")
+        assertTrue(
+            runCatching { kept.remaining() }.exceptionOrNull() is com.ditchoom.buffer.ViewGone,
+            "a kept payload is gone after its handler",
+        )
     }
 
     private companion object {

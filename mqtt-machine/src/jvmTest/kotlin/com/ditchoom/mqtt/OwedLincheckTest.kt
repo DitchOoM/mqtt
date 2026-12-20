@@ -17,7 +17,7 @@ import kotlin.test.assertFailsWith
  * and work that needs it from any thread. Every piece of work runs exactly once, holding the place, and when the threads
  * are done nothing waits while a place is free (no lost wake-up between a failed look for a place and its release).
  */
-open class OwedModel {
+internal open class OwedModel {
     protected val places = Semaphore(1)
     private val owedCount = AtomicInteger(0)
     private val ranCount = AtomicInteger(0)
@@ -61,7 +61,7 @@ open class OwedModel {
 }
 
 /** Control: a place that goes back without looking at what waits for it. MUST fail. */
-class GiveWithoutLookingOwedModel : OwedModel() {
+internal class GiveWithoutLookingOwedModel : OwedModel() {
     override fun give() = places.release()
 }
 

@@ -33,7 +33,7 @@ import kotlin.test.assertFailsWith
  *
  * The controls below break one step each and MUST fail: they show these checks can see.
  */
-open class FilterBookModel {
+internal open class FilterBookModel {
     protected val core: ClientCore<*> = Mqtt(VirtualTransport(VirtualClock()), Mqtt311Connect("lincheck")).core
     protected val book = FilterBook()
     private val qos = arrayOf(QoS.AtMostOnce, QoS.AtLeastOnce, QoS.AtLeastOnce)
@@ -189,12 +189,12 @@ open class FilterBookModel {
 }
 
 /** Control: nobody takes back a filter whose readers are gone (the dropped take-back). The broker keeps it. MUST fail. */
-class DroppedTakeBackModel : FilterBookModel() {
+internal class DroppedTakeBackModel : FilterBookModel() {
     override fun takeBack() = Unit
 }
 
 /** Control: every reader that leaves sends an UNSUBSCRIBE, not only the last. MUST fail. */
-class EveryLeaverUnsubscribesModel : FilterBookModel() {
+internal class EveryLeaverUnsubscribesModel : FilterBookModel() {
     override fun takeBack() {
         sendUnsubscribe(Stage.Leaving(kotlinx.coroutines.CompletableDeferred()))
     }

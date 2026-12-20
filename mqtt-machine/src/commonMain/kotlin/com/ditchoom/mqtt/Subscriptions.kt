@@ -165,8 +165,8 @@ internal class Route(
     private val droppedCount = AtomicLong(0)
     private val flow = MutableStateFlow<StreamState>(StreamState.Open)
 
-    /** Pending (SUBSCRIBE in flight) or Active (granted). Lane writes. */
-    internal var stage: Int = PENDING
+    /** The exact filter string the broker holds this subscription under: the key of its [Held]. */
+    internal val key: String = request.filter.toString()
 
     override val filter: TopicFilter get() = request.filter
     override val dropped: Long get() = droppedCount.load()
@@ -306,8 +306,6 @@ internal class Route(
     override fun toString(): String = "MqttSubscription($request, ${flow.value})"
 
     internal companion object {
-        const val PENDING = 0
-        const val ACTIVE = 1
         private val NOTHING = Any()
     }
 }

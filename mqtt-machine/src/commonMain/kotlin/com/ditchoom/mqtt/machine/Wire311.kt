@@ -187,6 +187,14 @@ internal class Wire311(
 
     override fun topicAlias(input: ReadBuffer): Int = 0
 
+    override val subscriptionIds: SubscriptionIds get() = SubscriptionIds.Unsupported
+
+    override fun subscriptionIds(
+        input: ReadBuffer,
+        view: InboundView,
+        into: IntArray,
+    ): Int = 0
+
     override val topicAliasInvalid: Unit get() = Unit
 
     /** PUBACK, PUBREC, PUBREL or PUBCOMP by type nibble; the machine routes only those here. */

@@ -114,6 +114,42 @@ internal interface Wire<C> {
 
     /** The code for a Topic Alias past our maximum (5.0: Topic Alias invalid). */
     val topicAliasInvalid: C
+
+    /**
+     * Whether this link's server routes by Subscription Identifier: 5.0 until a CONNACK says Subscription Identifiers
+     * Available is 0 (§3.2.2.3.12); never on 3.1.1. Lane.
+     */
+    val subscriptionIds: SubscriptionIds
+
+    /**
+     * The Subscription Identifiers (§3.3.2.3.8) the whole PUBLISH at [input]'s position carries, written to the front of
+     * [into]; how many, 0 when it carries none (always on 3.1.1), or [IDS_UNKNOWN] when it carries more than [into] holds
+     * or its properties cannot be read: the caller then matches by filter. Allocates nothing.
+     */
+    fun subscriptionIds(
+        input: ReadBuffer,
+        view: InboundView,
+        into: IntArray,
+    ): Int
+}
+
+/** Whether routing by Subscription Identifier is on for the current link. */
+internal enum class SubscriptionIds { Supported, Unsupported }
+
+/** [Wire.subscriptionIds]: the identifiers could not all be read, so the PUBLISH is routed by its topic. */
+internal const val IDS_UNKNOWN = -1
+
+/**
+ * What a 5.0 SUBSCRIBE reads when it is written: whether the link's CONNACK allowed Subscription Identifiers. One per
+ * client, set by the lane as each CONNACK is read; a SUBSCRIBE queued before the link is up takes its answer.
+ */
+internal class IdSupport(
+    internal var current: SubscriptionIds,
+) {
+    companion object {
+        /** For a body built with no client: never writes an identifier. */
+        val Never: IdSupport = IdSupport(SubscriptionIds.Unsupported)
+    }
 }
 
 /** What a PUBLISH past the inbound window is: a broken rule (5.0 announces the window) or one to hold (3.1.1). */

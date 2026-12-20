@@ -218,9 +218,12 @@ internal class Core311(
         properties: PublishProperties,
     ) = (body as Publish311).reset(topic, payload, retain, sizing(qos))
 
-    override fun subscribeBody(requests: List<MqttSubscribe>) = Subscribe311(requests.map { Mqtt311Subscription(it.filter, it.qos) })
+    override fun subscribeBody(held: Held) = Subscribe311(listOf(Mqtt311Subscription(held.filter, held.qos)))
 
     override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe311(listOf(filter))
+
+    // 3.1.1 has no options: every reader of a filter holds it the same way.
+    override fun heldOptions(request: MqttSubscribe): SubscriptionOptions = SubscriptionOptions.of(QoS.AtMostOnce)
 }
 
 internal class Core5(
@@ -240,10 +243,17 @@ internal class Core5(
         properties: PublishProperties,
     ) = (body as Publish5).reset(topic, payload, retain, properties, sizing(qos))
 
-    override fun subscribeBody(requests: List<MqttSubscribe>) =
-        Subscribe5(requests.map { Mqtt5Subscription(it.filter, SubscriptionOptions.of(it.qos)) }, SubscribeProperties.None)
+    override fun subscribeBody(held: Held) =
+        Subscribe5(
+            listOf(Mqtt5Subscription(held.filter, held.options.withMaximumQoS(held.qos))),
+            SubscribeProperties.None,
+            held.id,
+            (wire as Wire5).idSupport,
+        )
 
     override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe5(listOf(filter), UserProperties.Empty)
+
+    override fun heldOptions(request: MqttSubscribe): SubscriptionOptions = request.options.withMaximumQoS(QoS.AtMostOnce)
 
     private companion object {
         fun announced(

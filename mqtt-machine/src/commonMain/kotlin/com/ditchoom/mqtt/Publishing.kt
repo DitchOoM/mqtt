@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt
 
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.End
@@ -125,6 +126,17 @@ public class SubscribeRefused(
     public val reason: ReasonCode,
 ) : MqttRejected {
     override fun toString(): String = "Failure/Rejected/Mqtt/SubscribeRefused(reason=$reason)"
+}
+
+/**
+ * A reader asked for [filter] with 5.0 subscription options other than the ones a reader already holds it with. The
+ * server keeps one subscription per exact filter, so one set of options is all it can hold: nothing was sent, and the
+ * reader that holds the filter keeps it as it was. Subscribe with the same options, or to another filter.
+ */
+public class FilterHeldWithOtherOptions(
+    public val filter: TopicFilter,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/FilterHeldWithOtherOptions(filter=$filter)"
 }
 
 /**

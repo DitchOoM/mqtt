@@ -19,6 +19,7 @@ import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v5.Authentication
+import com.ditchoom.mqtt.v5.Availability
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.DisconnectReason
@@ -27,6 +28,7 @@ import com.ditchoom.mqtt.v5.Mqtt5Will
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.PubRelReason
 import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.mqtt.v5.SubscriptionIdentifier
 import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.mqtt.wire.AckProperties
@@ -112,6 +114,11 @@ internal class Wire5(
 
     override val pastWindow: PastWindow get() = PastWindow.Violation
 
+    /** Whether the link's CONNACK allows Subscription Identifiers; the SUBSCRIBEs this client writes read it. */
+    internal val idSupport: IdSupport = IdSupport(SubscriptionIds.Supported)
+
+    override val subscriptionIds: SubscriptionIds get() = idSupport.current
+
     override fun frame(
         input: ReadBuffer,
         maxBytes: Int,
@@ -143,6 +150,8 @@ internal class Wire5(
     override fun connAck(input: ReadBuffer): ConnAckView {
         val ack = Mqtt5ConnAck.decode(input, header)
         val p = ack.properties
+        idSupport.current =
+            if (p.subscriptionIdentifiers == Availability.NotAvailable) SubscriptionIds.Unsupported else SubscriptionIds.Supported
         return ConnAckView.of(
             ack.reason.raw,
             ack.sessionPresent == SessionPresent.Present,
@@ -259,6 +268,101 @@ internal class Wire5(
 
     override val topicAliasInvalid: DisconnectReason get() = ReasonCode.TopicAliasInvalid
 
+    /**
+     * Reads the property block §3.3.2.3 in place: each property's identifier names its width, so the walk needs no
+     * decoder, and the Subscription Identifier (0x0B, a variable byte integer, repeated) is the only one kept. A block it
+     * cannot walk to its end answers [IDS_UNKNOWN] rather than a partial list.
+     */
+    override fun subscriptionIds(
+        input: ReadBuffer,
+        view: InboundView,
+        into: IntArray,
+    ): Int {
+        val start = input.position()
+        var at = start + view.topicOffset + view.topicLength + (if (view.flags and QOS_BITS != 0) 2 else 0)
+        val payloadAt = start + view.payloadOffset
+        val length = vbi(input, at, payloadAt)
+        if (length < 0) return IDS_UNKNOWN
+        at += vbiBytes(length)
+        val end = at + length
+        if (end > payloadAt) return IDS_UNKNOWN
+        var found = 0
+        while (at < end) {
+            val property = input[at].toInt() and 0xFF
+            at++
+            when (property) {
+                PROP_SUBSCRIPTION_ID -> {
+                    val id = vbi(input, at, end)
+                    if (id <= 0 || found == into.size) return IDS_UNKNOWN
+                    into[found++] = id
+                    at += vbiBytes(id)
+                }
+                PROP_PAYLOAD_FORMAT -> at += 1
+                PROP_TOPIC_ALIAS -> at += 2
+                PROP_MESSAGE_EXPIRY -> at += 4
+                PROP_RESPONSE_TOPIC, PROP_CONTENT_TYPE, PROP_CORRELATION_DATA -> {
+                    val size = u16(input, at, end)
+                    if (size < 0) return IDS_UNKNOWN
+                    at += 2 + size
+                }
+                PROP_USER_PROPERTY -> {
+                    val name = u16(input, at, end)
+                    if (name < 0) return IDS_UNKNOWN
+                    val value = u16(input, at + 2 + name, end)
+                    if (value < 0) return IDS_UNKNOWN
+                    at += 4 + name + value
+                }
+                else -> return IDS_UNKNOWN
+            }
+        }
+        return if (at == end) found else IDS_UNKNOWN
+    }
+
+    /** The variable byte integer at [at], or -1 when it runs past [limit] or is longer than four bytes. */
+    private fun vbi(
+        input: ReadBuffer,
+        at: Int,
+        limit: Int,
+    ): Int {
+        var value = 0
+        var i = 0
+        while (i < 4) {
+            if (at + i >= limit) return -1
+            val b = input[at + i].toInt()
+            value = value or ((b and 0x7F) shl (7 * i))
+            if (b and 0x80 == 0) return value
+            i++
+        }
+        return -1
+    }
+
+    private fun vbiBytes(value: Int): Int =
+        when {
+            value < 128 -> 1
+            value < 16_384 -> 2
+            value < 2_097_152 -> 3
+            else -> 4
+        }
+
+    /** The big-endian two-byte value at [at], or -1 when it runs past [limit]. */
+    private fun u16(
+        input: ReadBuffer,
+        at: Int,
+        limit: Int,
+    ): Int = if (at + 2 > limit) -1 else ((input[at].toInt() and 0xFF) shl 8) or (input[at + 1].toInt() and 0xFF)
+
+    private companion object {
+        const val QOS_BITS = 0b0110
+        const val PROP_PAYLOAD_FORMAT = 0x01
+        const val PROP_MESSAGE_EXPIRY = 0x02
+        const val PROP_CONTENT_TYPE = 0x03
+        const val PROP_RESPONSE_TOPIC = 0x08
+        const val PROP_CORRELATION_DATA = 0x09
+        const val PROP_SUBSCRIPTION_ID = 0x0B
+        const val PROP_TOPIC_ALIAS = 0x23
+        const val PROP_USER_PROPERTY = 0x26
+    }
+
     private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
         if (reason == ReasonCode.NormalDisconnection) Mqtt5Disconnect.Normal else Mqtt5Disconnect(reason, DisconnectProperties.None)
 }
@@ -298,28 +402,43 @@ internal class Publish5(
     ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), properties, payload)
 }
 
-/** A 5.0 SUBSCRIBE to send. */
+/**
+ * A 5.0 SUBSCRIBE to send. With a non-zero [id] and a link whose CONNACK allowed them ([support]), it carries that
+ * Subscription Identifier (§3.8.2.1.2); read when written, so one queued before the link is up follows the CONNACK.
+ */
 internal class Subscribe5(
     subscriptions: List<Subscription5>,
     properties: SubscribeSettings,
+    private val id: Int = 0,
+    private val support: IdSupport = IdSupport.Never,
 ) : ListBody {
     private val subscriptions = subscriptions.map { WireSubscription5(it.filter.toString(), it.options) }
-    private val properties =
-        if (properties === SubscribeSettings.None) {
-            WireSubscribeProperties.None
-        } else {
-            WireSubscribeProperties.None
-                .withSubscriptionIdentifier(properties.subscriptionIdentifier)
-                .withUserProperties(properties.userProperties)
-        }
+    private val plain: WireSubscribeProperties = subscribeProperties(properties)
+    private val identified: WireSubscribeProperties =
+        if (id == 0) plain else subscribeProperties(properties.withSubscriptionIdentifier(SubscriptionIdentifier.of(id)))
+    private val plainSize = Mqtt5Subscribe.wireSize(plain, this.subscriptions)
+    private val identifiedSize = if (id == 0) plainSize else Mqtt5Subscribe.wireSize(identified, this.subscriptions)
+
+    private val carries: Boolean get() = id != 0 && support.current == SubscriptionIds.Supported
 
     override val type: PacketType get() = PacketType.Subscribe
-    override val size: Int = Mqtt5Subscribe.wireSize(this.properties, this.subscriptions)
+    override val size: Int get() = if (carries) identifiedSize else plainSize
 
     override fun write(
         out: WriteBuffer,
         id: Int,
-    ) = Mqtt5Subscribe.encodeInto(out, PacketId.unchecked(id), properties, subscriptions)
+    ) = Mqtt5Subscribe.encodeInto(out, PacketId.unchecked(id), if (carries) identified else plain, subscriptions)
+
+    private companion object {
+        fun subscribeProperties(properties: SubscribeSettings): WireSubscribeProperties =
+            if (properties === SubscribeSettings.None) {
+                WireSubscribeProperties.None
+            } else {
+                WireSubscribeProperties.None
+                    .withSubscriptionIdentifier(properties.subscriptionIdentifier)
+                    .withUserProperties(properties.userProperties)
+            }
+    }
 }
 
 /** A 5.0 UNSUBSCRIBE to send. */

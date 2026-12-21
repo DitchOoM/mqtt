@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicName
@@ -36,16 +37,18 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
 
     /** A buffer the caller owns and will overwrite: [text] to read. */
     private fun callers(text: String): PlatformBuffer {
-        val buffer = BufferFactory.Default.allocate(text.length + 16)
-        buffer.writeString(text)
-        buffer.resetForRead()
+        val buffer = BufferFactory.Default.allocate((text.length + 16).bytes)
+        buffer.fill(text)
         return buffer
     }
 
     /** The caller reuses its buffer for something else. */
-    private fun PlatformBuffer.overwrite(text: String) {
+    private fun PlatformBuffer.overwrite(text: String) = fill(text)
+
+    private fun PlatformBuffer.fill(text: String) {
         resetForWrite()
-        writeString(text)
+        val raw = text.encodeToByteArray()
+        writeBytes(raw, 0, raw.size)
         resetForRead()
     }
 

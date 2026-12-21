@@ -46,6 +46,8 @@ jobs:
             task: linuxX64Test
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # The broker repo is in maintenance mode (last commit 2024-01); pin the SHA so the
       # conformance target never drifts underneath us.
@@ -55,6 +57,7 @@ jobs:
           repository: eclipse-paho/paho.mqtt.testing
           ref: 9d7bb80bb8b9d9cfc0b52f8cb4c1916401281103
           path: paho.mqtt.testing
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:

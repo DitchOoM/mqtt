@@ -10,6 +10,7 @@ import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.V311
+import com.ditchoom.mqtt.machine.V5
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
@@ -30,6 +31,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -230,6 +232,7 @@ class OwnerTreeTest {
                                 pump = world.owner.dispatcher,
                             ) {
                                 seen = this
+                                state.first { it is SessionState.Live }
                                 throw cause
                             }
                         }
@@ -259,6 +262,9 @@ class OwnerTreeTest {
             val asMqtt: Mqtt = mqtt5
             world.step()
             assertIs<SessionState.Connecting>(asMqtt.state.value)
+            world.transport.open().feed(V5.connAck(SessionPresent.Absent, 0xFFFF))
+            world.step()
+            assertIs<SessionState.Live>(asMqtt.state.value)
             val report = async { net.shutdown(Shutdown.Immediate) }
             world.step()
             assertSame(ShutdownReport.Clean, report.await())

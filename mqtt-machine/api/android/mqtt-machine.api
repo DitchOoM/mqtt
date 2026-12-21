@@ -240,8 +240,8 @@ public final class com/ditchoom/mqtt/client/PublishHandle {
 }
 
 public final class com/ditchoom/mqtt/client/PublishRefused : com/ditchoom/mqtt/client/MqttRejected {
-	public fun <init> (Lcom/ditchoom/mqtt/v5/ReasonCode;)V
-	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ReasonCode;
+	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -286,7 +286,7 @@ public final class com/ditchoom/mqtt/client/PublishState$Written : com/ditchoom/
 
 public final class com/ditchoom/mqtt/client/Published {
 	public final fun getMilestone ()Lcom/ditchoom/mqtt/client/Milestone;
-	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ReasonCode;
+	public final fun getReason ()Lcom/ditchoom/outcome/WireCode;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -325,8 +325,8 @@ public final class com/ditchoom/mqtt/client/SessionOverfull : com/ditchoom/mqtt/
 }
 
 public final class com/ditchoom/mqtt/client/SubscribeRefused : com/ditchoom/mqtt/client/MqttRejected {
-	public fun <init> (Lcom/ditchoom/mqtt/v5/ReasonCode;)V
-	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ReasonCode;
+	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -509,5 +509,12 @@ public final class com/ditchoom/mqtt/store/RecoveredRecord {
 	public fun <init> (Lcom/ditchoom/mqtt/store/RecordKind;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getKind ()Lcom/ditchoom/mqtt/store/RecordKind;
+}
+
+public final class com/ditchoom/mqtt/v5/ReasonViewsKt {
+	public static final fun getReason5 (Lcom/ditchoom/mqtt/client/MqttViolation;)Lcom/ditchoom/mqtt/v5/DisconnectReason;
+	public static final fun getReason5 (Lcom/ditchoom/mqtt/client/PublishRefused;)Lcom/ditchoom/mqtt/v5/PubAckReason;
+	public static final fun getReason5 (Lcom/ditchoom/mqtt/client/Published;)Lcom/ditchoom/mqtt/v5/PubAckReason;
+	public static final fun getReason5 (Lcom/ditchoom/mqtt/client/SubscribeRefused;)Lcom/ditchoom/mqtt/v5/SubAckReason;
 }
 

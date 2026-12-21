@@ -24,8 +24,6 @@ import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Wire
-import com.ditchoom.mqtt.v5.PubAckReason
-import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -95,6 +93,7 @@ internal abstract class ClientCore<C, X>(
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
+    internal val answers = PublishAnswers(wire.reasons)
     private val publishes = Pool { ClientPublish(this) }
     private val deliveries = Pool { Delivery() }
     private val book = FilterBook()
@@ -228,7 +227,7 @@ internal abstract class ClientCore<C, X>(
         }
         op.reuse(op.body, qos)
         op.until = until
-        return place(op)?.let { CallResult.failed(it) } ?: QUEUED
+        return place(op)?.let { CallResult.failed(it) } ?: answers.queued
     }
 
     private suspend fun publishSuspending(
@@ -242,7 +241,7 @@ internal abstract class ClientCore<C, X>(
         val op = ready(topic, payload, qos, retain, extras)
         if (until === PublishState.Queued) {
             op.until = until
-            return place(op)?.let { CallResult.failed(it) } ?: QUEUED
+            return place(op)?.let { CallResult.failed(it) } ?: answers.queued
         }
         return suspendCancellableCoroutine { waiter ->
             op.waiter = waiter
@@ -379,7 +378,7 @@ internal abstract class ClientCore<C, X>(
         val op = AwaitedSubscribe(this, body, route, held.key, asking)
         return await(op).fold({ codes ->
             val code = codes.firstOrNull() ?: 0
-            if (code >= 0x80) CallResult.failed(SubscribeRefused(SubAckReason.of(code))) else CallResult.ok(route)
+            if (code >= 0x80) CallResult.failed(SubscribeRefused(wire.reasons.subscribeRefusal(code))) else CallResult.ok(route)
         }, { CallResult.failed(it) })
     }
 
@@ -399,7 +398,7 @@ internal abstract class ClientCore<C, X>(
             }
         return when (answer) {
             is AskResult.Granted -> CallResult.ok(route)
-            is AskResult.Refused -> CallResult.failed(SubscribeRefused(SubAckReason.of(answer.code)))
+            is AskResult.Refused -> CallResult.failed(SubscribeRefused(wire.reasons.subscribeRefusal(answer.code)))
             is AskResult.Failed -> CallResult.failed(answer.failure)
         }
     }
@@ -522,7 +521,7 @@ internal abstract class ClientCore<C, X>(
         code: Int,
     ): Boolean {
         if (code >= 0x80) {
-            refuse(key, asking, End.PeerReset(SubAckReason.of(code)))
+            refuse(key, asking, End.PeerReset(wire.reasons.subscribeRefusal(code)))
             asking.ask.complete(AskResult.Refused(code))
             return false
         }
@@ -738,7 +737,6 @@ internal abstract class ClientCore<C, X>(
         /** Not a SUBACK code: the lane had no room to ask again, and the readers of that filter end as refused. */
         const val SESSION_FULL_CODE = 0x80
         private const val FAILURE_BUFFER = 64
-        private val QUEUED: CallResult<Published> = CallResult.ok(Published.of(PublishState.Queued, 0))
 
         fun reaches(
             qos: QoS,
@@ -779,7 +777,7 @@ internal class ClientPublish(
                 MqttOutcome.WRITTEN -> PublishState.Written
                 MqttOutcome.ACKED -> PublishState.Acked
                 MqttOutcome.COMPLETED -> PublishState.Completed
-                MqttOutcome.REFUSED -> PublishState.Failed(PublishRefused(PubAckReason.of(o.reason)))
+                MqttOutcome.REFUSED -> PublishState.Failed(PublishRefused(core.wire.reasons.publishRefusal(o.reason)))
                 else -> PublishState.Failed(SessionDiscarded)
             }
         tracker?.value = state
@@ -796,31 +794,12 @@ internal class ClientPublish(
     private fun ok(
         milestone: Milestone,
         reason: Int,
-    ): CallResult<Published> = okCache(Published.of(milestone, reason))
+    ): CallResult<Published> = core.answers.of(milestone, reason)
 
     private fun answer(result: CallResult<Published>) {
         val w = waiter ?: return
         waiter = null
         w.resume(result)
-    }
-
-    private companion object {
-        /** One shared success per [Published] value (they are shared too): answering allocates nothing. */
-        fun okCache(p: Published): CallResult<Published> =
-            if (p.reason.raw == 0 || p.reason.raw == 0x10) {
-                OK[slot(p)]
-            } else {
-                CallResult.ok(p)
-            }
-
-        private val MILESTONES =
-            arrayOf(PublishState.Queued, PublishState.Written, PublishState.Acked, PublishState.Received, PublishState.Completed)
-        private val OK =
-            Array(MILESTONES.size * 2) {
-                CallResult.ok(Published.of(MILESTONES[it / 2], if (it % 2 == 0) 0 else 0x10))
-            }
-
-        private fun slot(p: Published): Int = MILESTONES.indexOf(p.milestone) * 2 + (if (p.reason.raw == 0) 0 else 1)
     }
 }
 
@@ -942,3 +921,34 @@ internal class ClientDisconnect(
 
 /** The number a session's observed facts name it by (`mqtt#3`), process-wide. */
 private val SessionNumbers = AtomicLong(1)
+
+/**
+ * The answers of a version's publishes, one shared [CallResult] per milestone and success code (the version's
+ * [com.ditchoom.mqtt.connection.Reasons.successes]): answering allocates nothing. Any other success-range byte allocates
+ * its answer; that is the rare path.
+ */
+internal class PublishAnswers(
+    private val reasons: com.ditchoom.mqtt.connection.Reasons,
+) {
+    private val codes = reasons.successes
+    private val shared: Array<CallResult<Published>> =
+        Array(MILESTONES.size * codes.size) { CallResult.ok(Published(MILESTONES[it / codes.size], codes[it % codes.size])) }
+
+    /** [PublishState.Queued] with the plain success: what a publish placed without waiting answers. */
+    val queued: CallResult<Published> = shared[0]
+
+    fun of(
+        milestone: Milestone,
+        raw: Int,
+    ): CallResult<Published> {
+        for (i in codes.indices) {
+            if (codes[i].wire == raw.toLong()) return shared[MILESTONES.indexOf(milestone) * codes.size + i]
+        }
+        return CallResult.ok(Published(milestone, reasons.answered(raw)))
+    }
+
+    private companion object {
+        val MILESTONES: Array<Milestone> =
+            arrayOf(PublishState.Queued, PublishState.Written, PublishState.Acked, PublishState.Received, PublishState.Completed)
+    }
+}

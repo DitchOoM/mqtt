@@ -117,9 +117,13 @@ sealed interface com.ditchoom.mqtt.v311/Mqtt311Will { // com.ditchoom.mqtt.v311/
     }
 }
 
-sealed interface com.ditchoom.mqtt.v311/SubAckReturnCode { // com.ditchoom.mqtt.v311/SubAckReturnCode|null[0]
+sealed interface com.ditchoom.mqtt.v311/SubAckReturnCode : com.ditchoom.outcome/WireCode { // com.ditchoom.mqtt.v311/SubAckReturnCode|null[0]
     abstract val raw // com.ditchoom.mqtt.v311/SubAckReturnCode.raw|{}raw[0]
         abstract fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/SubAckReturnCode.raw.<get-raw>|<get-raw>(){}[0]
+    open val name // com.ditchoom.mqtt.v311/SubAckReturnCode.name|{}name[0]
+        open fun <get-name>(): kotlin/String // com.ditchoom.mqtt.v311/SubAckReturnCode.name.<get-name>|<get-name>(){}[0]
+    open val wire // com.ditchoom.mqtt.v311/SubAckReturnCode.wire|{}wire[0]
+        open fun <get-wire>(): kotlin/Long // com.ditchoom.mqtt.v311/SubAckReturnCode.wire.<get-wire>|<get-wire>(){}[0]
 
     sealed interface Granted : com.ditchoom.mqtt.v311/SubAckReturnCode { // com.ditchoom.mqtt.v311/SubAckReturnCode.Granted|null[0]
         abstract val qos // com.ditchoom.mqtt.v311/SubAckReturnCode.Granted.qos|{}qos[0]
@@ -141,6 +145,8 @@ sealed interface com.ditchoom.mqtt.v311/SubAckReturnCode { // com.ditchoom.mqtt.
     final object Failure : com.ditchoom.mqtt.v311/SubAckReturnCode { // com.ditchoom.mqtt.v311/SubAckReturnCode.Failure|null[0]
         final val raw // com.ditchoom.mqtt.v311/SubAckReturnCode.Failure.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/SubAckReturnCode.Failure.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/SubAckReturnCode.Failure.toString|toString(){}[0]
     }
 
     final object GrantedQoS0 : com.ditchoom.mqtt.v311/SubAckReturnCode.Granted { // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS0|null[0]
@@ -148,6 +154,8 @@ sealed interface com.ditchoom.mqtt.v311/SubAckReturnCode { // com.ditchoom.mqtt.
             final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS0.qos.<get-qos>|<get-qos>(){}[0]
         final val raw // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS0.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS0.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS0.toString|toString(){}[0]
     }
 
     final object GrantedQoS1 : com.ditchoom.mqtt.v311/SubAckReturnCode.Granted { // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS1|null[0]
@@ -155,6 +163,8 @@ sealed interface com.ditchoom.mqtt.v311/SubAckReturnCode { // com.ditchoom.mqtt.
             final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS1.qos.<get-qos>|<get-qos>(){}[0]
         final val raw // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS1.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS1.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS1.toString|toString(){}[0]
     }
 
     final object GrantedQoS2 : com.ditchoom.mqtt.v311/SubAckReturnCode.Granted { // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS2|null[0]
@@ -162,6 +172,8 @@ sealed interface com.ditchoom.mqtt.v311/SubAckReturnCode { // com.ditchoom.mqtt.
             final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS2.qos.<get-qos>|<get-qos>(){}[0]
         final val raw // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS2.raw|{}raw[0]
             final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS2.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/SubAckReturnCode.GrantedQoS2.toString|toString(){}[0]
     }
 }
 

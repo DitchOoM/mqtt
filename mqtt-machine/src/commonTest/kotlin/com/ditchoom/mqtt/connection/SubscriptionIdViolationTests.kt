@@ -45,7 +45,7 @@ class SubscriptionIdViolationTests {
         assertTrue(r.link.isEnded)
         assertTrue(r.inbound.topics.isEmpty())
         val end = r.violated()
-        assertEquals(ReasonCode.ProtocolError, end.code)
+        assertEquals(ReasonCode.ProtocolError.wire, end.code.wire)
         val failure = assertIs<DecodeFailure.InvalidPropertyValue>(end.failure)
         assertEquals(11, failure.identifier)
         assertEquals(0L, failure.value)
@@ -57,7 +57,7 @@ class SubscriptionIdViolationTests {
         r.link.feed(publish(0x0B, 0x01, 0x0B, 0x00))
         assertEquals(V5.disconnect(ReasonCode.ProtocolError).hex(), r.written())
         assertTrue(r.inbound.topics.isEmpty())
-        assertEquals(ReasonCode.ProtocolError, r.violated().code)
+        assertEquals(ReasonCode.ProtocolError.wire, r.violated().code.wire)
     }
 
     @Test
@@ -79,7 +79,7 @@ class SubscriptionIdViolationTests {
         assertEquals(V5.disconnect(ReasonCode.MalformedPacket).hex(), r.written())
         assertTrue(r.inbound.topics.isEmpty())
         val end = r.violated()
-        assertEquals(ReasonCode.MalformedPacket, end.code)
+        assertEquals(ReasonCode.MalformedPacket.wire, end.code.wire)
         assertIs<DecodeFailure.InvalidVariableByteInteger>(end.failure)
     }
 

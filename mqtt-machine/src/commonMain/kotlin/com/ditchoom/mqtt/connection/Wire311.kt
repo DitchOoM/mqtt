@@ -23,6 +23,7 @@ import com.ditchoom.mqtt.client.ConnectRefusedForNow
 import com.ditchoom.mqtt.v311.ConnectReturnCode
 import com.ditchoom.mqtt.v311.Mqtt311Credentials
 import com.ditchoom.mqtt.v311.Mqtt311Will
+import com.ditchoom.mqtt.v311.SubAckReturnCode
 import com.ditchoom.mqtt.wire.Connect311Flags
 import com.ditchoom.mqtt.wire.Mqtt311AckKind
 import com.ditchoom.mqtt.wire.Mqtt311ConnAck
@@ -40,6 +41,7 @@ import com.ditchoom.mqtt.wire.ProtocolNameLength
 import com.ditchoom.mqtt.wire.RequestedQoS
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.mqtt.v311.Mqtt311Connect as Connect311
 import com.ditchoom.mqtt.v311.Mqtt311Subscription as Subscription311
 import com.ditchoom.mqtt.wire.Mqtt311Subscription as WireSubscription311
@@ -52,6 +54,8 @@ internal class Wire311(
     connect: Connect311,
     override val inboundWindow: Int,
 ) : GeneratedWire<Unit>(ProtocolVersion.V311) {
+    override val reasons: Reasons = Reasons311
+
     override val keepAliveSeconds: Int = connect.keepAlive.seconds
     private val keepAlive = connect.keepAlive
     private val clientId = connect.clientId
@@ -270,4 +274,15 @@ internal class Unsubscribe311(
         out: WriteBuffer,
         id: Int,
     ) = Mqtt311Unsubscribe(PacketId.unchecked(id), filters).encodeInto(out)
+}
+
+/** 3.1.1's names for reason bytes: a PUBACK carries none, a SUBACK entry is a return code. */
+private object Reasons311 : Reasons {
+    override val successes: Array<WireCode> = arrayOf(MqttCode.Success)
+
+    override fun answered(raw: Int): WireCode = MqttCode.Unnamed(raw)
+
+    override fun publishRefusal(raw: Int): WireCode = MqttCode.Unnamed(raw)
+
+    override fun subscribeRefusal(raw: Int): WireCode = SubAckReturnCode.of(raw)
 }

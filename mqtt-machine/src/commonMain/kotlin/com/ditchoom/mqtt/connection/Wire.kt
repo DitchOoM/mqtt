@@ -21,6 +21,9 @@ import kotlin.jvm.JvmInline
 internal interface Wire<C> {
     val version: ProtocolVersion
 
+    /** This version's names for the reason bytes of publishes and subscribes. */
+    val reasons: Reasons
+
     /** The keep alive asked for in CONNECT, in seconds; 0 turns it off. */
     val keepAliveSeconds: Int
 

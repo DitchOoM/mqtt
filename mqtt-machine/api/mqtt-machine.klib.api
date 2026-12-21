@@ -414,10 +414,10 @@ final class com.ditchoom.mqtt.client/PublishHandle { // com.ditchoom.mqtt.client
 }
 
 final class com.ditchoom.mqtt.client/PublishRefused : com.ditchoom.mqtt.client/MqttRejected { // com.ditchoom.mqtt.client/PublishRefused|null[0]
-    constructor <init>(com.ditchoom.mqtt.v5/ReasonCode) // com.ditchoom.mqtt.client/PublishRefused.<init>|<init>(com.ditchoom.mqtt.v5.ReasonCode){}[0]
+    constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.mqtt.client/PublishRefused.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
 
-    final val reason // com.ditchoom.mqtt.client/PublishRefused.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt.client/PublishRefused.reason.<get-reason>|<get-reason>(){}[0]
+    final val code // com.ditchoom.mqtt.client/PublishRefused.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/PublishRefused.code.<get-code>|<get-code>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishRefused.toString|toString(){}[0]
 }
@@ -426,7 +426,7 @@ final class com.ditchoom.mqtt.client/Published { // com.ditchoom.mqtt.client/Pub
     final val milestone // com.ditchoom.mqtt.client/Published.milestone|{}milestone[0]
         final fun <get-milestone>(): com.ditchoom.mqtt.client/Milestone // com.ditchoom.mqtt.client/Published.milestone.<get-milestone>|<get-milestone>(){}[0]
     final val reason // com.ditchoom.mqtt.client/Published.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt.client/Published.reason.<get-reason>|<get-reason>(){}[0]
+        final fun <get-reason>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/Published.reason.<get-reason>|<get-reason>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/Published.toString|toString(){}[0]
 }
@@ -473,10 +473,10 @@ final class com.ditchoom.mqtt.client/SessionOverfull : com.ditchoom.mqtt.client/
 }
 
 final class com.ditchoom.mqtt.client/SubscribeRefused : com.ditchoom.mqtt.client/MqttRejected { // com.ditchoom.mqtt.client/SubscribeRefused|null[0]
-    constructor <init>(com.ditchoom.mqtt.v5/ReasonCode) // com.ditchoom.mqtt.client/SubscribeRefused.<init>|<init>(com.ditchoom.mqtt.v5.ReasonCode){}[0]
+    constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.mqtt.client/SubscribeRefused.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
 
-    final val reason // com.ditchoom.mqtt.client/SubscribeRefused.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt.client/SubscribeRefused.reason.<get-reason>|<get-reason>(){}[0]
+    final val code // com.ditchoom.mqtt.client/SubscribeRefused.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/SubscribeRefused.code.<get-code>|<get-code>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/SubscribeRefused.toString|toString(){}[0]
 }
@@ -584,6 +584,15 @@ final object com.ditchoom.mqtt.client/MqttReconnect { // com.ditchoom.mqtt.clien
 final object com.ditchoom.mqtt.client/SessionDiscarded : com.ditchoom.mqtt.client/MqttUnavailable { // com.ditchoom.mqtt.client/SessionDiscarded|null[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/SessionDiscarded.toString|toString(){}[0]
 }
+
+final val com.ditchoom.mqtt.v5/reason5 // com.ditchoom.mqtt.v5/reason5|@com.ditchoom.mqtt.client.MqttViolation{}reason5[0]
+    final fun (com.ditchoom.mqtt.client/MqttViolation).<get-reason5>(): com.ditchoom.mqtt.v5/DisconnectReason // com.ditchoom.mqtt.v5/reason5.<get-reason5>|<get-reason5>@com.ditchoom.mqtt.client.MqttViolation(){}[0]
+final val com.ditchoom.mqtt.v5/reason5 // com.ditchoom.mqtt.v5/reason5|@com.ditchoom.mqtt.client.PublishRefused{}reason5[0]
+    final fun (com.ditchoom.mqtt.client/PublishRefused).<get-reason5>(): com.ditchoom.mqtt.v5/PubAckReason // com.ditchoom.mqtt.v5/reason5.<get-reason5>|<get-reason5>@com.ditchoom.mqtt.client.PublishRefused(){}[0]
+final val com.ditchoom.mqtt.v5/reason5 // com.ditchoom.mqtt.v5/reason5|@com.ditchoom.mqtt.client.Published{}reason5[0]
+    final fun (com.ditchoom.mqtt.client/Published).<get-reason5>(): com.ditchoom.mqtt.v5/PubAckReason // com.ditchoom.mqtt.v5/reason5.<get-reason5>|<get-reason5>@com.ditchoom.mqtt.client.Published(){}[0]
+final val com.ditchoom.mqtt.v5/reason5 // com.ditchoom.mqtt.v5/reason5|@com.ditchoom.mqtt.client.SubscribeRefused{}reason5[0]
+    final fun (com.ditchoom.mqtt.client/SubscribeRefused).<get-reason5>(): com.ditchoom.mqtt.v5/SubAckReason // com.ditchoom.mqtt.v5/reason5.<get-reason5>|<get-reason5>@com.ditchoom.mqtt.client.SubscribeRefused(){}[0]
 
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ...): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.client/Mqtt> // com.ditchoom.mqtt.client/connectMqtt|connectMqtt@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt5(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ...): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.client/Mqtt5> // com.ditchoom.mqtt.client/connectMqtt5|connectMqtt5@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher){}[0]

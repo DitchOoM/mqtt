@@ -3,7 +3,6 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
-import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
@@ -67,38 +66,15 @@ public class MilestoneOutOfReach(
 }
 
 /**
- * A publish reached [milestone]. [reason] is the server's success code where the milestone is its answer (5.0 keeps
- * `NoMatchingSubscribers`, 0x10); `Success` otherwise and on 3.1.1. Shared instances: answering one allocates nothing.
+ * A publish reached [milestone]. [reason] is the server's success code where the milestone is its answer: [WireCode] 0
+ * (5.0 also keeps `NoMatchingSubscribers`, 0x10). 5.0 callers read it as `ReasonCode` with `Published.reason5`
+ * (`com.ditchoom.mqtt.v5`). Shared instances: answering one allocates nothing.
  */
-public class Published private constructor(
+public class Published internal constructor(
     public val milestone: Milestone,
-    public val reason: ReasonCode,
+    public val reason: WireCode,
 ) {
-    override fun toString(): String = "Published($milestone, $reason)"
-
-    internal companion object {
-        private val milestones =
-            arrayOf(PublishState.Queued, PublishState.Written, PublishState.Acked, PublishState.Received, PublishState.Completed)
-        private val success = Array(milestones.size) { Published(milestones[it], ReasonCode.Success) }
-        private val noMatch = Array(milestones.size) { Published(milestones[it], ReasonCode.NoMatchingSubscribers) }
-
-        fun of(
-            milestone: Milestone,
-            reason: Int,
-        ): Published {
-            val i = milestones.indexOf(milestone)
-            return when (reason) {
-                0 -> success[i]
-                ReasonCode.NoMatchingSubscribers.raw -> noMatch[i]
-                else ->
-                    Published(
-                        milestone,
-                        com.ditchoom.mqtt.v5.PubAckReason
-                            .of(reason),
-                    )
-            }
-        }
-    }
+    override fun toString(): String = "Published($milestone, ${reason.name})"
 }
 
 /** A publish followed past its answer: [state] moves through the [PublishState]s, ending in a final one. */
@@ -114,18 +90,24 @@ public sealed interface MqttRejected : Rejected
 /** What MQTT may answer later: the same call may work. The one sealed parent under [Unavailable] of this module. */
 public sealed interface MqttUnavailable : Unavailable
 
-/** The server answered a PUBLISH with a failure [reason] (5.0, 0x80 and above). Never on 3.1.1. */
+/**
+ * The server answered a PUBLISH with a failure [code] (5.0, 0x80 and above; a `PubAckReason`). Never on 3.1.1. 5.0 callers
+ * read it typed with `PublishRefused.reason5` (`com.ditchoom.mqtt.v5`).
+ */
 public class PublishRefused(
-    public val reason: ReasonCode,
+    public val code: WireCode,
 ) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/PublishRefused(reason=$reason)"
+    override fun toString(): String = "Failure/Rejected/Mqtt/PublishRefused(code=${code.name})"
 }
 
-/** The server refused a subscribe's filter with [reason] (3.1.1's 0x80 reads as 5.0's `UnspecifiedError`). */
+/**
+ * The server refused a subscribe's filter with [code]: a `SubAckReason` on 5.0, a `SubAckReturnCode` (0x80) on 3.1.1. 5.0
+ * callers read it typed with `SubscribeRefused.reason5` (`com.ditchoom.mqtt.v5`).
+ */
 public class SubscribeRefused(
-    public val reason: ReasonCode,
+    public val code: WireCode,
 ) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/SubscribeRefused(reason=$reason)"
+    override fun toString(): String = "Failure/Rejected/Mqtt/SubscribeRefused(code=${code.name})"
 }
 
 /**

@@ -31,6 +31,7 @@ import com.ditchoom.mqtt.v5.Mqtt5Will
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.PubRelReason
 import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionIdentifier
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.mqtt.wire.AckProperties
@@ -57,6 +58,7 @@ import com.ditchoom.mqtt.wire.UnsubscribeProperties
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.mqtt.v5.ConnectProperties as ConnectSettings
 import com.ditchoom.mqtt.v5.Mqtt5Connect as Connect5
 import com.ditchoom.mqtt.v5.Mqtt5Subscription as Subscription5
@@ -73,6 +75,8 @@ import com.ditchoom.mqtt.wire.WillProperties as WireWillProperties
 internal class Wire5(
     connect: Connect5,
 ) : GeneratedWire<DisconnectReason>(ProtocolVersion.V5) {
+    override val reasons: Reasons = Reasons5
+
     override val keepAliveSeconds: Int = connect.keepAlive.seconds
     override val inboundWindow: Int = connect.properties.receiveMaximum.value
     private val keepAlive = connect.keepAlive
@@ -521,3 +525,14 @@ private fun wireProperties(p: PublishSettings): WirePublishProperties =
             .withSubscriptionIdentifiers(p.subscriptionIdentifiers)
             .withContentType(p.contentType)
     }
+
+/** 5.0's names for reason bytes: the typed views of §2.4 for each packet. */
+private object Reasons5 : Reasons {
+    override val successes: Array<WireCode> = arrayOf(ReasonCode.Success, ReasonCode.NoMatchingSubscribers)
+
+    override fun answered(raw: Int): WireCode = PubAckReason.of(raw)
+
+    override fun publishRefusal(raw: Int): WireCode = PubAckReason.of(raw)
+
+    override fun subscribeRefusal(raw: Int): WireCode = SubAckReason.of(raw)
+}

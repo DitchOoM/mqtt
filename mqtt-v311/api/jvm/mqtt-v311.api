@@ -140,9 +140,11 @@ public final class com/ditchoom/mqtt/v311/Mqtt311Will$None : com/ditchoom/mqtt/v
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode {
+public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Companion;
+	public fun getName ()Ljava/lang/String;
 	public abstract fun getRaw ()I
+	public fun getWire ()J
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Companion {
@@ -150,35 +152,59 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Companion {
 	public final fun of (I)Lcom/ditchoom/mqtt/v311/SubAckReturnCode;
 }
 
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$DefaultImpls {
+	public static fun getName (Lcom/ditchoom/mqtt/v311/SubAckReturnCode;)Ljava/lang/String;
+	public static fun getWire (Lcom/ditchoom/mqtt/v311/SubAckReturnCode;)J
+}
+
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Failure : com/ditchoom/mqtt/v311/SubAckReturnCode {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Failure;
+	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
+	public fun getWire ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode$Granted : com/ditchoom/mqtt/v311/SubAckReturnCode {
 	public abstract fun getQos ()Lcom/ditchoom/mqtt/QoS;
 }
 
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Granted$DefaultImpls {
+	public static fun getName (Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;)Ljava/lang/String;
+	public static fun getWire (Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;)J
+}
+
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0;
+	public fun getName ()Ljava/lang/String;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
+	public fun getWire ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS1 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS1;
+	public fun getName ()Ljava/lang/String;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
+	public fun getWire ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS2 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS2;
+	public fun getName ()Ljava/lang/String;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
+	public fun getWire ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Unrecognized : com/ditchoom/mqtt/v311/SubAckReturnCode {
+	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 

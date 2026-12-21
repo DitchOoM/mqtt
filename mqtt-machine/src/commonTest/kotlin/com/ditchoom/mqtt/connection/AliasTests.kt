@@ -114,7 +114,7 @@ class AliasTests {
         val end = assertIs<InvalidTopicAlias>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(6, end.alias)
         assertEquals(5, end.maximum)
-        assertEquals(ReasonCode.TopicAliasInvalid, end.code)
+        assertEquals(ReasonCode.TopicAliasInvalid.wire, end.code.wire)
     }
 
     @Test
@@ -133,7 +133,7 @@ class AliasTests {
         assertTrue(r.link.isEnded)
         val end = assertIs<UnknownTopicAlias>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(4, end.alias)
-        assertEquals(ReasonCode.ProtocolError, end.code)
+        assertEquals(ReasonCode.ProtocolError.wire, end.code.wire)
     }
 
     @Test

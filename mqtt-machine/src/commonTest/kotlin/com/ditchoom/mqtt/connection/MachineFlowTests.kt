@@ -425,7 +425,7 @@ class Mqtt5MachineTest : MachineFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>
         assertEquals(V5.disconnect(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded).hex(), r.written())
         assertTrue(r.link.isEnded)
         val end = assertIs<ReceiveMaximumExceeded>(r.machines.verdict(End.WeReset(EndCode.None)))
-        assertEquals(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded, end.code)
+        assertEquals(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded.wire, end.code.wire)
         r.inbound.ordered.forEach { r.machines.settle(it.first, Settlement.Done) }
     }
 
@@ -450,6 +450,6 @@ class Mqtt5MachineTest : MachineFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>
         )
         assertEquals(V5.disconnect(com.ditchoom.mqtt.v5.ReasonCode.MalformedPacket).hex(), r.written())
         val end = assertIs<MalformedPacket>(r.machines.verdict(End.WeReset(EndCode.None)))
-        assertEquals(com.ditchoom.mqtt.v5.ReasonCode.MalformedPacket, end.code)
+        assertEquals(com.ditchoom.mqtt.v5.ReasonCode.MalformedPacket.wire, end.code.wire)
     }
 }

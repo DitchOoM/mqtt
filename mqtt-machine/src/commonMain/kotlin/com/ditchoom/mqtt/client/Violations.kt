@@ -2,7 +2,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.PacketType
-import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.mqtt.connection.MqttCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
@@ -16,7 +16,7 @@ import com.ditchoom.sansio.Violation
 /**
  * The server broke a rule of MQTT and the client closed the link for it (§4.13: DISCONNECT with the reason on 5.0, the
  * network connection closed on 3.1.1). The layer under [End.Violated] for this protocol; the leaves' [code] is the 5.0
- * reason both versions are described by.
+ * reason both versions are described by (a neutral [WireCode]; 5.0 callers read it typed with `reason5` in `com.ditchoom.mqtt.v5`).
  */
 public sealed interface MqttViolation : Violation {
     override val at: FrameKind get() = FrameKind.None
@@ -30,9 +30,9 @@ public class MalformedPacket(
 ) : MqttViolation {
     override val code: WireCode =
         when (failure) {
-            is DecodeFailure.Malformed -> ReasonCode.MalformedPacket
-            is DecodeFailure.ProtocolError -> ReasonCode.ProtocolError
-            is DecodeFailure.TooLarge -> ReasonCode.PacketTooLarge
+            is DecodeFailure.Malformed -> MqttCode.MalformedPacket
+            is DecodeFailure.ProtocolError -> MqttCode.ProtocolError
+            is DecodeFailure.TooLarge -> MqttCode.PacketTooLarge
         }
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 4.13, 3.1.1 section 4.8")
     override val path: String get() = "Mqtt/Packet/MalformedPacket"
@@ -44,7 +44,7 @@ public class MalformedPacket(
 public class UnexpectedPacket(
     public val type: PacketType,
 ) : MqttViolation {
-    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val code: WireCode get() = MqttCode.ProtocolError
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 4.13")
     override val path: String get() = "Mqtt/Packet/UnexpectedPacket"
 
@@ -55,7 +55,7 @@ public class UnexpectedPacket(
 public class ReceiveMaximumExceeded(
     public val window: Int,
 ) : MqttViolation {
-    override val code: WireCode get() = ReasonCode.ReceiveMaximumExceeded
+    override val code: WireCode get() = MqttCode.ReceiveMaximumExceeded
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.3.4")
     override val path: String get() = "Mqtt/Flow/ReceiveMaximumExceeded"
 
@@ -67,7 +67,7 @@ public class InvalidTopicAlias(
     public val alias: Int,
     public val maximum: Int,
 ) : MqttViolation {
-    override val code: WireCode get() = ReasonCode.TopicAliasInvalid
+    override val code: WireCode get() = MqttCode.TopicAliasInvalid
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.3.2.3.4")
     override val path: String get() = "Mqtt/Publish/InvalidTopicAlias"
 
@@ -78,7 +78,7 @@ public class InvalidTopicAlias(
 public class UnknownTopicAlias(
     public val alias: Int,
 ) : MqttViolation {
-    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val code: WireCode get() = MqttCode.ProtocolError
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.3.2.3.4")
     override val path: String get() = "Mqtt/Publish/UnknownTopicAlias"
 
@@ -99,7 +99,7 @@ public class ReservedAckCode(
     public val type: PacketType,
     public val raw: Int,
 ) : MqttViolation {
-    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val code: WireCode get() = MqttCode.ProtocolError
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.9.3 and 3.11.3, 3.1.1 section 3.9.3")
     override val path: String get() = "Mqtt/Ack/ReservedAckCode"
 
@@ -111,7 +111,7 @@ public class UnknownPacketId(
     public val type: PacketType,
     public val id: Int,
 ) : MqttViolation {
-    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val code: WireCode get() = MqttCode.ProtocolError
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 4.3.2 and 4.3.3, 3.1.1 section 4.3.2")
     override val path: String get() = "Mqtt/Ack/UnknownPacketId"
 
@@ -124,7 +124,7 @@ public class UnknownPacketId(
  * reconnect); then it is dropped and reported as `PeerRuleTolerated`. A singleton, so the machine tells it by identity.
  */
 public object LateDuplicateAck : MqttTolerable {
-    override val code: WireCode get() = ReasonCode.ProtocolError
+    override val code: WireCode get() = MqttCode.ProtocolError
     override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 4.3.2, 3.1.1 section 4.3.2")
     override val path: String get() = "Mqtt/Ack/LateDuplicateAck"
 

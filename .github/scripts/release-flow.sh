@@ -45,10 +45,16 @@ pr_number=$(echo "$pr" | jq -r '.number')
 out "pr-title=$(echo "$pr" | jq -r '.title' | head -n1)"
 out "pr-url=$(echo "$pr" | jq -r '.html_url')"
 labels=$(echo "$pr" | jq -r '.labels[].name')
+pr_author=$(echo "$pr" | jq -r '.user.login // empty')
 has_label() { grep -qxF "$1" <<< "$labels"; }
 
+# Dependabot stamps its own semver labels (`major`/`minor`/`patch`, the size of the DEPENDENCY's bump) on every PR
+# it opens, and they collide with the release-bump labels read here. A dependabot PR is therefore patch or nothing:
+# its labels never choose this library's bump (skip-release and draft-release still apply).
 gradle_args=""
-if has_label major; then
+if [ "$pr_author" = "dependabot[bot]" ]; then
+  echo "PR authored by ${pr_author}: version-bump labels are inert (patch unless skip-release)"
+elif has_label major; then
   gradle_args="-PincrementMajor=true"
 elif has_label minor; then
   gradle_args="-PincrementMinor=true"

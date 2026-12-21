@@ -14,6 +14,7 @@ import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.DisconnectOp
+import com.ditchoom.mqtt.machine.CarriedIds
 import com.ditchoom.mqtt.machine.InboundTopic
 import com.ditchoom.mqtt.machine.ListBody
 import com.ditchoom.mqtt.machine.ListOp
@@ -106,9 +107,6 @@ internal abstract class ClientCore<C>(
     private val epoch = AtomicInt(0)
     private val queueCapacity = wire.inboundWindow
     private var matched = arrayOfNulls<Route>(4)
-
-    // Lane: the Subscription Identifiers of the PUBLISH being routed.
-    private val carriedIds = IntArray(MAX_CARRIED_IDS)
 
     // Made when the session runs (it needs the connection's memory for its filter): before the first link, so before any delivery.
     @Volatile private var catchAll: Route? = null
@@ -584,13 +582,15 @@ internal abstract class ClientCore<C>(
     override fun atMostOnce(
         kept: ByteSegments,
         topic: InboundTopic,
-    ) = deliver(kept, topic, Seq(0), ordered = false)
+        carries: CarriedIds,
+    ) = deliver(kept, topic, carries, Seq(0), ordered = false)
 
     override fun ordered(
         seq: Seq,
         kept: ByteSegments,
         topic: InboundTopic,
-    ) = deliver(kept, topic, seq, ordered = true)
+        carries: CarriedIds,
+    ) = deliver(kept, topic, carries, seq, ordered = true)
 
     override fun connected(resumed: Boolean) {
         if (resumed) return
@@ -613,6 +613,7 @@ internal abstract class ClientCore<C>(
     private fun deliver(
         kept: ByteSegments,
         topic: InboundTopic,
+        carries: CarriedIds,
         seq: Seq,
         ordered: Boolean,
     ) {
@@ -623,10 +624,11 @@ internal abstract class ClientCore<C>(
         val all = now.routes
         if (matched.size < all.size) matched = arrayOfNulls(all.size)
         var n = 0
-        // 5.0 names the subscriptions a message is for: look them up. A message that names none is matched by its topic.
-        val carried = if (wire.subscriptionIds == SubscriptionIds.Supported) wire.subscriptionIds(bytes, layout, carriedIds) else 0
+        // 5.0 names the subscriptions a message is for: look them up (the machine's walk of the properties found them). A
+        // message that names none is matched by its topic.
+        val carried = if (wire.subscriptionIds == SubscriptionIds.Supported) carries.count else 0
         if (carried > 0) {
-            n = routeByIds(now, carried)
+            n = routeByIds(now, carries, carried)
         } else {
             val at = bytes.position() + layout.topicOffset
             when (topic) {
@@ -672,25 +674,27 @@ internal abstract class ClientCore<C>(
         }
     }
 
-    /** Lane: the readers of the filters whose identifiers [carried] of [carriedIds] name, once each. Allocates nothing. */
+    /** Lane: the readers of the filters whose identifiers the first [carried] of [ids] name, once each. Allocates nothing. */
     private fun routeByIds(
         now: FilterTable,
+        ids: CarriedIds,
         carried: Int,
     ): Int {
         var n = 0
         for (i in 0 until carried) {
-            val id = carriedIds[i]
-            if (carriedBefore(id, i)) continue
+            val id = ids.values[i]
+            if (carriedBefore(ids, id, i)) continue
             for (r in now.byId(id).routes) matched[n++] = r
         }
         return n
     }
 
     private fun carriedBefore(
+        ids: CarriedIds,
         id: Int,
         upTo: Int,
     ): Boolean {
-        for (j in 0 until upTo) if (carriedIds[j] == id) return true
+        for (j in 0 until upTo) if (ids.values[j] == id) return true
         return false
     }
 
@@ -726,9 +730,6 @@ internal abstract class ClientCore<C>(
 
     internal companion object {
         const val CONTROL_PLACES = 2
-
-        /** More identifiers than this on one PUBLISH are routed by topic: a broker names one per overlapping filter. */
-        const val MAX_CARRIED_IDS = 16
 
         /** Not a SUBACK code: the lane had no room to ask again, and the readers of that filter end as refused. */
         const val SESSION_FULL_CODE = 0x80

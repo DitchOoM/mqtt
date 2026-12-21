@@ -92,6 +92,16 @@ class SubscriptionIdViolationTests {
     }
 
     @Test
+    fun theIdentifiersTheOneWalkFoundGoOnWithTheMessage() {
+        val r = live()
+        r.link.feed(publish(0x0B, 0x05, 0x0B, 0xFF, 0xFF, 0xFF, 0x7F))
+        r.link.feed(publish())
+        // More than the machine keeps: matched by topic, as unreadable.
+        r.link.feed(publish(*IntArray(2 * (CarriedIds.MAX + 1)) { if (it % 2 == 0) 0x0B else 0x01 }))
+        assertEquals(listOf(listOf(5, 268_435_455), emptyList(), null), r.inbound.carried)
+    }
+
+    @Test
     fun anIdentifierOfZeroIsAViolationEvenWhenTheServerAnnouncedNoIdentifiers() {
         // §3.2.2.3.12: Subscription Identifiers Available 0 means the client does not route by them, not that 0 is allowed.
         val r = Rig(V5)

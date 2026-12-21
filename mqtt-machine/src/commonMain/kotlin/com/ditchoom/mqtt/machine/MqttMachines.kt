@@ -24,20 +24,26 @@ import kotlin.time.Duration
  * user code here. Whoever takes a [Kept] releases it once.
  */
 internal interface Inbound {
-    /** A QoS 0 PUBLISH, whole, at the start of [kept], with its [topic]. Nothing is acknowledged. */
+    /**
+     * A QoS 0 PUBLISH, whole, at the start of [kept], with its [topic] and the Subscription Identifiers it [carries] (valid
+     * for this call only). Nothing is acknowledged.
+     */
     fun atMostOnce(
         kept: ByteSegments,
         topic: InboundTopic,
+        carries: CarriedIds,
     )
 
     /**
-     * A QoS 1/2 PUBLISH, whole, at the start of [kept], with its [topic], holding place [seq]. Its acknowledgement leaves
+     * A QoS 1/2 PUBLISH, whole, at the start of [kept], with its [topic] and the Subscription Identifiers it [carries] (valid
+     * for this call only), holding place [seq]. Its acknowledgement leaves
      * after [MqttMachines.settle] and every earlier place's, in arrival order.
      */
     fun ordered(
         seq: Seq,
         kept: ByteSegments,
         topic: InboundTopic,
+        carries: CarriedIds,
     )
 
     /** A CONNACK accepted the link; [resumed] when the server kept the session (Session Present). */

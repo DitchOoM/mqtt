@@ -52,7 +52,7 @@ internal class MqttMachine<C>(
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
 
-    private val idCheck = IntArray(1)
+    private val carried = CarriedIds(CarriedIds.MAX)
     private var phase = Phase.OweConnect
     private var connectOwed = false
     private var connAckBy = 0L
@@ -272,9 +272,10 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         val delivery = wire.publishDelivery(input.bytes)
-        // A Subscription Identifier of 0, or one longer than four bytes, closes the link (§3.3.2.3.8); the answer is not needed here.
         val view = wire.inbound(input.bytes)
-        wire.subscriptionIds(input.bytes, view, idCheck)
+        // The one walk of the property block: a Subscription Identifier of 0, or one longer than four bytes, closes the link
+        // (§3.3.2.3.8, thrown); the identifiers it found go on with the message, for the routing.
+        carried.count = wire.subscriptionIds(input.bytes, view, carried.values)
         val topic =
             try {
                 val alias = wire.topicAlias(input.bytes)
@@ -292,10 +293,10 @@ internal class MqttMachine<C>(
             }
         val kept = input.keep(size)
         if (delivery.qos == QoS.AtMostOnce) {
-            m.inbound.atMostOnce(kept, topic)
+            m.inbound.atMostOnce(kept, topic, carried)
             return
         }
-        if (heldCount == 0 && admit(kept, topic, now)) return
+        if (heldCount == 0 && admit(kept, topic, carried, now)) return
         if (wire.pastWindow == PastWindow.Violation) {
             kept.close()
             violate(wire.windowExceeded, ReceiveMaximumExceeded(wire.inboundWindow))
@@ -318,6 +319,7 @@ internal class MqttMachine<C>(
     private fun admit(
         kept: ByteSegments,
         topic: InboundTopic,
+        carries: CarriedIds,
         now: Nanos,
     ): Boolean {
         val msg = kept.onlyRun()
@@ -346,7 +348,7 @@ internal class MqttMachine<C>(
         }
         return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
             m.handled[id] = HandledRecord.IN_PROGRESS
-            m.inbound.ordered(seq, kept, topic)
+            m.inbound.ordered(seq, kept, topic, carries)
             true
         }
     }
@@ -519,7 +521,7 @@ internal class MqttMachine<C>(
         while (heldCount > 0) {
             val kept = byteSegmentsOf(held[heldHead])
             val size = kept.size.inWholeBytes
-            if (!admit(kept, InboundTopic.InFrame, now)) break
+            if (!admit(kept, InboundTopic.InFrame, CarriedIds.NONE, now)) break
             held[heldHead] = 0L
             heldHead = (heldHead + 1) % held.size
             heldCount--

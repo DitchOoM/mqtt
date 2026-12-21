@@ -336,10 +336,19 @@ internal class RecordingInbound : Inbound {
     /** The topic of every delivery, in arrival order. */
     val topics = ArrayList<InboundTopic>()
 
+    /** The Subscription Identifiers each delivery was handed, as the machine's one walk found them (null: [IDS_UNKNOWN]). */
+    val carried = ArrayList<List<Int>?>()
+
+    private fun record(carries: CarriedIds) {
+        carried += if (carries.count < 0) null else carries.values.take(carries.count)
+    }
+
     override fun atMostOnce(
         kept: ByteSegments,
         topic: InboundTopic,
+        carries: CarriedIds,
     ) {
+        record(carries)
         atMostOnce += kept.onlyRun().hex()
         topics += topic
         kept.close()
@@ -349,7 +358,9 @@ internal class RecordingInbound : Inbound {
         seq: Seq,
         kept: ByteSegments,
         topic: InboundTopic,
+        carries: CarriedIds,
     ) {
+        record(carries)
         ordered += seq to kept.onlyRun().hex()
         topics += topic
         kept.close()

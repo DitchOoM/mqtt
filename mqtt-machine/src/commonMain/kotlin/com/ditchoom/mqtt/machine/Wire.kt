@@ -144,6 +144,28 @@ internal enum class SubscriptionIds { Supported, Unsupported }
 internal const val IDS_UNKNOWN = -1
 
 /**
+ * The Subscription Identifiers of the inbound PUBLISH being handed over, read once by the machine's walk of its property
+ * block ([Wire.subscriptionIds], which also refuses a malformed one) and consumed by whoever routes it: a PUBLISH's
+ * properties are walked once per message, not once to check and again to route. Lane-confined; one per machine, valid
+ * only for the call it is passed to. [count] is as [Wire.subscriptionIds] answers it: the number held in [values], 0 for
+ * none, or [IDS_UNKNOWN] when the PUBLISH is routed by its topic.
+ */
+internal class CarriedIds(
+    size: Int,
+) {
+    val values = IntArray(size)
+    var count = 0
+
+    companion object {
+        /** More identifiers than this on one PUBLISH are routed by topic: a broker names one per overlapping filter. */
+        const val MAX = 16
+
+        /** A PUBLISH that carries none: what a message that is not read from the wire again (3.1.1, a held one) is passed. */
+        val NONE = CarriedIds(0)
+    }
+}
+
+/**
  * What a 5.0 SUBSCRIBE reads when it is written: whether the link's CONNACK allowed Subscription Identifiers. One per
  * client, set by the lane as each CONNACK is read; a SUBSCRIBE queued before the link is up takes its answer.
  */

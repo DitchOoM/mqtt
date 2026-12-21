@@ -98,6 +98,7 @@ abstract class MqttContractSuite<C : Any> internal constructor(
                 override fun atMostOnce(
                     kept: ByteSegments,
                     topic: InboundTopic,
+                    carries: CarriedIds,
                 ) {
                     log.event("q0 ${kept.onlyRun().hex()}")
                     kept.close()
@@ -107,6 +108,7 @@ abstract class MqttContractSuite<C : Any> internal constructor(
                     seq: Seq,
                     kept: ByteSegments,
                     topic: InboundTopic,
+                    carries: CarriedIds,
                 ) {
                     log.event("q ${kept.onlyRun().hex()}")
                     kept.close()

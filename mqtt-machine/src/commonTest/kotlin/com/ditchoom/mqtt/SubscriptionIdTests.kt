@@ -110,6 +110,7 @@ class SubscriptionIdTests {
         return seen
     }
 
+    /** MQTT 5.0 §3.8.2.1.2 (identifier 1..268,435,455 on SUBSCRIBE), §3.8.4 [MQTT-3.8.4-3] (the same filter replaces the old subscription). */
     @Test
     fun eachBrokerFilterHasItsOwnIdentifierAndAFilterHasOneWhateverItsReaders() =
         runTest {
@@ -126,6 +127,7 @@ class SubscriptionIdTests {
             again()
         }
 
+    /** MQTT 5.0 §3.3.2.3.8: the PUBLISH carries the identifier of each subscription it matched; the client looks it up. */
     @Test
     fun aPublishIsRoutedByTheIdentifierItCarriesNotByItsTopic() =
         runTest {
@@ -141,6 +143,7 @@ class SubscriptionIdTests {
             assertEquals(listOf(r.ack(PacketType.PubAck, 1)), r.packets())
         }
 
+    /** MQTT 5.0 §3.3.4 [MQTT-3.3.4-3]: overlapping subscriptions, one copy carrying every identifier. */
     @Test
     fun aSingleCopyCarryingTwoIdentifiersReachesEachOverlappingFilterOnce() =
         runTest {
@@ -157,6 +160,7 @@ class SubscriptionIdTests {
             assertEquals(listOf(r.ack(PacketType.PubAck, 1)), r.packets(), "one acknowledgement, after both handlers")
         }
 
+    /** MQTT 5.0 §3.3.4 [MQTT-3.3.4-2, -5]: overlapping subscriptions, one copy per subscription, each with its own identifier. */
     @Test
     fun oneCopyPerSubscriptionReachesEachFilterOnlyItsOwnCopy() =
         runTest {
@@ -192,6 +196,7 @@ class SubscriptionIdTests {
             assertEquals(listOf("both"), seenOther)
         }
 
+    /** MQTT 5.0 §3.3.2.3.8: the property is optional; without it the client falls back to matching the topic against the filters (§4.7). */
     @Test
     fun aPublishThatCarriesNoIdentifierIsMatchedByItsTopic() =
         runTest {
@@ -207,6 +212,7 @@ class SubscriptionIdTests {
             assertEquals(listOf("plain"), seenB)
         }
 
+    /** MQTT 5.0 §3.3.2.3.8 / §4.3.2: an identifier the client holds no filter for is unmatched, still acknowledged. */
     @Test
     fun anIdentifierNoFilterHoldsIsUnmatchedAndAcknowledged() =
         runTest {
@@ -240,6 +246,7 @@ class SubscriptionIdTests {
             assertEquals(1L, r.mqtt.unmatched)
         }
 
+    /** MQTT 5.0 §3.2.2.3.12 Subscription Identifiers Available = 0: the client sends none, and matches by topic. */
     @Test
     fun withoutIdentifiersAvailableNoSubscribeCarriesOneAndPublishesAreMatchedByTopic() =
         runTest {
@@ -273,6 +280,7 @@ class SubscriptionIdTests {
             assertEquals(setOf(idA, idB), setOf(idOf(first), idOf(second)))
         }
 
+    /** MQTT 5.0 §3.2.2.3.12 is per CONNACK, so per link. */
     @Test
     fun theLinkAfterOneThatLackedIdentifiersCarriesThemAgain() =
         runTest {

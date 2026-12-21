@@ -52,6 +52,7 @@ internal class MqttMachine<C>(
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
 
+    private val idCheck = IntArray(1)
     private var phase = Phase.OweConnect
     private var connectOwed = false
     private var connAckBy = 0L
@@ -271,9 +272,11 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         val delivery = wire.publishDelivery(input.bytes)
+        // A Subscription Identifier of 0, or one longer than four bytes, closes the link (§3.3.2.3.8); the answer is not needed here.
+        val view = wire.inbound(input.bytes)
+        wire.subscriptionIds(input.bytes, view, idCheck)
         val topic =
             try {
-                val view = wire.inbound(input.bytes)
                 val alias = wire.topicAlias(input.bytes)
                 // Only a PUBLISH that uses a Topic Alias makes memory (a mapping, once); the rest is the common path.
                 if (alias == 0) {

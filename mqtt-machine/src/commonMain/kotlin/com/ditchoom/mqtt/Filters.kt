@@ -228,6 +228,9 @@ internal class FilterBook {
     private val table = AtomicReference(FilterTable.Empty)
     private val nextId = AtomicInt(0)
 
+    /** Tests: the next identifier follows [n], to reach the end of the range and the ones in use without 268 million subscribes. */
+    internal fun resumeIdsAt(n: Int) = nextId.store(n)
+
     fun snapshot(): FilterTable = table.load()
 
     /** The end of the run: the table as it was, and nothing in it any more. */
@@ -286,7 +289,7 @@ internal class FilterBook {
     /** An identifier no [Held] of [now] has, 1 to 268,435,455 (§3.8.2.1.2), counting up so a retired one is not reused soon. */
     private fun freeId(now: FilterTable): Int {
         while (true) {
-            val id = (nextId.incrementAndFetch() and Int.MAX_VALUE) % MAX_SUBSCRIPTION_ID + 1
+            val id = ((nextId.incrementAndFetch() - 1) and Int.MAX_VALUE) % MAX_SUBSCRIPTION_ID + 1
             if (!now.inUse(id)) return id
         }
     }

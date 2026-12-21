@@ -20,8 +20,8 @@ extra["footprintForbidden"] =
         listOf(
             "5.0 settings and property wire code",
             "com/ditchoom/mqtt/v5/(?!(AuthReason|BinaryProperty|ConnAckReason|DisconnectReason|LocalDelivery|PayloadFormat|PubAckReason|" +
-                "PubRelReason|PublishProperties|ReasonCode|ReasonTables|RetainAsPublished|RetainHandling|SubAckReason|SubscriptionIdentifiers|" +
-                "SubscriptionOptions|TextProperty|UnsubAckReason|UserProperties)[.$])|Mqtt5Connect",
+                "PubRelReason|PublishProperties|ReasonCode|ReasonTables|RetainAsPublished|RetainHandling|SubAckReason|" +
+                "SubscriptionIdentifiers|SubscriptionOptions|TextProperty|UnsubAckReason|UserProperties)[.$])|Mqtt5Connect",
         ),
         listOf("server machine (future)", "com/ditchoom/mqtt/server/|MqttServerMachine", "future"),
     )

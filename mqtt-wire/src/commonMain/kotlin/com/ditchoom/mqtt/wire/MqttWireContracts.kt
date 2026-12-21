@@ -4,10 +4,10 @@ package com.ditchoom.mqtt.wire
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.WireContract
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
@@ -18,7 +18,6 @@ import com.ditchoom.mqtt.v5.SubscriptionIdentifiers
 import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.TopicAlias
 import com.ditchoom.mqtt.v5.UserProperties
-
 /*
  * The wire contracts of the MQTT value types the schemas carry. Internal: the unchecked conversions
  * the codecs need stay out of the types' public API: mqtt-core's and mqtt-v5's types are reached

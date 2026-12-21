@@ -6,21 +6,20 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.mqtt.core.BodyReader
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.FixedHeader
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.MqttText
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TextKind
-import com.ditchoom.mqtt.core.WireField
-
+import com.ditchoom.mqtt.BodyReader
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.FixedHeader
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.MqttText
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TextKind
+import com.ditchoom.mqtt.WireField
 /** The hand-written reference encoder, as an extension: the oracle the generated CONNECT is held to. */
 fun Mqtt5Connect.wireSize(): Int = MqttFrames.totalBytes(PacketType.Connect, Sizes(this).remaining)
 

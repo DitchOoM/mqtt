@@ -1,8 +1,8 @@
 package com.ditchoom.mqtt.v5
 
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.ProtocolVersion
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.ProtocolVersion
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertTrue

@@ -3,7 +3,7 @@ package com.ditchoom.mqtt.wire.fuzz
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.FixedHeader
 import com.ditchoom.buffer.codec.wire.FramePeek
-import com.ditchoom.mqtt.core.MqttDecodeException
+import com.ditchoom.mqtt.MqttDecodeException
 import com.ditchoom.mqtt.v5.bufferOf
 import com.ditchoom.mqtt.wire.Mqtt311AckKind
 import com.ditchoom.mqtt.wire.Mqtt311ConnAck

@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt.conformance
 
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step

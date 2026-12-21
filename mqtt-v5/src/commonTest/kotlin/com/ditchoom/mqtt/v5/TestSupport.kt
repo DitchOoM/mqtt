@@ -5,13 +5,13 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.FixedHeader
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.ProtocolVersion
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.FixedHeader
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TopicName
 import kotlin.test.assertContentEquals
 import kotlin.test.fail
 

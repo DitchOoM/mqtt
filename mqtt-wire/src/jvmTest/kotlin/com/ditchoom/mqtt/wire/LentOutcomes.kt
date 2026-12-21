@@ -1,9 +1,9 @@
 package com.ditchoom.mqtt.wire
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.ProtocolVersion
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.v5.bufferOf
 import com.ditchoom.mqtt.v5.encoded
 import com.ditchoom.mqtt.v5.remainingBytes

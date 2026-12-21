@@ -1,11 +1,11 @@
 package com.ditchoom.mqtt.v5
 
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.ProtocolVersion
-import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.Retain
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

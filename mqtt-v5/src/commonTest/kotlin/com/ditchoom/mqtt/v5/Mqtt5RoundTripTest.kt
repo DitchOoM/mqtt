@@ -2,14 +2,14 @@ package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.text.readText
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.SessionPresent
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicFilter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -163,7 +163,7 @@ class Mqtt5RoundTripTest {
         assertContentEquals(hex("33 0a 00 00 00 09 03 23 01 2c 68 69"), bytes)
         val input = bufferOf(bytes)
         val frame =
-            com.ditchoom.mqtt.core.MqttFrames.peek(input, com.ditchoom.mqtt.core.ProtocolVersion.V5, 1000).fold({
+            com.ditchoom.mqtt.MqttFrames.peek(input, com.ditchoom.mqtt.ProtocolVersion.V5, 1000).fold({
                 it
             }, { error("need $it") })
         val head = Mqtt5Publish.head(input, frame)
@@ -179,7 +179,7 @@ class Mqtt5RoundTripTest {
         // A name that also carries an alias binds it: the name is sent, so the topic reads back.
         val named =
             PublishTopic.Named(
-                com.ditchoom.mqtt.core.TopicName
+                com.ditchoom.mqtt.TopicName
                     .of("a/b"),
             )
         val bound = PublishProperties.None.withTopicAlias(TopicAlias.of(5))
@@ -191,10 +191,10 @@ class Mqtt5RoundTripTest {
         val boundHead =
             Mqtt5Publish.head(
                 boundInput,
-                com.ditchoom.mqtt.core.MqttFrames
+                com.ditchoom.mqtt.MqttFrames
                     .peek(
                         boundInput,
-                        com.ditchoom.mqtt.core.ProtocolVersion.V5,
+                        com.ditchoom.mqtt.ProtocolVersion.V5,
                         1000,
                     ).fold({
                         it
@@ -216,7 +216,7 @@ class Mqtt5RoundTripTest {
             )
         val input = bufferOf(bytes)
         val frame =
-            com.ditchoom.mqtt.core.MqttFrames.peek(input, com.ditchoom.mqtt.core.ProtocolVersion.V5, 1000).fold({
+            com.ditchoom.mqtt.MqttFrames.peek(input, com.ditchoom.mqtt.ProtocolVersion.V5, 1000).fold({
                 it
             }, { error("need $it") })
         val head = Mqtt5Publish.head(input, frame)
@@ -227,7 +227,7 @@ class Mqtt5RoundTripTest {
         assertEquals(1, head.payloadLength(input))
         val plain = bufferOf(publishBytes(Delivery.AtMostOnce, Retain.NotRetained, "t", PublishProperties.None, ByteArray(0)))
         val plainFrame =
-            com.ditchoom.mqtt.core.MqttFrames.peek(plain, com.ditchoom.mqtt.core.ProtocolVersion.V5, 1000).fold({
+            com.ditchoom.mqtt.MqttFrames.peek(plain, com.ditchoom.mqtt.ProtocolVersion.V5, 1000).fold({
                 it
             }, { error("need $it") })
         assertEquals(TopicAlias.None, Mqtt5Publish.head(plain, plainFrame).topicAlias(plain))

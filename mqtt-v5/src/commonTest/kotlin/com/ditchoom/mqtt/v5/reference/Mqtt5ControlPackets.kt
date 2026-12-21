@@ -7,15 +7,15 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.getUnsignedShort
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.FixedHeader
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.SessionPresent
-import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.FixedHeader
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.WireField
 import kotlin.jvm.JvmInline
 
 /** A PUBACK or PUBREC read in place: identifier and reason. One `Int`. Properties via [Mqtt5PubAckKind.properties]. */
@@ -67,7 +67,7 @@ enum class Mqtt5PubAckKind(
         properties: AckProperties,
     ): Int = AckWire.wireSize(type, reason, properties)
 
-    /** @throws com.ditchoom.mqtt.core.MqttEncodeException; nothing is written then. */
+    /** @throws com.ditchoom.mqtt.MqttEncodeException; nothing is written then. */
     fun encodeInto(
         out: WriteBuffer,
         id: PacketId,
@@ -102,7 +102,7 @@ enum class Mqtt5PubRelKind(
         properties: AckProperties,
     ): Int = AckWire.wireSize(type, reason, properties)
 
-    /** @throws com.ditchoom.mqtt.core.MqttEncodeException; nothing is written then. */
+    /** @throws com.ditchoom.mqtt.MqttEncodeException; nothing is written then. */
     fun encodeInto(
         out: WriteBuffer,
         id: PacketId,
@@ -261,7 +261,7 @@ class Mqtt5Disconnect(
 
     fun wireSize(): Int = MqttFrames.totalBytes(PacketType.Disconnect, ReasonBody.remaining(reason, content()))
 
-    /** @throws com.ditchoom.mqtt.core.MqttEncodeException; nothing is written then. */
+    /** @throws com.ditchoom.mqtt.MqttEncodeException; nothing is written then. */
     fun encodeInto(out: WriteBuffer) {
         val content = content()
         val remaining = ReasonBody.remaining(reason, content)
@@ -300,7 +300,7 @@ class Mqtt5Auth(
 ) {
     fun wireSize(): Int = MqttFrames.totalBytes(PacketType.Auth, remaining(content()))
 
-    /** @throws com.ditchoom.mqtt.core.MqttEncodeException; nothing is written then. */
+    /** @throws com.ditchoom.mqtt.MqttEncodeException; nothing is written then. */
     fun encodeInto(out: WriteBuffer) {
         val content = content()
         val remaining = remaining(content)
@@ -341,7 +341,7 @@ class Mqtt5ConnAck private constructor(
 ) {
     fun wireSize(): Int = MqttFrames.totalBytes(PacketType.ConnAck, remaining(content()))
 
-    /** @throws com.ditchoom.mqtt.core.MqttEncodeException; nothing is written then. */
+    /** @throws com.ditchoom.mqtt.MqttEncodeException; nothing is written then. */
     fun encodeInto(out: WriteBuffer) {
         val content = content()
         val remaining = remaining(content)

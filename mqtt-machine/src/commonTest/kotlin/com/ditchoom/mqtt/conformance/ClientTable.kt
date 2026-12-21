@@ -1,16 +1,16 @@
 package com.ditchoom.mqtt.conformance
 
-import com.ditchoom.mqtt.LateDuplicateAck
-import com.ditchoom.mqtt.MqttViolation
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.SessionPresent
-import com.ditchoom.mqtt.machine.Proto
-import com.ditchoom.mqtt.machine.Rig
-import com.ditchoom.mqtt.machine.V311
-import com.ditchoom.mqtt.machine.V5
-import com.ditchoom.mqtt.machine.hex
+import com.ditchoom.mqtt.client.LateDuplicateAck
+import com.ditchoom.mqtt.client.MqttViolation
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.Rig
+import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.connection.hex
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.Observed
@@ -183,7 +183,7 @@ internal abstract class ClientTable<C : Any>(
                 "§3.9",
                 "a SUBACK for a SUBSCRIBE never sent is refused",
                 connAck,
-                proto.subAck(3, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                proto.subAck(3, com.ditchoom.mqtt.QoS.AtLeastOnce),
                 lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
             ),
             clause(
@@ -202,7 +202,7 @@ internal abstract class ClientTable<C : Any>(
             subscribed(
                 "§3.9.3",
                 "a SUBACK that grants the subscription settles it",
-                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                proto.subAck(1, com.ditchoom.mqtt.QoS.AtLeastOnce),
                 lines = emptyList(),
             ),
             published(
@@ -215,8 +215,8 @@ internal abstract class ClientTable<C : Any>(
             subscribed(
                 "§3.9",
                 "a second SUBACK for a SUBSCRIBE that finished is refused as a late duplicate",
-                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
-                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                proto.subAck(1, com.ditchoom.mqtt.QoS.AtLeastOnce),
+                proto.subAck(1, com.ditchoom.mqtt.QoS.AtLeastOnce),
                 lines = listOf("wrote(${closing()})", "ended(LateDuplicateAck)"),
             ),
         )
@@ -229,7 +229,7 @@ internal abstract class ClientTable<C : Any>(
         lines: List<String>,
     ): Case<Events> =
         clause(statement, rule, *packets, lines = lines).also { case ->
-            setups[case.id] = { r -> check(r.publish(com.ditchoom.mqtt.core.QoS.AtLeastOnce).second.value == 1) }
+            setups[case.id] = { r -> check(r.publish(com.ditchoom.mqtt.QoS.AtLeastOnce).second.value == 1) }
         }
 
     /** As [published], with a SUBSCRIBE (packet identifier 1) in flight. */
@@ -256,8 +256,8 @@ internal abstract class ClientTable<C : Any>(
             subscribed(
                 "§3.9",
                 "a second SUBACK for a SUBSCRIBE that finished is tolerated, and told",
-                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
-                proto.subAck(1, com.ditchoom.mqtt.core.QoS.AtLeastOnce),
+                proto.subAck(1, com.ditchoom.mqtt.QoS.AtLeastOnce),
+                proto.subAck(1, com.ditchoom.mqtt.QoS.AtLeastOnce),
                 lines = listOf("tolerated(Mqtt/Ack/LateDuplicateAck)"),
             ),
             clause(

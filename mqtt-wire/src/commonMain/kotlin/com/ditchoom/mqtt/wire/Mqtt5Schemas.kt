@@ -23,11 +23,11 @@ import com.ditchoom.buffer.codec.wire.TagBlock
 import com.ditchoom.buffer.codec.wire.TagKind
 import com.ditchoom.buffer.codec.wire.Tail
 import com.ditchoom.buffer.codec.wire.Text
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
@@ -37,7 +37,6 @@ import com.ditchoom.mqtt.v5.SubscriptionIdentifiers
 import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.TopicAlias
 import com.ditchoom.mqtt.v5.UserProperties
-
 /*
  * MQTT 5.0 PUBLISH, PUBACK / PUBREC and DISCONNECT as lent-head schemas. mqtt-v5's hand-written
  * codecs are the oracle these generated codecs must match byte for byte and failure for failure.

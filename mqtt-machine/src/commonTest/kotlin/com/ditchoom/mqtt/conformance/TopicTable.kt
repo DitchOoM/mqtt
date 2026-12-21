@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Script
@@ -239,7 +239,7 @@ internal abstract class TopicTable(
         check(other == viaBuffer) { "the String path says $other and the buffer path $viaBuffer for ${bytes.size} bytes" }
     }
 
-    private fun problem(failure: Any): String = (failure as com.ditchoom.mqtt.core.InvalidTopic).problem.name
+    private fun problem(failure: Any): String = (failure as com.ditchoom.mqtt.InvalidTopic).problem.name
 
     private companion object {
         const val TOPIC_MAX = 65535

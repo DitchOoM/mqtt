@@ -6,14 +6,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.getUnsignedShort
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttText
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.TextKind
-import com.ditchoom.mqtt.core.VariableByteInteger
-import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttText
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.TextKind
+import com.ditchoom.mqtt.VariableByteInteger
+import com.ditchoom.mqtt.WireField
 import kotlin.jvm.JvmInline
 
 /** Where a property block sits; decides which identifiers may appear (§2.2.2.2). */

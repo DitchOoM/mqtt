@@ -5,15 +5,14 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.DecodeFailures
 import com.ditchoom.buffer.codec.wire.EncodeFailures
 import com.ditchoom.buffer.codec.wire.TextFault
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.EncodeRefusal
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttEncodeException
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.TextProblem
-import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.EncodeRefusal
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttEncodeException
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.v5.TopicAlias
-
 /** MQTT's failure taxonomy behind the generated codecs: the same exceptions the hand-written codecs throw. */
 internal object MqttFailures : DecodeFailures<PacketType, WireField> {
     override fun reservedType(type: Int): Nothing = fail(DecodeFailure.ReservedPacketType(type))

@@ -3,23 +3,23 @@ package com.ditchoom.mqtt.v5
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.EncodeRefusal
-import com.ditchoom.mqtt.core.InvalidTopic
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttEncodeException
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.TextProblem
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.core.TopicProblem
-import com.ditchoom.mqtt.core.ValueOutOfRange
-import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.EncodeRefusal
+import com.ditchoom.mqtt.InvalidTopic
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttEncodeException
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.TopicProblem
+import com.ditchoom.mqtt.ValueOutOfRange
+import com.ditchoom.mqtt.WireField
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -262,7 +262,7 @@ class Mqtt5MalformedTest {
         }
         check(Mqtt5Empty.WIRE_SIZE) { Mqtt5Empty.PingReq.encodeInto(it) }
         for (c in Mqtt5Samples.connects()) check(c.wireSize()) { c.encodeInto(it) }
-        val connAck = Mqtt5ConnAck.accepted(com.ditchoom.mqtt.core.SessionPresent.Present, Mqtt5Samples.fullConnAckProperties)
+        val connAck = Mqtt5ConnAck.accepted(com.ditchoom.mqtt.SessionPresent.Present, Mqtt5Samples.fullConnAckProperties)
         check(connAck.wireSize()) { connAck.encodeInto(it) }
         val sub = Mqtt5Subscribe(id, Mqtt5Samples.subscriptions())
         check(sub.wireSize()) { sub.encodeInto(it) }

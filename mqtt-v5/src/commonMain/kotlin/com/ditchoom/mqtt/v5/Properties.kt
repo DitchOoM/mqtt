@@ -4,12 +4,11 @@ package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttText
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.TextKind
-
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttText
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.TextKind
 /*
  * One final class per property block. Absent fields take the spec's meaning for absence (named on
  * each field); encoding leaves out a field equal to it, so `21 FF FF` (Receive Maximum 65535)
@@ -35,9 +34,9 @@ class ConnectProperties private constructor(
 
     fun withMaximumPacketSize(v: MaximumPacketSize) = copy(maximumPacketSize = v)
 
-    /** Throws [com.ditchoom.mqtt.core.ValueOutOfRange] unless 0 to 65535. */
+    /** Throws [com.ditchoom.mqtt.ValueOutOfRange] unless 0 to 65535. */
     fun withTopicAliasMaximum(v: Int) =
-        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.core.ValueOutOfRange.Field.TopicAliasMaximum))
+        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.ValueOutOfRange.Field.TopicAliasMaximum))
 
     fun withResponseInformation(v: ResponseInformationRequest) = copy(responseInformation = v)
 
@@ -479,9 +478,9 @@ class ConnAckProperties private constructor(
 
     fun withAssignedClientIdentifier(v: TextProperty) = copy(assignedClientIdentifier = v)
 
-    /** Throws [com.ditchoom.mqtt.core.ValueOutOfRange] unless 0 to 65535. */
+    /** Throws [com.ditchoom.mqtt.ValueOutOfRange] unless 0 to 65535. */
     fun withTopicAliasMaximum(v: Int) =
-        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.core.ValueOutOfRange.Field.TopicAliasMaximum))
+        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.ValueOutOfRange.Field.TopicAliasMaximum))
 
     fun withReasonString(v: TextProperty) = copy(reasonString = v)
 
@@ -811,7 +810,7 @@ internal class AuthCollector {
 
 private fun checkU16(
     v: Int,
-    field: com.ditchoom.mqtt.core.ValueOutOfRange.Field,
+    field: com.ditchoom.mqtt.ValueOutOfRange.Field,
 ): Int {
     if (v !in 0..0xFFFF) {
         throw com.ditchoom.mqtt.core

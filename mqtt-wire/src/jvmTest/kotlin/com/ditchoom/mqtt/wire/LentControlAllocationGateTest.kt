@@ -3,13 +3,13 @@ package com.ditchoom.mqtt.wire
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.v311.encodeInto
 import com.ditchoom.mqtt.v311.wireSize
 import com.ditchoom.mqtt.v5.BinaryProperty
@@ -32,7 +32,6 @@ import com.ditchoom.mqtt.v5.Mqtt5Connect as OracleConnect
 import com.ditchoom.mqtt.v5.Mqtt5Credentials as OracleCredentials
 import com.ditchoom.mqtt.v5.Mqtt5Subscribe as OracleSubscribe
 import com.ditchoom.mqtt.v5.Mqtt5Subscription as OracleSubscription
-
 /**
  * CONNECT, SUBSCRIBE, the QoS 2 acks and 3.1.1's PUBLISH and acks, decoded through their heads and
  * encoded from prebuilt values, allocate nothing. As [LentAllocationGateTest]: the least of 8

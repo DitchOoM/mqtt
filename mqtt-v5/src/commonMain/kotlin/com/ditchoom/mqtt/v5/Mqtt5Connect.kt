@@ -3,13 +3,12 @@
 package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TopicName
-
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicName
 /** The Will of a 5.0 CONNECT (§3.1.2.5, §3.1.3.2). */
 sealed interface Mqtt5Will {
     object None : Mqtt5Will {

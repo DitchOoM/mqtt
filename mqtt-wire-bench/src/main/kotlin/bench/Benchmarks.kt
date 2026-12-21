@@ -7,12 +7,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.ProtocolVersion
-import com.ditchoom.mqtt.core.Retain
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.wire.Mqtt5Frames
 import org.openjdk.jmh.annotations.Benchmark
@@ -119,7 +119,7 @@ open class PublishBenchmark {
 
     private companion object {
         const val TOPIC = "sensors/room-1/temperature"
-        val TOPIC_NAME = com.ditchoom.mqtt.core.TopicName.of(TOPIC)
+        val TOPIC_NAME = com.ditchoom.mqtt.TopicName.of(TOPIC)
         const val MAX = 1 shl 20
     }
 }

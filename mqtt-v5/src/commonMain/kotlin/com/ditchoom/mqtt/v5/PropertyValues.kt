@@ -1,8 +1,8 @@
 package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.ValueOutOfRange
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.ValueOutOfRange
 import kotlin.jvm.JvmInline
 
 /** An optional string property: [Absent], or [Present] with its text. Absent and empty differ on the wire. */

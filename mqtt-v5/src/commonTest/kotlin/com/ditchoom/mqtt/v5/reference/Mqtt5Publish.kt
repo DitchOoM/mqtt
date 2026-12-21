@@ -7,23 +7,23 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.getUnsignedShort
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.FixedHeader
-import com.ditchoom.mqtt.core.LentTopicName
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttEncodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.MqttText
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.TextKind
-import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.core.ValueOutOfRange
-import com.ditchoom.mqtt.core.VariableByteInteger
-import com.ditchoom.mqtt.core.WireField
-import com.ditchoom.mqtt.core.narrowed
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.FixedHeader
+import com.ditchoom.mqtt.LentTopicName
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttEncodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.MqttText
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TextKind
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.ValueOutOfRange
+import com.ditchoom.mqtt.VariableByteInteger
+import com.ditchoom.mqtt.WireField
+import com.ditchoom.mqtt.narrowed
 import kotlin.jvm.JvmInline
 
 /**
@@ -53,7 +53,7 @@ value class Mqtt5PublishHead internal constructor(
 
     /**
      * Runs [named] with the topic name, lent (a view of [input]'s bytes, valid only inside [named]; every use after it
-     * throws [com.ditchoom.mqtt.core.LentTopicAfterScope]), or [aliased] with the Topic Alias when the PUBLISH carries
+     * throws [com.ditchoom.mqtt.LentTopicAfterScope]), or [aliased] with the Topic Alias when the PUBLISH carries
      * no name. Allocates nothing; [LentTopicName.owned] copies the name.
      */
     inline fun <R> withTopic(

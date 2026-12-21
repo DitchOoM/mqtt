@@ -2,9 +2,9 @@ package com.ditchoom.mqtt.conformance
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.ProtocolVersion
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.wire.Mqtt311Frames
 import com.ditchoom.mqtt.wire.Mqtt5Frames
 import com.ditchoom.sansio.testkit.conformance.Case

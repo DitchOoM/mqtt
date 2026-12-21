@@ -1,15 +1,15 @@
 package com.ditchoom.mqtt.v311
 
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.SessionPresent
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -47,9 +47,9 @@ class Mqtt311RoundTripTest {
             while (true) {
                 val prefix = bufferOf(bytes.copyOf(k))
                 val header =
-                    com.ditchoom.mqtt.core.MqttFrames.peekHeader(
+                    com.ditchoom.mqtt.MqttFrames.peekHeader(
                         prefix,
-                        com.ditchoom.mqtt.core.ProtocolVersion.V311,
+                        com.ditchoom.mqtt.ProtocolVersion.V311,
                         Int.MAX_VALUE,
                     )
                 val next =

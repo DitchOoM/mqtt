@@ -5,21 +5,21 @@ package com.ditchoom.mqtt.v311
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.getUnsignedShort
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.FixedHeader
-import com.ditchoom.mqtt.core.LentTopicName
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.MqttText
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.TextKind
-import com.ditchoom.mqtt.core.TextProblem
-import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.core.WireField
-import com.ditchoom.mqtt.core.narrowed
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.FixedHeader
+import com.ditchoom.mqtt.LentTopicName
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.MqttText
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TextKind
+import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.WireField
+import com.ditchoom.mqtt.narrowed
 import kotlin.jvm.JvmInline
 
 /**
@@ -36,7 +36,7 @@ value class Mqtt311PublishHead internal constructor(
     private val remainingLength: Int get() = (bits and 0x0FFF_FFFF).toInt()
     private val headerBytes: Int get() =
         1 +
-            com.ditchoom.mqtt.core.VariableByteInteger
+            com.ditchoom.mqtt.VariableByteInteger
                 .size(remainingLength)
 
     val delivery: Delivery get() = Delivery.fromWire(flags, ((bits ushr 44) and 0xFFFF).toInt())
@@ -53,7 +53,7 @@ value class Mqtt311PublishHead internal constructor(
 
     /**
      * Runs [block] with the topic name, lent: a view of [input]'s bytes, valid only inside [block] (every use after it
-     * throws [com.ditchoom.mqtt.core.LentTopicAfterScope]). Allocates nothing; [LentTopicName.owned] copies it.
+     * throws [com.ditchoom.mqtt.LentTopicAfterScope]). Allocates nothing; [LentTopicName.owned] copies it.
      */
     inline fun <R> withTopic(
         input: ReadBuffer,
@@ -147,7 +147,7 @@ object Mqtt311Publish {
      * Writes the whole PUBLISH: header, topic, identifier, then [payload]'s remaining bytes
      * ([payload]'s position is left where it was). Checks everything before writing anything.
      *
-     * @throws com.ditchoom.mqtt.core.MqttEncodeException
+     * @throws com.ditchoom.mqtt.MqttEncodeException
      */
     fun encodeInto(
         out: WriteBuffer,

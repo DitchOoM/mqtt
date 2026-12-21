@@ -5,18 +5,18 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.text.readText
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.EncodeRefusal
-import com.ditchoom.mqtt.core.InvalidTopic
-import com.ditchoom.mqtt.core.MqttEncodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.ProtocolVersion
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.TextProblem
-import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.core.TopicProblem
-import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.EncodeRefusal
+import com.ditchoom.mqtt.InvalidTopic
+import com.ditchoom.mqtt.MqttEncodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.TopicProblem
+import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.Mqtt5Samples
 import com.ditchoom.mqtt.v5.Mqtt5SeedCorpus
@@ -85,7 +85,7 @@ class LentParityTest {
         val oracle =
             try {
                 MqttFrames.peekHeader(bufferOf(bytes), ProtocolVersion.V5, 1024).toString()
-            } catch (e: com.ditchoom.mqtt.core.MqttDecodeException) {
+            } catch (e: com.ditchoom.mqtt.MqttDecodeException) {
                 "fail ${e.failure}"
             }
         assertTrue(oracle.startsWith("fail"), oracle)
@@ -98,7 +98,7 @@ class LentParityTest {
     ): String =
         try {
             Mqtt5Frames.peekHeader(bufferOf(bytes), limit).toString()
-        } catch (e: com.ditchoom.mqtt.core.MqttDecodeException) {
+        } catch (e: com.ditchoom.mqtt.MqttDecodeException) {
             "fail ${e.failure}"
         }
 

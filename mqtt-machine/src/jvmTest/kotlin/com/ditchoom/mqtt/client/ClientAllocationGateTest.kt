@@ -1,0 +1,197 @@
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.Publish311
+import com.ditchoom.mqtt.connection.Publish5
+import com.ditchoom.mqtt.connection.PublishBody
+import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.sansio.testkit.VirtualTransport
+import java.lang.management.ManagementFactory
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The client adds no allocation to a QoS 0 message, either way:
+ * - a publish from the caller through the session's lane to the link's output costs exactly what the codec's own write
+ *   of that PUBLISH into the same kind of buffer costs (the baseline, measured alongside). The kit's link is a heap
+ *   buffer, where buffer's JVM `writeString` still wraps the topic in a CharBuffer (56 B); into a native buffer, as
+ *   socket's transports write, it is 0;
+ * - a message from the link through routing and the hand-off to its handler costs nothing per message: feeding twice as
+ *   many messages per wake costs the same, with the handler a plain lambda (`readEach` takes a `FlowCollector`; a
+ *   suspend-lambda handler cost its frame, 40 B a message, under C1). What a wake costs (the parked consumer's
+ *   continuation) is bounded.
+ * Everything runs on the test's thread over the kit's scripted transport. Each figure is the least of 8 rounds;
+ * `jvmTest` runs them under C2, `jvmTestC1` under C1 only.
+ */
+class ClientAllocationGateTest {
+    @PublishedApi internal val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    private var sink = 0L
+
+    private fun start(block: suspend () -> Unit) = block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+
+    /** A dispatcher that queues: what it is given runs at [drain], as a real one runs it after the lane's turn. */
+    private class Loop : kotlinx.coroutines.CoroutineDispatcher() {
+        private val queue = ArrayDeque<Runnable>(64)
+
+        override fun dispatch(
+            context: kotlin.coroutines.CoroutineContext,
+            block: Runnable,
+        ) {
+            queue.addLast(block)
+        }
+
+        fun drain() {
+            while (true) (queue.removeFirstOrNull() ?: return).run()
+        }
+    }
+
+    private inline fun least(
+        name: String,
+        perRound: Int,
+        round: () -> Unit,
+    ): Long {
+        repeat(ROUNDS * 3) { round() }
+        var least = Long.MAX_VALUE
+        repeat(ROUNDS) {
+            val before = threads.getCurrentThreadAllocatedBytes()
+            round()
+            least = minOf(least, threads.getCurrentThreadAllocatedBytes() - before)
+        }
+        println("ALLOC client $name: least of $ROUNDS rounds of $perRound = $least B")
+        return least
+    }
+
+    private class Live(
+        val mqtt: Mqtt,
+        val link: MachineHarness,
+    )
+
+    private fun <C : Any> live(proto: Proto<C>): Live {
+        val transport = VirtualTransport(VirtualClock())
+        val mqtt =
+            if (proto === V311) {
+                Mqtt(transport, Mqtt311Connect("gate").withKeepAlive(KeepAlive.seconds(0)))
+            } else {
+                Mqtt5(transport, Mqtt5Connect("gate").withKeepAlive(KeepAlive.seconds(0)))
+            }
+        start { mqtt.run() }
+        val link = transport.open()
+        link.discardOutput()
+        link.feed(proto.connAck(SessionPresent.Absent, 0xFFFF))
+        return Live(mqtt, link)
+    }
+
+    private fun <C : Any> publishes(proto: Proto<C>) {
+        val c = live(proto)
+        val payload = BufferFactory.Default.allocate(64.bytes)
+        payload.writeBytes(ByteArray(64), 0, 64)
+        payload.resetForRead()
+        // The kit's link writes into a managed (heap) buffer; the baseline writes into the same kind.
+        val out = BufferFactory.managed().allocate(1024.bytes)
+        val sensors = TopicName.of("sensors/a/b")
+        val body: PublishBody =
+            if (proto === V311) {
+                Publish311(sensors, payload, Retain.NotRetained, Delivery.AtMostOnce)
+            } else {
+                Publish5(sensors, payload, Retain.NotRetained, PublishProperties.None, Delivery.AtMostOnce)
+            }
+        val codec =
+            least("${proto.name} QoS 0 PUBLISH, the codec's write alone (baseline)", OPS) {
+                for (i in 0 until OPS) {
+                    out.position(0)
+                    body.write(out, Delivery.AtMostOnce)
+                }
+            }
+        var client = 0L
+        start {
+            client =
+                least("${proto.name} QoS 0 publish, caller to link output", OPS) {
+                    for (i in 0 until OPS) {
+                        c.mqtt.publish(sensors, payload, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued)
+                        c.link.discardOutput()
+                    }
+                }
+        }
+        assertEquals(codec, client, "${proto.name}: a QoS 0 publish allocated $client B per $OPS; the codec's write alone $codec B")
+    }
+
+    private fun <C : Any> receives(proto: Proto<C>) {
+        val c = live(proto)
+        val loop = Loop()
+        suspend {
+            val sub = c.mqtt.subscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce).fold({ it }, { error("refused $it") })
+            sub.readEach { sink += it.payload.remaining() }
+        }.startCoroutine(Continuation(loop) { it.getOrThrow() })
+        loop.drain()
+        val written = c.link.writtenHex()
+        c.link.feed(proto.subAck(written.substring(4, 8).toInt(16), QoS.AtMostOnce))
+        loop.drain()
+        val one = proto.publish(Delivery.AtMostOnce, "sensors/a/b", "x".repeat(64))
+
+        fun batch(n: Int): PlatformBuffer {
+            val b = BufferFactory.Default.allocate((one.remaining() * n).bytes)
+            repeat(n) { b.write(one.slice()) }
+            b.resetForRead()
+            return b
+        }
+
+        fun wakes(
+            perWake: Int,
+            bytes: PlatformBuffer,
+        ) = least("${proto.name} QoS 0 receive, link to handler, $WAKES wakes of $perWake", WAKES * perWake) {
+            for (i in 0 until WAKES) {
+                bytes.position(0)
+                c.link.feed(bytes)
+                loop.drain()
+            }
+        }
+        val small = wakes(BATCH, batch(BATCH))
+        val large = wakes(BATCH * 2, batch(BATCH * 2))
+        assertEquals(small, large, "${proto.name}: $BATCH more messages per wake cost ${large - small} B over $WAKES wakes")
+        assertTrue(small <= WAKES * WAKE_BOUND, "${proto.name}: a wake cost ${small / WAKES} B (bound $WAKE_BOUND)")
+    }
+
+    @Test
+    fun mqtt311Publish() = publishes(V311)
+
+    @Test
+    fun mqtt5Publish() = publishes(V5)
+
+    @Test
+    fun mqtt311Receive() = receives(V311)
+
+    @Test
+    fun mqtt5Receive() = receives(V5)
+
+    private companion object {
+        const val ROUNDS = 8
+        const val OPS = 10_000
+        const val BATCH = 64
+        const val WAKES = 100
+
+        /** A parked handler's resume: its continuation and its dispatch (136 B measured). */
+        const val WAKE_BOUND = 160
+    }
+}

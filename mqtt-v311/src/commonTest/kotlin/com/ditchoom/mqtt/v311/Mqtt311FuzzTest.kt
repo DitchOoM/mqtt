@@ -1,6 +1,6 @@
 package com.ditchoom.mqtt.v311
 
-import com.ditchoom.mqtt.core.MqttDecodeException
+import com.ditchoom.mqtt.MqttDecodeException
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertTrue

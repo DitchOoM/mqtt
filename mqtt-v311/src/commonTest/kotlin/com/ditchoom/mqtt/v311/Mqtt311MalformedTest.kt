@@ -1,17 +1,17 @@
 package com.ditchoom.mqtt.v311
 
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.EncodeRefusal
-import com.ditchoom.mqtt.core.InvalidTopic
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.TextProblem
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.core.TopicProblem
-import com.ditchoom.mqtt.core.WireField
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.EncodeRefusal
+import com.ditchoom.mqtt.InvalidTopic
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.TopicProblem
+import com.ditchoom.mqtt.WireField
 import com.ditchoom.outcome.Outcome
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -195,7 +195,7 @@ class Mqtt311MalformedTest {
         assertEquals(1, small.position())
         val tiny = writable(3)
         assertEncodeRefused<EncodeRefusal.NoRoom> { Mqtt311Ack.PubAck.encodeInto(tiny, PacketId.of(1)) }
-        assertEncodeRefused<EncodeRefusal.NoRoom> { Mqtt311ConnAck.accepted(com.ditchoom.mqtt.core.SessionPresent.Absent).encodeInto(tiny) }
+        assertEncodeRefused<EncodeRefusal.NoRoom> { Mqtt311ConnAck.accepted(com.ditchoom.mqtt.SessionPresent.Absent).encodeInto(tiny) }
         assertEncodeRefused<EncodeRefusal.NoRoom> { Mqtt311Connect("c").encodeInto(tiny) }
         assertEquals(0, tiny.position())
         val one = writable(1)

@@ -6,20 +6,19 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.mqtt.core.BodyReader
-import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.EncodeRefusal
-import com.ditchoom.mqtt.core.FixedHeader
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttEncodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.MqttText
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.PacketType
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.WireField
-
+import com.ditchoom.mqtt.BodyReader
+import com.ditchoom.mqtt.DecodeFailure
+import com.ditchoom.mqtt.EncodeRefusal
+import com.ditchoom.mqtt.FixedHeader
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttEncodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.MqttText
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.WireField
 /** A 5.0 SUBSCRIBE (§3.8): an identifier, properties and at least one subscription. */
 class Mqtt5Subscribe private constructor(
     val packetId: PacketId,

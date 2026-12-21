@@ -2,7 +2,7 @@
 
 package com.ditchoom.mqtt.v311
 
-import com.ditchoom.mqtt.core.MqttCodecInternals
+import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.outcome.WireCode
 
 /** A CONNACK return code (§3.2.2.3). Frozen: the 3.1.1 set never grows; other bytes are [Unrecognized]. */

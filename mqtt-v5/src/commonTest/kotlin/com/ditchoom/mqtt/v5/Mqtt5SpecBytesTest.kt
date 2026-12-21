@@ -1,11 +1,11 @@
 package com.ditchoom.mqtt.v5
 
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.SessionPresent
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicFilter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -96,8 +96,8 @@ class Mqtt5SpecBytesTest {
         assertContentEquals(
             hex("30 08 00 03 61 2f 62 00 68 69"),
             publishBytes(
-                com.ditchoom.mqtt.core.Delivery.AtMostOnce,
-                com.ditchoom.mqtt.core.Retain.NotRetained,
+                com.ditchoom.mqtt.Delivery.AtMostOnce,
+                com.ditchoom.mqtt.Retain.NotRetained,
                 "a/b",
                 PublishProperties.None,
                 "hi".encodeToByteArray(),

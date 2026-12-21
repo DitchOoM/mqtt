@@ -2,19 +2,19 @@
 
 package com.ditchoom.mqtt.wire
 
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.MqttFrames
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.ProtocolVersion
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.SessionPresent
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.MqttFrames
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.v311.ConnectReturnCode
 import com.ditchoom.mqtt.v311.Mqtt311Ack
 import com.ditchoom.mqtt.v311.Mqtt311Credentials
@@ -40,7 +40,6 @@ import com.ditchoom.mqtt.v311.Mqtt311SubAck as OracleSubAck
 import com.ditchoom.mqtt.v311.Mqtt311Subscribe as OracleSubscribe
 import com.ditchoom.mqtt.v311.Mqtt311Subscription as OracleSubscription
 import com.ditchoom.mqtt.v311.Mqtt311Unsubscribe as OracleUnsubscribe
-
 /** Every MQTT 3.1.1 packet type through the generated codecs against the hand-written 3.1.1 oracle. */
 class Mqtt311ParityTest {
     @Test

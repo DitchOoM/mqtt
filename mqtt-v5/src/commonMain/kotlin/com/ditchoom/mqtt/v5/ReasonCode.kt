@@ -1,6 +1,6 @@
 package com.ditchoom.mqtt.v5
 
-import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.mqtt.QoS
 import com.ditchoom.outcome.WireCode
 
 /**

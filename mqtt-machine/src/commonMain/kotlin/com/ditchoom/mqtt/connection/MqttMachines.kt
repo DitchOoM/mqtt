@@ -1,0 +1,239 @@
+package com.ditchoom.mqtt.connection
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.mqtt.client.MqttViolation
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OrderedRing
+import com.ditchoom.sansio.PeerRules
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Settlement
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.time.Duration
+
+/**
+ * Where inbound PUBLISHes go. Called on the lane: queue the message for the handler and return; never block, never run
+ * user code here. Whoever takes a [Kept] releases it once.
+ */
+internal interface Inbound {
+    /**
+     * A QoS 0 PUBLISH, whole, at the start of [kept], with its [topic] and the Subscription Identifiers it [carries] (valid
+     * for this call only). Nothing is acknowledged.
+     */
+    fun atMostOnce(
+        kept: ByteSegments,
+        topic: InboundTopic,
+        carries: CarriedIds,
+    )
+
+    /**
+     * A QoS 1/2 PUBLISH, whole, at the start of [kept], with its [topic] and the Subscription Identifiers it [carries] (valid
+     * for this call only), holding place [seq]. Its acknowledgement leaves
+     * after [MqttMachines.settle] and every earlier place's, in arrival order.
+     */
+    fun ordered(
+        seq: Seq,
+        kept: ByteSegments,
+        topic: InboundTopic,
+        carries: CarriedIds,
+    )
+
+    /** A CONNACK accepted the link; [resumed] when the server kept the session (Session Present). */
+    fun connected(resumed: Boolean)
+
+    /** The link ended: places not yet retired are dropped (their messages are redelivered on a resumed session). */
+    fun linkEnded()
+}
+
+/** More in-flight operations than distinct packet identifiers can name. */
+internal class InFlightOverIds(
+    val asked: Int,
+) : IllegalArgumentException() {
+    override val message: String get() = "at most ${MqttMachines.MAX_IN_FLIGHT} operations in flight, not $asked"
+}
+
+/**
+ * The MQTT session's state that outlives a link, and the factory of its per-link machines. Lane-confined except
+ * [settle], [lag] and the [MqttOp] entry points, which the session's callers use from any thread.
+ */
+internal class MqttMachines<C>(
+    internal val wire: Wire<C>,
+    /** The session's federal limits: the same value given to its [Session]. */
+    internal val limits: com.ditchoom.sansio.Limits,
+    internal val inbound: Inbound,
+    internal val connAckWithin: Duration,
+    /** What the app lets the server get away with, and who is told; strict, telling nobody, by default. */
+    internal val rules: PeerRules<MqttViolation> = PeerRules.strict(),
+    /** The transport's memory: what the links' machines make their own bytes in (a Topic Alias mapping). */
+    internal val memory: BufferFactory,
+) : MachineFactory {
+    /** The send queue's capacity: a power of two holding every place the session can have. */
+    private val places: Int = 1 shl (Int.SIZE_BITS - (limits.maxInFlightOps - 1).countLeadingZeroBits())
+
+    init {
+        if (limits.maxInFlightOps > MAX_IN_FLIGHT) throw InFlightOverIds(limits.maxInFlightOps)
+    }
+
+    // ── outbound, across links (lane) ───────────────────────────────────────────────────────────────────────────────
+
+    /** Ops by packet identifier: the session's slot plus one, and the session numbers slots under twice the in-flight limit. */
+    internal val byId = arrayOfNulls<MqttOp>(2 * limits.maxInFlightOps)
+    private val queue = arrayOfNulls<MqttOp>(places)
+    private var queueHead = 0
+    internal var queued = 0
+        private set
+    private var stamps = 0L
+
+    // ── inbound, across links (lane) ────────────────────────────────────────────────────────────────────────────────
+    internal lateinit var ring: OrderedRing
+        private set
+    internal val handled = HandledRecord()
+
+    // ── what the peer may and may not do (lane) ─────────────────────────────────────────────────────────────────────
+
+    /** Packet identifiers any operation of this session ever used: an ack for one that is free is late, not unknown. */
+    internal val used = IdSet()
+
+    // ── how the last link ended, as the machine saw it (lane) ───────────────────────────────────────────────────────
+    private var verdict: Verdict = Verdict.Unset
+    internal lateinit var session: Session
+        private set
+
+    // ── delivery lag, published at each retire, read from any thread ────────────────────────────────────────────────
+    private val lagVersion = AtomicLong(0)
+    private val lagCount = AtomicLong(0)
+    private val lagSince = AtomicLong(0)
+
+    /** A handler finished with place [seq]: [Settlement.Done], or [Settlement.Abandoned] (acknowledged with a failure). Any thread. */
+    fun settle(
+        seq: Seq,
+        how: Settlement,
+    ): Settle = ring.settle(seq, how)
+
+    /**
+     * How far handlers are behind: [none] when every delivered QoS 1/2 message is acknowledged, else [behind] with how
+     * many are not and since when the oldest waits. A snapshot from the last retire. Any thread; lock-free.
+     */
+    inline fun <R> lag(
+        none: () -> R,
+        behind: (unretired: Int, oldestSince: Nanos) -> R,
+    ): R {
+        while (true) {
+            val v = lagVersionNow()
+            if (v and 1L != 0L) continue
+            val count = lagCountNow()
+            val since = lagSinceNow()
+            if (lagVersionNow() != v) continue
+            return if (count == 0L) none() else behind(count.toInt(), Nanos(since))
+        }
+    }
+
+    @PublishedApi internal fun lagVersionNow(): Long = lagVersion.load()
+
+    @PublishedApi internal fun lagCountNow(): Long = lagCount.load()
+
+    @PublishedApi internal fun lagSinceNow(): Long = lagSince.load()
+
+    /** Publishes the ring's lag at [now]. Lane only. */
+    internal fun publishLag(now: Nanos) {
+        val count = ring.lag(now, { 0L }, { n, _ -> n.toLong() })
+        val since = ring.lag(now, { 0L }, { _, oldest -> now.raw - oldest.inWholeNanoseconds })
+        if (count == lagCount.load() && since == lagSince.load()) return
+        lagVersion.addAndFetch(1)
+        lagCount.store(count)
+        lagSince.store(since)
+        lagVersion.addAndFetch(1)
+    }
+
+    // ── MachineFactory ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun machine(
+        session: Session,
+        link: LinkAttempt,
+    ): Machine {
+        if (!::session.isInitialized) {
+            this.session = session
+            ring = OrderedRing(wire.inboundWindow, session.laneWake)
+        }
+        verdict = Verdict.Unset
+        return MqttMachine(this)
+    }
+
+    override fun verdict(end: Failure): Failure =
+        when (val v = verdict) {
+            is Verdict.Set -> v.end
+            is Verdict.Unset -> fromLink(end)
+        }
+
+    private fun fromLink(end: Failure): Failure =
+        when (end) {
+            // Below MQTT (a TLS alert, a WebSocket close, a FIN without DISCONNECT): to MQTT, the link was lost.
+            is End.ByPeer, is End.Violated -> End.Lost(LossKind.Other)
+            else -> end
+        }
+
+    /** The machine's own account of how its link ended; the first one stands. Lane only. */
+    internal fun record(end: Failure) {
+        if (verdict is Verdict.Unset) verdict = Verdict.Set(end)
+    }
+
+    /** The end the machine saw: its own record, else the link's [end] as it came. */
+    internal fun seen(end: Failure): Failure =
+        when (val v = verdict) {
+            is Verdict.Set -> v.end
+            is Verdict.Unset -> end
+        }
+
+    // ── operations (lane) ───────────────────────────────────────────────────────────────────────────────────────────
+
+    /** [op] ran: it waits for its first write. */
+    internal fun ran(op: MqttOp) {
+        byId[op.packetId] = op
+        used.add(op.packetId)
+        queue[(queueHead + queued) % queue.size] = op
+        queued++
+    }
+
+    /** The op holding [id], or null for a free identifier or one past the table (a peer may name any 16-bit value). */
+    internal fun opFor(id: Int): MqttOp? = if (id < byId.size) byId[id] else null
+
+    internal fun peekQueued(): MqttOp = queue[queueHead]!!
+
+    internal fun dequeue() {
+        queue[queueHead] = null
+        queueHead = (queueHead + 1) % queue.size
+        queued--
+    }
+
+    internal fun stamp(): Long = ++stamps
+
+    /** Frees [op]'s identifier and settles its place with [outcome]. */
+    internal fun finish(
+        op: MqttOp,
+        outcome: MqttOutcome,
+    ) {
+        if (byId[op.packetId] === op) byId[op.packetId] = null
+        session.settle(op.seq, outcome.outcome())
+    }
+
+    private sealed interface Verdict {
+        object Unset : Verdict
+
+        class Set(
+            val end: Failure,
+        ) : Verdict
+    }
+
+    companion object {
+        /** Packet identifiers are 1 to 65535; the table's size is a power of two at least the bound. */
+        const val MAX_IN_FLIGHT: Int = 1 shl 15
+    }
+}

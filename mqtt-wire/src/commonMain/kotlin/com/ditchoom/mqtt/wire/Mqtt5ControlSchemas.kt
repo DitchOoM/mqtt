@@ -19,10 +19,10 @@ import com.ditchoom.buffer.codec.wire.TagBlock
 import com.ditchoom.buffer.codec.wire.TagKind
 import com.ditchoom.buffer.codec.wire.Tail
 import com.ditchoom.buffer.codec.wire.Text
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.SessionPresent
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.v5.AuthReason
 import com.ditchoom.mqtt.v5.Availability
 import com.ditchoom.mqtt.v5.BinaryProperty
@@ -41,7 +41,6 @@ import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.UnsubAckReason
 import com.ditchoom.mqtt.v5.UserProperties
-
 /*
  * The rest of MQTT 5.0: CONNECT, CONNACK, PUBREL / PUBCOMP, SUBSCRIBE, SUBACK, UNSUBSCRIBE, UNSUBACK,
  * PINGREQ / PINGRESP and AUTH, on the same root as PUBLISH. Property blocks list their tags in the

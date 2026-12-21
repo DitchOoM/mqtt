@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt.conformance
 
 import com.ditchoom.buffer.codec.wire.FixedHeader
-import com.ditchoom.mqtt.core.MqttDecodeException
+import com.ditchoom.mqtt.MqttDecodeException
 import com.ditchoom.mqtt.wire.Mqtt311Frames
 import com.ditchoom.mqtt.wire.Mqtt5Frames
 import com.ditchoom.sansio.testkit.conformance.Case

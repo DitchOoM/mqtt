@@ -2,9 +2,9 @@
 
 package com.ditchoom.mqtt.v5
 
-import com.ditchoom.mqtt.core.MqttCodecInternals
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.TopicFilter
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.TopicFilter
 import kotlin.jvm.JvmInline
 
 /** No Local (§3.8.3.1): whether our own publishes come back on this subscription. */

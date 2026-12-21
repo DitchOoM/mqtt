@@ -1,15 +1,14 @@
 package com.ditchoom.mqtt.v5
 
-import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.KeepAlive
-import com.ditchoom.mqtt.core.PacketId
-import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.mqtt.core.Retain
-import com.ditchoom.mqtt.core.SessionPresent
-import com.ditchoom.mqtt.core.SessionStart
-import com.ditchoom.mqtt.core.TopicFilter
-import com.ditchoom.mqtt.core.TopicName
-
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
 /** One encoded example of every 5.0 packet shape, with and without properties. */
 object Mqtt5Samples {
     private val id = PacketId.of(10)

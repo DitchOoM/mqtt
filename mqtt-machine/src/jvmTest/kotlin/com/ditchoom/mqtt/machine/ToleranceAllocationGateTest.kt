@@ -5,11 +5,11 @@ import com.ditchoom.mqtt.LateDuplicateAck
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
-import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.PeerPolicy
 import com.ditchoom.sansio.PeerRuleTolerated
+import com.ditchoom.sansio.Shown
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals

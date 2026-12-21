@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.text.readText
 import com.ditchoom.buffer.toReadBuffer
@@ -11,14 +12,13 @@ import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
-import com.ditchoom.sansio.SessionState
-import com.ditchoom.address.Dial
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.SessionState
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -53,51 +53,55 @@ class BrokerEndToEndTest {
         val id = "e2e-$version-${System.nanoTime()}"
         runBlocking(Dispatchers.Default) {
             withTimeout(30.seconds) {
-              connectionScope {
-                val mqtt = connect(id).fold({ it }, { error("not opened: $it") })
-                mqtt.state.first { it is SessionState.Live }
-                val sub = mqtt.subscribe(MqttSubscribe(TopicFilter.of("$id/#"), QoS.ExactlyOnce)).fold({ it }, { error("refused: $it") })
-                val got = ArrayList<String>()
-                val failures = ArrayList<HandlerFailure>()
-                val watching = launch { mqtt.handlerFailures.collect { failures += it } }
-                val receiving =
-                    launch {
-                        sub.readEach {
-                            val text = it.payload.readText(it.payload.remaining(), Charset.UTF8)
-                            synchronized(got) { got += "${it.topic.toString().removePrefix("$id/")}:$text@${it.qos}" }
-                            if (text == "fail") throw IllegalStateException("handler failure on purpose")
+                connectionScope {
+                    val mqtt = connect(id).fold({ it }, { error("not opened: $it") })
+                    mqtt.state.first { it is SessionState.Live }
+                    val sub =
+                        mqtt
+                            .subscribe(
+                                MqttSubscribe(TopicFilter.of("$id/#"), QoS.ExactlyOnce),
+                            ).fold({ it }, { error("refused: $it") })
+                    val got = ArrayList<String>()
+                    val failures = ArrayList<HandlerFailure>()
+                    val watching = launch { mqtt.handlerFailures.collect { failures += it } }
+                    val receiving =
+                        launch {
+                            sub.readEach {
+                                val text = it.payload.readText(it.payload.remaining(), Charset.UTF8)
+                                synchronized(got) { got += "${it.topic.toString().removePrefix("$id/")}:$text@${it.qos}" }
+                                if (text == "fail") throw IllegalStateException("handler failure on purpose")
+                            }
                         }
-                    }
-                val q0 = mqtt.publish(TopicName.of("$id/a"), "zero".toReadBuffer(), QoS.AtMostOnce)
-                val q1 = mqtt.publish(TopicName.of("$id/b"), "one".toReadBuffer(), QoS.AtLeastOnce)
-                val q2 = mqtt.publish(TopicName.of("$id/c"), "two".toReadBuffer(), QoS.ExactlyOnce)
-                val bad =
-                    mqtt.publish(
-                        TopicName.of("$id/d"),
-                        "fail".toReadBuffer(),
-                        QoS.AtLeastOnce,
-                        Retain.NotRetained,
-                        PublishState.Acked,
+                    val q0 = mqtt.publish(TopicName.of("$id/a"), "zero".toReadBuffer(), QoS.AtMostOnce)
+                    val q1 = mqtt.publish(TopicName.of("$id/b"), "one".toReadBuffer(), QoS.AtLeastOnce)
+                    val q2 = mqtt.publish(TopicName.of("$id/c"), "two".toReadBuffer(), QoS.ExactlyOnce)
+                    val bad =
+                        mqtt.publish(
+                            TopicName.of("$id/d"),
+                            "fail".toReadBuffer(),
+                            QoS.AtLeastOnce,
+                            Retain.NotRetained,
+                            PublishState.Acked,
+                        )
+                    assertSame(PublishState.Written, q0.fold({ it.milestone }, { error("$it") }))
+                    assertSame(PublishState.Acked, q1.fold({ it.milestone }, { error("$it") }))
+                    assertSame(PublishState.Completed, q2.fold({ it.milestone }, { error("$it") }))
+                    assertSame(PublishState.Acked, bad.fold({ it.milestone }, { error("$it") }))
+                    while (synchronized(got) { got.size } < 4 || failures.isEmpty()) kotlinx.coroutines.delay(10)
+                    assertEquals(
+                        listOf("a:zero@AtMostOnce", "b:one@AtLeastOnce", "c:two@ExactlyOnce", "d:fail@AtLeastOnce"),
+                        synchronized(got) { got.sorted() },
                     )
-                assertSame(PublishState.Written, q0.fold({ it.milestone }, { error("$it") }))
-                assertSame(PublishState.Acked, q1.fold({ it.milestone }, { error("$it") }))
-                assertSame(PublishState.Completed, q2.fold({ it.milestone }, { error("$it") }))
-                assertSame(PublishState.Acked, bad.fold({ it.milestone }, { error("$it") }))
-                while (synchronized(got) { got.size } < 4 || failures.isEmpty()) kotlinx.coroutines.delay(10)
-                assertEquals(
-                    listOf("a:zero@AtMostOnce", "b:one@AtLeastOnce", "c:two@ExactlyOnce", "d:fail@AtLeastOnce"),
-                    synchronized(got) { got.sorted() },
-                )
-                assertIs<HandlerFailure.Threw>(failures.single())
-                // Every inbound QoS 1/2 message was acknowledged (one with a failure): nothing is held.
-                while (!mqtt.delivery({ true }, { _, _ -> false })) kotlinx.coroutines.delay(10)
-                mqtt.close()
-                val closed = mqtt.state.first { it is SessionState.Closed } as SessionState.Closed
-                assertSame(End.WeFinished, closed.last)
-                receiving.join()
-                watching.cancel()
-                println("E2E $version against ${broker.first}:${broker.second}: OK ($got)")
-              }
+                    assertIs<HandlerFailure.Threw>(failures.single())
+                    // Every inbound QoS 1/2 message was acknowledged (one with a failure): nothing is held.
+                    while (!mqtt.delivery({ true }, { _, _ -> false })) kotlinx.coroutines.delay(10)
+                    mqtt.close()
+                    val closed = mqtt.state.first { it is SessionState.Closed } as SessionState.Closed
+                    assertSame(End.WeFinished, closed.last)
+                    receiving.join()
+                    watching.cancel()
+                    println("E2E $version against ${broker.first}:${broker.second}: OK ($got)")
+                }
             }
         }
     }

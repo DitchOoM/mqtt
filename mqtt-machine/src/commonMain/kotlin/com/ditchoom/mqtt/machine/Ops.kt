@@ -1,8 +1,8 @@
 package com.ditchoom.mqtt.machine
 
 import com.ditchoom.mqtt.core.Delivery
-import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.PacketId
+import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Nanos

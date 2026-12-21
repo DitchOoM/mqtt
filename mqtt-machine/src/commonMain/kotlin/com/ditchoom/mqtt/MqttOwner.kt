@@ -146,7 +146,10 @@ private suspend fun <M : Mqtt, R> Outcome<OwnedMqtt<M>>.ran(block: suspend M.() 
             } finally {
                 when {
                     // The caller leaves at once; the goodbye goes on in the background, bounded by the settings' limit.
-                    returned -> withContext(NonCancellable) { owned.endGracefully(ScopeEnd.BlockReturned, owned.mqtt.core.settings.closeWithin) }
+                    returned ->
+                        withContext(
+                            NonCancellable,
+                        ) { owned.endGracefully(ScopeEnd.BlockReturned, owned.mqtt.core.settings.closeWithin) }
                     thrown != null -> owned.endAfterThrowNow()
                     else -> owned.askClose()
                 }
@@ -165,6 +168,7 @@ internal class OwnedMqtt<M : Mqtt>(
     override val onThrow: OnThrow,
 ) : Owned {
     private val core: ClientCore<*> get() = mqtt.core
+
     /** How the session ended: its last failure, once it has. */
     val over = CompletableDeferred<SessionClosed>()
     private val placed = AtomicReference<Held?>(null)

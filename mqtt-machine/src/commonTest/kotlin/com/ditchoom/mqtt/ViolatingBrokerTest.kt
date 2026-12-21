@@ -2,7 +2,10 @@
 
 package com.ditchoom.mqtt
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.conformance.MqttProvoker
 import com.ditchoom.mqtt.core.KeepAlive
 import com.ditchoom.mqtt.core.QoS
@@ -11,20 +14,17 @@ import com.ditchoom.mqtt.core.TopicName
 import com.ditchoom.mqtt.machine.V311
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Violation
 import com.ditchoom.sansio.testkit.RecordingObserver
 import com.ditchoom.testkit.net.FakeNetwork
-import com.ditchoom.testkit.net.violatingServer
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Port
 import com.ditchoom.testkit.net.transport
+import com.ditchoom.testkit.net.violatingServer
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.io.InternalIoApi
-import com.ditchoom.sansio.SessionState
-import kotlinx.coroutines.flow.first
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -48,7 +48,14 @@ class ViolatingBrokerTest {
         net: FakeNetwork,
         config: TransportConfig,
         leaf: MqttViolation,
-    ) = net.violatingServer("broker.test", Port(1883), config, kit, leaf, replies = listOf(listOf(V311.connAck(SessionPresent.Absent, 0xFFFF))))
+    ) = net.violatingServer(
+        "broker.test",
+        Port(1883),
+        config,
+        kit,
+        leaf,
+        replies = listOf(listOf(V311.connAck(SessionPresent.Absent, 0xFFFF))),
+    )
 
     /** The client, opened on [owner] as an app opens it: over the fake network's TCP transport. */
     private suspend fun client(

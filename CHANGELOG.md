@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking (the sans-io client, `mqtt-machine`)
+- **The owner tree (M13).** A `ConnectionScope` owns the `Mqtt` / `Mqtt5` client, which is the MQTT session and owns its
+  subscriptions and publishes. The link is a state of the client (`Mqtt.state`: `Live`, `Waiting`, `Closed`), not a type.
+- `connectMqtt(transport, connect, settings)` and `connectMqtt5(...)` on `ConnectionScope` open a client and answer it at once
+  (CONNECT happens in the background); each also has a block form that ends the client with the block. They replace the
+  caller-launched `Mqtt.run()` and the public `Mqtt(...)` / `Mqtt5(...)` constructors, which are gone.
+- Ending the owner ends the session: a graceful end sends DISCONNECT (3.1.1 and 5.0 section 3.14) and waits, within the end's
+  limit; an immediate end cuts the link and reports the operations it left as `MqttUnfinished`.
+- Builds on socket 5.0 a10 (`ConnectionScope`, sans-io `save` on operations).
+
 ## [3.0.0]
 
 A breaking release: lock-free QoS 1/2 send quota (#12), any socket `Transport` through one

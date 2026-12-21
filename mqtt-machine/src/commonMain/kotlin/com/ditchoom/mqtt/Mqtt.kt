@@ -30,8 +30,8 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Transport
-import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow

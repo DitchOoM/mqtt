@@ -26,7 +26,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -34,6 +33,7 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Unretired
 import com.ditchoom.sansio.Want
 

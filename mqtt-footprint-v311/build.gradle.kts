@@ -14,14 +14,9 @@ extra["footprintForbidden"] =
         listOf("5.0 machine core", "Core5|client/Mqtt5[.$]"),
         listOf("5.0 wire seam", "Wire5|Publish5|Subscribe5|Unsubscribe5"),
         listOf("5.0 generated codecs", "Mqtt5[A-Za-z]*Wire"),
-        // The 5.0 package is the shared vocabulary of the client's public failures until decision S1
-        // finishes (reason codes). Anything else in it, a Mqtt5Connect or the property wire code, is the
-        // 5.0 core and must not come along: the list may only shrink, and ends empty.
-        listOf(
-            "5.0 settings and property wire code",
-            "com/ditchoom/mqtt/v5/(?!(AuthReason|ConnAckReason|DisconnectReason|PubAckReason|" +
-                "PubRelReason|ReasonCode|ReasonTables|SubAckReason|UnsubAckReason)[.$])|Mqtt5Connect",
-        ),
+        // The whole 5.0 package: the shared client speaks neutral codes (WireCode) and its calls take no 5.0 type (decision S1), so a
+        // 3.1.1 app carries no class of it. This list was 19 classes (about 59 KB of class files) before S1 and may not grow again.
+        listOf("5.0 package", "com[/.]ditchoom[/.]mqtt[/.]v5[/.]|Mqtt5Connect"),
         listOf("server machine (future)", "com/ditchoom/mqtt/server/|MqttServerMachine", "future"),
     )
 

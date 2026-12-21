@@ -19,6 +19,23 @@ Clean break, no typealiases. Module artifacts are unchanged; only package names 
 
 `com.ditchoom.mqtt.store` (with engines at `.store.log` and `.store.sqlite`) is reserved for engines; the contract and the in-memory engine are in `mqtt-machine` (below).
 
+### Breaking (a 3.1.1 client carries no 5.0 type, S1)
+`Mqtt5 : Mqtt` stays: any `Mqtt5` works where an `Mqtt` is expected. What changed is that the shared base no longer speaks 5.0's vocabulary,
+so a 3.1.1-only app (`:mqtt-footprint-v311:footprintCheck`) carries no class of `com.ditchoom.mqtt.v5` (19 classes, about 59 KB of class
+files before; the probe's allow-list is now empty and fails on any). The typed 5.0 view of a code is an extension in `com.ditchoom.mqtt.v5`.
+
+| Was | Now |
+|---|---|
+| `Published.reason: ReasonCode` | `Published.reason: WireCode`; typed: `Published.reason5: PubAckReason` (`com.ditchoom.mqtt.v5`) |
+| `PublishRefused(reason: ReasonCode)` | `PublishRefused(code: WireCode)`; typed: `PublishRefused.reason5: PubAckReason` |
+| `SubscribeRefused(reason: ReasonCode)` (3.1.1's 0x80 read as `UnspecifiedError`) | `SubscribeRefused(code: WireCode)`: a `SubAckReason` on 5.0, a `SubAckReturnCode` on 3.1.1; typed: `SubscribeRefused.reason5: SubAckReason` |
+| `MqttViolation.code` held `ReasonCode.X` objects | a neutral `WireCode` with the same byte and name; compare `code.wire`; typed: `MqttViolation.reason5: DisconnectReason` |
+| `MqttSubscribe.withLocalDelivery / withRetainAsPublished / withRetainHandling` and the three getters (3.1.1 ignored them) | removed from `MqttSubscribe`; `Mqtt5.subscribe(request, options: SubscriptionOptions)` carries them |
+| `SubAckReturnCode` (3.1.1, a plain interface) | `SubAckReturnCode : WireCode`, beside `ConnectReturnCode` |
+| `com.ditchoom.mqtt.v5.TextProperty`, `BinaryProperty` | `com.ditchoom.mqtt.TextProperty`, `BinaryProperty` (`mqtt-core`; the 3.1.1 CONNECT codec uses them) |
+
+`Mqtt.publish` / `publishTracked` take no properties on either version (they never could on 3.1.1); `Mqtt5.publish(..., properties)` is unchanged.
+
 ### Added (third-party engines, M16)
 - `@MqttEngineApi` (`com.ditchoom.mqtt.connection`): a `RequiresOptIn(ERROR)` marker over the engine contracts. Implementing one needs
   `@OptIn(MqttEngineApi::class)`; an application that only connects never meets it.

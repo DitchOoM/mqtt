@@ -66,7 +66,15 @@ class SubscriptionIdAllocationTests {
 
     @Test
     fun noIdentifierIsOutsideTheRangeWhateverTheCounterHolds() {
-        for (start in listOf(-1, 0, 1, Int.MAX_VALUE - 1, FilterBook.MAX_SUBSCRIPTION_ID - 1, FilterBook.MAX_SUBSCRIPTION_ID, Int.MIN_VALUE)) {
+        for (start in listOf(
+            -1,
+            0,
+            1,
+            Int.MAX_VALUE - 1,
+            FilterBook.MAX_SUBSCRIPTION_ID - 1,
+            FilterBook.MAX_SUBSCRIPTION_ID,
+            Int.MIN_VALUE,
+        )) {
             val fresh = FilterBook()
             fresh.resumeIdsAt(start)
             val r = route("t/$start")

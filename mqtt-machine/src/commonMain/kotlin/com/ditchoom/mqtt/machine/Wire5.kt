@@ -8,10 +8,9 @@ import com.ditchoom.buffer.codec.wire.FramePeek
 import com.ditchoom.mqtt.ConnectRefused
 import com.ditchoom.mqtt.ConnectRefusedForNow
 import com.ditchoom.mqtt.core.DecodeFailure
-import com.ditchoom.mqtt.core.MqttDecodeException
-import com.ditchoom.mqtt.core.WireField
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttCodecInternals
+import com.ditchoom.mqtt.core.MqttDecodeException
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.ProtocolVersion
@@ -20,6 +19,7 @@ import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.SessionPresent
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
+import com.ditchoom.mqtt.core.WireField
 import com.ditchoom.mqtt.v5.Authentication
 import com.ditchoom.mqtt.v5.Availability
 import com.ditchoom.mqtt.v5.BinaryProperty
@@ -295,7 +295,7 @@ internal class Wire5(
             when (property) {
                 PROP_SUBSCRIPTION_ID -> {
                     val id = vbi(input, at, end)
-                    if (id == VBI_TOO_LONG) throw MqttDecodeException(DecodeFailure.InvalidVariableByteInteger(WireField.SubscriptionIdentifier))
+                    if (id == VBI_TOO_LONG) throw MqttDecodeException(DecodeFailure.InvalidVariableByteInteger(FIELD_ID))
                     if (id < 0) return IDS_UNKNOWN
                     // §3.3.2.3.8: 0 is a Protocol Error. The VBI's four bytes cap the value at 268,435,455 (§3.8.2.1.2).
                     if (id == 0) throw MqttDecodeException(DecodeFailure.InvalidPropertyValue(PROP_SUBSCRIPTION_ID, 0))
@@ -361,6 +361,7 @@ internal class Wire5(
     private companion object {
         const val QOS_BITS = 0b0110
         const val VBI_TOO_LONG = -2
+        val FIELD_ID = WireField.SubscriptionIdentifier
         const val PROP_PAYLOAD_FORMAT = 0x01
         const val PROP_MESSAGE_EXPIRY = 0x02
         const val PROP_CONTENT_TYPE = 0x03

@@ -1,5 +1,5 @@
 name: "Upstream from source"
-# Runs the PR gate and the broker interop matrix (TLS cells included) with socket and/or websocket
+# Runs the PR gate (the broker interop matrix was retired with the 4.x client) with socket and/or websocket
 # built from the given ref, so mqtt can be tested against an upstream change before it is on Maven
 # Central. Each library is published into mavenLocal at the version gradle/libs.versions.toml pins,
 # so the catalog stays exactly as the release will resolve it.
@@ -45,12 +45,6 @@ jobs:
       socket-ref: ${{ inputs.socket-ref }}
       websocket-ref: ${{ inputs.websocket-ref }}
 
-  interop:
-    uses: ./.github/workflows/interop.yaml
-    with:
-      socket-ref: ${{ inputs.socket-ref }}
-      websocket-ref: ${{ inputs.websocket-ref }}
-
   validate:
     needs: [build-linux, build-apple]
     uses: ./.github/workflows/validate-artifacts.yaml
@@ -60,7 +54,7 @@ jobs:
   summary:
     name: "Summary"
     if: always()
-    needs: [build-linux, build-apple, api-check, platforms, interop, validate]
+    needs: [build-linux, build-apple, api-check, platforms, validate]
     runs-on: ubuntu-24.04
     steps:
       - name: Gate table

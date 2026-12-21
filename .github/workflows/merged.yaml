@@ -85,7 +85,7 @@ jobs:
       version: ${{ needs.build-linux.outputs.version }}
 
   publish:
-    needs: [check-release, validate]
+    needs: [check-release, build-linux, validate]
     if: needs.check-release.outputs.flow == 'draft' || needs.check-release.outputs.flow == 'release'
     uses: ./.github/workflows/publish-to-central.yaml
     with:

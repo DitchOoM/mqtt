@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
@@ -75,7 +76,9 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
     private fun ClientRig<C>.assertPlaceFree(scope: CoroutineScope) {
         scope.launch { mqtt.publish(TopicName.of("x"), payload("next"), QOS1) }
         step()
-        assertEquals("32", packets().single().substring(0, 2), "the next call has a place")
+        val publish = packets().single()
+        assertEquals("32", publish.substring(0, 2), "the next call has a place")
+        feed(proto.ack(PacketType.PubAck, publishId(publish, "x"), 0))
     }
 
     // ── never written ───────────────────────────────────────────────────────────────────────────────────────────────

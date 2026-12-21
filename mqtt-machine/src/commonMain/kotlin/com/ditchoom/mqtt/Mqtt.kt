@@ -30,21 +30,27 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Transport
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.sansio.call.CallResult
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * An MQTT client: one session with a broker over any sans-io [Transport] (TCP, TLS, WebSocket, QUIC stream…),
- * reconnecting by its settings' plan. [Mqtt] speaks 3.1.1; [Mqtt5] speaks 5.0 and is an [Mqtt].
+ * An MQTT client: one session (one client id at one broker) over any sans-io [Transport] (TCP, TLS, WebSocket, QUIC
+ * stream…), reconnecting by its settings' plan. [Mqtt] speaks 3.1.1; [Mqtt5] speaks 5.0 and is an [Mqtt]. It belongs to
+ * the [ConnectionScope] it was opened on ([connectMqtt], [connectMqtt5]) and ends with it: on a graceful end it says
+ * DISCONNECT (MQTT 3.1.1 and 5.0 §3.14) and waits, within the end's limit; on an immediate one it cuts the link. The link is
+ * not a type to hold: it is a [state] of this client (`Live`, `Waiting` while the plan redials, `Closed`), and a dropped
+ * link keeps the client, its subscriptions and its queued publishes.
  *
  * ```
- * val mqtt = Mqtt(ClientSocket.transport("broker", 1883, TransportConfig.Default), Mqtt311Connect("sensor-7"))
- * scope.launch { mqtt.run() }                               // dials, pumps, reconnects until close()
- * mqtt.publish("sensors/7/temp", reading, QoS.AtLeastOnce)  // suspends to Acked
- * val sub = mqtt.subscribe("sensors/+/temp", QoS.AtLeastOnce).fold({ it }, { return })
- * sub.readEach { show(it.payload) }                      // PUBACK leaves after the block, in arrival order
+ * connectionScope {
+ *     val mqtt = connectMqtt(transport, Mqtt311Connect("sensor-7")).orReturn { return it }   // answers at once; dials in the background
+ *     mqtt.publish("sensors/7/temp", reading, QoS.AtLeastOnce)  // suspends to Acked
+ *     val sub = mqtt.subscribe("sensors/+/temp", QoS.AtLeastOnce).fold({ it }, { return })
+ *     sub.readEach { show(it.payload) }                      // PUBACK leaves after the block, in arrival order
+ * }                                                          // DISCONNECT, then the link closes
  * ```
  *
  * Every call is safe from any thread, the main thread included: nothing blocks.
@@ -61,11 +67,8 @@ public abstract class Mqtt internal constructor() {
     /** Inbound messages no subscription matched. */
     public val unmatched: Long get() = core.unmatchedCount.load()
 
-    /**
-     * Runs the session until it ends: dial, pump, reconnect by the plan, until [close] or the plan gives up. Answers how
-     * it ended; every live subscription ends the same way. Cancelling it ends the session. Run it once.
-     */
-    public abstract suspend fun run(): SessionClosed
+    /** Runs the session until it ends: dial, pump, reconnect by the plan, until [close] or the plan gives up. Once, by the owner that opened this. */
+    internal abstract suspend fun run(): SessionClosed
 
     /** Publishes [payload] (position to limit; read, not moved, until the publish settles) and waits for [qos]'s default milestone. */
     public suspend fun publish(
@@ -129,7 +132,10 @@ public abstract class Mqtt internal constructor() {
 
     @PublishedApi internal fun lagSince(): Long = core.machines.lagSinceNow()
 
-    /** Ends the session in order: DISCONNECT, then no reconnect; aborts if the link is still up after the settings' close bound. */
+    /**
+     * Ends the session in order, without waiting: DISCONNECT, then no reconnect; the link is aborted if it is still up after
+     * the settings' close bound. The owner's own end does the same, and waits.
+     */
     public fun close(): Unit = core.close()
 
     internal companion object {
@@ -142,15 +148,15 @@ public abstract class Mqtt internal constructor() {
     }
 }
 
-/** An MQTT 3.1.1 client over [transport], connecting as [connect]. */
-public fun Mqtt(
+/** An MQTT 3.1.1 client over [transport], connecting as [connect]: not yet running; [connectMqtt] runs it on an owner. */
+internal fun Mqtt(
     transport: Transport,
     connect: Mqtt311Connect,
     settings: MqttSettings,
 ): Mqtt = Mqtt311Client(Core311(transport, connect, settings))
 
 /** An MQTT 3.1.1 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
-public fun Mqtt(
+internal fun Mqtt(
     transport: Transport,
     connect: Mqtt311Connect,
 ): Mqtt = Mqtt(transport, connect, MqttSettings.Default)
@@ -189,15 +195,15 @@ public class Mqtt5 internal constructor(
     override fun toString(): String = "Mqtt5(${state.value})"
 }
 
-/** An MQTT 5.0 client over [transport], connecting as [connect]. */
-public fun Mqtt5(
+/** An MQTT 5.0 client over [transport], connecting as [connect]: not yet running; [connectMqtt5] runs it on an owner. */
+internal fun Mqtt5(
     transport: Transport,
     connect: Mqtt5Connect,
     settings: MqttSettings,
 ): Mqtt5 = Mqtt5(Core5(transport, connect, settings))
 
 /** An MQTT 5.0 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
-public fun Mqtt5(
+internal fun Mqtt5(
     transport: Transport,
     connect: Mqtt5Connect,
 ): Mqtt5 = Mqtt5(transport, connect, MqttSettings.Default)

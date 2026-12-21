@@ -60,6 +60,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
+import kotlin.time.Duration
 
 /** [com.ditchoom.sansio.Limits.maxInFlightOps] below what a client needs: one caller place plus its own two. */
 public class InFlightTooFew(
@@ -192,8 +193,11 @@ internal abstract class ClientCore<C>(
             }
         }
 
-    fun close() {
-        session.close(settings.closeWithin, EndCode.None)
+    /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
+    fun unsettled(): Int = (settings.limits.maxInFlightOps - CONTROL_PLACES - places.availablePermits).coerceAtLeast(0)
+
+    fun close(within: Duration = settings.closeWithin) {
+        session.close(within, EndCode.None)
         val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
             op.placed(session, seq)

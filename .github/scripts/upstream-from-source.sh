@@ -22,7 +22,8 @@ LIBS=(socket)
 artifact() {
   case "$1" in
     buffer) echo buffer ;;
-    socket) echo socket ;;
+    # socket 5.0 a10: the root module is `transport` (ConnectionScope); the 4.x `socket` artifact is gone.
+    socket) echo transport ;;
   esac
 }
 
@@ -112,7 +113,8 @@ plan_auto() {
     build+="$lib=$sha=$version "
     key+="-$lib-$version-$sha"
     case "$lib" in
-      socket) paths+="$M2/socket/$version"$'\n'"$M2/socket-*/$version"$'\n'"$M2/network-monitor*/$version"$'\n'"$M2/outcome*/$version"$'\n'"$M2/sans-io*/$version"$'\n' ;;
+      # every module the build below publishes lives at <group>/<module>*/<version>
+      socket) paths+="$M2/*/$version"$'\n' ;;
     esac
     summary+="| $lib | $version | source: \`$ref\` @ \`${sha:0:9}\` |\n"
   done
@@ -145,10 +147,14 @@ build_one() {
         if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] && ! command -v aarch64-linux-gnu-gcc > /dev/null; then
           sudo apt-get update -q && sudo apt-get install -yq gcc-aarch64-linux-gnu
         fi
-        # What mqtt resolves from the 5.0 line, and what those pull in (socket-loop is the JVM socket's own).
-        "${gradle[@]}" :publishToMavenLocal :outcome:publishToMavenLocal :sans-io:publishToMavenLocal \
-          :sans-io-call:publishToMavenLocal :sans-io-testkit:publishToMavenLocal :socket-loop:publishToMavenLocal \
-          :socket-network:publishToMavenLocal :network-monitor:publishToMavenLocal
+        # What mqtt resolves from the 5.0 a10 line (ConnectionScope in `transport`, the sans-io contract, the TCP transport and
+        # the test kits), and what those pull in.
+        "${gradle[@]}" :publishToMavenLocal :outcome:publishToMavenLocal :address:publishToMavenLocal :io:publishToMavenLocal \
+          :sans-io:publishToMavenLocal :sans-io-call:publishToMavenLocal :sans-io-testkit:publishToMavenLocal \
+          :testkit:publishToMavenLocal :network-monitor:publishToMavenLocal :transport-network:publishToMavenLocal \
+          :tcp:publishToMavenLocal :tcp-natives:publishToMavenLocal :tcp-testkit:publishToMavenLocal :trace:publishToMavenLocal \
+          :udp:publishToMavenLocal :udp-natives:publishToMavenLocal :io-loop:publishToMavenLocal :file:publishToMavenLocal \
+          :io-testkit:publishToMavenLocal
         ;;
     esac
   )

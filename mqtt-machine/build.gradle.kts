@@ -68,6 +68,8 @@ kotlin {
             api(libs.sans.io)
             // The client's calls answer CallResult and its streams are ReceiveStreams; brings kotlinx-coroutines.
             api(libs.sans.io.call)
+            // The owner of a client: connectMqtt* open on a ConnectionScope, which holds the client and ends it.
+            api(libs.socket.transport)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

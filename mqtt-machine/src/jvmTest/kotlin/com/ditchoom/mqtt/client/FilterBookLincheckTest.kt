@@ -230,7 +230,14 @@ internal class DroppedTakeBackModel : FilterBookModel() {
  */
 internal class LooksThenDropsModel : FilterBookModel() {
     override fun decide(asked: Asked): Withdrawal {
-        if (book.snapshot().find(key).routes.isNotEmpty()) return Withdrawal.StillRead
+        if (book
+                .snapshot()
+                .find(key)
+                .routes
+                .isNotEmpty()
+        ) {
+            return Withdrawal.StillRead
+        }
         book.refuse(key, asked.asking)
         return Withdrawal.Gone
     }

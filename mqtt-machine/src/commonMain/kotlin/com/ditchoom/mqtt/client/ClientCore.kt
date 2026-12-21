@@ -20,10 +20,10 @@ import com.ditchoom.mqtt.connection.ListBody
 import com.ditchoom.mqtt.connection.ListOp
 import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
-import com.ditchoom.mqtt.connection.SessionAtBroker
-import com.ditchoom.mqtt.connection.Standing
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
+import com.ditchoom.mqtt.connection.SessionAtBroker
+import com.ditchoom.mqtt.connection.Standing
 import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Wire
 import com.ditchoom.outcome.End
@@ -545,8 +545,8 @@ internal abstract class ClientCore<C, X>(
         key: String,
         asking: Stage.Asking,
         heard: Heard,
-    ): Standing {
-        return when (val withdrawal = book.withdrawAsk(key, asking, heard)) {
+    ): Standing =
+        when (val withdrawal = book.withdrawAsk(key, asking, heard)) {
             Withdrawal.StillRead -> Standing.Wanted
             Withdrawal.Gone -> Standing.Unwanted
             is Withdrawal.Restored -> {
@@ -558,7 +558,6 @@ internal abstract class ClientCore<C, X>(
                 Standing.Unwanted
             }
         }
-    }
 
     /** Lane: the SUBACK for [asking]'s SUBSCRIBE of [key] carried [code]. True when it granted the filter. */
     internal fun asked(

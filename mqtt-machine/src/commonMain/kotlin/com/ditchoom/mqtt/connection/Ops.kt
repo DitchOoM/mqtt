@@ -37,7 +37,8 @@ internal value class MqttOutcome(
 
         /** A SUBSCRIBE or UNSUBSCRIBE nobody wants any more, settled by the lane without being (re)written: nothing for the broker to answer. */
         const val WITHDRAWN = 8
-        private val NAMES = arrayOf("?", "Written", "Acked", "Received", "Completed", "Answered", "Refused", "SessionDiscarded", "Withdrawn")
+        private val NAMES =
+            arrayOf("?", "Written", "Acked", "Received", "Completed", "Answered", "Refused", "SessionDiscarded", "Withdrawn")
 
         fun of(
             kind: Int,

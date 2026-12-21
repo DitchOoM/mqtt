@@ -58,6 +58,9 @@ internal class MqttMachine<C>(
 
     // What the broker kept of the session, from CONNACK on: set before anything is written on this link.
     private lateinit var broker: SessionAtBroker
+
+    // When this link's CONNACK was read, on the machines' count of lane events (MqttOp.ranAt): what ran before it was asked of an earlier session.
+    private var acceptedAt = 0L
     private var connAckBy = 0L
     private var abortWith: EndCode = EndCode.None
     private var closeReason: C = wire.normal
@@ -182,6 +185,7 @@ internal class MqttMachine<C>(
         quota = ack.receiveMaximum
         unacked = 0
         broker = if (ack.sessionPresent) SessionAtBroker.Kept else SessionAtBroker.Lost
+        acceptedAt = m.stamp()
         val waiting = ArrayList<MqttOp>()
         for (op in m.byId) {
             when (op) {
@@ -217,7 +221,7 @@ internal class MqttMachine<C>(
     private fun stillWanted(ops: List<MqttOp>): List<MqttOp> {
         val kept = ArrayList<MqttOp>(ops.size)
         for (op in ops) {
-            if (op is ListOp && op.standing(broker) === Standing.Unwanted) {
+            if (op is ListOp && op.standing(brokerFor(op)) === Standing.Unwanted) {
                 m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
             } else {
                 kept.add(op)
@@ -225,6 +229,12 @@ internal class MqttMachine<C>(
         }
         return kept
     }
+
+    /**
+     * What the broker holds of the session as [op] knows it: what CONNACK said for an op the lane took in before it (a
+     * subscription of an earlier link); for a later one, whatever this link subscribed, which the broker holds.
+     */
+    private fun brokerFor(op: MqttOp): SessionAtBroker = if (op.ranAt < acceptedAt) broker else SessionAtBroker.Kept
 
     private fun acknowledged(
         type: PacketType,
@@ -479,7 +489,7 @@ internal class MqttMachine<C>(
                 phase = Phase.Finished
                 return
             }
-            if (op is ListOp && op.standing(broker) === Standing.Unwanted) {
+            if (op is ListOp && op.standing(brokerFor(op)) === Standing.Unwanted) {
                 m.dequeue()
                 m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
                 continue

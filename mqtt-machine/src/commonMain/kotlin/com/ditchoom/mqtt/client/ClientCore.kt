@@ -537,6 +537,14 @@ internal abstract class ClientCore<C, X>(
                 broker == SessionAtBroker.Kept -> Heard.MayHold
                 else -> Heard.NoSession
             }
+        return withdrawIfUnread(key, asking, heard)
+    }
+
+    private fun withdrawIfUnread(
+        key: String,
+        asking: Stage.Asking,
+        heard: Heard,
+    ): Standing {
         return when (val withdrawal = book.withdrawAsk(key, asking, heard)) {
             Withdrawal.StillRead -> Standing.Wanted
             Withdrawal.Gone -> Standing.Unwanted
@@ -887,6 +895,8 @@ internal class AwaitedSubscribe(
         if (MqttOutcome.of(outcome).kind == MqttOutcome.WITHDRAWN) {
             // Never written (again): the filter is dropped or taken back. The caller left, and its place goes back as any dropped answer's.
             asking.ask.complete(AskResult.Withdrawn)
+            // The lane has this SUBSCRIBE in hand: it matches nothing, so the filter bytes of the readers that left go back now.
+            core.sweep()
             answer(CallResult.failed(End.WeFinished), granted = false)
             return
         }
@@ -926,6 +936,9 @@ internal class TakeBack(
     val key: String,
     val leaving: Stage.Leaving,
 ) : ListOp(core.machines, body) {
+    // The lane has the UNSUBSCRIBE in hand: no snapshot of the lane's holds the leavers' filter bytes any more.
+    override fun ran() = core.sweep()
+
     override fun settled(outcome: OpResult) = over()
 
     override fun ended(end: Failure) = over()
@@ -949,6 +962,7 @@ internal class Resubscribing(
     override fun settled(outcome: OpResult) {
         if (MqttOutcome.of(outcome).kind == MqttOutcome.WITHDRAWN) {
             asking.ask.complete(AskResult.Withdrawn)
+            core.sweep()
             core.askedAgain(rest)
             return
         }

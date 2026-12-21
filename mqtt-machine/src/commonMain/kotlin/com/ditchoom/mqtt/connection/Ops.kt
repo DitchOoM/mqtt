@@ -62,6 +62,9 @@ internal sealed class MqttOp(
     /** Order of the first write, for resending in the order sent. */
     internal var sentAt: Long = 0
 
+    /** When the lane took this op in (its [run]), on the same count as [sentAt]: told apart from a link's CONNACK by it. */
+    internal var ranAt: Long = 0
+
     internal val seq: Seq get() = Seq(place)
 
     /** The packet identifier this place carries: the session's slot for it, plus one. */

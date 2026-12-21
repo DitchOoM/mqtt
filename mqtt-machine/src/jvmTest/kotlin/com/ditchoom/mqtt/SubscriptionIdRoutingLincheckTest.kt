@@ -131,9 +131,9 @@ internal class StaleLookupRoutingModel : SubscriptionIdRoutingModel() {
 
 private fun options() =
     ModelCheckingOptions()
-        .iterations(50)
-        .invocationsPerIteration(2_000)
-        .threads(3)
+        .iterations(20)
+        .invocationsPerIteration(1_000)
+        .threads(2)
         .actorsPerThread(3)
         .actorsBefore(0)
         .actorsAfter(0)

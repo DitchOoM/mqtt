@@ -143,13 +143,16 @@ public object RetainNotAvailable : MqttRejected {
 
 /**
  * The server's CONNACK said it takes no packet above [maximum] bytes (5.0 Maximum Packet Size, §3.2.2.3.6), and this one is
- * [size] bytes. Nothing was sent. Send less.
+ * [size] bytes. Nothing was sent. [payloadRoom] is how many payload bytes the same publish (topic, QoS, properties) could carry within
+ * [maximum], 0 or more, so a caller can shorten the payload to it; 0 for a SUBSCRIBE or UNSUBSCRIBE, which carry none.
  */
 public class PacketAboveServerMaximum(
     public val size: Int,
     public val maximum: Long,
+    public val payloadRoom: Int,
 ) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum)"
+    override fun toString(): String =
+        "Failure/Rejected/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum, payloadRoom=$payloadRoom)"
 }
 
 /**

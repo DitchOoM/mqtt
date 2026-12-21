@@ -1,8 +1,10 @@
 package com.ditchoom.mqtt.machine
 
 import com.ditchoom.mqtt.core.Delivery
+import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.PacketId
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
@@ -85,6 +87,21 @@ internal sealed class MqttOp(
     open fun milestone(outcome: MqttOutcome) = Unit
 
     final override fun reached(milestone: OpResult) = milestone(MqttOutcome.of(milestone))
+
+    /** What a recording keeps of the call: its kind, and a PUBLISH's QoS. The payload and topic are the caller's, lent only for the call. */
+    final override fun save(into: CallBuilder) {
+        when (this) {
+            is PublishOp -> {
+                val _ = into.kind("publish").number(qos.ordinal.toLong())
+            }
+            is ListOp -> {
+                val _ = into.kind(if (body.type == PacketType.Subscribe) "subscribe" else "unsubscribe")
+            }
+            is DisconnectOp -> {
+                val _ = into.kind("disconnect")
+            }
+        }
+    }
 }
 
 /** A PUBLISH. QoS 0 settles once written; QoS 1 at PUBACK; QoS 2 at PUBCOMP, reaching Received at PUBREC. */

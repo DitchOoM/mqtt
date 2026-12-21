@@ -26,6 +26,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -243,7 +244,7 @@ internal class MqttMachine<C>(
         id: Int,
     ) {
         if (!m.used.contains(id)) return violate(wire.protocolError, UnknownPacketId(type, id))
-        if (!m.rules.tolerated(LateDuplicateAck) { "$type id $id" }) violate(wire.protocolError, LateDuplicateAck)
+        if (!m.rules.tolerated(LateDuplicateAck) { Shown("$type id $id") }) violate(wire.protocolError, LateDuplicateAck)
     }
 
     private fun released(id: Int) {

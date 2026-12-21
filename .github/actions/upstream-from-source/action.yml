@@ -33,7 +33,7 @@ runs:
     - name: Restore upstream builds
       id: cache
       if: steps.plan.outputs.build != ''
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.plan.outputs.paths }}
         key: ${{ steps.plan.outputs.key }}-${{ hashFiles('.github/scripts/upstream-from-source.sh', '.github/upstream-pin-version.init.gradle.kts') }}
@@ -41,7 +41,7 @@ runs:
     # websocket's Android target needs an SDK location to configure, and the arm64 Linux image has none.
     - name: Set up the Android SDK (arm64 Linux)
       if: steps.plan.outputs.build != '' && steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux' && runner.arch == 'ARM64'
-      uses: android-actions/setup-android@v4
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
       with:
         packages: platform-tools
 

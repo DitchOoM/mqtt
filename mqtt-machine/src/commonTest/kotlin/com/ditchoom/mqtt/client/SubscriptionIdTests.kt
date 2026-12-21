@@ -6,8 +6,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.text.readText
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.mqtt.client.ClientRig.Companion.QOS1
-import com.ditchoom.mqtt.client.ClientRig.Companion.q1
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketType
@@ -15,6 +13,8 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.client.ClientRig.Companion.QOS1
+import com.ditchoom.mqtt.client.ClientRig.Companion.q1
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.connection.bytes
 import com.ditchoom.mqtt.v5.Availability

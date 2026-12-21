@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.TextProblem
 import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.v5.TopicAlias
+
 /** MQTT's failure taxonomy behind the generated codecs: the same exceptions the hand-written codecs throw. */
 internal object MqttFailures : DecodeFailures<PacketType, WireField> {
     override fun reservedType(type: Int): Nothing = fail(DecodeFailure.ReservedPacketType(type))

@@ -20,6 +20,7 @@ import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextKind
 import com.ditchoom.mqtt.WireField
+
 /** The hand-written reference encoder, as an extension: the oracle the generated CONNECT is held to. */
 fun Mqtt5Connect.wireSize(): Int = MqttFrames.totalBytes(PacketType.Connect, Sizes(this).remaining)
 

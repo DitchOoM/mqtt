@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
  * one relaxable leaf, compiles, so a refusal is the type's and not a typo's.
  */
 class OnlyLateDuplicateAckIsTolerableTest {
-    private val prelude = "package probe\nimport com.ditchoom.mqtt.*\nimport com.ditchoom.mqtt.PacketType\n"
+    private val prelude = "package probe\nimport com.ditchoom.mqtt.*\nimport com.ditchoom.mqtt.client.*\n"
 
     private fun refused(line: String) {
         val r = CompileProbe.compile(prelude + line + "\n")

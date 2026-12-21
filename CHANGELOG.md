@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Breaking (packages, M14)
+Clean break, no typealiases. Module artifacts are unchanged; only package names move. Each package is owned by exactly one module.
+
+| Package (was) | Package (now) | Module |
+|---|---|---|
+| `com.ditchoom.mqtt.core` (shared values: `TopicName`, `TopicFilter`, `QoS`, `PacketId`, `Failures`, frames) | `com.ditchoom.mqtt` | `mqtt-core` |
+| `com.ditchoom.mqtt` (`Mqtt`, `Mqtt5`, `MqttSettings`, `connectMqtt*`, subscriptions, publishing, owner tree) | `com.ditchoom.mqtt.client` | `mqtt-machine` |
+| `com.ditchoom.mqtt.machine` (`MqttMachine`, wire seam, id sets, deadlines) | `com.ditchoom.mqtt.connection` | `mqtt-machine` |
+| `com.ditchoom.mqtt.v311`, `com.ditchoom.mqtt.v5` | unchanged | `mqtt-v311`, `mqtt-v5` |
+| `com.ditchoom.mqtt.wire` (internal) | unchanged | `mqtt-wire` |
+
+`com.ditchoom.mqtt.store` (with engines at `.store.log` and `.store.sqlite`) is reserved for the store module and not created yet.
+
 ### Breaking (the sans-io client, `mqtt-machine`)
 - **The owner tree (M13).** A `ConnectionScope` owns the `Mqtt` / `Mqtt5` client, which is the MQTT session and owns its
   subscriptions and publishes. The link is a state of the client (`Mqtt.state`: `Live`, `Waiting`, `Closed`), not a type.

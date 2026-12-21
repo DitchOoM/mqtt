@@ -1,15 +1,15 @@
 package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.mqtt.client.ConnectRefused
-import com.ditchoom.mqtt.client.MalformedPacket
-import com.ditchoom.mqtt.client.ReceiveMaximumExceeded
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.client.ConnectRefused
+import com.ditchoom.mqtt.client.MalformedPacket
+import com.ditchoom.mqtt.client.ReceiveMaximumExceeded
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure

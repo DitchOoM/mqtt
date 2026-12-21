@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.conformance
 
+import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.client.LateDuplicateAck
 import com.ditchoom.mqtt.client.MqttConformance
 import com.ditchoom.mqtt.client.MqttSettings
@@ -7,7 +8,6 @@ import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.ReservedAckCode
 import com.ditchoom.mqtt.client.UnexpectedPacket
 import com.ditchoom.mqtt.client.UnknownPacketId
-import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5

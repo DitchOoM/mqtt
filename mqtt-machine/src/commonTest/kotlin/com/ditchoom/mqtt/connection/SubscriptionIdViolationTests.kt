@@ -1,9 +1,9 @@
 package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.client.MalformedPacket
 import com.ditchoom.mqtt.client.connAckWithoutSubscriptionIds
-import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode

@@ -1,271 +1,271 @@
-public final class com/ditchoom/mqtt/core/BodyReader {
-	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/PacketType;II)V
-	public final fun binary (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/buffer/ReadBuffer;
-	public final fun byte (Lcom/ditchoom/mqtt/core/WireField;)I
-	public final fun expectEnd (Lcom/ditchoom/mqtt/core/WireField;)V
+public final class com/ditchoom/mqtt/BodyReader {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/PacketType;II)V
+	public final fun binary (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/WireField;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun byte (Lcom/ditchoom/mqtt/WireField;)I
+	public final fun expectEnd (Lcom/ditchoom/mqtt/WireField;)V
 	public final fun getAt ()I
 	public final fun getEnd ()I
 	public final fun getInput ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getLeft ()I
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
-	public final fun int (Lcom/ditchoom/mqtt/core/WireField;)J
-	public final fun short (Lcom/ditchoom/mqtt/core/WireField;)I
-	public final fun sub (ILcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/mqtt/core/BodyReader;
-	public final fun text (Lcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)Ljava/lang/String;
-	public final fun topicFilter (Lcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/mqtt/core/TopicFilter;
-	public final fun topicName (Lcom/ditchoom/mqtt/core/WireField;)Lcom/ditchoom/mqtt/core/TopicName;
-	public final fun vbi (Lcom/ditchoom/mqtt/core/WireField;)I
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
+	public final fun int (Lcom/ditchoom/mqtt/WireField;)J
+	public final fun short (Lcom/ditchoom/mqtt/WireField;)I
+	public final fun sub (ILcom/ditchoom/mqtt/WireField;)Lcom/ditchoom/mqtt/BodyReader;
+	public final fun text (Lcom/ditchoom/mqtt/WireField;Lcom/ditchoom/mqtt/TextKind;)Ljava/lang/String;
+	public final fun topicFilter (Lcom/ditchoom/mqtt/WireField;)Lcom/ditchoom/mqtt/TopicFilter;
+	public final fun topicName (Lcom/ditchoom/mqtt/WireField;)Lcom/ditchoom/mqtt/TopicName;
+	public final fun vbi (Lcom/ditchoom/mqtt/WireField;)I
 }
 
-public final class com/ditchoom/mqtt/core/BodyReaderKt {
+public final class com/ditchoom/mqtt/BodyReaderKt {
 	public static final fun narrowed (Lcom/ditchoom/buffer/ReadBuffer;IILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/mqtt/core/DecodeFailure {
+public abstract interface class com/ditchoom/mqtt/DecodeFailure {
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$AuthenticationDataWithoutMethod : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$AuthenticationDataWithoutMethod;
+public final class com/ditchoom/mqtt/DecodeFailure$AuthenticationDataWithoutMethod : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$AuthenticationDataWithoutMethod;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$DuplicateProperty : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
+public final class com/ditchoom/mqtt/DecodeFailure$DuplicateProperty : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
 	public fun <init> (I)V
 	public final fun getIdentifier ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$EmptyList : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;)V
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+public final class com/ditchoom/mqtt/DecodeFailure$EmptyList : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;)V
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$InvalidFlags : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;I)V
+public final class com/ditchoom/mqtt/DecodeFailure$InvalidFlags : com/ditchoom/mqtt/DecodeFailure$Malformed {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;I)V
 	public final fun getFlags ()I
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$InvalidPropertyValue : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
+public final class com/ditchoom/mqtt/DecodeFailure$InvalidPropertyValue : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
 	public fun <init> (IJ)V
 	public final fun getIdentifier ()I
 	public final fun getValue ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$InvalidProtocolName : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$InvalidProtocolName;
+public final class com/ditchoom/mqtt/DecodeFailure$InvalidProtocolName : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$InvalidProtocolName;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$InvalidQoS : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
-	public fun <init> (Lcom/ditchoom/mqtt/core/WireField;)V
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
+public final class com/ditchoom/mqtt/DecodeFailure$InvalidQoS : com/ditchoom/mqtt/DecodeFailure$Malformed {
+	public fun <init> (Lcom/ditchoom/mqtt/WireField;)V
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$InvalidRetainHandling : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$InvalidRetainHandling;
+public final class com/ditchoom/mqtt/DecodeFailure$InvalidRetainHandling : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$InvalidRetainHandling;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$InvalidText : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
-	public fun <init> (Lcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextProblem;)V
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
-	public final fun getProblem ()Lcom/ditchoom/mqtt/core/TextProblem;
+public final class com/ditchoom/mqtt/DecodeFailure$InvalidText : com/ditchoom/mqtt/DecodeFailure$Malformed {
+	public fun <init> (Lcom/ditchoom/mqtt/WireField;Lcom/ditchoom/mqtt/TextProblem;)V
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
+	public final fun getProblem ()Lcom/ditchoom/mqtt/TextProblem;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$InvalidVariableByteInteger : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
-	public fun <init> (Lcom/ditchoom/mqtt/core/WireField;)V
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
+public final class com/ditchoom/mqtt/DecodeFailure$InvalidVariableByteInteger : com/ditchoom/mqtt/DecodeFailure$Malformed {
+	public fun <init> (Lcom/ditchoom/mqtt/WireField;)V
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$LengthMismatch : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;Lcom/ditchoom/mqtt/core/WireField;II)V
+public final class com/ditchoom/mqtt/DecodeFailure$LengthMismatch : com/ditchoom/mqtt/DecodeFailure$Malformed {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;Lcom/ditchoom/mqtt/WireField;II)V
 	public final fun getConsumed ()I
 	public final fun getDeclared ()I
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/mqtt/core/DecodeFailure$Malformed : com/ditchoom/mqtt/core/DecodeFailure {
+public abstract interface class com/ditchoom/mqtt/DecodeFailure$Malformed : com/ditchoom/mqtt/DecodeFailure {
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$NoLocalOnSharedSubscription : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$NoLocalOnSharedSubscription;
+public final class com/ditchoom/mqtt/DecodeFailure$NoLocalOnSharedSubscription : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$NoLocalOnSharedSubscription;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$PasswordWithoutUsername : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$PasswordWithoutUsername;
+public final class com/ditchoom/mqtt/DecodeFailure$PasswordWithoutUsername : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$PasswordWithoutUsername;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$PropertyNotAllowed : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;I)V
+public final class com/ditchoom/mqtt/DecodeFailure$PropertyNotAllowed : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;I)V
 	public final fun getIdentifier ()I
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/mqtt/core/DecodeFailure$ProtocolError : com/ditchoom/mqtt/core/DecodeFailure {
+public abstract interface class com/ditchoom/mqtt/DecodeFailure$ProtocolError : com/ditchoom/mqtt/DecodeFailure {
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$ReservedBitSet : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
-	public fun <init> (Lcom/ditchoom/mqtt/core/WireField;I)V
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
+public final class com/ditchoom/mqtt/DecodeFailure$ReservedBitSet : com/ditchoom/mqtt/DecodeFailure$Malformed {
+	public fun <init> (Lcom/ditchoom/mqtt/WireField;I)V
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
 	public final fun getValue ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$ReservedPacketType : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
+public final class com/ditchoom/mqtt/DecodeFailure$ReservedPacketType : com/ditchoom/mqtt/DecodeFailure$Malformed {
 	public fun <init> (I)V
 	public final fun getNibble ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$SessionPresentOnRefusal : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$SessionPresentOnRefusal;
+public final class com/ditchoom/mqtt/DecodeFailure$SessionPresentOnRefusal : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$SessionPresentOnRefusal;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$TooLarge : com/ditchoom/mqtt/core/DecodeFailure {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;JI)V
+public final class com/ditchoom/mqtt/DecodeFailure$TooLarge : com/ditchoom/mqtt/DecodeFailure {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;JI)V
 	public final fun getLimit ()I
 	public final fun getTotalBytes ()J
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$TopicNameMissing : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$TopicNameMissing;
+public final class com/ditchoom/mqtt/DecodeFailure$TopicNameMissing : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$TopicNameMissing;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$UnknownProperty : com/ditchoom/mqtt/core/DecodeFailure$Malformed {
+public final class com/ditchoom/mqtt/DecodeFailure$UnknownProperty : com/ditchoom/mqtt/DecodeFailure$Malformed {
 	public fun <init> (I)V
 	public final fun getIdentifier ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$UnsupportedProtocolLevel : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
+public final class com/ditchoom/mqtt/DecodeFailure$UnsupportedProtocolLevel : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
 	public fun <init> (I)V
 	public final fun getLevel ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$WillFlagsWithoutWill : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/DecodeFailure$WillFlagsWithoutWill;
+public final class com/ditchoom/mqtt/DecodeFailure$WillFlagsWithoutWill : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/DecodeFailure$WillFlagsWithoutWill;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/DecodeFailure$ZeroPacketId : com/ditchoom/mqtt/core/DecodeFailure$ProtocolError {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;)V
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+public final class com/ditchoom/mqtt/DecodeFailure$ZeroPacketId : com/ditchoom/mqtt/DecodeFailure$ProtocolError {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;)V
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/Delivery {
-	public static final field Companion Lcom/ditchoom/mqtt/core/Delivery$Companion;
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/core/Delivery;
+public final class com/ditchoom/mqtt/Delivery {
+	public static final field Companion Lcom/ditchoom/mqtt/Delivery$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/Delivery;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
 	public static final fun fold-impl (ILkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
 	public static final fun getDuplicate-impl (I)Z
-	public static final fun getPacketIdUnchecked-VScOgG0 (I)I
-	public static final fun getQos-impl (I)Lcom/ditchoom/mqtt/core/QoS;
+	public static final fun getPacketIdUnchecked-Go5BCHs (I)I
+	public static final fun getQos-impl (I)Lcom/ditchoom/mqtt/QoS;
 	public static final fun getQosLevel-impl (I)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public static final fun headerFlags-impl (I)I
-	public static final fun redelivered-hnxQCPY (I)I
+	public static final fun redelivered-02LvWE8 (I)I
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (I)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()I
 }
 
-public final class com/ditchoom/mqtt/core/Delivery$Companion {
-	public final fun atLeastOnce-gQOmbUs (I)I
-	public final fun exactlyOnce-gQOmbUs (I)I
-	public final fun fromWire-XFs6814 (II)I
-	public final fun getAtMostOnce-hnxQCPY ()I
+public final class com/ditchoom/mqtt/Delivery$Companion {
+	public final fun atLeastOnce-8iFhY_E (I)I
+	public final fun exactlyOnce-8iFhY_E (I)I
+	public final fun fromWire-giuuj2Y (II)I
+	public final fun getAtMostOnce-02LvWE8 ()I
 }
 
-public abstract interface class com/ditchoom/mqtt/core/EncodeRefusal {
+public abstract interface class com/ditchoom/mqtt/EncodeRefusal {
 }
 
-public final class com/ditchoom/mqtt/core/EncodeRefusal$BinaryTooLong : com/ditchoom/mqtt/core/EncodeRefusal {
-	public fun <init> (Lcom/ditchoom/mqtt/core/WireField;I)V
+public final class com/ditchoom/mqtt/EncodeRefusal$BinaryTooLong : com/ditchoom/mqtt/EncodeRefusal {
+	public fun <init> (Lcom/ditchoom/mqtt/WireField;I)V
 	public final fun getBytes ()I
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodeRefusal$EmptyList : com/ditchoom/mqtt/core/EncodeRefusal {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;)V
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+public final class com/ditchoom/mqtt/EncodeRefusal$EmptyList : com/ditchoom/mqtt/EncodeRefusal {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;)V
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodeRefusal$InvalidText : com/ditchoom/mqtt/core/EncodeRefusal {
-	public fun <init> (Lcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextProblem;)V
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
-	public final fun getProblem ()Lcom/ditchoom/mqtt/core/TextProblem;
+public final class com/ditchoom/mqtt/EncodeRefusal$InvalidText : com/ditchoom/mqtt/EncodeRefusal {
+	public fun <init> (Lcom/ditchoom/mqtt/WireField;Lcom/ditchoom/mqtt/TextProblem;)V
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
+	public final fun getProblem ()Lcom/ditchoom/mqtt/TextProblem;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodeRefusal$NoLocalOnSharedSubscription : com/ditchoom/mqtt/core/EncodeRefusal {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/EncodeRefusal$NoLocalOnSharedSubscription;
+public final class com/ditchoom/mqtt/EncodeRefusal$NoLocalOnSharedSubscription : com/ditchoom/mqtt/EncodeRefusal {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/EncodeRefusal$NoLocalOnSharedSubscription;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodeRefusal$NoRoom : com/ditchoom/mqtt/core/EncodeRefusal {
+public final class com/ditchoom/mqtt/EncodeRefusal$NoRoom : com/ditchoom/mqtt/EncodeRefusal {
 	public fun <init> (II)V
 	public final fun getNeeded ()I
 	public final fun getRemaining ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodeRefusal$PacketTooLarge : com/ditchoom/mqtt/core/EncodeRefusal {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;J)V
+public final class com/ditchoom/mqtt/EncodeRefusal$PacketTooLarge : com/ditchoom/mqtt/EncodeRefusal {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;J)V
 	public final fun getRemainingLength ()J
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodeRefusal$TextTooLong : com/ditchoom/mqtt/core/EncodeRefusal {
-	public fun <init> (Lcom/ditchoom/mqtt/core/WireField;I)V
+public final class com/ditchoom/mqtt/EncodeRefusal$TextTooLong : com/ditchoom/mqtt/EncodeRefusal {
+	public fun <init> (Lcom/ditchoom/mqtt/WireField;I)V
 	public final fun getBytes ()I
-	public final fun getField ()Lcom/ditchoom/mqtt/core/WireField;
+	public final fun getField ()Lcom/ditchoom/mqtt/WireField;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodedTopic : java/lang/AutoCloseable {
-	public static final field Companion Lcom/ditchoom/mqtt/core/EncodedTopic$Companion;
+public final class com/ditchoom/mqtt/EncodedTopic : java/lang/AutoCloseable {
+	public static final field Companion Lcom/ditchoom/mqtt/EncodedTopic$Companion;
 	public fun close ()V
 	public final fun contentEquals (Lcom/ditchoom/buffer/ReadBuffer;II)Z
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getUtf8Length ()I
 	public fun hashCode ()I
-	public final fun matches (Lcom/ditchoom/mqtt/core/EncodedTopic;)Z
+	public final fun matches (Lcom/ditchoom/mqtt/EncodedTopic;)Z
 	public final fun matchesValidated (Lcom/ditchoom/buffer/ReadBuffer;II)Z
 	public final fun text ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/EncodedTopic$Companion {
-	public final fun copyOf (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/mqtt/core/EncodedTopic;
-	public final fun encode (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/core/Topic;)Lcom/ditchoom/mqtt/core/EncodedTopic;
+public final class com/ditchoom/mqtt/EncodedTopic$Companion {
+	public final fun copyOf (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/mqtt/EncodedTopic;
+	public final fun encode (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/Topic;)Lcom/ditchoom/mqtt/EncodedTopic;
 }
 
-public final class com/ditchoom/mqtt/core/FixedHeader {
-	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/core/FixedHeader;
+public final class com/ditchoom/mqtt/FixedHeader {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/FixedHeader;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
@@ -274,7 +274,7 @@ public final class com/ditchoom/mqtt/core/FixedHeader {
 	public static final fun getHeaderBytes-impl (J)I
 	public static final fun getRemainingLength-impl (J)I
 	public static final fun getTotalBytes-impl (J)I
-	public static final fun getType-impl (J)Lcom/ditchoom/mqtt/core/PacketType;
+	public static final fun getType-impl (J)Lcom/ditchoom/mqtt/PacketType;
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
 	public fun toString ()Ljava/lang/String;
@@ -282,35 +282,35 @@ public final class com/ditchoom/mqtt/core/FixedHeader {
 	public final synthetic fun unbox-impl ()J
 }
 
-public final class com/ditchoom/mqtt/core/FramePeek {
-	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/core/FramePeek;
+public final class com/ditchoom/mqtt/FramePeek {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/FramePeek;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
 	public static final fun fold-impl (JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
-	public static final fun header-6kE9O3k (J)J
+	public static final fun header-57ve-sM (J)J
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (J)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()J
 }
 
-public final class com/ditchoom/mqtt/core/InvalidTopic : com/ditchoom/outcome/Rejected {
-	public fun <init> (Lcom/ditchoom/mqtt/core/TopicProblem;)V
-	public final fun getProblem ()Lcom/ditchoom/mqtt/core/TopicProblem;
+public final class com/ditchoom/mqtt/InvalidTopic : com/ditchoom/outcome/Rejected {
+	public fun <init> (Lcom/ditchoom/mqtt/TopicProblem;)V
+	public final fun getProblem ()Lcom/ditchoom/mqtt/TopicProblem;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/InvalidTopicException : java/lang/IllegalArgumentException {
-	public fun <init> (Lcom/ditchoom/mqtt/core/TopicProblem;)V
+public final class com/ditchoom/mqtt/InvalidTopicException : java/lang/IllegalArgumentException {
+	public fun <init> (Lcom/ditchoom/mqtt/TopicProblem;)V
 	public fun getMessage ()Ljava/lang/String;
-	public final fun getProblem ()Lcom/ditchoom/mqtt/core/TopicProblem;
+	public final fun getProblem ()Lcom/ditchoom/mqtt/TopicProblem;
 }
 
-public final class com/ditchoom/mqtt/core/KeepAlive {
-	public static final field Companion Lcom/ditchoom/mqtt/core/KeepAlive$Companion;
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/core/KeepAlive;
+public final class com/ditchoom/mqtt/KeepAlive {
+	public static final field Companion Lcom/ditchoom/mqtt/KeepAlive$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/KeepAlive;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
@@ -322,14 +322,14 @@ public final class com/ditchoom/mqtt/core/KeepAlive {
 	public final synthetic fun unbox-impl ()I
 }
 
-public final class com/ditchoom/mqtt/core/KeepAlive$Companion {
-	public final fun getOff-hYn2MLg ()I
-	public final fun seconds-55AjkzU (I)I
-	public final fun unchecked-55AjkzU (I)I
+public final class com/ditchoom/mqtt/KeepAlive$Companion {
+	public final fun getOff-Z3OZQAo ()I
+	public final fun seconds-Wwh8rU0 (I)I
+	public final fun unchecked-Wwh8rU0 (I)I
 }
 
-public class com/ditchoom/mqtt/core/LeaseTable {
-	public static final field Companion Lcom/ditchoom/mqtt/core/LeaseTable$Companion;
+public class com/ditchoom/mqtt/LeaseTable {
+	public static final field Companion Lcom/ditchoom/mqtt/LeaseTable$Companion;
 	public static final field INDEX_BITS I
 	public static final field OVER J
 	public fun <init> ()V
@@ -339,13 +339,13 @@ public class com/ditchoom/mqtt/core/LeaseTable {
 	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;II)J
 	public final fun openCount ()I
 	public final fun read (JLkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public final fun slot (J)Lcom/ditchoom/mqtt/core/LeaseTable$Slot;
+	public final fun slot (J)Lcom/ditchoom/mqtt/LeaseTable$Slot;
 }
 
-public final class com/ditchoom/mqtt/core/LeaseTable$Companion {
+public final class com/ditchoom/mqtt/LeaseTable$Companion {
 }
 
-public final class com/ditchoom/mqtt/core/LeaseTable$Slot {
+public final class com/ditchoom/mqtt/LeaseTable$Slot {
 	public fun <init> (I)V
 	public final fun getAt ()I
 	public final fun getBelow ()I
@@ -360,18 +360,18 @@ public final class com/ditchoom/mqtt/core/LeaseTable$Slot {
 	public final fun setLength (I)V
 }
 
-public final class com/ditchoom/mqtt/core/LentTopicAfterScope : java/lang/IllegalStateException {
+public final class com/ditchoom/mqtt/LentTopicAfterScope : java/lang/IllegalStateException {
 	public fun <init> ()V
 	public fun getMessage ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/LentTopicName {
-	public static final field Companion Lcom/ditchoom/mqtt/core/LentTopicName$Companion;
-	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/core/LentTopicName;
+public final class com/ditchoom/mqtt/LentTopicName {
+	public static final field Companion Lcom/ditchoom/mqtt/LentTopicName$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/LentTopicName;
 	public static fun constructor-impl (J)J
-	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/core/EncodedTopic;)Z
-	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/core/TopicName;)Z
-	public static final fun equalAll-impl (J[Lcom/ditchoom/mqtt/core/EncodedTopic;[I)I
+	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/EncodedTopic;)Z
+	public static final fun contentEquals-impl (JLcom/ditchoom/mqtt/TopicName;)Z
+	public static final fun equalAll-impl (J[Lcom/ditchoom/mqtt/EncodedTopic;[I)I
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
@@ -379,72 +379,72 @@ public final class com/ditchoom/mqtt/core/LentTopicName {
 	public static final fun hash-impl (J)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
-	public static final fun matchAll-impl (J[Lcom/ditchoom/mqtt/core/EncodedTopic;[I)I
-	public static final fun matches-impl (JLcom/ditchoom/mqtt/core/EncodedTopic;)Z
-	public static final fun owned-impl (J)Lcom/ditchoom/mqtt/core/TopicName;
-	public static final fun startsWith-impl (JLcom/ditchoom/mqtt/core/Topic;)Z
+	public static final fun matchAll-impl (J[Lcom/ditchoom/mqtt/EncodedTopic;[I)I
+	public static final fun matches-impl (JLcom/ditchoom/mqtt/EncodedTopic;)Z
+	public static final fun owned-impl (J)Lcom/ditchoom/mqtt/TopicName;
+	public static final fun startsWith-impl (JLcom/ditchoom/mqtt/Topic;)Z
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (J)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()J
 }
 
-public final class com/ditchoom/mqtt/core/LentTopicName$Companion {
-	public final fun close-VeSG1Io (J)V
-	public final fun end-VeSG1Io (J)V
-	public final fun getOver-VO5dRhk ()J
-	public final fun lend-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
-	public final fun open-HshPBK0 (Lcom/ditchoom/buffer/ReadBuffer;II)J
-	public final fun over-mtAmBoI (Lcom/ditchoom/mqtt/core/EncodedTopic;)J
+public final class com/ditchoom/mqtt/LentTopicName$Companion {
+	public final fun close-5F4IGds (J)V
+	public final fun end-5F4IGds (J)V
+	public final fun getOver-Ey0eqtU ()J
+	public final fun lend-nLeCOlE (Lcom/ditchoom/buffer/ReadBuffer;II)J
+	public final fun open-nLeCOlE (Lcom/ditchoom/buffer/ReadBuffer;II)J
+	public final fun over-KPZAmgs (Lcom/ditchoom/mqtt/EncodedTopic;)J
 }
 
-public final class com/ditchoom/mqtt/core/LentTopics : com/ditchoom/mqtt/core/LeaseTable {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/LentTopics;
+public final class com/ditchoom/mqtt/LentTopics : com/ditchoom/mqtt/LeaseTable {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/LentTopics;
 }
 
-public abstract interface annotation class com/ditchoom/mqtt/core/MqttCodecInternals : java/lang/annotation/Annotation {
+public abstract interface annotation class com/ditchoom/mqtt/MqttCodecInternals : java/lang/annotation/Annotation {
 }
 
-public final class com/ditchoom/mqtt/core/MqttDecodeException : java/lang/RuntimeException {
-	public fun <init> (Lcom/ditchoom/mqtt/core/DecodeFailure;)V
-	public final fun getFailure ()Lcom/ditchoom/mqtt/core/DecodeFailure;
+public final class com/ditchoom/mqtt/MqttDecodeException : java/lang/RuntimeException {
+	public fun <init> (Lcom/ditchoom/mqtt/DecodeFailure;)V
+	public final fun getFailure ()Lcom/ditchoom/mqtt/DecodeFailure;
 	public fun getMessage ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/MqttEncodeException : java/lang/IllegalArgumentException {
-	public fun <init> (Lcom/ditchoom/mqtt/core/EncodeRefusal;)V
+public final class com/ditchoom/mqtt/MqttEncodeException : java/lang/IllegalArgumentException {
+	public fun <init> (Lcom/ditchoom/mqtt/EncodeRefusal;)V
 	public fun getMessage ()Ljava/lang/String;
-	public final fun getRefusal ()Lcom/ditchoom/mqtt/core/EncodeRefusal;
+	public final fun getRefusal ()Lcom/ditchoom/mqtt/EncodeRefusal;
 }
 
-public final class com/ditchoom/mqtt/core/MqttFrames {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/MqttFrames;
+public final class com/ditchoom/mqtt/MqttFrames {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/MqttFrames;
 	public static final field MAX_REMAINING_LENGTH I
 	public static final field MIN_PACKET_BYTES I
-	public final fun peek-n3BDk0M (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/ProtocolVersion;I)J
-	public final fun peekHeader-n3BDk0M (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/ProtocolVersion;I)J
+	public final fun peek-AUqwwrw (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/ProtocolVersion;I)J
+	public final fun peekHeader-AUqwwrw (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/ProtocolVersion;I)J
 	public final fun requireRoom (Lcom/ditchoom/buffer/WriteBuffer;I)V
-	public final fun totalBytes (Lcom/ditchoom/mqtt/core/PacketType;J)I
-	public final fun truncation (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/ProtocolVersion;)Lcom/ditchoom/mqtt/core/Truncation;
+	public final fun totalBytes (Lcom/ditchoom/mqtt/PacketType;J)I
+	public final fun truncation (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/ProtocolVersion;)Lcom/ditchoom/mqtt/Truncation;
 	public final fun writeHeader (Lcom/ditchoom/buffer/WriteBuffer;II)V
 }
 
-public final class com/ditchoom/mqtt/core/MqttText {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/MqttText;
+public final class com/ditchoom/mqtt/MqttText {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/MqttText;
 	public static final field MAX_BYTES I
-	public final fun binarySize (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/WireField;)I
+	public final fun binarySize (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/WireField;)I
 	public final fun copy (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/ReadBuffer;II)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/String;
-	public final fun size (Ljava/lang/String;Lcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)I
-	public final fun validate (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/mqtt/core/WireField;Lcom/ditchoom/mqtt/core/TextKind;)V
-	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/core/Topic;)V
+	public final fun size (Ljava/lang/String;Lcom/ditchoom/mqtt/WireField;Lcom/ditchoom/mqtt/TextKind;)I
+	public final fun validate (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/mqtt/WireField;Lcom/ditchoom/mqtt/TextKind;)V
+	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/Topic;)V
 	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/String;I)V
 	public final fun writeBinary (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun writeBytes (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/buffer/ReadBuffer;)V
 }
 
-public final class com/ditchoom/mqtt/core/PacketId {
-	public static final field Companion Lcom/ditchoom/mqtt/core/PacketId$Companion;
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/core/PacketId;
+public final class com/ditchoom/mqtt/PacketId {
+	public static final field Companion Lcom/ditchoom/mqtt/PacketId$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/PacketId;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
@@ -456,126 +456,126 @@ public final class com/ditchoom/mqtt/core/PacketId {
 	public final synthetic fun unbox-impl ()I
 }
 
-public final class com/ditchoom/mqtt/core/PacketId$Companion {
-	public final fun of-m8FFvxI (I)I
-	public final fun unchecked-m8FFvxI (I)I
+public final class com/ditchoom/mqtt/PacketId$Companion {
+	public final fun of-D5WqcKc (I)I
+	public final fun unchecked-D5WqcKc (I)I
 }
 
-public final class com/ditchoom/mqtt/core/PacketIdOutOfRange : java/lang/IllegalArgumentException {
+public final class com/ditchoom/mqtt/PacketIdOutOfRange : java/lang/IllegalArgumentException {
 	public fun <init> (I)V
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getValue ()I
 }
 
-public final class com/ditchoom/mqtt/core/PacketType : java/lang/Enum {
-	public static final field Auth Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field Companion Lcom/ditchoom/mqtt/core/PacketType$Companion;
-	public static final field ConnAck Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field Connect Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field Disconnect Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field PingReq Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field PingResp Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field PubAck Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field PubComp Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field PubRec Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field PubRel Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field Publish Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field SubAck Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field Subscribe Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field UnsubAck Lcom/ditchoom/mqtt/core/PacketType;
-	public static final field Unsubscribe Lcom/ditchoom/mqtt/core/PacketType;
+public final class com/ditchoom/mqtt/PacketType : java/lang/Enum {
+	public static final field Auth Lcom/ditchoom/mqtt/PacketType;
+	public static final field Companion Lcom/ditchoom/mqtt/PacketType$Companion;
+	public static final field ConnAck Lcom/ditchoom/mqtt/PacketType;
+	public static final field Connect Lcom/ditchoom/mqtt/PacketType;
+	public static final field Disconnect Lcom/ditchoom/mqtt/PacketType;
+	public static final field PingReq Lcom/ditchoom/mqtt/PacketType;
+	public static final field PingResp Lcom/ditchoom/mqtt/PacketType;
+	public static final field PubAck Lcom/ditchoom/mqtt/PacketType;
+	public static final field PubComp Lcom/ditchoom/mqtt/PacketType;
+	public static final field PubRec Lcom/ditchoom/mqtt/PacketType;
+	public static final field PubRel Lcom/ditchoom/mqtt/PacketType;
+	public static final field Publish Lcom/ditchoom/mqtt/PacketType;
+	public static final field SubAck Lcom/ditchoom/mqtt/PacketType;
+	public static final field Subscribe Lcom/ditchoom/mqtt/PacketType;
+	public static final field UnsubAck Lcom/ditchoom/mqtt/PacketType;
+	public static final field Unsubscribe Lcom/ditchoom/mqtt/PacketType;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getNibble ()I
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/PacketType;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/PacketType;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/PacketType;
+	public static fun values ()[Lcom/ditchoom/mqtt/PacketType;
 }
 
-public final class com/ditchoom/mqtt/core/PacketType$Companion {
-	public final fun ofNibble (I)Lcom/ditchoom/mqtt/core/PacketType;
+public final class com/ditchoom/mqtt/PacketType$Companion {
+	public final fun ofNibble (I)Lcom/ditchoom/mqtt/PacketType;
 }
 
-public final class com/ditchoom/mqtt/core/ProtocolVersion : java/lang/Enum {
-	public static final field V311 Lcom/ditchoom/mqtt/core/ProtocolVersion;
-	public static final field V5 Lcom/ditchoom/mqtt/core/ProtocolVersion;
+public final class com/ditchoom/mqtt/ProtocolVersion : java/lang/Enum {
+	public static final field V311 Lcom/ditchoom/mqtt/ProtocolVersion;
+	public static final field V5 Lcom/ditchoom/mqtt/ProtocolVersion;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getLevel ()I
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/ProtocolVersion;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/ProtocolVersion;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/ProtocolVersion;
+	public static fun values ()[Lcom/ditchoom/mqtt/ProtocolVersion;
 }
 
-public final class com/ditchoom/mqtt/core/QoS : java/lang/Enum {
-	public static final field AtLeastOnce Lcom/ditchoom/mqtt/core/QoS;
-	public static final field AtMostOnce Lcom/ditchoom/mqtt/core/QoS;
-	public static final field Companion Lcom/ditchoom/mqtt/core/QoS$Companion;
-	public static final field ExactlyOnce Lcom/ditchoom/mqtt/core/QoS;
+public final class com/ditchoom/mqtt/QoS : java/lang/Enum {
+	public static final field AtLeastOnce Lcom/ditchoom/mqtt/QoS;
+	public static final field AtMostOnce Lcom/ditchoom/mqtt/QoS;
+	public static final field Companion Lcom/ditchoom/mqtt/QoS$Companion;
+	public static final field ExactlyOnce Lcom/ditchoom/mqtt/QoS;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getLevel ()I
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/QoS;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/QoS;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/QoS;
+	public static fun values ()[Lcom/ditchoom/mqtt/QoS;
 }
 
-public final class com/ditchoom/mqtt/core/QoS$Companion {
-	public final fun ofLevel (I)Lcom/ditchoom/mqtt/core/QoS;
+public final class com/ditchoom/mqtt/QoS$Companion {
+	public final fun ofLevel (I)Lcom/ditchoom/mqtt/QoS;
 }
 
-public final class com/ditchoom/mqtt/core/Retain : java/lang/Enum {
-	public static final field NotRetained Lcom/ditchoom/mqtt/core/Retain;
-	public static final field Retained Lcom/ditchoom/mqtt/core/Retain;
+public final class com/ditchoom/mqtt/Retain : java/lang/Enum {
+	public static final field NotRetained Lcom/ditchoom/mqtt/Retain;
+	public static final field Retained Lcom/ditchoom/mqtt/Retain;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/Retain;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/Retain;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/Retain;
+	public static fun values ()[Lcom/ditchoom/mqtt/Retain;
 }
 
-public final class com/ditchoom/mqtt/core/SessionPresent : java/lang/Enum {
-	public static final field Absent Lcom/ditchoom/mqtt/core/SessionPresent;
-	public static final field Present Lcom/ditchoom/mqtt/core/SessionPresent;
+public final class com/ditchoom/mqtt/SessionPresent : java/lang/Enum {
+	public static final field Absent Lcom/ditchoom/mqtt/SessionPresent;
+	public static final field Present Lcom/ditchoom/mqtt/SessionPresent;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/SessionPresent;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/SessionPresent;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/SessionPresent;
+	public static fun values ()[Lcom/ditchoom/mqtt/SessionPresent;
 }
 
-public final class com/ditchoom/mqtt/core/SessionStart : java/lang/Enum {
-	public static final field Clean Lcom/ditchoom/mqtt/core/SessionStart;
-	public static final field Resume Lcom/ditchoom/mqtt/core/SessionStart;
+public final class com/ditchoom/mqtt/SessionStart : java/lang/Enum {
+	public static final field Clean Lcom/ditchoom/mqtt/SessionStart;
+	public static final field Resume Lcom/ditchoom/mqtt/SessionStart;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/SessionStart;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/SessionStart;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/SessionStart;
+	public static fun values ()[Lcom/ditchoom/mqtt/SessionStart;
 }
 
-public final class com/ditchoom/mqtt/core/TextKind : java/lang/Enum {
-	public static final field Plain Lcom/ditchoom/mqtt/core/TextKind;
-	public static final field TopicFilter Lcom/ditchoom/mqtt/core/TextKind;
-	public static final field TopicName Lcom/ditchoom/mqtt/core/TextKind;
+public final class com/ditchoom/mqtt/TextKind : java/lang/Enum {
+	public static final field Plain Lcom/ditchoom/mqtt/TextKind;
+	public static final field TopicFilter Lcom/ditchoom/mqtt/TextKind;
+	public static final field TopicName Lcom/ditchoom/mqtt/TextKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TextKind;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/TextKind;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/TextKind;
+	public static fun values ()[Lcom/ditchoom/mqtt/TextKind;
 }
 
-public final class com/ditchoom/mqtt/core/TextProblem : java/lang/Enum {
-	public static final field Empty Lcom/ditchoom/mqtt/core/TextProblem;
-	public static final field IllFormed Lcom/ditchoom/mqtt/core/TextProblem;
-	public static final field MisplacedWildcard Lcom/ditchoom/mqtt/core/TextProblem;
-	public static final field NullCharacter Lcom/ditchoom/mqtt/core/TextProblem;
-	public static final field TooLong Lcom/ditchoom/mqtt/core/TextProblem;
-	public static final field WildcardInTopicName Lcom/ditchoom/mqtt/core/TextProblem;
+public final class com/ditchoom/mqtt/TextProblem : java/lang/Enum {
+	public static final field Empty Lcom/ditchoom/mqtt/TextProblem;
+	public static final field IllFormed Lcom/ditchoom/mqtt/TextProblem;
+	public static final field MisplacedWildcard Lcom/ditchoom/mqtt/TextProblem;
+	public static final field NullCharacter Lcom/ditchoom/mqtt/TextProblem;
+	public static final field TooLong Lcom/ditchoom/mqtt/TextProblem;
+	public static final field WildcardInTopicName Lcom/ditchoom/mqtt/TextProblem;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TextProblem;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/TextProblem;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/TextProblem;
+	public static fun values ()[Lcom/ditchoom/mqtt/TextProblem;
 }
 
-public final class com/ditchoom/mqtt/core/TooManyLentTopics : java/lang/IllegalStateException {
+public final class com/ditchoom/mqtt/TooManyLentTopics : java/lang/IllegalStateException {
 }
 
-public abstract interface class com/ditchoom/mqtt/core/Topic {
+public abstract interface class com/ditchoom/mqtt/Topic {
 	public abstract fun getUtf8Length ()I
-	public abstract fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
+	public abstract fun startsWith (Lcom/ditchoom/mqtt/Topic;)Z
 	public abstract fun toCharSequence ()Ljava/lang/CharSequence;
 	public abstract fun toString ()Ljava/lang/String;
 	public abstract fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 
-public final class com/ditchoom/mqtt/core/TopicBytes {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/TopicBytes;
+public final class com/ditchoom/mqtt/TopicBytes {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/TopicBytes;
 	public static final field MAX_BYTES I
 	public final fun ascii (J)Z
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;IIZ)Ljava/lang/String;
@@ -585,7 +585,7 @@ public final class com/ditchoom/mqtt/core/TopicBytes {
 	public final fun isValid (J)Z
 	public final fun matches (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
 	public final fun matchesText (Ljava/lang/String;Ljava/lang/String;)Z
-	public final fun problem (J)Lcom/ditchoom/mqtt/core/TopicProblem;
+	public final fun problem (J)Lcom/ditchoom/mqtt/TopicProblem;
 	public final fun scan (Lcom/ditchoom/buffer/ReadBuffer;IIZ)J
 	public final fun scanText (Ljava/lang/String;Z)J
 	public final fun startsWith (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/ReadBuffer;II)Z
@@ -593,138 +593,138 @@ public final class com/ditchoom/mqtt/core/TopicBytes {
 	public final fun utf8SizeOf (Ljava/lang/String;)I
 }
 
-public final class com/ditchoom/mqtt/core/TopicFilter : com/ditchoom/mqtt/core/Topic {
-	public static final field Companion Lcom/ditchoom/mqtt/core/TopicFilter$Companion;
+public final class com/ditchoom/mqtt/TopicFilter : com/ditchoom/mqtt/Topic {
+	public static final field Companion Lcom/ditchoom/mqtt/TopicFilter$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getUtf8Length ()I
 	public fun hashCode ()I
 	public final fun isShared ()Z
-	public final fun matches (Lcom/ditchoom/mqtt/core/TopicName;)Z
-	public fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
+	public final fun matches (Lcom/ditchoom/mqtt/TopicName;)Z
+	public fun startsWith (Lcom/ditchoom/mqtt/Topic;)Z
 	public fun toCharSequence ()Ljava/lang/CharSequence;
 	public fun toString ()Ljava/lang/String;
-	public final fun withoutShare ()Lcom/ditchoom/mqtt/core/TopicFilter;
+	public final fun withoutShare ()Lcom/ditchoom/mqtt/TopicFilter;
 	public fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 
-public final class com/ditchoom/mqtt/core/TopicFilter$Companion {
-	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TopicFilter;
+public final class com/ditchoom/mqtt/TopicFilter$Companion {
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/TopicFilter;
 	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
 	public final fun parse-lPfEYJk (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/mqtt/core/TopicName : com/ditchoom/mqtt/core/Topic {
-	public static final field Companion Lcom/ditchoom/mqtt/core/TopicName$Companion;
+public final class com/ditchoom/mqtt/TopicName : com/ditchoom/mqtt/Topic {
+	public static final field Companion Lcom/ditchoom/mqtt/TopicName$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getUtf8Length ()I
 	public fun hashCode ()I
-	public fun startsWith (Lcom/ditchoom/mqtt/core/Topic;)Z
+	public fun startsWith (Lcom/ditchoom/mqtt/Topic;)Z
 	public fun toCharSequence ()Ljava/lang/CharSequence;
 	public fun toString ()Ljava/lang/String;
 	public fun writeUtf8To (Lcom/ditchoom/buffer/WriteBuffer;)V
 }
 
-public final class com/ditchoom/mqtt/core/TopicName$Companion {
+public final class com/ditchoom/mqtt/TopicName$Companion {
 	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;IILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TopicName;
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/TopicName;
 	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
 	public final fun parse-lPfEYJk (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/mqtt/core/TopicProblem : java/lang/Enum {
-	public static final field Empty Lcom/ditchoom/mqtt/core/TopicProblem;
-	public static final field IllFormedUtf8 Lcom/ditchoom/mqtt/core/TopicProblem;
-	public static final field MisplacedWildcard Lcom/ditchoom/mqtt/core/TopicProblem;
-	public static final field NullCharacter Lcom/ditchoom/mqtt/core/TopicProblem;
-	public static final field TooLong Lcom/ditchoom/mqtt/core/TopicProblem;
-	public static final field WildcardInName Lcom/ditchoom/mqtt/core/TopicProblem;
+public final class com/ditchoom/mqtt/TopicProblem : java/lang/Enum {
+	public static final field Empty Lcom/ditchoom/mqtt/TopicProblem;
+	public static final field IllFormedUtf8 Lcom/ditchoom/mqtt/TopicProblem;
+	public static final field MisplacedWildcard Lcom/ditchoom/mqtt/TopicProblem;
+	public static final field NullCharacter Lcom/ditchoom/mqtt/TopicProblem;
+	public static final field TooLong Lcom/ditchoom/mqtt/TopicProblem;
+	public static final field WildcardInName Lcom/ditchoom/mqtt/TopicProblem;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/TopicProblem;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/TopicProblem;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/TopicProblem;
+	public static fun values ()[Lcom/ditchoom/mqtt/TopicProblem;
 }
 
-public abstract interface class com/ditchoom/mqtt/core/Truncation {
+public abstract interface class com/ditchoom/mqtt/Truncation {
 	public abstract fun getReceivedBytes ()I
 }
 
-public final class com/ditchoom/mqtt/core/Truncation$InFixedHeader : com/ditchoom/mqtt/core/Truncation {
+public final class com/ditchoom/mqtt/Truncation$InFixedHeader : com/ditchoom/mqtt/Truncation {
 	public fun <init> (I)V
 	public fun getReceivedBytes ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/Truncation$InPacket : com/ditchoom/mqtt/core/Truncation {
-	public fun <init> (Lcom/ditchoom/mqtt/core/PacketType;II)V
+public final class com/ditchoom/mqtt/Truncation$InPacket : com/ditchoom/mqtt/Truncation {
+	public fun <init> (Lcom/ditchoom/mqtt/PacketType;II)V
 	public final fun getExpectedBytes ()I
 	public fun getReceivedBytes ()I
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/core/ValueOutOfRange : java/lang/IllegalArgumentException {
-	public fun <init> (Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;J)V
-	public final fun getField ()Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
+public final class com/ditchoom/mqtt/ValueOutOfRange : java/lang/IllegalArgumentException {
+	public fun <init> (Lcom/ditchoom/mqtt/ValueOutOfRange$Field;J)V
+	public final fun getField ()Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getValue ()J
 }
 
-public final class com/ditchoom/mqtt/core/ValueOutOfRange$Field : java/lang/Enum {
-	public static final field Interval Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
-	public static final field KeepAlive Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
-	public static final field MaximumPacketSize Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
-	public static final field ReceiveMaximum Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
-	public static final field SubscriptionIdentifier Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
-	public static final field TopicAlias Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
-	public static final field TopicAliasMaximum Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
+public final class com/ditchoom/mqtt/ValueOutOfRange$Field : java/lang/Enum {
+	public static final field Interval Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
+	public static final field KeepAlive Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
+	public static final field MaximumPacketSize Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
+	public static final field ReceiveMaximum Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
+	public static final field SubscriptionIdentifier Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
+	public static final field TopicAlias Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
+	public static final field TopicAliasMaximum Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/ValueOutOfRange$Field;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
+	public static fun values ()[Lcom/ditchoom/mqtt/ValueOutOfRange$Field;
 }
 
-public final class com/ditchoom/mqtt/core/VariableByteInteger {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/core/VariableByteInteger;
+public final class com/ditchoom/mqtt/VariableByteInteger {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/VariableByteInteger;
 	public static final field MAX_VALUE I
 	public final fun lengthOf (J)I
-	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/mqtt/core/WireField;)J
+	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/mqtt/WireField;)J
 	public final fun size (I)I
 	public final fun valueOf (J)I
 	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;I)V
 }
 
-public final class com/ditchoom/mqtt/core/WireField : java/lang/Enum {
-	public static final field AssignedClientIdentifier Lcom/ditchoom/mqtt/core/WireField;
-	public static final field AuthenticationData Lcom/ditchoom/mqtt/core/WireField;
-	public static final field AuthenticationMethod Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ClientId Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ConnAckFlags Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ConnectFlags Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ContentType Lcom/ditchoom/mqtt/core/WireField;
-	public static final field CorrelationData Lcom/ditchoom/mqtt/core/WireField;
-	public static final field KeepAlive Lcom/ditchoom/mqtt/core/WireField;
-	public static final field PacketIdentifier Lcom/ditchoom/mqtt/core/WireField;
-	public static final field Password Lcom/ditchoom/mqtt/core/WireField;
-	public static final field PropertyIdentifier Lcom/ditchoom/mqtt/core/WireField;
-	public static final field PropertyLength Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ProtocolLevel Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ProtocolName Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ReasonCode Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ReasonString Lcom/ditchoom/mqtt/core/WireField;
-	public static final field RemainingLength Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ResponseInformation Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ResponseTopic Lcom/ditchoom/mqtt/core/WireField;
-	public static final field ServerReference Lcom/ditchoom/mqtt/core/WireField;
-	public static final field SubscriptionIdentifier Lcom/ditchoom/mqtt/core/WireField;
-	public static final field SubscriptionOptions Lcom/ditchoom/mqtt/core/WireField;
-	public static final field TopicFilter Lcom/ditchoom/mqtt/core/WireField;
-	public static final field TopicName Lcom/ditchoom/mqtt/core/WireField;
-	public static final field UserPropertyName Lcom/ditchoom/mqtt/core/WireField;
-	public static final field UserPropertyValue Lcom/ditchoom/mqtt/core/WireField;
-	public static final field Username Lcom/ditchoom/mqtt/core/WireField;
-	public static final field WillPayload Lcom/ditchoom/mqtt/core/WireField;
-	public static final field WillQoS Lcom/ditchoom/mqtt/core/WireField;
-	public static final field WillTopic Lcom/ditchoom/mqtt/core/WireField;
+public final class com/ditchoom/mqtt/WireField : java/lang/Enum {
+	public static final field AssignedClientIdentifier Lcom/ditchoom/mqtt/WireField;
+	public static final field AuthenticationData Lcom/ditchoom/mqtt/WireField;
+	public static final field AuthenticationMethod Lcom/ditchoom/mqtt/WireField;
+	public static final field ClientId Lcom/ditchoom/mqtt/WireField;
+	public static final field ConnAckFlags Lcom/ditchoom/mqtt/WireField;
+	public static final field ConnectFlags Lcom/ditchoom/mqtt/WireField;
+	public static final field ContentType Lcom/ditchoom/mqtt/WireField;
+	public static final field CorrelationData Lcom/ditchoom/mqtt/WireField;
+	public static final field KeepAlive Lcom/ditchoom/mqtt/WireField;
+	public static final field PacketIdentifier Lcom/ditchoom/mqtt/WireField;
+	public static final field Password Lcom/ditchoom/mqtt/WireField;
+	public static final field PropertyIdentifier Lcom/ditchoom/mqtt/WireField;
+	public static final field PropertyLength Lcom/ditchoom/mqtt/WireField;
+	public static final field ProtocolLevel Lcom/ditchoom/mqtt/WireField;
+	public static final field ProtocolName Lcom/ditchoom/mqtt/WireField;
+	public static final field ReasonCode Lcom/ditchoom/mqtt/WireField;
+	public static final field ReasonString Lcom/ditchoom/mqtt/WireField;
+	public static final field RemainingLength Lcom/ditchoom/mqtt/WireField;
+	public static final field ResponseInformation Lcom/ditchoom/mqtt/WireField;
+	public static final field ResponseTopic Lcom/ditchoom/mqtt/WireField;
+	public static final field ServerReference Lcom/ditchoom/mqtt/WireField;
+	public static final field SubscriptionIdentifier Lcom/ditchoom/mqtt/WireField;
+	public static final field SubscriptionOptions Lcom/ditchoom/mqtt/WireField;
+	public static final field TopicFilter Lcom/ditchoom/mqtt/WireField;
+	public static final field TopicName Lcom/ditchoom/mqtt/WireField;
+	public static final field UserPropertyName Lcom/ditchoom/mqtt/WireField;
+	public static final field UserPropertyValue Lcom/ditchoom/mqtt/WireField;
+	public static final field Username Lcom/ditchoom/mqtt/WireField;
+	public static final field WillPayload Lcom/ditchoom/mqtt/WireField;
+	public static final field WillQoS Lcom/ditchoom/mqtt/WireField;
+	public static final field WillTopic Lcom/ditchoom/mqtt/WireField;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/core/WireField;
-	public static fun values ()[Lcom/ditchoom/mqtt/core/WireField;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/WireField;
+	public static fun values ()[Lcom/ditchoom/mqtt/WireField;
 }
 

@@ -82,13 +82,13 @@ public final class com/ditchoom/mqtt/v311/Mqtt311Connect {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getClientId ()Ljava/lang/String;
 	public final fun getCredentials ()Lcom/ditchoom/mqtt/v311/Mqtt311Credentials;
-	public final fun getKeepAlive-hYn2MLg ()I
-	public final fun getSessionStart ()Lcom/ditchoom/mqtt/core/SessionStart;
+	public final fun getKeepAlive-Z3OZQAo ()I
+	public final fun getSessionStart ()Lcom/ditchoom/mqtt/SessionStart;
 	public final fun getWill ()Lcom/ditchoom/mqtt/v311/Mqtt311Will;
 	public fun toString ()Ljava/lang/String;
 	public final fun withCredentials (Lcom/ditchoom/mqtt/v311/Mqtt311Credentials;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
-	public final fun withKeepAlive-EGvPPys (I)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
-	public final fun withSessionStart (Lcom/ditchoom/mqtt/core/SessionStart;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
+	public final fun withKeepAlive-fAXGQ3k (I)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
+	public final fun withSessionStart (Lcom/ditchoom/mqtt/SessionStart;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
 	public final fun withWill (Lcom/ditchoom/mqtt/v311/Mqtt311Will;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
 }
 
@@ -117,9 +117,9 @@ public final class com/ditchoom/mqtt/v311/Mqtt311Credentials$UsernameAndPassword
 }
 
 public final class com/ditchoom/mqtt/v311/Mqtt311Subscription {
-	public fun <init> (Lcom/ditchoom/mqtt/core/TopicFilter;Lcom/ditchoom/mqtt/core/QoS;)V
-	public final fun getFilter ()Lcom/ditchoom/mqtt/core/TopicFilter;
-	public final fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
+	public fun <init> (Lcom/ditchoom/mqtt/TopicFilter;Lcom/ditchoom/mqtt/QoS;)V
+	public final fun getFilter ()Lcom/ditchoom/mqtt/TopicFilter;
+	public final fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -127,11 +127,11 @@ public abstract interface class com/ditchoom/mqtt/v311/Mqtt311Will {
 }
 
 public final class com/ditchoom/mqtt/v311/Mqtt311Will$Message : com/ditchoom/mqtt/v311/Mqtt311Will {
-	public fun <init> (Lcom/ditchoom/mqtt/core/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;)V
+	public fun <init> (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/Retain;)V
 	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
-	public final fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
-	public final fun getRetain ()Lcom/ditchoom/mqtt/core/Retain;
-	public final fun getTopic ()Lcom/ditchoom/mqtt/core/TopicName;
+	public final fun getQos ()Lcom/ditchoom/mqtt/QoS;
+	public final fun getRetain ()Lcom/ditchoom/mqtt/Retain;
+	public final fun getTopic ()Lcom/ditchoom/mqtt/TopicName;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -146,7 +146,7 @@ public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode {
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Companion {
-	public final fun granted (Lcom/ditchoom/mqtt/core/QoS;)Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;
+	public final fun granted (Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;
 	public final fun of (I)Lcom/ditchoom/mqtt/v311/SubAckReturnCode;
 }
 
@@ -156,24 +156,24 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Failure : com/ditchoo
 }
 
 public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode$Granted : com/ditchoom/mqtt/v311/SubAckReturnCode {
-	public abstract fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
+	public abstract fun getQos ()Lcom/ditchoom/mqtt/QoS;
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0;
-	public fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
+	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS1 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS1;
-	public fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
+	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS2 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS2;
-	public fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
+	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 }
 

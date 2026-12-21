@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
+
 /** The Will of a 3.1.1 CONNECT (§3.1.2.5): none, or a message the server publishes if we vanish. */
 sealed interface Mqtt311Will {
     object None : Mqtt311Will {

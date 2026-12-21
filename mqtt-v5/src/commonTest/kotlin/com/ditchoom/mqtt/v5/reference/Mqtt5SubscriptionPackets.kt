@@ -19,6 +19,7 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.WireField
+
 /** A 5.0 SUBSCRIBE (§3.8): an identifier, properties and at least one subscription. */
 class Mqtt5Subscribe private constructor(
     val packetId: PacketId,

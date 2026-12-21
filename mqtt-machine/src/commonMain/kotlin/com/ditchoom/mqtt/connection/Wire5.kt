@@ -5,8 +5,6 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
-import com.ditchoom.mqtt.client.ConnectRefused
-import com.ditchoom.mqtt.client.ConnectRefusedForNow
 import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -20,6 +18,8 @@ import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.WireField
+import com.ditchoom.mqtt.client.ConnectRefused
+import com.ditchoom.mqtt.client.ConnectRefusedForNow
 import com.ditchoom.mqtt.v5.Authentication
 import com.ditchoom.mqtt.v5.Availability
 import com.ditchoom.mqtt.v5.BinaryProperty

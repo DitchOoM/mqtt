@@ -18,6 +18,7 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.WireField
+
 /** A 3.1.1 SUBSCRIBE (§3.8): an identifier and at least one subscription. */
 class Mqtt311Subscribe(
     val packetId: PacketId,

@@ -7,7 +7,6 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketId
@@ -17,6 +16,7 @@ import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.onlyRun
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v311.Mqtt311Subscription

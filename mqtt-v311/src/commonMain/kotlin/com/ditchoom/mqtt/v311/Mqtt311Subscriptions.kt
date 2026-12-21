@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.v311
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
+
 /** One topic filter of a 3.1.1 SUBSCRIBE and the QoS it asks for. */
 class Mqtt311Subscription(
     val filter: TopicFilter,

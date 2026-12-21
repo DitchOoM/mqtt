@@ -1,11 +1,11 @@
 package com.ditchoom.mqtt.conformance
 
-import com.ditchoom.mqtt.client.LateDuplicateAck
-import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.client.LateDuplicateAck
+import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.Rig
 import com.ditchoom.mqtt.connection.V311

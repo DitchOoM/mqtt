@@ -34,7 +34,7 @@ public final class com/ditchoom/mqtt/wire/ConnAckProperties {
 	public final fun getAuthenticationData ()Lcom/ditchoom/mqtt/v5/BinaryProperty;
 	public final fun getAuthenticationMethod ()Lcom/ditchoom/mqtt/v5/TextProperty;
 	public final fun getMaximumPacketSize-boccoV0 ()J
-	public final fun getMaximumQoS ()Lcom/ditchoom/mqtt/core/QoS;
+	public final fun getMaximumQoS ()Lcom/ditchoom/mqtt/QoS;
 	public final fun getReasonString ()Lcom/ditchoom/mqtt/v5/TextProperty;
 	public final fun getReceiveMaximum-sDkKd7Y ()I
 	public final fun getResponseInformation ()Lcom/ditchoom/mqtt/v5/TextProperty;
@@ -52,7 +52,7 @@ public final class com/ditchoom/mqtt/wire/ConnAckProperties {
 	public final fun withAuthenticationData (Lcom/ditchoom/mqtt/v5/BinaryProperty;)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
 	public final fun withAuthenticationMethod (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
 	public final fun withMaximumPacketSize-6H9RKxI (J)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
-	public final fun withMaximumQoS (Lcom/ditchoom/mqtt/core/QoS;)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
+	public final fun withMaximumQoS (Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
 	public final fun withReasonString (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
 	public final fun withReceiveMaximum-vCczz6I (I)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
 	public final fun withResponseInformation (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/wire/ConnAckProperties;
@@ -81,9 +81,9 @@ public final class com/ditchoom/mqtt/wire/Connect311Flags {
 	public static final fun getHasUsername-impl (I)Z
 	public static final fun getHasWill-impl (I)Z
 	public final fun getRaw ()I
-	public static final fun getSessionStart-impl (I)Lcom/ditchoom/mqtt/core/SessionStart;
-	public static final fun getWillQoS-impl (I)Lcom/ditchoom/mqtt/core/QoS;
-	public static final fun getWillRetain-impl (I)Lcom/ditchoom/mqtt/core/Retain;
+	public static final fun getSessionStart-impl (I)Lcom/ditchoom/mqtt/SessionStart;
+	public static final fun getWillQoS-impl (I)Lcom/ditchoom/mqtt/QoS;
+	public static final fun getWillRetain-impl (I)Lcom/ditchoom/mqtt/Retain;
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;
@@ -92,7 +92,7 @@ public final class com/ditchoom/mqtt/wire/Connect311Flags {
 }
 
 public final class com/ditchoom/mqtt/wire/Connect311Flags$Companion {
-	public final fun of-_V90Hv8 (Lcom/ditchoom/mqtt/core/SessionStart;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)I
+	public final fun of-_V90Hv8 (Lcom/ditchoom/mqtt/SessionStart;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)I
 }
 
 public final class com/ditchoom/mqtt/wire/ConnectFlags {
@@ -105,9 +105,9 @@ public final class com/ditchoom/mqtt/wire/ConnectFlags {
 	public static final fun getHasUsername-impl (I)Z
 	public static final fun getHasWill-impl (I)Z
 	public final fun getRaw ()I
-	public static final fun getSessionStart-impl (I)Lcom/ditchoom/mqtt/core/SessionStart;
-	public static final fun getWillQoS-impl (I)Lcom/ditchoom/mqtt/core/QoS;
-	public static final fun getWillRetain-impl (I)Lcom/ditchoom/mqtt/core/Retain;
+	public static final fun getSessionStart-impl (I)Lcom/ditchoom/mqtt/SessionStart;
+	public static final fun getWillQoS-impl (I)Lcom/ditchoom/mqtt/QoS;
+	public static final fun getWillRetain-impl (I)Lcom/ditchoom/mqtt/Retain;
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;
@@ -116,7 +116,7 @@ public final class com/ditchoom/mqtt/wire/ConnectFlags {
 }
 
 public final class com/ditchoom/mqtt/wire/ConnectFlags$Companion {
-	public final fun of-9-vNcRg (Lcom/ditchoom/mqtt/core/SessionStart;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/Retain;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)I
+	public final fun of-9-vNcRg (Lcom/ditchoom/mqtt/SessionStart;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)I
 }
 
 public final class com/ditchoom/mqtt/wire/ConnectProperties {
@@ -168,7 +168,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311Ack {
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
-	public static final fun getPacketId-VScOgG0 (I)I
+	public static final fun getPacketId-Go5BCHs (I)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;
@@ -183,9 +183,9 @@ public final class com/ditchoom/mqtt/wire/Mqtt311AckKind : java/lang/Enum {
 	public static final field PubRel Lcom/ditchoom/mqtt/wire/Mqtt311AckKind;
 	public static final field UnsubAck Lcom/ditchoom/mqtt/wire/Mqtt311AckKind;
 	public final fun decode-G7qoQ9E (Lcom/ditchoom/buffer/ReadBuffer;J)I
-	public final fun encodeInto-369kCGk (Lcom/ditchoom/buffer/WriteBuffer;I)V
+	public final fun encodeInto-pFO37X0 (Lcom/ditchoom/buffer/WriteBuffer;I)V
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/wire/Mqtt311AckKind;
 	public static fun values ()[Lcom/ditchoom/mqtt/wire/Mqtt311AckKind;
 	public final fun wireSize ()I
@@ -193,10 +193,10 @@ public final class com/ditchoom/mqtt/wire/Mqtt311AckKind : java/lang/Enum {
 
 public final class com/ditchoom/mqtt/wire/Mqtt311ConnAck {
 	public static final field Companion Lcom/ditchoom/mqtt/wire/Mqtt311ConnAck$Companion;
-	public fun <init> (Lcom/ditchoom/mqtt/core/SessionPresent;Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)V
+	public fun <init> (Lcom/ditchoom/mqtt/SessionPresent;Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public final fun getReturnCode ()Lcom/ditchoom/mqtt/v311/ConnectReturnCode;
-	public final fun getSessionPresent ()Lcom/ditchoom/mqtt/core/SessionPresent;
+	public final fun getSessionPresent ()Lcom/ditchoom/mqtt/SessionPresent;
 	public fun toString ()Ljava/lang/String;
 	public final fun wireSize ()I
 }
@@ -207,7 +207,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311ConnAck$Companion {
 
 public final class com/ditchoom/mqtt/wire/Mqtt311Connect {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt311Connect;
-	public final fun encodeInto-tXxSYI8 (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/wire/ProtocolNameLength;Lcom/ditchoom/mqtt/wire/ProtocolName;Lcom/ditchoom/mqtt/wire/ProtocolLevel311;IILjava/lang/String;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)V
+	public final fun encodeInto-Geb6R2U (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/wire/ProtocolNameLength;Lcom/ditchoom/mqtt/wire/ProtocolName;Lcom/ditchoom/mqtt/wire/ProtocolLevel311;IILjava/lang/String;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)V
 	public final fun head-28w0B2M (Lcom/ditchoom/buffer/ReadBuffer;J)J
 	public final fun headBytes-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)I
 	public final fun wireSize-0fm3j14 (ILjava/lang/String;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)I
@@ -231,7 +231,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311ConnectHead {
 	public static final fun getWillTopicPresent-impl (J)Z
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
-	public static final fun keepAlive-55AjkzU (JLcom/ditchoom/buffer/ReadBuffer;)I
+	public static final fun keepAlive-Wwh8rU0 (JLcom/ditchoom/buffer/ReadBuffer;)I
 	public static final fun keepAliveRaw-impl (JLcom/ditchoom/buffer/ReadBuffer;)I
 	public static final fun password-impl (JLcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/v5/BinaryProperty;
 	public static final fun passwordLength-impl (JLcom/ditchoom/buffer/ReadBuffer;)I
@@ -276,7 +276,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311EmptyKind : java/lang/Enum {
 	public final fun decode-nftZwa8 (Lcom/ditchoom/buffer/ReadBuffer;J)I
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/wire/Mqtt311EmptyKind;
 	public static fun values ()[Lcom/ditchoom/mqtt/wire/Mqtt311EmptyKind;
 	public final fun wireSize ()I
@@ -286,21 +286,21 @@ public final class com/ditchoom/mqtt/wire/Mqtt311Frames {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt311Frames;
 	public static final field MAX_REMAINING_LENGTH I
 	public static final field MIN_FRAME_BYTES I
-	public final fun message (I)Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun message (I)Lcom/ditchoom/mqtt/PacketType;
 	public final fun peek-iKlqyko (Lcom/ditchoom/buffer/ReadBuffer;I)J
 	public final fun peekHeader-iKlqyko (Lcom/ditchoom/buffer/ReadBuffer;I)J
 	public final fun requireRoom (Lcom/ditchoom/buffer/WriteBuffer;I)V
-	public final fun totalBytes (Lcom/ditchoom/mqtt/core/PacketType;J)I
+	public final fun totalBytes (Lcom/ditchoom/mqtt/PacketType;J)I
 	public final fun writeHeader (Lcom/ditchoom/buffer/WriteBuffer;II)V
 }
 
 public final class com/ditchoom/mqtt/wire/Mqtt311Publish {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt311Publish;
-	public final fun encodeHeadInto-r367HHM (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Ljava/lang/String;I)V
-	public final fun encodeInto-r367HHM (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun encodeHeadInto-3wCkU-4 (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/Retain;Ljava/lang/String;I)V
+	public final fun encodeInto-3wCkU-4 (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/Retain;Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun head-qpTrkuk (Lcom/ditchoom/buffer/ReadBuffer;J)J
 	public final fun headBytes-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)I
-	public final fun wireSize-NXOhi3w (ILjava/lang/String;I)I
+	public final fun wireSize-JW9pEF8 (ILjava/lang/String;I)I
 }
 
 public final class com/ditchoom/mqtt/wire/Mqtt311PublishHead {
@@ -309,8 +309,8 @@ public final class com/ditchoom/mqtt/wire/Mqtt311PublishHead {
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
 	public static final fun fresh-impl (JLcom/ditchoom/buffer/ReadBuffer;)V
-	public static final fun getDelivery-hnxQCPY (J)I
-	public static final fun getRetain-impl (J)Lcom/ditchoom/mqtt/core/Retain;
+	public static final fun getDelivery-02LvWE8 (J)I
+	public static final fun getRetain-impl (J)Lcom/ditchoom/mqtt/Retain;
 	public static final fun getTopicLength-impl (J)I
 	public static final fun getTopicOffset-impl (J)I
 	public fun hashCode ()I
@@ -329,7 +329,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311SubAck {
 	public static final field Companion Lcom/ditchoom/mqtt/wire/Mqtt311SubAck$Companion;
 	public synthetic fun <init> (ILjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
-	public final fun getPacketId-VScOgG0 ()I
+	public final fun getPacketId-Go5BCHs ()I
 	public final fun getReturnCodes ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 	public final fun wireSize ()I
@@ -341,7 +341,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311SubAck$Companion {
 
 public final class com/ditchoom/mqtt/wire/Mqtt311Subscribe {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt311Subscribe;
-	public final fun encodeInto-MPbYyXc (Lcom/ditchoom/buffer/WriteBuffer;ILjava/util/List;)V
+	public final fun encodeInto-l5JKzEM (Lcom/ditchoom/buffer/WriteBuffer;ILjava/util/List;)V
 	public final fun head-ylmscfk (Lcom/ditchoom/buffer/ReadBuffer;J)J
 	public final fun headBytes-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)I
 	public final fun wireSize (Ljava/util/List;)I
@@ -354,7 +354,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311SubscribeHead {
 	public static final fun equals-impl0 (JJ)Z
 	public static final fun forEachMqtt311Subscription-impl (JLcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;)V
 	public static final fun fresh-impl (JLcom/ditchoom/buffer/ReadBuffer;)V
-	public static final fun getPacketId-VScOgG0 (J)I
+	public static final fun getPacketId-Go5BCHs (J)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
 	public static final fun subscriptions-impl (JLcom/ditchoom/buffer/ReadBuffer;)Ljava/util/List;
@@ -368,9 +368,9 @@ public final class com/ditchoom/mqtt/wire/Mqtt311SubscribeHead {
 
 public final class com/ditchoom/mqtt/wire/Mqtt311Subscription {
 	public static final field Companion Lcom/ditchoom/mqtt/wire/Mqtt311Subscription$Companion;
-	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/core/QoS;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFilter ()Ljava/lang/String;
-	public final fun getQos-wpu78kM ()Lcom/ditchoom/mqtt/core/QoS;
+	public final fun getQos-wpu78kM ()Lcom/ditchoom/mqtt/QoS;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -392,7 +392,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311SubscriptionHead {
 	public static final fun getOffset-impl (J)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
-	public static final fun qos-0triDTg (JLcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/core/QoS;
+	public static final fun qos-0triDTg (JLcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/QoS;
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (J)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()J
@@ -443,7 +443,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt311Unsubscribe {
 	public synthetic fun <init> (ILjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public final fun getFilters ()Ljava/util/List;
-	public final fun getPacketId-VScOgG0 ()I
+	public final fun getPacketId-Go5BCHs ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun wireSize ()I
 }
@@ -470,11 +470,11 @@ public final class com/ditchoom/mqtt/wire/Mqtt5Auth$Companion {
 
 public final class com/ditchoom/mqtt/wire/Mqtt5ConnAck {
 	public static final field Companion Lcom/ditchoom/mqtt/wire/Mqtt5ConnAck$Companion;
-	public fun <init> (Lcom/ditchoom/mqtt/core/SessionPresent;Lcom/ditchoom/mqtt/v5/ConnAckReason;Lcom/ditchoom/mqtt/wire/ConnAckProperties;)V
+	public fun <init> (Lcom/ditchoom/mqtt/SessionPresent;Lcom/ditchoom/mqtt/v5/ConnAckReason;Lcom/ditchoom/mqtt/wire/ConnAckProperties;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public final fun getProperties ()Lcom/ditchoom/mqtt/wire/ConnAckProperties;
 	public final fun getReason ()Lcom/ditchoom/mqtt/v5/ConnAckReason;
-	public final fun getSessionPresent ()Lcom/ditchoom/mqtt/core/SessionPresent;
+	public final fun getSessionPresent ()Lcom/ditchoom/mqtt/SessionPresent;
 	public fun toString ()Ljava/lang/String;
 	public final fun wireSize ()I
 }
@@ -485,7 +485,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5ConnAck$Companion {
 
 public final class com/ditchoom/mqtt/wire/Mqtt5Connect {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt5Connect;
-	public final fun encodeInto-sbxo3nE (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/wire/ProtocolNameLength;Lcom/ditchoom/mqtt/wire/ProtocolName;Lcom/ditchoom/mqtt/wire/ProtocolLevel;IILcom/ditchoom/mqtt/wire/ConnectProperties;Ljava/lang/String;Lcom/ditchoom/mqtt/wire/WillProperties;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)V
+	public final fun encodeInto-J3K-FCg (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/mqtt/wire/ProtocolNameLength;Lcom/ditchoom/mqtt/wire/ProtocolName;Lcom/ditchoom/mqtt/wire/ProtocolLevel;IILcom/ditchoom/mqtt/wire/ConnectProperties;Ljava/lang/String;Lcom/ditchoom/mqtt/wire/WillProperties;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)V
 	public final fun head-Y54KdII (Lcom/ditchoom/buffer/ReadBuffer;J)J
 	public final fun headBytes-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)I
 	public final fun wireSize-9xg8tq8 (ILcom/ditchoom/mqtt/wire/ConnectProperties;Ljava/lang/String;Lcom/ditchoom/mqtt/wire/WillProperties;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;Lcom/ditchoom/mqtt/v5/TextProperty;Lcom/ditchoom/mqtt/v5/BinaryProperty;)I
@@ -509,7 +509,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5ConnectHead {
 	public static final fun getWillTopicPresent-impl (J)Z
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
-	public static final fun keepAlive-55AjkzU (JLcom/ditchoom/buffer/ReadBuffer;)I
+	public static final fun keepAlive-Wwh8rU0 (JLcom/ditchoom/buffer/ReadBuffer;)I
 	public static final fun keepAliveRaw-impl (JLcom/ditchoom/buffer/ReadBuffer;)I
 	public static final fun password-impl (JLcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/v5/BinaryProperty;
 	public static final fun passwordLength-impl (JLcom/ditchoom/buffer/ReadBuffer;)I
@@ -557,11 +557,11 @@ public final class com/ditchoom/mqtt/wire/Mqtt5Frames {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt5Frames;
 	public static final field MAX_REMAINING_LENGTH I
 	public static final field MIN_FRAME_BYTES I
-	public final fun message (I)Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun message (I)Lcom/ditchoom/mqtt/PacketType;
 	public final fun peek-iKlqyko (Lcom/ditchoom/buffer/ReadBuffer;I)J
 	public final fun peekHeader-iKlqyko (Lcom/ditchoom/buffer/ReadBuffer;I)J
 	public final fun requireRoom (Lcom/ditchoom/buffer/WriteBuffer;I)V
-	public final fun totalBytes (Lcom/ditchoom/mqtt/core/PacketType;J)I
+	public final fun totalBytes (Lcom/ditchoom/mqtt/PacketType;J)I
 	public final fun writeHeader (Lcom/ditchoom/buffer/WriteBuffer;II)V
 }
 
@@ -583,7 +583,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5PingKind : java/lang/Enum {
 	public final fun decode-BDUfgQ0 (Lcom/ditchoom/buffer/ReadBuffer;J)I
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/wire/Mqtt5PingKind;
 	public static fun values ()[Lcom/ditchoom/mqtt/wire/Mqtt5PingKind;
 	public final fun wireSize ()I
@@ -593,9 +593,9 @@ public final class com/ditchoom/mqtt/wire/Mqtt5PubAckKind : java/lang/Enum {
 	public static final field PubAck Lcom/ditchoom/mqtt/wire/Mqtt5PubAckKind;
 	public static final field PubRec Lcom/ditchoom/mqtt/wire/Mqtt5PubAckKind;
 	public final fun decode-I9wC78k (Lcom/ditchoom/buffer/ReadBuffer;J)I
-	public final fun encodeInto-KNTcQx4 (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/v5/PubAckReason;Lcom/ditchoom/mqtt/wire/AckProperties;)V
+	public final fun encodeInto-sYtO-4I (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/v5/PubAckReason;Lcom/ditchoom/mqtt/wire/AckProperties;)V
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public final fun properties-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)Lcom/ditchoom/mqtt/wire/AckProperties;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/wire/Mqtt5PubAckKind;
 	public static fun values ()[Lcom/ditchoom/mqtt/wire/Mqtt5PubAckKind;
@@ -606,9 +606,9 @@ public final class com/ditchoom/mqtt/wire/Mqtt5PubRelKind : java/lang/Enum {
 	public static final field PubComp Lcom/ditchoom/mqtt/wire/Mqtt5PubRelKind;
 	public static final field PubRel Lcom/ditchoom/mqtt/wire/Mqtt5PubRelKind;
 	public final fun decode-K_Fcupw (Lcom/ditchoom/buffer/ReadBuffer;J)I
-	public final fun encodeInto-KNTcQx4 (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/v5/PubRelReason;Lcom/ditchoom/mqtt/wire/AckProperties;)V
+	public final fun encodeInto-sYtO-4I (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/v5/PubRelReason;Lcom/ditchoom/mqtt/wire/AckProperties;)V
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getType ()Lcom/ditchoom/mqtt/core/PacketType;
+	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
 	public final fun properties-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)Lcom/ditchoom/mqtt/wire/AckProperties;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/wire/Mqtt5PubRelKind;
 	public static fun values ()[Lcom/ditchoom/mqtt/wire/Mqtt5PubRelKind;
@@ -617,11 +617,11 @@ public final class com/ditchoom/mqtt/wire/Mqtt5PubRelKind : java/lang/Enum {
 
 public final class com/ditchoom/mqtt/wire/Mqtt5Publish {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt5Publish;
-	public final fun encodeHeadInto-Uv1NPlU (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Ljava/lang/String;Lcom/ditchoom/mqtt/wire/PublishProperties;I)V
-	public final fun encodeInto-Uv1NPlU (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/core/Retain;Ljava/lang/String;Lcom/ditchoom/mqtt/wire/PublishProperties;Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun encodeHeadInto-8w1_zfs (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/Retain;Ljava/lang/String;Lcom/ditchoom/mqtt/wire/PublishProperties;I)V
+	public final fun encodeInto-8w1_zfs (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/Retain;Ljava/lang/String;Lcom/ditchoom/mqtt/wire/PublishProperties;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun head-cryvvEQ (Lcom/ditchoom/buffer/ReadBuffer;J)J
 	public final fun headBytes-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)I
-	public final fun wireSize-sYYSftE (ILjava/lang/String;Lcom/ditchoom/mqtt/wire/PublishProperties;I)I
+	public final fun wireSize-sxVBmVE (ILjava/lang/String;Lcom/ditchoom/mqtt/wire/PublishProperties;I)I
 }
 
 public final class com/ditchoom/mqtt/wire/Mqtt5PublishAck {
@@ -629,7 +629,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5PublishAck {
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
-	public static final fun getPacketId-VScOgG0 (I)I
+	public static final fun getPacketId-Go5BCHs (I)I
 	public static final fun getReason-impl (I)Lcom/ditchoom/mqtt/v5/PubAckReason;
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
@@ -644,8 +644,8 @@ public final class com/ditchoom/mqtt/wire/Mqtt5PublishHead {
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
 	public static final fun fresh-impl (JLcom/ditchoom/buffer/ReadBuffer;)V
-	public static final fun getDelivery-hnxQCPY (J)I
-	public static final fun getRetain-impl (J)Lcom/ditchoom/mqtt/core/Retain;
+	public static final fun getDelivery-02LvWE8 (J)I
+	public static final fun getRetain-impl (J)Lcom/ditchoom/mqtt/Retain;
 	public static final fun getTopicLength-impl (J)I
 	public static final fun getTopicOffset-impl (J)I
 	public fun hashCode ()I
@@ -667,7 +667,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5PublishRelease {
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
 	public static final fun equals-impl0 (II)Z
-	public static final fun getPacketId-VScOgG0 (I)I
+	public static final fun getPacketId-Go5BCHs (I)I
 	public static final fun getReason-impl (I)Lcom/ditchoom/mqtt/v5/PubRelReason;
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
@@ -680,7 +680,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5SubAck {
 	public static final field Companion Lcom/ditchoom/mqtt/wire/Mqtt5SubAck$Companion;
 	public synthetic fun <init> (ILcom/ditchoom/mqtt/wire/AckProperties;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
-	public final fun getPacketId-VScOgG0 ()I
+	public final fun getPacketId-Go5BCHs ()I
 	public final fun getProperties ()Lcom/ditchoom/mqtt/wire/AckProperties;
 	public final fun getReasons ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
@@ -693,7 +693,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5SubAck$Companion {
 
 public final class com/ditchoom/mqtt/wire/Mqtt5Subscribe {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/wire/Mqtt5Subscribe;
-	public final fun encodeInto-KNTcQx4 (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/wire/SubscribeProperties;Ljava/util/List;)V
+	public final fun encodeInto-sYtO-4I (Lcom/ditchoom/buffer/WriteBuffer;ILcom/ditchoom/mqtt/wire/SubscribeProperties;Ljava/util/List;)V
 	public final fun head-lZPd2FA (Lcom/ditchoom/buffer/ReadBuffer;J)J
 	public final fun headBytes-1bD5EGE (Lcom/ditchoom/buffer/ReadBuffer;J)I
 	public final fun wireSize (Lcom/ditchoom/mqtt/wire/SubscribeProperties;Ljava/util/List;)I
@@ -706,7 +706,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5SubscribeHead {
 	public static final fun equals-impl0 (JJ)Z
 	public static final fun forEachMqtt5Subscription-impl (JLcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;)V
 	public static final fun fresh-impl (JLcom/ditchoom/buffer/ReadBuffer;)V
-	public static final fun getPacketId-VScOgG0 (J)I
+	public static final fun getPacketId-Go5BCHs (J)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
 	public static final fun properties-impl (JLcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/mqtt/wire/SubscribeProperties;
@@ -795,7 +795,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5UnsubAck {
 	public static final field Companion Lcom/ditchoom/mqtt/wire/Mqtt5UnsubAck$Companion;
 	public synthetic fun <init> (ILcom/ditchoom/mqtt/wire/AckProperties;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
-	public final fun getPacketId-VScOgG0 ()I
+	public final fun getPacketId-Go5BCHs ()I
 	public final fun getProperties ()Lcom/ditchoom/mqtt/wire/AckProperties;
 	public final fun getReasons ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
@@ -811,7 +811,7 @@ public final class com/ditchoom/mqtt/wire/Mqtt5Unsubscribe {
 	public synthetic fun <init> (ILcom/ditchoom/mqtt/wire/UnsubscribeProperties;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public final fun getFilters ()Ljava/util/List;
-	public final fun getPacketId-VScOgG0 ()I
+	public final fun getPacketId-Go5BCHs ()I
 	public final fun getProperties ()Lcom/ditchoom/mqtt/wire/UnsubscribeProperties;
 	public fun toString ()Ljava/lang/String;
 	public final fun wireSize ()I
@@ -875,17 +875,17 @@ public final class com/ditchoom/mqtt/wire/PublishProperties$Companion {
 }
 
 public final class com/ditchoom/mqtt/wire/RequestedQoS {
-	public static final synthetic fun box-impl (Lcom/ditchoom/mqtt/core/QoS;)Lcom/ditchoom/mqtt/wire/RequestedQoS;
-	public static fun constructor-impl (Lcom/ditchoom/mqtt/core/QoS;)Lcom/ditchoom/mqtt/core/QoS;
+	public static final synthetic fun box-impl (Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/wire/RequestedQoS;
+	public static fun constructor-impl (Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/QoS;
 	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Lcom/ditchoom/mqtt/core/QoS;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Lcom/ditchoom/mqtt/core/QoS;Lcom/ditchoom/mqtt/core/QoS;)Z
-	public final fun getQos ()Lcom/ditchoom/mqtt/core/QoS;
+	public static fun equals-impl (Lcom/ditchoom/mqtt/QoS;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/QoS;)Z
+	public final fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun hashCode ()I
-	public static fun hashCode-impl (Lcom/ditchoom/mqtt/core/QoS;)I
+	public static fun hashCode-impl (Lcom/ditchoom/mqtt/QoS;)I
 	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Lcom/ditchoom/mqtt/core/QoS;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Lcom/ditchoom/mqtt/core/QoS;
+	public static fun toString-impl (Lcom/ditchoom/mqtt/QoS;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/mqtt/QoS;
 }
 
 public final class com/ditchoom/mqtt/wire/SubscribeProperties {

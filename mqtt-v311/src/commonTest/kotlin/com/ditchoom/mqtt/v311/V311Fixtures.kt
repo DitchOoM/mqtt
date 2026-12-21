@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+
 /** Every 3.1.1 packet shape worth a round trip, built by the encoders. */
 object V311Fixtures {
     private fun payload(n: Int) = bufferOf(ByteArray(n) { (it * 31 + 7).toByte() })

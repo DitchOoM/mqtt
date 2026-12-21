@@ -16,6 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 import com.ditchoom.mqtt.v5.PublishProperties as OraclePublishProperties
 import com.ditchoom.mqtt.v5.publishBytes as oraclePublishBytes
+
 /**
  * The generated common paths allocate nothing, as the hand-written ones do. Each gate is the least
  * of 8 rounds of 10,000 operations. Run under C2 by `jvmTest` and under C1 only with

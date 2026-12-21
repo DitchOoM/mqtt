@@ -16,7 +16,7 @@ gone from the build and are no longer published: `mqtt-base-models` (`models-bas
 
 | Before | Now |
 |--------|-----|
-| `com.ditchoom.mqtt.controlpacket.TopicName` / `TopicFilter` / `Topic` (`mqtt-base-models`) | `com.ditchoom.mqtt.core.TopicName` / `TopicFilter` / `Topic` (`mqtt-core`) |
+| `com.ditchoom.mqtt.controlpacket.TopicName` / `TopicFilter` / `Topic` (`mqtt-base-models`) | `com.ditchoom.mqtt.TopicName` / `TopicFilter` / `Topic` (`mqtt-core`) |
 | `PublishMessageV4`, `ControlPacketV5.Publish` and the other `ControlPacket` classes | `Mqtt311Publish` / `Mqtt5Publish` and the other generated codecs in `mqtt-wire`; the machine takes typed arguments |
 | `mqtt5.controlpacket.format.ReasonCode` enum (`mqtt-5-models`) | `com.ditchoom.mqtt.v5.ReasonCode` objects, grouped by packet (`PubAckReason`, `SubAckReason`, ...); the spec byte table is `ReasonCodeTableTest` |
 | `ControlPacketV4Codec`, `ControlPacketV5Codec`, `decodeAggregating` | `MqttFrames.peek` (`Mqtt311Frames` / `Mqtt5Frames` in `mqtt-wire`), then the packet's `head` / `decode`; or `Wire311` / `Wire5` in the machine |

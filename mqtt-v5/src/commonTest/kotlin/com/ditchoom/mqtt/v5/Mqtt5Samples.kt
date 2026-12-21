@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+
 /** One encoded example of every 5.0 packet shape, with and without properties. */
 object Mqtt5Samples {
     private val id = PacketId.of(10)

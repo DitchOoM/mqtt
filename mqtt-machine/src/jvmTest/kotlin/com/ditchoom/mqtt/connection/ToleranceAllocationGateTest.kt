@@ -1,10 +1,10 @@
 package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.mqtt.client.LateDuplicateAck
-import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.client.LateDuplicateAck
+import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.PeerPolicy

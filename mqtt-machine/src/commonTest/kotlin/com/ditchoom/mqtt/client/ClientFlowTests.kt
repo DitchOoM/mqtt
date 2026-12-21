@@ -2,10 +2,6 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.text.readText
-import com.ditchoom.mqtt.client.ClientRig.Companion.QOS1
-import com.ditchoom.mqtt.client.ClientRig.Companion.payload
-import com.ditchoom.mqtt.client.ClientRig.Companion.q1
-import com.ditchoom.mqtt.client.ClientRig.Companion.q2
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
@@ -13,6 +9,10 @@ import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.ClientRig.Companion.QOS1
+import com.ditchoom.mqtt.client.ClientRig.Companion.payload
+import com.ditchoom.mqtt.client.ClientRig.Companion.q1
+import com.ditchoom.mqtt.client.ClientRig.Companion.q2
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5

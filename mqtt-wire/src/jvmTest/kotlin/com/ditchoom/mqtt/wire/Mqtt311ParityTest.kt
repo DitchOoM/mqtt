@@ -40,6 +40,7 @@ import com.ditchoom.mqtt.v311.Mqtt311SubAck as OracleSubAck
 import com.ditchoom.mqtt.v311.Mqtt311Subscribe as OracleSubscribe
 import com.ditchoom.mqtt.v311.Mqtt311Subscription as OracleSubscription
 import com.ditchoom.mqtt.v311.Mqtt311Unsubscribe as OracleUnsubscribe
+
 /** Every MQTT 3.1.1 packet type through the generated codecs against the hand-written 3.1.1 oracle. */
 class Mqtt311ParityTest {
     @Test

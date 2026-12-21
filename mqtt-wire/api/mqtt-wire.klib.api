@@ -16,10 +16,10 @@ final enum class com.ditchoom.mqtt.wire/Mqtt311AckKind : kotlin/Enum<com.ditchoo
     final val entries // com.ditchoom.mqtt.wire/Mqtt311AckKind.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.wire/Mqtt311AckKind> // com.ditchoom.mqtt.wire/Mqtt311AckKind.entries.<get-entries>|<get-entries>#static(){}[0]
     final val type // com.ditchoom.mqtt.wire/Mqtt311AckKind.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt.wire/Mqtt311AckKind.type.<get-type>|<get-type>(){}[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.wire/Mqtt311AckKind.type.<get-type>|<get-type>(){}[0]
 
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt311Ack // com.ditchoom.mqtt.wire/Mqtt311AckKind.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/PacketId) // com.ditchoom.mqtt.wire/Mqtt311AckKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.PacketId){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/PacketId) // com.ditchoom.mqtt.wire/Mqtt311AckKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.PacketId){}[0]
     final fun valueOf(kotlin/String): com.ditchoom.mqtt.wire/Mqtt311AckKind // com.ditchoom.mqtt.wire/Mqtt311AckKind.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.mqtt.wire/Mqtt311AckKind> // com.ditchoom.mqtt.wire/Mqtt311AckKind.values|values#static(){}[0]
     final fun wireSize(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311AckKind.wireSize|wireSize(){}[0]
@@ -33,7 +33,7 @@ final enum class com.ditchoom.mqtt.wire/Mqtt311EmptyKind : kotlin/Enum<com.ditch
     final val entries // com.ditchoom.mqtt.wire/Mqtt311EmptyKind.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.wire/Mqtt311EmptyKind> // com.ditchoom.mqtt.wire/Mqtt311EmptyKind.entries.<get-entries>|<get-entries>#static(){}[0]
     final val type // com.ditchoom.mqtt.wire/Mqtt311EmptyKind.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt.wire/Mqtt311EmptyKind.type.<get-type>|<get-type>(){}[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.wire/Mqtt311EmptyKind.type.<get-type>|<get-type>(){}[0]
 
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt311Empty // com.ditchoom.mqtt.wire/Mqtt311EmptyKind.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.wire/Mqtt311EmptyKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer){}[0]
@@ -49,7 +49,7 @@ final enum class com.ditchoom.mqtt.wire/Mqtt5PingKind : kotlin/Enum<com.ditchoom
     final val entries // com.ditchoom.mqtt.wire/Mqtt5PingKind.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.wire/Mqtt5PingKind> // com.ditchoom.mqtt.wire/Mqtt5PingKind.entries.<get-entries>|<get-entries>#static(){}[0]
     final val type // com.ditchoom.mqtt.wire/Mqtt5PingKind.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt.wire/Mqtt5PingKind.type.<get-type>|<get-type>(){}[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.wire/Mqtt5PingKind.type.<get-type>|<get-type>(){}[0]
 
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt5Ping // com.ditchoom.mqtt.wire/Mqtt5PingKind.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.wire/Mqtt5PingKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer){}[0]
@@ -65,10 +65,10 @@ final enum class com.ditchoom.mqtt.wire/Mqtt5PubAckKind : kotlin/Enum<com.ditcho
     final val entries // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.wire/Mqtt5PubAckKind> // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.entries.<get-entries>|<get-entries>#static(){}[0]
     final val type // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.type.<get-type>|<get-type>(){}[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.type.<get-type>|<get-type>(){}[0]
 
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt5PublishAck // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/PacketId, com.ditchoom.mqtt.v5/PubAckReason, com.ditchoom.mqtt.wire/AckProperties) // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.PacketId;com.ditchoom.mqtt.v5.PubAckReason;com.ditchoom.mqtt.wire.AckProperties){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/PacketId, com.ditchoom.mqtt.v5/PubAckReason, com.ditchoom.mqtt.wire/AckProperties) // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.PacketId;com.ditchoom.mqtt.v5.PubAckReason;com.ditchoom.mqtt.wire.AckProperties){}[0]
     final fun properties(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/AckProperties // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.properties|properties(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun valueOf(kotlin/String): com.ditchoom.mqtt.wire/Mqtt5PubAckKind // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.mqtt.wire/Mqtt5PubAckKind> // com.ditchoom.mqtt.wire/Mqtt5PubAckKind.values|values#static(){}[0]
@@ -82,10 +82,10 @@ final enum class com.ditchoom.mqtt.wire/Mqtt5PubRelKind : kotlin/Enum<com.ditcho
     final val entries // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.wire/Mqtt5PubRelKind> // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.entries.<get-entries>|<get-entries>#static(){}[0]
     final val type // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.type.<get-type>|<get-type>(){}[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.type.<get-type>|<get-type>(){}[0]
 
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt5PublishRelease // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/PacketId, com.ditchoom.mqtt.v5/PubRelReason, com.ditchoom.mqtt.wire/AckProperties) // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.PacketId;com.ditchoom.mqtt.v5.PubRelReason;com.ditchoom.mqtt.wire.AckProperties){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/PacketId, com.ditchoom.mqtt.v5/PubRelReason, com.ditchoom.mqtt.wire/AckProperties) // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.PacketId;com.ditchoom.mqtt.v5.PubRelReason;com.ditchoom.mqtt.wire.AckProperties){}[0]
     final fun properties(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/AckProperties // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.properties|properties(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun valueOf(kotlin/String): com.ditchoom.mqtt.wire/Mqtt5PubRelKind // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.mqtt.wire/Mqtt5PubRelKind> // com.ditchoom.mqtt.wire/Mqtt5PubRelKind.values|values#static(){}[0]
@@ -180,7 +180,7 @@ final class com.ditchoom.mqtt.wire/ConnAckProperties { // com.ditchoom.mqtt.wire
     final val maximumPacketSize // com.ditchoom.mqtt.wire/ConnAckProperties.maximumPacketSize|{}maximumPacketSize[0]
         final fun <get-maximumPacketSize>(): com.ditchoom.mqtt.v5/MaximumPacketSize // com.ditchoom.mqtt.wire/ConnAckProperties.maximumPacketSize.<get-maximumPacketSize>|<get-maximumPacketSize>(){}[0]
     final val maximumQoS // com.ditchoom.mqtt.wire/ConnAckProperties.maximumQoS|{}maximumQoS[0]
-        final fun <get-maximumQoS>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt.wire/ConnAckProperties.maximumQoS.<get-maximumQoS>|<get-maximumQoS>(){}[0]
+        final fun <get-maximumQoS>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.wire/ConnAckProperties.maximumQoS.<get-maximumQoS>|<get-maximumQoS>(){}[0]
     final val reasonString // com.ditchoom.mqtt.wire/ConnAckProperties.reasonString|{}reasonString[0]
         final fun <get-reasonString>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.wire/ConnAckProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
     final val receiveMaximum // com.ditchoom.mqtt.wire/ConnAckProperties.receiveMaximum|{}receiveMaximum[0]
@@ -211,7 +211,7 @@ final class com.ditchoom.mqtt.wire/ConnAckProperties { // com.ditchoom.mqtt.wire
     final fun withAuthenticationData(com.ditchoom.mqtt.v5/BinaryProperty): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withAuthenticationData|withAuthenticationData(com.ditchoom.mqtt.v5.BinaryProperty){}[0]
     final fun withAuthenticationMethod(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withAuthenticationMethod|withAuthenticationMethod(com.ditchoom.mqtt.v5.TextProperty){}[0]
     final fun withMaximumPacketSize(com.ditchoom.mqtt.v5/MaximumPacketSize): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withMaximumPacketSize|withMaximumPacketSize(com.ditchoom.mqtt.v5.MaximumPacketSize){}[0]
-    final fun withMaximumQoS(com.ditchoom.mqtt.core/QoS): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withMaximumQoS|withMaximumQoS(com.ditchoom.mqtt.core.QoS){}[0]
+    final fun withMaximumQoS(com.ditchoom.mqtt/QoS): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withMaximumQoS|withMaximumQoS(com.ditchoom.mqtt.QoS){}[0]
     final fun withReasonString(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withReasonString|withReasonString(com.ditchoom.mqtt.v5.TextProperty){}[0]
     final fun withReceiveMaximum(com.ditchoom.mqtt.v5/ReceiveMaximum): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withReceiveMaximum|withReceiveMaximum(com.ditchoom.mqtt.v5.ReceiveMaximum){}[0]
     final fun withResponseInformation(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/ConnAckProperties.withResponseInformation|withResponseInformation(com.ditchoom.mqtt.v5.TextProperty){}[0]
@@ -291,12 +291,12 @@ final class com.ditchoom.mqtt.wire/DisconnectProperties { // com.ditchoom.mqtt.w
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt311ConnAck { // com.ditchoom.mqtt.wire/Mqtt311ConnAck|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/SessionPresent, com.ditchoom.mqtt.v311/ConnectReturnCode) // com.ditchoom.mqtt.wire/Mqtt311ConnAck.<init>|<init>(com.ditchoom.mqtt.core.SessionPresent;com.ditchoom.mqtt.v311.ConnectReturnCode){}[0]
+    constructor <init>(com.ditchoom.mqtt/SessionPresent, com.ditchoom.mqtt.v311/ConnectReturnCode) // com.ditchoom.mqtt.wire/Mqtt311ConnAck.<init>|<init>(com.ditchoom.mqtt.SessionPresent;com.ditchoom.mqtt.v311.ConnectReturnCode){}[0]
 
     final val returnCode // com.ditchoom.mqtt.wire/Mqtt311ConnAck.returnCode|{}returnCode[0]
         final fun <get-returnCode>(): com.ditchoom.mqtt.v311/ConnectReturnCode // com.ditchoom.mqtt.wire/Mqtt311ConnAck.returnCode.<get-returnCode>|<get-returnCode>(){}[0]
     final val sessionPresent // com.ditchoom.mqtt.wire/Mqtt311ConnAck.sessionPresent|{}sessionPresent[0]
-        final fun <get-sessionPresent>(): com.ditchoom.mqtt.core/SessionPresent // com.ditchoom.mqtt.wire/Mqtt311ConnAck.sessionPresent.<get-sessionPresent>|<get-sessionPresent>(){}[0]
+        final fun <get-sessionPresent>(): com.ditchoom.mqtt/SessionPresent // com.ditchoom.mqtt.wire/Mqtt311ConnAck.sessionPresent.<get-sessionPresent>|<get-sessionPresent>(){}[0]
 
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.wire/Mqtt311ConnAck.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.wire/Mqtt311ConnAck.toString|toString(){}[0]
@@ -308,10 +308,10 @@ final class com.ditchoom.mqtt.wire/Mqtt311ConnAck { // com.ditchoom.mqtt.wire/Mq
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt311SubAck { // com.ditchoom.mqtt.wire/Mqtt311SubAck|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketId, kotlin.collections/List<com.ditchoom.mqtt.v311/SubAckReturnCode>) // com.ditchoom.mqtt.wire/Mqtt311SubAck.<init>|<init>(com.ditchoom.mqtt.core.PacketId;kotlin.collections.List<com.ditchoom.mqtt.v311.SubAckReturnCode>){}[0]
+    constructor <init>(com.ditchoom.mqtt/PacketId, kotlin.collections/List<com.ditchoom.mqtt.v311/SubAckReturnCode>) // com.ditchoom.mqtt.wire/Mqtt311SubAck.<init>|<init>(com.ditchoom.mqtt.PacketId;kotlin.collections.List<com.ditchoom.mqtt.v311.SubAckReturnCode>){}[0]
 
     final val packetId // com.ditchoom.mqtt.wire/Mqtt311SubAck.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt311SubAck.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt311SubAck.packetId.<get-packetId>|<get-packetId>(){}[0]
     final val returnCodes // com.ditchoom.mqtt.wire/Mqtt311SubAck.returnCodes|{}returnCodes[0]
         final fun <get-returnCodes>(): kotlin.collections/List<com.ditchoom.mqtt.v311/SubAckReturnCode> // com.ditchoom.mqtt.wire/Mqtt311SubAck.returnCodes.<get-returnCodes>|<get-returnCodes>(){}[0]
 
@@ -353,12 +353,12 @@ final class com.ditchoom.mqtt.wire/Mqtt311TopicFilter { // com.ditchoom.mqtt.wir
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt311Unsubscribe { // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketId, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt311TopicFilter>) // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.<init>|<init>(com.ditchoom.mqtt.core.PacketId;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt311TopicFilter>){}[0]
+    constructor <init>(com.ditchoom.mqtt/PacketId, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt311TopicFilter>) // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.<init>|<init>(com.ditchoom.mqtt.PacketId;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt311TopicFilter>){}[0]
 
     final val filters // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.filters|{}filters[0]
         final fun <get-filters>(): kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt311TopicFilter> // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.filters.<get-filters>|<get-filters>(){}[0]
     final val packetId // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.packetId.<get-packetId>|<get-packetId>(){}[0]
 
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.wire/Mqtt311Unsubscribe.toString|toString(){}[0]
@@ -391,14 +391,14 @@ final class com.ditchoom.mqtt.wire/Mqtt5Auth { // com.ditchoom.mqtt.wire/Mqtt5Au
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt5ConnAck { // com.ditchoom.mqtt.wire/Mqtt5ConnAck|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/SessionPresent, com.ditchoom.mqtt.v5/ConnAckReason, com.ditchoom.mqtt.wire/ConnAckProperties) // com.ditchoom.mqtt.wire/Mqtt5ConnAck.<init>|<init>(com.ditchoom.mqtt.core.SessionPresent;com.ditchoom.mqtt.v5.ConnAckReason;com.ditchoom.mqtt.wire.ConnAckProperties){}[0]
+    constructor <init>(com.ditchoom.mqtt/SessionPresent, com.ditchoom.mqtt.v5/ConnAckReason, com.ditchoom.mqtt.wire/ConnAckProperties) // com.ditchoom.mqtt.wire/Mqtt5ConnAck.<init>|<init>(com.ditchoom.mqtt.SessionPresent;com.ditchoom.mqtt.v5.ConnAckReason;com.ditchoom.mqtt.wire.ConnAckProperties){}[0]
 
     final val properties // com.ditchoom.mqtt.wire/Mqtt5ConnAck.properties|{}properties[0]
         final fun <get-properties>(): com.ditchoom.mqtt.wire/ConnAckProperties // com.ditchoom.mqtt.wire/Mqtt5ConnAck.properties.<get-properties>|<get-properties>(){}[0]
     final val reason // com.ditchoom.mqtt.wire/Mqtt5ConnAck.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.mqtt.v5/ConnAckReason // com.ditchoom.mqtt.wire/Mqtt5ConnAck.reason.<get-reason>|<get-reason>(){}[0]
     final val sessionPresent // com.ditchoom.mqtt.wire/Mqtt5ConnAck.sessionPresent|{}sessionPresent[0]
-        final fun <get-sessionPresent>(): com.ditchoom.mqtt.core/SessionPresent // com.ditchoom.mqtt.wire/Mqtt5ConnAck.sessionPresent.<get-sessionPresent>|<get-sessionPresent>(){}[0]
+        final fun <get-sessionPresent>(): com.ditchoom.mqtt/SessionPresent // com.ditchoom.mqtt.wire/Mqtt5ConnAck.sessionPresent.<get-sessionPresent>|<get-sessionPresent>(){}[0]
 
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.wire/Mqtt5ConnAck.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.wire/Mqtt5ConnAck.toString|toString(){}[0]
@@ -431,10 +431,10 @@ final class com.ditchoom.mqtt.wire/Mqtt5Disconnect { // com.ditchoom.mqtt.wire/M
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt5SubAck { // com.ditchoom.mqtt.wire/Mqtt5SubAck|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketId, com.ditchoom.mqtt.wire/AckProperties, kotlin.collections/List<com.ditchoom.mqtt.v5/SubAckReason>) // com.ditchoom.mqtt.wire/Mqtt5SubAck.<init>|<init>(com.ditchoom.mqtt.core.PacketId;com.ditchoom.mqtt.wire.AckProperties;kotlin.collections.List<com.ditchoom.mqtt.v5.SubAckReason>){}[0]
+    constructor <init>(com.ditchoom.mqtt/PacketId, com.ditchoom.mqtt.wire/AckProperties, kotlin.collections/List<com.ditchoom.mqtt.v5/SubAckReason>) // com.ditchoom.mqtt.wire/Mqtt5SubAck.<init>|<init>(com.ditchoom.mqtt.PacketId;com.ditchoom.mqtt.wire.AckProperties;kotlin.collections.List<com.ditchoom.mqtt.v5.SubAckReason>){}[0]
 
     final val packetId // com.ditchoom.mqtt.wire/Mqtt5SubAck.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt5SubAck.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt5SubAck.packetId.<get-packetId>|<get-packetId>(){}[0]
     final val properties // com.ditchoom.mqtt.wire/Mqtt5SubAck.properties|{}properties[0]
         final fun <get-properties>(): com.ditchoom.mqtt.wire/AckProperties // com.ditchoom.mqtt.wire/Mqtt5SubAck.properties.<get-properties>|<get-properties>(){}[0]
     final val reasons // com.ditchoom.mqtt.wire/Mqtt5SubAck.reasons|{}reasons[0]
@@ -478,10 +478,10 @@ final class com.ditchoom.mqtt.wire/Mqtt5TopicFilter { // com.ditchoom.mqtt.wire/
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt5UnsubAck { // com.ditchoom.mqtt.wire/Mqtt5UnsubAck|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketId, com.ditchoom.mqtt.wire/AckProperties, kotlin.collections/List<com.ditchoom.mqtt.v5/UnsubAckReason>) // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.<init>|<init>(com.ditchoom.mqtt.core.PacketId;com.ditchoom.mqtt.wire.AckProperties;kotlin.collections.List<com.ditchoom.mqtt.v5.UnsubAckReason>){}[0]
+    constructor <init>(com.ditchoom.mqtt/PacketId, com.ditchoom.mqtt.wire/AckProperties, kotlin.collections/List<com.ditchoom.mqtt.v5/UnsubAckReason>) // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.<init>|<init>(com.ditchoom.mqtt.PacketId;com.ditchoom.mqtt.wire.AckProperties;kotlin.collections.List<com.ditchoom.mqtt.v5.UnsubAckReason>){}[0]
 
     final val packetId // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.packetId.<get-packetId>|<get-packetId>(){}[0]
     final val properties // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.properties|{}properties[0]
         final fun <get-properties>(): com.ditchoom.mqtt.wire/AckProperties // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.properties.<get-properties>|<get-properties>(){}[0]
     final val reasons // com.ditchoom.mqtt.wire/Mqtt5UnsubAck.reasons|{}reasons[0]
@@ -497,12 +497,12 @@ final class com.ditchoom.mqtt.wire/Mqtt5UnsubAck { // com.ditchoom.mqtt.wire/Mqt
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt5Unsubscribe { // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketId, com.ditchoom.mqtt.wire/UnsubscribeProperties, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt5TopicFilter>) // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.<init>|<init>(com.ditchoom.mqtt.core.PacketId;com.ditchoom.mqtt.wire.UnsubscribeProperties;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt5TopicFilter>){}[0]
+    constructor <init>(com.ditchoom.mqtt/PacketId, com.ditchoom.mqtt.wire/UnsubscribeProperties, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt5TopicFilter>) // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.<init>|<init>(com.ditchoom.mqtt.PacketId;com.ditchoom.mqtt.wire.UnsubscribeProperties;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt5TopicFilter>){}[0]
 
     final val filters // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.filters|{}filters[0]
         final fun <get-filters>(): kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt5TopicFilter> // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.filters.<get-filters>|<get-filters>(){}[0]
     final val packetId // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.packetId.<get-packetId>|<get-packetId>(){}[0]
     final val properties // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.properties|{}properties[0]
         final fun <get-properties>(): com.ditchoom.mqtt.wire/UnsubscribeProperties // com.ditchoom.mqtt.wire/Mqtt5Unsubscribe.properties.<get-properties>|<get-properties>(){}[0]
 
@@ -619,18 +619,18 @@ final value class com.ditchoom.mqtt.wire/Connect311Flags { // com.ditchoom.mqtt.
     final val raw // com.ditchoom.mqtt.wire/Connect311Flags.raw|{}raw[0]
         final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.wire/Connect311Flags.raw.<get-raw>|<get-raw>(){}[0]
     final val sessionStart // com.ditchoom.mqtt.wire/Connect311Flags.sessionStart|{}sessionStart[0]
-        final fun <get-sessionStart>(): com.ditchoom.mqtt.core/SessionStart // com.ditchoom.mqtt.wire/Connect311Flags.sessionStart.<get-sessionStart>|<get-sessionStart>(){}[0]
+        final fun <get-sessionStart>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt.wire/Connect311Flags.sessionStart.<get-sessionStart>|<get-sessionStart>(){}[0]
     final val willQoS // com.ditchoom.mqtt.wire/Connect311Flags.willQoS|{}willQoS[0]
-        final fun <get-willQoS>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt.wire/Connect311Flags.willQoS.<get-willQoS>|<get-willQoS>(){}[0]
+        final fun <get-willQoS>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.wire/Connect311Flags.willQoS.<get-willQoS>|<get-willQoS>(){}[0]
     final val willRetain // com.ditchoom.mqtt.wire/Connect311Flags.willRetain|{}willRetain[0]
-        final fun <get-willRetain>(): com.ditchoom.mqtt.core/Retain // com.ditchoom.mqtt.wire/Connect311Flags.willRetain.<get-willRetain>|<get-willRetain>(){}[0]
+        final fun <get-willRetain>(): com.ditchoom.mqtt/Retain // com.ditchoom.mqtt.wire/Connect311Flags.willRetain.<get-willRetain>|<get-willRetain>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/Connect311Flags.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.wire/Connect311Flags.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.wire/Connect311Flags.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.mqtt.wire/Connect311Flags.Companion|null[0]
-        final fun of(com.ditchoom.mqtt.core/SessionStart, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.core/QoS, com.ditchoom.mqtt.core/Retain, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty): com.ditchoom.mqtt.wire/Connect311Flags // com.ditchoom.mqtt.wire/Connect311Flags.Companion.of|of(com.ditchoom.mqtt.core.SessionStart;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.core.QoS;com.ditchoom.mqtt.core.Retain;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
+        final fun of(com.ditchoom.mqtt/SessionStart, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt/QoS, com.ditchoom.mqtt/Retain, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty): com.ditchoom.mqtt.wire/Connect311Flags // com.ditchoom.mqtt.wire/Connect311Flags.Companion.of|of(com.ditchoom.mqtt.SessionStart;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.Retain;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
     }
 }
 
@@ -644,24 +644,24 @@ final value class com.ditchoom.mqtt.wire/ConnectFlags { // com.ditchoom.mqtt.wir
     final val raw // com.ditchoom.mqtt.wire/ConnectFlags.raw|{}raw[0]
         final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.wire/ConnectFlags.raw.<get-raw>|<get-raw>(){}[0]
     final val sessionStart // com.ditchoom.mqtt.wire/ConnectFlags.sessionStart|{}sessionStart[0]
-        final fun <get-sessionStart>(): com.ditchoom.mqtt.core/SessionStart // com.ditchoom.mqtt.wire/ConnectFlags.sessionStart.<get-sessionStart>|<get-sessionStart>(){}[0]
+        final fun <get-sessionStart>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt.wire/ConnectFlags.sessionStart.<get-sessionStart>|<get-sessionStart>(){}[0]
     final val willQoS // com.ditchoom.mqtt.wire/ConnectFlags.willQoS|{}willQoS[0]
-        final fun <get-willQoS>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt.wire/ConnectFlags.willQoS.<get-willQoS>|<get-willQoS>(){}[0]
+        final fun <get-willQoS>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.wire/ConnectFlags.willQoS.<get-willQoS>|<get-willQoS>(){}[0]
     final val willRetain // com.ditchoom.mqtt.wire/ConnectFlags.willRetain|{}willRetain[0]
-        final fun <get-willRetain>(): com.ditchoom.mqtt.core/Retain // com.ditchoom.mqtt.wire/ConnectFlags.willRetain.<get-willRetain>|<get-willRetain>(){}[0]
+        final fun <get-willRetain>(): com.ditchoom.mqtt/Retain // com.ditchoom.mqtt.wire/ConnectFlags.willRetain.<get-willRetain>|<get-willRetain>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/ConnectFlags.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.wire/ConnectFlags.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.wire/ConnectFlags.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.mqtt.wire/ConnectFlags.Companion|null[0]
-        final fun of(com.ditchoom.mqtt.core/SessionStart, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.core/QoS, com.ditchoom.mqtt.core/Retain, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty): com.ditchoom.mqtt.wire/ConnectFlags // com.ditchoom.mqtt.wire/ConnectFlags.Companion.of|of(com.ditchoom.mqtt.core.SessionStart;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.core.QoS;com.ditchoom.mqtt.core.Retain;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
+        final fun of(com.ditchoom.mqtt/SessionStart, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt/QoS, com.ditchoom.mqtt/Retain, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty): com.ditchoom.mqtt.wire/ConnectFlags // com.ditchoom.mqtt.wire/ConnectFlags.Companion.of|of(com.ditchoom.mqtt.SessionStart;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.Retain;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
     }
 }
 
 final value class com.ditchoom.mqtt.wire/Mqtt311Ack { // com.ditchoom.mqtt.wire/Mqtt311Ack|null[0]
     final val packetId // com.ditchoom.mqtt.wire/Mqtt311Ack.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt311Ack.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt311Ack.packetId.<get-packetId>|<get-packetId>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/Mqtt311Ack.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Ack.hashCode|hashCode(){}[0]
@@ -691,7 +691,7 @@ final value class com.ditchoom.mqtt.wire/Mqtt311ConnectHead { // com.ditchoom.mq
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.equals|equals(kotlin.Any?){}[0]
     final fun fresh(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.fresh|fresh(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.hashCode|hashCode(){}[0]
-    final fun keepAlive(com.ditchoom.buffer/ReadBuffer): com.ditchoom.mqtt.core/KeepAlive // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.keepAlive|keepAlive(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun keepAlive(com.ditchoom.buffer/ReadBuffer): com.ditchoom.mqtt/KeepAlive // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.keepAlive|keepAlive(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun keepAliveRaw(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.keepAliveRaw|keepAliveRaw(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun password(com.ditchoom.buffer/ReadBuffer): com.ditchoom.mqtt.v5/BinaryProperty // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.password|password(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun passwordLength(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311ConnectHead.passwordLength|passwordLength(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -723,9 +723,9 @@ final value class com.ditchoom.mqtt.wire/Mqtt311Empty { // com.ditchoom.mqtt.wir
 
 final value class com.ditchoom.mqtt.wire/Mqtt311PublishHead { // com.ditchoom.mqtt.wire/Mqtt311PublishHead|null[0]
     final val delivery // com.ditchoom.mqtt.wire/Mqtt311PublishHead.delivery|{}delivery[0]
-        final fun <get-delivery>(): com.ditchoom.mqtt.core/Delivery // com.ditchoom.mqtt.wire/Mqtt311PublishHead.delivery.<get-delivery>|<get-delivery>(){}[0]
+        final fun <get-delivery>(): com.ditchoom.mqtt/Delivery // com.ditchoom.mqtt.wire/Mqtt311PublishHead.delivery.<get-delivery>|<get-delivery>(){}[0]
     final val retain // com.ditchoom.mqtt.wire/Mqtt311PublishHead.retain|{}retain[0]
-        final fun <get-retain>(): com.ditchoom.mqtt.core/Retain // com.ditchoom.mqtt.wire/Mqtt311PublishHead.retain.<get-retain>|<get-retain>(){}[0]
+        final fun <get-retain>(): com.ditchoom.mqtt/Retain // com.ditchoom.mqtt.wire/Mqtt311PublishHead.retain.<get-retain>|<get-retain>(){}[0]
     final val topicLength // com.ditchoom.mqtt.wire/Mqtt311PublishHead.topicLength|{}topicLength[0]
         final fun <get-topicLength>(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311PublishHead.topicLength.<get-topicLength>|<get-topicLength>(){}[0]
     final val topicOffset // com.ditchoom.mqtt.wire/Mqtt311PublishHead.topicOffset|{}topicOffset[0]
@@ -744,7 +744,7 @@ final value class com.ditchoom.mqtt.wire/Mqtt311PublishHead { // com.ditchoom.mq
 
 final value class com.ditchoom.mqtt.wire/Mqtt311SubscribeHead { // com.ditchoom.mqtt.wire/Mqtt311SubscribeHead|null[0]
     final val packetId // com.ditchoom.mqtt.wire/Mqtt311SubscribeHead.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt311SubscribeHead.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt311SubscribeHead.packetId.<get-packetId>|<get-packetId>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/Mqtt311SubscribeHead.equals|equals(kotlin.Any?){}[0]
     final fun fresh(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt311SubscribeHead.fresh|fresh(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -820,7 +820,7 @@ final value class com.ditchoom.mqtt.wire/Mqtt5ConnectHead { // com.ditchoom.mqtt
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.equals|equals(kotlin.Any?){}[0]
     final fun fresh(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.fresh|fresh(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.hashCode|hashCode(){}[0]
-    final fun keepAlive(com.ditchoom.buffer/ReadBuffer): com.ditchoom.mqtt.core/KeepAlive // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.keepAlive|keepAlive(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun keepAlive(com.ditchoom.buffer/ReadBuffer): com.ditchoom.mqtt/KeepAlive // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.keepAlive|keepAlive(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun keepAliveRaw(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.keepAliveRaw|keepAliveRaw(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun password(com.ditchoom.buffer/ReadBuffer): com.ditchoom.mqtt.v5/BinaryProperty // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.password|password(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun passwordLength(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5ConnectHead.passwordLength|passwordLength(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -854,7 +854,7 @@ final value class com.ditchoom.mqtt.wire/Mqtt5Ping { // com.ditchoom.mqtt.wire/M
 
 final value class com.ditchoom.mqtt.wire/Mqtt5PublishAck { // com.ditchoom.mqtt.wire/Mqtt5PublishAck|null[0]
     final val packetId // com.ditchoom.mqtt.wire/Mqtt5PublishAck.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt5PublishAck.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt5PublishAck.packetId.<get-packetId>|<get-packetId>(){}[0]
     final val reason // com.ditchoom.mqtt.wire/Mqtt5PublishAck.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.mqtt.v5/PubAckReason // com.ditchoom.mqtt.wire/Mqtt5PublishAck.reason.<get-reason>|<get-reason>(){}[0]
 
@@ -865,9 +865,9 @@ final value class com.ditchoom.mqtt.wire/Mqtt5PublishAck { // com.ditchoom.mqtt.
 
 final value class com.ditchoom.mqtt.wire/Mqtt5PublishHead { // com.ditchoom.mqtt.wire/Mqtt5PublishHead|null[0]
     final val delivery // com.ditchoom.mqtt.wire/Mqtt5PublishHead.delivery|{}delivery[0]
-        final fun <get-delivery>(): com.ditchoom.mqtt.core/Delivery // com.ditchoom.mqtt.wire/Mqtt5PublishHead.delivery.<get-delivery>|<get-delivery>(){}[0]
+        final fun <get-delivery>(): com.ditchoom.mqtt/Delivery // com.ditchoom.mqtt.wire/Mqtt5PublishHead.delivery.<get-delivery>|<get-delivery>(){}[0]
     final val retain // com.ditchoom.mqtt.wire/Mqtt5PublishHead.retain|{}retain[0]
-        final fun <get-retain>(): com.ditchoom.mqtt.core/Retain // com.ditchoom.mqtt.wire/Mqtt5PublishHead.retain.<get-retain>|<get-retain>(){}[0]
+        final fun <get-retain>(): com.ditchoom.mqtt/Retain // com.ditchoom.mqtt.wire/Mqtt5PublishHead.retain.<get-retain>|<get-retain>(){}[0]
     final val topicLength // com.ditchoom.mqtt.wire/Mqtt5PublishHead.topicLength|{}topicLength[0]
         final fun <get-topicLength>(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5PublishHead.topicLength.<get-topicLength>|<get-topicLength>(){}[0]
     final val topicOffset // com.ditchoom.mqtt.wire/Mqtt5PublishHead.topicOffset|{}topicOffset[0]
@@ -888,7 +888,7 @@ final value class com.ditchoom.mqtt.wire/Mqtt5PublishHead { // com.ditchoom.mqtt
 
 final value class com.ditchoom.mqtt.wire/Mqtt5PublishRelease { // com.ditchoom.mqtt.wire/Mqtt5PublishRelease|null[0]
     final val packetId // com.ditchoom.mqtt.wire/Mqtt5PublishRelease.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt5PublishRelease.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt5PublishRelease.packetId.<get-packetId>|<get-packetId>(){}[0]
     final val reason // com.ditchoom.mqtt.wire/Mqtt5PublishRelease.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.mqtt.v5/PubRelReason // com.ditchoom.mqtt.wire/Mqtt5PublishRelease.reason.<get-reason>|<get-reason>(){}[0]
 
@@ -899,7 +899,7 @@ final value class com.ditchoom.mqtt.wire/Mqtt5PublishRelease { // com.ditchoom.m
 
 final value class com.ditchoom.mqtt.wire/Mqtt5SubscribeHead { // com.ditchoom.mqtt.wire/Mqtt5SubscribeHead|null[0]
     final val packetId // com.ditchoom.mqtt.wire/Mqtt5SubscribeHead.packetId|{}packetId[0]
-        final fun <get-packetId>(): com.ditchoom.mqtt.core/PacketId // com.ditchoom.mqtt.wire/Mqtt5SubscribeHead.packetId.<get-packetId>|<get-packetId>(){}[0]
+        final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt5SubscribeHead.packetId.<get-packetId>|<get-packetId>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/Mqtt5SubscribeHead.equals|equals(kotlin.Any?){}[0]
     final fun fresh(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt5SubscribeHead.fresh|fresh(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -955,10 +955,10 @@ final value class com.ditchoom.mqtt.wire/Mqtt5TopicFilterHead { // com.ditchoom.
 }
 
 final value class com.ditchoom.mqtt.wire/RequestedQoS { // com.ditchoom.mqtt.wire/RequestedQoS|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/QoS) // com.ditchoom.mqtt.wire/RequestedQoS.<init>|<init>(com.ditchoom.mqtt.core.QoS){}[0]
+    constructor <init>(com.ditchoom.mqtt/QoS) // com.ditchoom.mqtt.wire/RequestedQoS.<init>|<init>(com.ditchoom.mqtt.QoS){}[0]
 
     final val qos // com.ditchoom.mqtt.wire/RequestedQoS.qos|{}qos[0]
-        final fun <get-qos>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt.wire/RequestedQoS.qos.<get-qos>|<get-qos>(){}[0]
+        final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.wire/RequestedQoS.qos.<get-qos>|<get-qos>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.wire/RequestedQoS.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.wire/RequestedQoS.hashCode|hashCode(){}[0]
@@ -977,7 +977,7 @@ final value class com.ditchoom.mqtt.wire/TopicAliasMaximum { // com.ditchoom.mqt
 }
 
 final object com.ditchoom.mqtt.wire/Mqtt311Connect { // com.ditchoom.mqtt.wire/Mqtt311Connect|null[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.wire/ProtocolNameLength, com.ditchoom.mqtt.wire/ProtocolName, com.ditchoom.mqtt.wire/ProtocolLevel311, com.ditchoom.mqtt.wire/Connect311Flags, com.ditchoom.mqtt.core/KeepAlive, kotlin/String, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty) // com.ditchoom.mqtt.wire/Mqtt311Connect.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.wire.ProtocolNameLength;com.ditchoom.mqtt.wire.ProtocolName;com.ditchoom.mqtt.wire.ProtocolLevel311;com.ditchoom.mqtt.wire.Connect311Flags;com.ditchoom.mqtt.core.KeepAlive;kotlin.String;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.wire/ProtocolNameLength, com.ditchoom.mqtt.wire/ProtocolName, com.ditchoom.mqtt.wire/ProtocolLevel311, com.ditchoom.mqtt.wire/Connect311Flags, com.ditchoom.mqtt/KeepAlive, kotlin/String, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty) // com.ditchoom.mqtt.wire/Mqtt311Connect.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.wire.ProtocolNameLength;com.ditchoom.mqtt.wire.ProtocolName;com.ditchoom.mqtt.wire.ProtocolLevel311;com.ditchoom.mqtt.wire.Connect311Flags;com.ditchoom.mqtt.KeepAlive;kotlin.String;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
     final fun head(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt311ConnectHead // com.ditchoom.mqtt.wire/Mqtt311Connect.head|head(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun headBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Connect.headBytes|headBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun wireSize(com.ditchoom.mqtt.wire/Connect311Flags, kotlin/String, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Connect.wireSize|wireSize(com.ditchoom.mqtt.wire.Connect311Flags;kotlin.String;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
@@ -989,31 +989,31 @@ final object com.ditchoom.mqtt.wire/Mqtt311Frames { // com.ditchoom.mqtt.wire/Mq
     final const val MIN_FRAME_BYTES // com.ditchoom.mqtt.wire/Mqtt311Frames.MIN_FRAME_BYTES|{}MIN_FRAME_BYTES[0]
         final fun <get-MIN_FRAME_BYTES>(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Frames.MIN_FRAME_BYTES.<get-MIN_FRAME_BYTES>|<get-MIN_FRAME_BYTES>(){}[0]
 
-    final fun message(kotlin/Int): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt.wire/Mqtt311Frames.message|message(kotlin.Int){}[0]
+    final fun message(kotlin/Int): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.wire/Mqtt311Frames.message|message(kotlin.Int){}[0]
     final fun peek(com.ditchoom.buffer/ReadBuffer, kotlin/Int): com.ditchoom.buffer.codec.wire/FramePeek // com.ditchoom.mqtt.wire/Mqtt311Frames.peek|peek(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
     final fun peekHeader(com.ditchoom.buffer/ReadBuffer, kotlin/Int): com.ditchoom.buffer.codec.wire/FramePeek // com.ditchoom.mqtt.wire/Mqtt311Frames.peekHeader|peekHeader(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
     final fun requireRoom(com.ditchoom.buffer/WriteBuffer, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt311Frames.requireRoom|requireRoom(com.ditchoom.buffer.WriteBuffer;kotlin.Int){}[0]
-    final fun totalBytes(com.ditchoom.mqtt.core/PacketType, kotlin/Long): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Frames.totalBytes|totalBytes(com.ditchoom.mqtt.core.PacketType;kotlin.Long){}[0]
+    final fun totalBytes(com.ditchoom.mqtt/PacketType, kotlin/Long): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Frames.totalBytes|totalBytes(com.ditchoom.mqtt.PacketType;kotlin.Long){}[0]
     final fun writeHeader(com.ditchoom.buffer/WriteBuffer, kotlin/Int, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt311Frames.writeHeader|writeHeader(com.ditchoom.buffer.WriteBuffer;kotlin.Int;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.mqtt.wire/Mqtt311Publish { // com.ditchoom.mqtt.wire/Mqtt311Publish|null[0]
-    final fun encodeHeadInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/Delivery, com.ditchoom.mqtt.core/Retain, kotlin/String, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt311Publish.encodeHeadInto|encodeHeadInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.Delivery;com.ditchoom.mqtt.core.Retain;kotlin.String;kotlin.Int){}[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/Delivery, com.ditchoom.mqtt.core/Retain, kotlin/String, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt311Publish.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.Delivery;com.ditchoom.mqtt.core.Retain;kotlin.String;com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun encodeHeadInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/Delivery, com.ditchoom.mqtt/Retain, kotlin/String, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt311Publish.encodeHeadInto|encodeHeadInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.Delivery;com.ditchoom.mqtt.Retain;kotlin.String;kotlin.Int){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/Delivery, com.ditchoom.mqtt/Retain, kotlin/String, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt311Publish.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.Delivery;com.ditchoom.mqtt.Retain;kotlin.String;com.ditchoom.buffer.ReadBuffer){}[0]
     final fun head(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt311PublishHead // com.ditchoom.mqtt.wire/Mqtt311Publish.head|head(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun headBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Publish.headBytes|headBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
-    final fun wireSize(com.ditchoom.mqtt.core/Delivery, kotlin/String, kotlin/Int): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Publish.wireSize|wireSize(com.ditchoom.mqtt.core.Delivery;kotlin.String;kotlin.Int){}[0]
+    final fun wireSize(com.ditchoom.mqtt/Delivery, kotlin/String, kotlin/Int): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Publish.wireSize|wireSize(com.ditchoom.mqtt.Delivery;kotlin.String;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.mqtt.wire/Mqtt311Subscribe { // com.ditchoom.mqtt.wire/Mqtt311Subscribe|null[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/PacketId, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt311Subscription>) // com.ditchoom.mqtt.wire/Mqtt311Subscribe.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.PacketId;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt311Subscription>){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/PacketId, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt311Subscription>) // com.ditchoom.mqtt.wire/Mqtt311Subscribe.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.PacketId;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt311Subscription>){}[0]
     final fun head(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt311SubscribeHead // com.ditchoom.mqtt.wire/Mqtt311Subscribe.head|head(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun headBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Subscribe.headBytes|headBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun wireSize(kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt311Subscription>): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt311Subscribe.wireSize|wireSize(kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt311Subscription>){}[0]
 }
 
 final object com.ditchoom.mqtt.wire/Mqtt5Connect { // com.ditchoom.mqtt.wire/Mqtt5Connect|null[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.wire/ProtocolNameLength, com.ditchoom.mqtt.wire/ProtocolName, com.ditchoom.mqtt.wire/ProtocolLevel, com.ditchoom.mqtt.wire/ConnectFlags, com.ditchoom.mqtt.core/KeepAlive, com.ditchoom.mqtt.wire/ConnectProperties, kotlin/String, com.ditchoom.mqtt.wire/WillProperties, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty) // com.ditchoom.mqtt.wire/Mqtt5Connect.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.wire.ProtocolNameLength;com.ditchoom.mqtt.wire.ProtocolName;com.ditchoom.mqtt.wire.ProtocolLevel;com.ditchoom.mqtt.wire.ConnectFlags;com.ditchoom.mqtt.core.KeepAlive;com.ditchoom.mqtt.wire.ConnectProperties;kotlin.String;com.ditchoom.mqtt.wire.WillProperties;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.wire/ProtocolNameLength, com.ditchoom.mqtt.wire/ProtocolName, com.ditchoom.mqtt.wire/ProtocolLevel, com.ditchoom.mqtt.wire/ConnectFlags, com.ditchoom.mqtt/KeepAlive, com.ditchoom.mqtt.wire/ConnectProperties, kotlin/String, com.ditchoom.mqtt.wire/WillProperties, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty) // com.ditchoom.mqtt.wire/Mqtt5Connect.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.wire.ProtocolNameLength;com.ditchoom.mqtt.wire.ProtocolName;com.ditchoom.mqtt.wire.ProtocolLevel;com.ditchoom.mqtt.wire.ConnectFlags;com.ditchoom.mqtt.KeepAlive;com.ditchoom.mqtt.wire.ConnectProperties;kotlin.String;com.ditchoom.mqtt.wire.WillProperties;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
     final fun head(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt5ConnectHead // com.ditchoom.mqtt.wire/Mqtt5Connect.head|head(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun headBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Connect.headBytes|headBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun wireSize(com.ditchoom.mqtt.wire/ConnectFlags, com.ditchoom.mqtt.wire/ConnectProperties, kotlin/String, com.ditchoom.mqtt.wire/WillProperties, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty, com.ditchoom.mqtt.v5/TextProperty, com.ditchoom.mqtt.v5/BinaryProperty): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Connect.wireSize|wireSize(com.ditchoom.mqtt.wire.ConnectFlags;com.ditchoom.mqtt.wire.ConnectProperties;kotlin.String;com.ditchoom.mqtt.wire.WillProperties;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty;com.ditchoom.mqtt.v5.TextProperty;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
@@ -1025,24 +1025,24 @@ final object com.ditchoom.mqtt.wire/Mqtt5Frames { // com.ditchoom.mqtt.wire/Mqtt
     final const val MIN_FRAME_BYTES // com.ditchoom.mqtt.wire/Mqtt5Frames.MIN_FRAME_BYTES|{}MIN_FRAME_BYTES[0]
         final fun <get-MIN_FRAME_BYTES>(): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Frames.MIN_FRAME_BYTES.<get-MIN_FRAME_BYTES>|<get-MIN_FRAME_BYTES>(){}[0]
 
-    final fun message(kotlin/Int): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt.wire/Mqtt5Frames.message|message(kotlin.Int){}[0]
+    final fun message(kotlin/Int): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.wire/Mqtt5Frames.message|message(kotlin.Int){}[0]
     final fun peek(com.ditchoom.buffer/ReadBuffer, kotlin/Int): com.ditchoom.buffer.codec.wire/FramePeek // com.ditchoom.mqtt.wire/Mqtt5Frames.peek|peek(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
     final fun peekHeader(com.ditchoom.buffer/ReadBuffer, kotlin/Int): com.ditchoom.buffer.codec.wire/FramePeek // com.ditchoom.mqtt.wire/Mqtt5Frames.peekHeader|peekHeader(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
     final fun requireRoom(com.ditchoom.buffer/WriteBuffer, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt5Frames.requireRoom|requireRoom(com.ditchoom.buffer.WriteBuffer;kotlin.Int){}[0]
-    final fun totalBytes(com.ditchoom.mqtt.core/PacketType, kotlin/Long): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Frames.totalBytes|totalBytes(com.ditchoom.mqtt.core.PacketType;kotlin.Long){}[0]
+    final fun totalBytes(com.ditchoom.mqtt/PacketType, kotlin/Long): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Frames.totalBytes|totalBytes(com.ditchoom.mqtt.PacketType;kotlin.Long){}[0]
     final fun writeHeader(com.ditchoom.buffer/WriteBuffer, kotlin/Int, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt5Frames.writeHeader|writeHeader(com.ditchoom.buffer.WriteBuffer;kotlin.Int;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.mqtt.wire/Mqtt5Publish { // com.ditchoom.mqtt.wire/Mqtt5Publish|null[0]
-    final fun encodeHeadInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/Delivery, com.ditchoom.mqtt.core/Retain, kotlin/String, com.ditchoom.mqtt.wire/PublishProperties, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt5Publish.encodeHeadInto|encodeHeadInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.Delivery;com.ditchoom.mqtt.core.Retain;kotlin.String;com.ditchoom.mqtt.wire.PublishProperties;kotlin.Int){}[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/Delivery, com.ditchoom.mqtt.core/Retain, kotlin/String, com.ditchoom.mqtt.wire/PublishProperties, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt5Publish.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.Delivery;com.ditchoom.mqtt.core.Retain;kotlin.String;com.ditchoom.mqtt.wire.PublishProperties;com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun encodeHeadInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/Delivery, com.ditchoom.mqtt/Retain, kotlin/String, com.ditchoom.mqtt.wire/PublishProperties, kotlin/Int) // com.ditchoom.mqtt.wire/Mqtt5Publish.encodeHeadInto|encodeHeadInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.Delivery;com.ditchoom.mqtt.Retain;kotlin.String;com.ditchoom.mqtt.wire.PublishProperties;kotlin.Int){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/Delivery, com.ditchoom.mqtt/Retain, kotlin/String, com.ditchoom.mqtt.wire/PublishProperties, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.wire/Mqtt5Publish.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.Delivery;com.ditchoom.mqtt.Retain;kotlin.String;com.ditchoom.mqtt.wire.PublishProperties;com.ditchoom.buffer.ReadBuffer){}[0]
     final fun head(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt5PublishHead // com.ditchoom.mqtt.wire/Mqtt5Publish.head|head(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun headBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Publish.headBytes|headBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
-    final fun wireSize(com.ditchoom.mqtt.core/Delivery, kotlin/String, com.ditchoom.mqtt.wire/PublishProperties, kotlin/Int): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Publish.wireSize|wireSize(com.ditchoom.mqtt.core.Delivery;kotlin.String;com.ditchoom.mqtt.wire.PublishProperties;kotlin.Int){}[0]
+    final fun wireSize(com.ditchoom.mqtt/Delivery, kotlin/String, com.ditchoom.mqtt.wire/PublishProperties, kotlin/Int): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Publish.wireSize|wireSize(com.ditchoom.mqtt.Delivery;kotlin.String;com.ditchoom.mqtt.wire.PublishProperties;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.mqtt.wire/Mqtt5Subscribe { // com.ditchoom.mqtt.wire/Mqtt5Subscribe|null[0]
-    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt.core/PacketId, com.ditchoom.mqtt.wire/SubscribeProperties, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt5Subscription>) // com.ditchoom.mqtt.wire/Mqtt5Subscribe.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.core.PacketId;com.ditchoom.mqtt.wire.SubscribeProperties;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt5Subscription>){}[0]
+    final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.mqtt/PacketId, com.ditchoom.mqtt.wire/SubscribeProperties, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt5Subscription>) // com.ditchoom.mqtt.wire/Mqtt5Subscribe.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.mqtt.PacketId;com.ditchoom.mqtt.wire.SubscribeProperties;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt5Subscription>){}[0]
     final fun head(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): com.ditchoom.mqtt.wire/Mqtt5SubscribeHead // com.ditchoom.mqtt.wire/Mqtt5Subscribe.head|head(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun headBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec.wire/FixedHeader): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Subscribe.headBytes|headBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.wire.FixedHeader){}[0]
     final fun wireSize(com.ditchoom.mqtt.wire/SubscribeProperties, kotlin.collections/List<com.ditchoom.mqtt.wire/Mqtt5Subscription>): kotlin/Int // com.ditchoom.mqtt.wire/Mqtt5Subscribe.wireSize|wireSize(com.ditchoom.mqtt.wire.SubscribeProperties;kotlin.collections.List<com.ditchoom.mqtt.wire.Mqtt5Subscription>){}[0]

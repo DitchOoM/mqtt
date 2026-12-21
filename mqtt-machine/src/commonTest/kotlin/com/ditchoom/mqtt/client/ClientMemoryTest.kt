@@ -4,14 +4,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.mqtt.client.ClientRig.Companion.QOS1
-import com.ditchoom.mqtt.client.ClientRig.Companion.payload
-import com.ditchoom.mqtt.client.ClientRig.Companion.q1
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.ClientRig.Companion.QOS1
+import com.ditchoom.mqtt.client.ClientRig.Companion.payload
+import com.ditchoom.mqtt.client.ClientRig.Companion.q1
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.connection.bytes

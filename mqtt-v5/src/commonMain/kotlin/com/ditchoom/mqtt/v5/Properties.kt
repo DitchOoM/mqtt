@@ -35,8 +35,7 @@ class ConnectProperties private constructor(
     fun withMaximumPacketSize(v: MaximumPacketSize) = copy(maximumPacketSize = v)
 
     /** Throws [com.ditchoom.mqtt.ValueOutOfRange] unless 0 to 65535. */
-    fun withTopicAliasMaximum(v: Int) =
-        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.ValueOutOfRange.Field.TopicAliasMaximum))
+    fun withTopicAliasMaximum(v: Int) = copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.ValueOutOfRange.Field.TopicAliasMaximum))
 
     fun withResponseInformation(v: ResponseInformationRequest) = copy(responseInformation = v)
 
@@ -479,8 +478,7 @@ class ConnAckProperties private constructor(
     fun withAssignedClientIdentifier(v: TextProperty) = copy(assignedClientIdentifier = v)
 
     /** Throws [com.ditchoom.mqtt.ValueOutOfRange] unless 0 to 65535. */
-    fun withTopicAliasMaximum(v: Int) =
-        copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.ValueOutOfRange.Field.TopicAliasMaximum))
+    fun withTopicAliasMaximum(v: Int) = copy(topicAliasMaximum = checkU16(v, com.ditchoom.mqtt.ValueOutOfRange.Field.TopicAliasMaximum))
 
     fun withReasonString(v: TextProperty) = copy(reasonString = v)
 
@@ -813,8 +811,7 @@ private fun checkU16(
     field: com.ditchoom.mqtt.ValueOutOfRange.Field,
 ): Int {
     if (v !in 0..0xFFFF) {
-        throw com.ditchoom.mqtt.core
-            .ValueOutOfRange(field, v.toLong())
+        throw com.ditchoom.mqtt.ValueOutOfRange(field, v.toLong())
     }
     return v
 }

@@ -6,11 +6,11 @@ import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.mqtt.conformance.MqttProvoker
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.conformance.MqttProvoker
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.sansio.Reconnect

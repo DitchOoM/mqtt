@@ -4,10 +4,10 @@ package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.EncodedTopic
 import com.ditchoom.mqtt.client.InvalidTopicAlias
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.UnknownTopicAlias
-import com.ditchoom.mqtt.EncodedTopic
 import kotlin.concurrent.atomics.AtomicInt
 
 /** Where an inbound PUBLISH's topic name is: in its own bytes, or already owned because a Topic Alias named it. */

@@ -6,475 +6,475 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:mqtt-machine>
-abstract fun interface com.ditchoom.mqtt/UnmatchedHandler { // com.ditchoom.mqtt/UnmatchedHandler|null[0]
-    abstract suspend fun unmatched(com.ditchoom.mqtt/MqttMessage) // com.ditchoom.mqtt/UnmatchedHandler.unmatched|unmatched(com.ditchoom.mqtt.MqttMessage){}[0]
+abstract fun interface com.ditchoom.mqtt.client/UnmatchedHandler { // com.ditchoom.mqtt.client/UnmatchedHandler|null[0]
+    abstract suspend fun unmatched(com.ditchoom.mqtt.client/MqttMessage) // com.ditchoom.mqtt.client/UnmatchedHandler.unmatched|unmatched(com.ditchoom.mqtt.client.MqttMessage){}[0]
 }
 
-abstract interface com.ditchoom.mqtt/MqttSubscription : com.ditchoom.sansio.call/ReceiveStream<com.ditchoom.mqtt/MqttMessage> { // com.ditchoom.mqtt/MqttSubscription|null[0]
-    abstract val dropped // com.ditchoom.mqtt/MqttSubscription.dropped|{}dropped[0]
-        abstract fun <get-dropped>(): kotlin/Long // com.ditchoom.mqtt/MqttSubscription.dropped.<get-dropped>|<get-dropped>(){}[0]
-    abstract val filter // com.ditchoom.mqtt/MqttSubscription.filter|{}filter[0]
-        abstract fun <get-filter>(): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt/MqttSubscription.filter.<get-filter>|<get-filter>(){}[0]
+abstract interface com.ditchoom.mqtt.client/MqttSubscription : com.ditchoom.sansio.call/ReceiveStream<com.ditchoom.mqtt.client/MqttMessage> { // com.ditchoom.mqtt.client/MqttSubscription|null[0]
+    abstract val dropped // com.ditchoom.mqtt.client/MqttSubscription.dropped|{}dropped[0]
+        abstract fun <get-dropped>(): kotlin/Long // com.ditchoom.mqtt.client/MqttSubscription.dropped.<get-dropped>|<get-dropped>(){}[0]
+    abstract val filter // com.ditchoom.mqtt.client/MqttSubscription.filter|{}filter[0]
+        abstract fun <get-filter>(): com.ditchoom.mqtt/TopicFilter // com.ditchoom.mqtt.client/MqttSubscription.filter.<get-filter>|<get-filter>(){}[0]
 
-    abstract suspend fun unsubscribe(): com.ditchoom.sansio.call/CallResult<kotlin/Unit> // com.ditchoom.mqtt/MqttSubscription.unsubscribe|unsubscribe(){}[0]
+    abstract suspend fun unsubscribe(): com.ditchoom.sansio.call/CallResult<kotlin/Unit> // com.ditchoom.mqtt.client/MqttSubscription.unsubscribe|unsubscribe(){}[0]
 }
 
-abstract interface com.ditchoom.mqtt/MqttTolerable : com.ditchoom.mqtt/MqttViolation, com.ditchoom.sansio/Tolerable<com.ditchoom.mqtt/MqttViolation> // com.ditchoom.mqtt/MqttTolerable|null[0]
+abstract interface com.ditchoom.mqtt.client/MqttTolerable : com.ditchoom.mqtt.client/MqttViolation, com.ditchoom.sansio/Tolerable<com.ditchoom.mqtt.client/MqttViolation> // com.ditchoom.mqtt.client/MqttTolerable|null[0]
 
-sealed interface com.ditchoom.mqtt/HandlerBound { // com.ditchoom.mqtt/HandlerBound|null[0]
-    final class Within : com.ditchoom.mqtt/HandlerBound { // com.ditchoom.mqtt/HandlerBound.Within|null[0]
-        constructor <init>(kotlin.time/Duration) // com.ditchoom.mqtt/HandlerBound.Within.<init>|<init>(kotlin.time.Duration){}[0]
+sealed interface com.ditchoom.mqtt.client/HandlerBound { // com.ditchoom.mqtt.client/HandlerBound|null[0]
+    final class Within : com.ditchoom.mqtt.client/HandlerBound { // com.ditchoom.mqtt.client/HandlerBound.Within|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.mqtt.client/HandlerBound.Within.<init>|<init>(kotlin.time.Duration){}[0]
 
-        final val time // com.ditchoom.mqtt/HandlerBound.Within.time|{}time[0]
-            final fun <get-time>(): kotlin.time/Duration // com.ditchoom.mqtt/HandlerBound.Within.time.<get-time>|<get-time>(){}[0]
+        final val time // com.ditchoom.mqtt.client/HandlerBound.Within.time|{}time[0]
+            final fun <get-time>(): kotlin.time/Duration // com.ditchoom.mqtt.client/HandlerBound.Within.time.<get-time>|<get-time>(){}[0]
 
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/HandlerBound.Within.toString|toString(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/HandlerBound.Within.toString|toString(){}[0]
     }
 
-    final object None : com.ditchoom.mqtt/HandlerBound { // com.ditchoom.mqtt/HandlerBound.None|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/HandlerBound.None.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.mqtt/HandlerFailure { // com.ditchoom.mqtt/HandlerFailure|null[0]
-    abstract val topic // com.ditchoom.mqtt/HandlerFailure.topic|{}topic[0]
-        abstract fun <get-topic>(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt/HandlerFailure.topic.<get-topic>|<get-topic>(){}[0]
-
-    final class Threw : com.ditchoom.mqtt/HandlerFailure { // com.ditchoom.mqtt/HandlerFailure.Threw|null[0]
-        constructor <init>(com.ditchoom.mqtt.core/TopicName, com.ditchoom.outcome/End.Threw) // com.ditchoom.mqtt/HandlerFailure.Threw.<init>|<init>(com.ditchoom.mqtt.core.TopicName;com.ditchoom.outcome.End.Threw){}[0]
-
-        final val failure // com.ditchoom.mqtt/HandlerFailure.Threw.failure|{}failure[0]
-            final fun <get-failure>(): com.ditchoom.outcome/End.Threw // com.ditchoom.mqtt/HandlerFailure.Threw.failure.<get-failure>|<get-failure>(){}[0]
-        final val topic // com.ditchoom.mqtt/HandlerFailure.Threw.topic|{}topic[0]
-            final fun <get-topic>(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt/HandlerFailure.Threw.topic.<get-topic>|<get-topic>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/HandlerFailure.Threw.toString|toString(){}[0]
-    }
-
-    final class TimedOut : com.ditchoom.mqtt/HandlerFailure { // com.ditchoom.mqtt/HandlerFailure.TimedOut|null[0]
-        constructor <init>(com.ditchoom.mqtt.core/TopicName, kotlin.time/Duration) // com.ditchoom.mqtt/HandlerFailure.TimedOut.<init>|<init>(com.ditchoom.mqtt.core.TopicName;kotlin.time.Duration){}[0]
-
-        final val bound // com.ditchoom.mqtt/HandlerFailure.TimedOut.bound|{}bound[0]
-            final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.mqtt/HandlerFailure.TimedOut.bound.<get-bound>|<get-bound>(){}[0]
-        final val topic // com.ditchoom.mqtt/HandlerFailure.TimedOut.topic|{}topic[0]
-            final fun <get-topic>(): com.ditchoom.mqtt.core/TopicName // com.ditchoom.mqtt/HandlerFailure.TimedOut.topic.<get-topic>|<get-topic>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/HandlerFailure.TimedOut.toString|toString(){}[0]
+    final object None : com.ditchoom.mqtt.client/HandlerBound { // com.ditchoom.mqtt.client/HandlerBound.None|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/HandlerBound.None.toString|toString(){}[0]
     }
 }
 
-sealed interface com.ditchoom.mqtt/Milestone : com.ditchoom.mqtt/PublishState // com.ditchoom.mqtt/Milestone|null[0]
+sealed interface com.ditchoom.mqtt.client/HandlerFailure { // com.ditchoom.mqtt.client/HandlerFailure|null[0]
+    abstract val topic // com.ditchoom.mqtt.client/HandlerFailure.topic|{}topic[0]
+        abstract fun <get-topic>(): com.ditchoom.mqtt/TopicName // com.ditchoom.mqtt.client/HandlerFailure.topic.<get-topic>|<get-topic>(){}[0]
 
-sealed interface com.ditchoom.mqtt/MqttRejected : com.ditchoom.outcome/Rejected // com.ditchoom.mqtt/MqttRejected|null[0]
+    final class Threw : com.ditchoom.mqtt.client/HandlerFailure { // com.ditchoom.mqtt.client/HandlerFailure.Threw|null[0]
+        constructor <init>(com.ditchoom.mqtt/TopicName, com.ditchoom.outcome/End.Threw) // com.ditchoom.mqtt.client/HandlerFailure.Threw.<init>|<init>(com.ditchoom.mqtt.TopicName;com.ditchoom.outcome.End.Threw){}[0]
 
-sealed interface com.ditchoom.mqtt/MqttUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.mqtt/MqttUnavailable|null[0]
+        final val failure // com.ditchoom.mqtt.client/HandlerFailure.Threw.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/End.Threw // com.ditchoom.mqtt.client/HandlerFailure.Threw.failure.<get-failure>|<get-failure>(){}[0]
+        final val topic // com.ditchoom.mqtt.client/HandlerFailure.Threw.topic|{}topic[0]
+            final fun <get-topic>(): com.ditchoom.mqtt/TopicName // com.ditchoom.mqtt.client/HandlerFailure.Threw.topic.<get-topic>|<get-topic>(){}[0]
 
-sealed interface com.ditchoom.mqtt/MqttViolation : com.ditchoom.sansio/Violation { // com.ditchoom.mqtt/MqttViolation|null[0]
-    open val at // com.ditchoom.mqtt/MqttViolation.at|{}at[0]
-        open fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.mqtt/MqttViolation.at.<get-at>|<get-at>(){}[0]
-    open val evidence // com.ditchoom.mqtt/MqttViolation.evidence|{}evidence[0]
-        open fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.mqtt/MqttViolation.evidence.<get-evidence>|<get-evidence>(){}[0]
-}
-
-sealed interface com.ditchoom.mqtt/PublishState { // com.ditchoom.mqtt/PublishState|null[0]
-    final class Failed : com.ditchoom.mqtt/PublishState { // com.ditchoom.mqtt/PublishState.Failed|null[0]
-        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.mqtt/PublishState.Failed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
-
-        final val failure // com.ditchoom.mqtt/PublishState.Failed.failure|{}failure[0]
-            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.mqtt/PublishState.Failed.failure.<get-failure>|<get-failure>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishState.Failed.toString|toString(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/HandlerFailure.Threw.toString|toString(){}[0]
     }
 
-    final object Acked : com.ditchoom.mqtt/Milestone { // com.ditchoom.mqtt/PublishState.Acked|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishState.Acked.toString|toString(){}[0]
-    }
+    final class TimedOut : com.ditchoom.mqtt.client/HandlerFailure { // com.ditchoom.mqtt.client/HandlerFailure.TimedOut|null[0]
+        constructor <init>(com.ditchoom.mqtt/TopicName, kotlin.time/Duration) // com.ditchoom.mqtt.client/HandlerFailure.TimedOut.<init>|<init>(com.ditchoom.mqtt.TopicName;kotlin.time.Duration){}[0]
 
-    final object Completed : com.ditchoom.mqtt/Milestone { // com.ditchoom.mqtt/PublishState.Completed|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishState.Completed.toString|toString(){}[0]
-    }
+        final val bound // com.ditchoom.mqtt.client/HandlerFailure.TimedOut.bound|{}bound[0]
+            final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.mqtt.client/HandlerFailure.TimedOut.bound.<get-bound>|<get-bound>(){}[0]
+        final val topic // com.ditchoom.mqtt.client/HandlerFailure.TimedOut.topic|{}topic[0]
+            final fun <get-topic>(): com.ditchoom.mqtt/TopicName // com.ditchoom.mqtt.client/HandlerFailure.TimedOut.topic.<get-topic>|<get-topic>(){}[0]
 
-    final object Queued : com.ditchoom.mqtt/Milestone { // com.ditchoom.mqtt/PublishState.Queued|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishState.Queued.toString|toString(){}[0]
-    }
-
-    final object Received : com.ditchoom.mqtt/Milestone { // com.ditchoom.mqtt/PublishState.Received|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishState.Received.toString|toString(){}[0]
-    }
-
-    final object Sending : com.ditchoom.mqtt/PublishState { // com.ditchoom.mqtt/PublishState.Sending|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishState.Sending.toString|toString(){}[0]
-    }
-
-    final object Written : com.ditchoom.mqtt/Milestone { // com.ditchoom.mqtt/PublishState.Written|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishState.Written.toString|toString(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/HandlerFailure.TimedOut.toString|toString(){}[0]
     }
 }
 
-sealed interface com.ditchoom.mqtt/Unmatched { // com.ditchoom.mqtt/Unmatched|null[0]
-    final class To : com.ditchoom.mqtt/Unmatched { // com.ditchoom.mqtt/Unmatched.To|null[0]
-        constructor <init>(com.ditchoom.mqtt/UnmatchedHandler) // com.ditchoom.mqtt/Unmatched.To.<init>|<init>(com.ditchoom.mqtt.UnmatchedHandler){}[0]
+sealed interface com.ditchoom.mqtt.client/Milestone : com.ditchoom.mqtt.client/PublishState // com.ditchoom.mqtt.client/Milestone|null[0]
 
-        final val handler // com.ditchoom.mqtt/Unmatched.To.handler|{}handler[0]
-            final fun <get-handler>(): com.ditchoom.mqtt/UnmatchedHandler // com.ditchoom.mqtt/Unmatched.To.handler.<get-handler>|<get-handler>(){}[0]
+sealed interface com.ditchoom.mqtt.client/MqttRejected : com.ditchoom.outcome/Rejected // com.ditchoom.mqtt.client/MqttRejected|null[0]
 
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/Unmatched.To.toString|toString(){}[0]
+sealed interface com.ditchoom.mqtt.client/MqttUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.mqtt.client/MqttUnavailable|null[0]
+
+sealed interface com.ditchoom.mqtt.client/MqttViolation : com.ditchoom.sansio/Violation { // com.ditchoom.mqtt.client/MqttViolation|null[0]
+    open val at // com.ditchoom.mqtt.client/MqttViolation.at|{}at[0]
+        open fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.mqtt.client/MqttViolation.at.<get-at>|<get-at>(){}[0]
+    open val evidence // com.ditchoom.mqtt.client/MqttViolation.evidence|{}evidence[0]
+        open fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.mqtt.client/MqttViolation.evidence.<get-evidence>|<get-evidence>(){}[0]
+}
+
+sealed interface com.ditchoom.mqtt.client/PublishState { // com.ditchoom.mqtt.client/PublishState|null[0]
+    final class Failed : com.ditchoom.mqtt.client/PublishState { // com.ditchoom.mqtt.client/PublishState.Failed|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.mqtt.client/PublishState.Failed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val failure // com.ditchoom.mqtt.client/PublishState.Failed.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.mqtt.client/PublishState.Failed.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishState.Failed.toString|toString(){}[0]
     }
 
-    final object AckAndCount : com.ditchoom.mqtt/Unmatched { // com.ditchoom.mqtt/Unmatched.AckAndCount|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt/Unmatched.AckAndCount.toString|toString(){}[0]
+    final object Acked : com.ditchoom.mqtt.client/Milestone { // com.ditchoom.mqtt.client/PublishState.Acked|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishState.Acked.toString|toString(){}[0]
     }
-}
 
-abstract class com.ditchoom.mqtt/Mqtt { // com.ditchoom.mqtt/Mqtt|null[0]
-    final val handlerFailures // com.ditchoom.mqtt/Mqtt.handlerFailures|{}handlerFailures[0]
-        final fun <get-handlerFailures>(): kotlinx.coroutines.flow/SharedFlow<com.ditchoom.mqtt/HandlerFailure> // com.ditchoom.mqtt/Mqtt.handlerFailures.<get-handlerFailures>|<get-handlerFailures>(){}[0]
-    final val state // com.ditchoom.mqtt/Mqtt.state|{}state[0]
-        final fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio/SessionState> // com.ditchoom.mqtt/Mqtt.state.<get-state>|<get-state>(){}[0]
-    final val unmatched // com.ditchoom.mqtt/Mqtt.unmatched|{}unmatched[0]
-        final fun <get-unmatched>(): kotlin/Long // com.ditchoom.mqtt/Mqtt.unmatched.<get-unmatched>|<get-unmatched>(){}[0]
+    final object Completed : com.ditchoom.mqtt.client/Milestone { // com.ditchoom.mqtt.client/PublishState.Completed|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishState.Completed.toString|toString(){}[0]
+    }
 
-    abstract suspend fun subscribe(com.ditchoom.mqtt/MqttSubscribe): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt/MqttSubscription> // com.ditchoom.mqtt/Mqtt.subscribe|subscribe(com.ditchoom.mqtt.MqttSubscribe){}[0]
-    final fun close() // com.ditchoom.mqtt/Mqtt.close|close(){}[0]
-    final fun lagCount(): kotlin/Long // com.ditchoom.mqtt/Mqtt.lagCount|lagCount(){}[0]
-    final fun lagSince(): kotlin/Long // com.ditchoom.mqtt/Mqtt.lagSince|lagSince(){}[0]
-    final fun lagVersion(): kotlin/Long // com.ditchoom.mqtt/Mqtt.lagVersion|lagVersion(){}[0]
-    final inline fun <#A1: kotlin/Any?> delivery(kotlin/Function0<#A1>, kotlin/Function2<kotlin/Int, com.ditchoom.sansio/Nanos, #A1>): #A1 // com.ditchoom.mqtt/Mqtt.delivery|delivery(kotlin.Function0<0:0>;kotlin.Function2<kotlin.Int,com.ditchoom.sansio.Nanos,0:0>){0§<kotlin.Any?>}[0]
-    final suspend fun publish(com.ditchoom.mqtt.core/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt.core/QoS): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt/Published> // com.ditchoom.mqtt/Mqtt.publish|publish(com.ditchoom.mqtt.core.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.core.QoS){}[0]
-    final suspend fun publish(com.ditchoom.mqtt.core/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt.core/QoS, com.ditchoom.mqtt.core/Retain, com.ditchoom.mqtt/Milestone): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt/Published> // com.ditchoom.mqtt/Mqtt.publish|publish(com.ditchoom.mqtt.core.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.core.QoS;com.ditchoom.mqtt.core.Retain;com.ditchoom.mqtt.Milestone){}[0]
-    final suspend fun publishTracked(com.ditchoom.mqtt.core/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt.core/QoS, com.ditchoom.mqtt.core/Retain): com.ditchoom.mqtt/PublishHandle // com.ditchoom.mqtt/Mqtt.publishTracked|publishTracked(com.ditchoom.mqtt.core.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.core.QoS;com.ditchoom.mqtt.core.Retain){}[0]
-    final suspend fun subscribe(com.ditchoom.mqtt.core/TopicFilter, com.ditchoom.mqtt.core/QoS): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt/MqttSubscription> // com.ditchoom.mqtt/Mqtt.subscribe|subscribe(com.ditchoom.mqtt.core.TopicFilter;com.ditchoom.mqtt.core.QoS){}[0]
-}
+    final object Queued : com.ditchoom.mqtt.client/Milestone { // com.ditchoom.mqtt.client/PublishState.Queued|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishState.Queued.toString|toString(){}[0]
+    }
 
-final class com.ditchoom.mqtt/AlreadyReceiving : kotlin/IllegalStateException { // com.ditchoom.mqtt/AlreadyReceiving|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/TopicFilter) // com.ditchoom.mqtt/AlreadyReceiving.<init>|<init>(com.ditchoom.mqtt.core.TopicFilter){}[0]
+    final object Received : com.ditchoom.mqtt.client/Milestone { // com.ditchoom.mqtt.client/PublishState.Received|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishState.Received.toString|toString(){}[0]
+    }
 
-    final val filter // com.ditchoom.mqtt/AlreadyReceiving.filter|{}filter[0]
-        final fun <get-filter>(): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt/AlreadyReceiving.filter.<get-filter>|<get-filter>(){}[0]
-    final val message // com.ditchoom.mqtt/AlreadyReceiving.message|{}message[0]
-        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt/AlreadyReceiving.message.<get-message>|<get-message>(){}[0]
-}
+    final object Sending : com.ditchoom.mqtt.client/PublishState { // com.ditchoom.mqtt.client/PublishState.Sending|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishState.Sending.toString|toString(){}[0]
+    }
 
-final class com.ditchoom.mqtt/ConnectRefused : com.ditchoom.mqtt/MqttRejected { // com.ditchoom.mqtt/ConnectRefused|null[0]
-    constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.mqtt/ConnectRefused.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
-
-    final val code // com.ditchoom.mqtt/ConnectRefused.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/ConnectRefused.code.<get-code>|<get-code>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/ConnectRefused.toString|toString(){}[0]
-}
-
-final class com.ditchoom.mqtt/ConnectRefusedForNow : com.ditchoom.mqtt/MqttUnavailable { // com.ditchoom.mqtt/ConnectRefusedForNow|null[0]
-    constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.mqtt/ConnectRefusedForNow.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
-
-    final val code // com.ditchoom.mqtt/ConnectRefusedForNow.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/ConnectRefusedForNow.code.<get-code>|<get-code>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/ConnectRefusedForNow.toString|toString(){}[0]
-}
-
-final class com.ditchoom.mqtt/FilterHeldWithOtherOptions : com.ditchoom.mqtt/MqttRejected { // com.ditchoom.mqtt/FilterHeldWithOtherOptions|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/TopicFilter) // com.ditchoom.mqtt/FilterHeldWithOtherOptions.<init>|<init>(com.ditchoom.mqtt.core.TopicFilter){}[0]
-
-    final val filter // com.ditchoom.mqtt/FilterHeldWithOtherOptions.filter|{}filter[0]
-        final fun <get-filter>(): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt/FilterHeldWithOtherOptions.filter.<get-filter>|<get-filter>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/FilterHeldWithOtherOptions.toString|toString(){}[0]
-}
-
-final class com.ditchoom.mqtt/InFlightTooFew : kotlin/IllegalArgumentException { // com.ditchoom.mqtt/InFlightTooFew|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.mqtt/InFlightTooFew.<init>|<init>(kotlin.Int){}[0]
-
-    final val asked // com.ditchoom.mqtt/InFlightTooFew.asked|{}asked[0]
-        final fun <get-asked>(): kotlin/Int // com.ditchoom.mqtt/InFlightTooFew.asked.<get-asked>|<get-asked>(){}[0]
-    final val message // com.ditchoom.mqtt/InFlightTooFew.message|{}message[0]
-        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt/InFlightTooFew.message.<get-message>|<get-message>(){}[0]
-}
-
-final class com.ditchoom.mqtt/InvalidTopicAlias : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/InvalidTopicAlias|null[0]
-    constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.mqtt/InvalidTopicAlias.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
-
-    final val alias // com.ditchoom.mqtt/InvalidTopicAlias.alias|{}alias[0]
-        final fun <get-alias>(): kotlin/Int // com.ditchoom.mqtt/InvalidTopicAlias.alias.<get-alias>|<get-alias>(){}[0]
-    final val code // com.ditchoom.mqtt/InvalidTopicAlias.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/InvalidTopicAlias.code.<get-code>|<get-code>(){}[0]
-    final val maximum // com.ditchoom.mqtt/InvalidTopicAlias.maximum|{}maximum[0]
-        final fun <get-maximum>(): kotlin/Int // com.ditchoom.mqtt/InvalidTopicAlias.maximum.<get-maximum>|<get-maximum>(){}[0]
-    final val path // com.ditchoom.mqtt/InvalidTopicAlias.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/InvalidTopicAlias.path.<get-path>|<get-path>(){}[0]
-    final val spec // com.ditchoom.mqtt/InvalidTopicAlias.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/InvalidTopicAlias.spec.<get-spec>|<get-spec>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/InvalidTopicAlias.toString|toString(){}[0]
-}
-
-final class com.ditchoom.mqtt/MalformedPacket : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/MalformedPacket|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/DecodeFailure) // com.ditchoom.mqtt/MalformedPacket.<init>|<init>(com.ditchoom.mqtt.core.DecodeFailure){}[0]
-
-    final val code // com.ditchoom.mqtt/MalformedPacket.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/MalformedPacket.code.<get-code>|<get-code>(){}[0]
-    final val failure // com.ditchoom.mqtt/MalformedPacket.failure|{}failure[0]
-        final fun <get-failure>(): com.ditchoom.mqtt.core/DecodeFailure // com.ditchoom.mqtt/MalformedPacket.failure.<get-failure>|<get-failure>(){}[0]
-    final val path // com.ditchoom.mqtt/MalformedPacket.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/MalformedPacket.path.<get-path>|<get-path>(){}[0]
-    final val spec // com.ditchoom.mqtt/MalformedPacket.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/MalformedPacket.spec.<get-spec>|<get-spec>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/MalformedPacket.toString|toString(){}[0]
-}
-
-final class com.ditchoom.mqtt/MilestoneOutOfReach : kotlin/IllegalArgumentException { // com.ditchoom.mqtt/MilestoneOutOfReach|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/QoS, com.ditchoom.mqtt/Milestone) // com.ditchoom.mqtt/MilestoneOutOfReach.<init>|<init>(com.ditchoom.mqtt.core.QoS;com.ditchoom.mqtt.Milestone){}[0]
-
-    final val message // com.ditchoom.mqtt/MilestoneOutOfReach.message|{}message[0]
-        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt/MilestoneOutOfReach.message.<get-message>|<get-message>(){}[0]
-    final val qos // com.ditchoom.mqtt/MilestoneOutOfReach.qos|{}qos[0]
-        final fun <get-qos>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt/MilestoneOutOfReach.qos.<get-qos>|<get-qos>(){}[0]
-    final val until // com.ditchoom.mqtt/MilestoneOutOfReach.until|{}until[0]
-        final fun <get-until>(): com.ditchoom.mqtt/Milestone // com.ditchoom.mqtt/MilestoneOutOfReach.until.<get-until>|<get-until>(){}[0]
-}
-
-final class com.ditchoom.mqtt/Mqtt5 : com.ditchoom.mqtt/Mqtt { // com.ditchoom.mqtt/Mqtt5|null[0]
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/Mqtt5.toString|toString(){}[0]
-    final suspend fun publish(com.ditchoom.mqtt.core/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt.core/QoS, com.ditchoom.mqtt.core/Retain, com.ditchoom.mqtt/Milestone, com.ditchoom.mqtt.v5/PublishProperties): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt/Published> // com.ditchoom.mqtt/Mqtt5.publish|publish(com.ditchoom.mqtt.core.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.core.QoS;com.ditchoom.mqtt.core.Retain;com.ditchoom.mqtt.Milestone;com.ditchoom.mqtt.v5.PublishProperties){}[0]
-    final suspend fun subscribe(com.ditchoom.mqtt/MqttSubscribe): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt/MqttSubscription> // com.ditchoom.mqtt/Mqtt5.subscribe|subscribe(com.ditchoom.mqtt.MqttSubscribe){}[0]
-}
-
-final class com.ditchoom.mqtt/MqttMessage { // com.ditchoom.mqtt/MqttMessage|null[0]
-    final val duplicate // com.ditchoom.mqtt/MqttMessage.duplicate|{}duplicate[0]
-        final fun <get-duplicate>(): kotlin/Boolean // com.ditchoom.mqtt/MqttMessage.duplicate.<get-duplicate>|<get-duplicate>(){}[0]
-    final val payload // com.ditchoom.mqtt/MqttMessage.payload|{}payload[0]
-        final fun <get-payload>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt/MqttMessage.payload.<get-payload>|<get-payload>(){}[0]
-    final val qos // com.ditchoom.mqtt/MqttMessage.qos|{}qos[0]
-        final fun <get-qos>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt/MqttMessage.qos.<get-qos>|<get-qos>(){}[0]
-    final val retain // com.ditchoom.mqtt/MqttMessage.retain|{}retain[0]
-        final fun <get-retain>(): com.ditchoom.mqtt.core/Retain // com.ditchoom.mqtt/MqttMessage.retain.<get-retain>|<get-retain>(){}[0]
-    final val topic // com.ditchoom.mqtt/MqttMessage.topic|{}topic[0]
-        final fun <get-topic>(): com.ditchoom.mqtt.core/LentTopicName // com.ditchoom.mqtt/MqttMessage.topic.<get-topic>|<get-topic>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/MqttMessage.toString|toString(){}[0]
-}
-
-final class com.ditchoom.mqtt/MqttSettings { // com.ditchoom.mqtt/MqttSettings|null[0]
-    final val closeWithin // com.ditchoom.mqtt/MqttSettings.closeWithin|{}closeWithin[0]
-        final fun <get-closeWithin>(): kotlin.time/Duration // com.ditchoom.mqtt/MqttSettings.closeWithin.<get-closeWithin>|<get-closeWithin>(){}[0]
-    final val connAckWithin // com.ditchoom.mqtt/MqttSettings.connAckWithin|{}connAckWithin[0]
-        final fun <get-connAckWithin>(): kotlin.time/Duration // com.ditchoom.mqtt/MqttSettings.connAckWithin.<get-connAckWithin>|<get-connAckWithin>(){}[0]
-    final val limits // com.ditchoom.mqtt/MqttSettings.limits|{}limits[0]
-        final fun <get-limits>(): com.ditchoom.sansio/Limits // com.ditchoom.mqtt/MqttSettings.limits.<get-limits>|<get-limits>(){}[0]
-    final val peer // com.ditchoom.mqtt/MqttSettings.peer|{}peer[0]
-        final fun <get-peer>(): com.ditchoom.sansio/PeerPolicy<com.ditchoom.mqtt/MqttViolation> // com.ditchoom.mqtt/MqttSettings.peer.<get-peer>|<get-peer>(){}[0]
-    final val reconnect // com.ditchoom.mqtt/MqttSettings.reconnect|{}reconnect[0]
-        final fun <get-reconnect>(): com.ditchoom.sansio/Reconnect // com.ditchoom.mqtt/MqttSettings.reconnect.<get-reconnect>|<get-reconnect>(){}[0]
-    final val unmatched // com.ditchoom.mqtt/MqttSettings.unmatched|{}unmatched[0]
-        final fun <get-unmatched>(): com.ditchoom.mqtt/Unmatched // com.ditchoom.mqtt/MqttSettings.unmatched.<get-unmatched>|<get-unmatched>(){}[0]
-
-    final fun <#A1: com.ditchoom.sansio/Tolerable<com.ditchoom.mqtt/MqttViolation> & com.ditchoom.sansio/Violation> tolerate(#A1): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.tolerate|tolerate(0:0){0§<com.ditchoom.sansio.Tolerable<com.ditchoom.mqtt.MqttViolation>&com.ditchoom.sansio.Violation>}[0]
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/MqttSettings.toString|toString(){}[0]
-    final fun withCloseWithin(kotlin.time/Duration): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.withCloseWithin|withCloseWithin(kotlin.time.Duration){}[0]
-    final fun withConnAckWithin(kotlin.time/Duration): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.withConnAckWithin|withConnAckWithin(kotlin.time.Duration){}[0]
-    final fun withLimits(com.ditchoom.sansio/Limits): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.withLimits|withLimits(com.ditchoom.sansio.Limits){}[0]
-    final fun withObserver(com.ditchoom.sansio/Observer): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.withObserver|withObserver(com.ditchoom.sansio.Observer){}[0]
-    final fun withPeer(com.ditchoom.sansio/PeerPolicy<com.ditchoom.mqtt/MqttViolation>): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.withPeer|withPeer(com.ditchoom.sansio.PeerPolicy<com.ditchoom.mqtt.MqttViolation>){}[0]
-    final fun withReconnect(com.ditchoom.sansio/Reconnect): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.withReconnect|withReconnect(com.ditchoom.sansio.Reconnect){}[0]
-    final fun withUnmatched(com.ditchoom.mqtt/Unmatched): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.withUnmatched|withUnmatched(com.ditchoom.mqtt.Unmatched){}[0]
-
-    final object Companion { // com.ditchoom.mqtt/MqttSettings.Companion|null[0]
-        final val Default // com.ditchoom.mqtt/MqttSettings.Companion.Default|{}Default[0]
-            final fun <get-Default>(): com.ditchoom.mqtt/MqttSettings // com.ditchoom.mqtt/MqttSettings.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    final object Written : com.ditchoom.mqtt.client/Milestone { // com.ditchoom.mqtt.client/PublishState.Written|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishState.Written.toString|toString(){}[0]
     }
 }
 
-final class com.ditchoom.mqtt/MqttSubscribe { // com.ditchoom.mqtt/MqttSubscribe|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/TopicFilter, com.ditchoom.mqtt.core/QoS) // com.ditchoom.mqtt/MqttSubscribe.<init>|<init>(com.ditchoom.mqtt.core.TopicFilter;com.ditchoom.mqtt.core.QoS){}[0]
+sealed interface com.ditchoom.mqtt.client/Unmatched { // com.ditchoom.mqtt.client/Unmatched|null[0]
+    final class To : com.ditchoom.mqtt.client/Unmatched { // com.ditchoom.mqtt.client/Unmatched.To|null[0]
+        constructor <init>(com.ditchoom.mqtt.client/UnmatchedHandler) // com.ditchoom.mqtt.client/Unmatched.To.<init>|<init>(com.ditchoom.mqtt.client.UnmatchedHandler){}[0]
 
-    final val atMostOnceQueue // com.ditchoom.mqtt/MqttSubscribe.atMostOnceQueue|{}atMostOnceQueue[0]
-        final fun <get-atMostOnceQueue>(): kotlin/Int // com.ditchoom.mqtt/MqttSubscribe.atMostOnceQueue.<get-atMostOnceQueue>|<get-atMostOnceQueue>(){}[0]
-    final val filter // com.ditchoom.mqtt/MqttSubscribe.filter|{}filter[0]
-        final fun <get-filter>(): com.ditchoom.mqtt.core/TopicFilter // com.ditchoom.mqtt/MqttSubscribe.filter.<get-filter>|<get-filter>(){}[0]
-    final val handlerBound // com.ditchoom.mqtt/MqttSubscribe.handlerBound|{}handlerBound[0]
-        final fun <get-handlerBound>(): com.ditchoom.mqtt/HandlerBound // com.ditchoom.mqtt/MqttSubscribe.handlerBound.<get-handlerBound>|<get-handlerBound>(){}[0]
-    final val localDelivery // com.ditchoom.mqtt/MqttSubscribe.localDelivery|{}localDelivery[0]
-        final fun <get-localDelivery>(): com.ditchoom.mqtt.v5/LocalDelivery // com.ditchoom.mqtt/MqttSubscribe.localDelivery.<get-localDelivery>|<get-localDelivery>(){}[0]
-    final val qos // com.ditchoom.mqtt/MqttSubscribe.qos|{}qos[0]
-        final fun <get-qos>(): com.ditchoom.mqtt.core/QoS // com.ditchoom.mqtt/MqttSubscribe.qos.<get-qos>|<get-qos>(){}[0]
-    final val retainAsPublished // com.ditchoom.mqtt/MqttSubscribe.retainAsPublished|{}retainAsPublished[0]
-        final fun <get-retainAsPublished>(): com.ditchoom.mqtt.v5/RetainAsPublished // com.ditchoom.mqtt/MqttSubscribe.retainAsPublished.<get-retainAsPublished>|<get-retainAsPublished>(){}[0]
-    final val retainHandling // com.ditchoom.mqtt/MqttSubscribe.retainHandling|{}retainHandling[0]
-        final fun <get-retainHandling>(): com.ditchoom.mqtt.v5/RetainHandling // com.ditchoom.mqtt/MqttSubscribe.retainHandling.<get-retainHandling>|<get-retainHandling>(){}[0]
+        final val handler // com.ditchoom.mqtt.client/Unmatched.To.handler|{}handler[0]
+            final fun <get-handler>(): com.ditchoom.mqtt.client/UnmatchedHandler // com.ditchoom.mqtt.client/Unmatched.To.handler.<get-handler>|<get-handler>(){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/MqttSubscribe.toString|toString(){}[0]
-    final fun withAtMostOnceQueue(kotlin/Int): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withAtMostOnceQueue|withAtMostOnceQueue(kotlin.Int){}[0]
-    final fun withHandlerBound(com.ditchoom.mqtt/HandlerBound): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withHandlerBound|withHandlerBound(com.ditchoom.mqtt.HandlerBound){}[0]
-    final fun withLocalDelivery(com.ditchoom.mqtt.v5/LocalDelivery): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withLocalDelivery|withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery){}[0]
-    final fun withRetainAsPublished(com.ditchoom.mqtt.v5/RetainAsPublished): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withRetainAsPublished|withRetainAsPublished(com.ditchoom.mqtt.v5.RetainAsPublished){}[0]
-    final fun withRetainHandling(com.ditchoom.mqtt.v5/RetainHandling): com.ditchoom.mqtt/MqttSubscribe // com.ditchoom.mqtt/MqttSubscribe.withRetainHandling|withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/Unmatched.To.toString|toString(){}[0]
+    }
+
+    final object AckAndCount : com.ditchoom.mqtt.client/Unmatched { // com.ditchoom.mqtt.client/Unmatched.AckAndCount|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/Unmatched.AckAndCount.toString|toString(){}[0]
+    }
 }
 
-final class com.ditchoom.mqtt/MqttUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.mqtt/MqttUnfinished|null[0]
-    final val at // com.ditchoom.mqtt/MqttUnfinished.at|{}at[0]
-        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.mqtt/MqttUnfinished.at.<get-at>|<get-at>(){}[0]
-    final val unsettled // com.ditchoom.mqtt/MqttUnfinished.unsettled|{}unsettled[0]
-        final fun <get-unsettled>(): kotlin/Int // com.ditchoom.mqtt/MqttUnfinished.unsettled.<get-unsettled>|<get-unsettled>(){}[0]
-    final val why // com.ditchoom.mqtt/MqttUnfinished.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.mqtt/MqttUnfinished.why.<get-why>|<get-why>(){}[0]
+abstract class com.ditchoom.mqtt.client/Mqtt { // com.ditchoom.mqtt.client/Mqtt|null[0]
+    final val handlerFailures // com.ditchoom.mqtt.client/Mqtt.handlerFailures|{}handlerFailures[0]
+        final fun <get-handlerFailures>(): kotlinx.coroutines.flow/SharedFlow<com.ditchoom.mqtt.client/HandlerFailure> // com.ditchoom.mqtt.client/Mqtt.handlerFailures.<get-handlerFailures>|<get-handlerFailures>(){}[0]
+    final val state // com.ditchoom.mqtt.client/Mqtt.state|{}state[0]
+        final fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio/SessionState> // com.ditchoom.mqtt.client/Mqtt.state.<get-state>|<get-state>(){}[0]
+    final val unmatched // com.ditchoom.mqtt.client/Mqtt.unmatched|{}unmatched[0]
+        final fun <get-unmatched>(): kotlin/Long // com.ditchoom.mqtt.client/Mqtt.unmatched.<get-unmatched>|<get-unmatched>(){}[0]
 
-    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.mqtt/MqttUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/MqttUnfinished.toString|toString(){}[0]
+    abstract suspend fun subscribe(com.ditchoom.mqtt.client/MqttSubscribe): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/MqttSubscription> // com.ditchoom.mqtt.client/Mqtt.subscribe|subscribe(com.ditchoom.mqtt.client.MqttSubscribe){}[0]
+    final fun close() // com.ditchoom.mqtt.client/Mqtt.close|close(){}[0]
+    final fun lagCount(): kotlin/Long // com.ditchoom.mqtt.client/Mqtt.lagCount|lagCount(){}[0]
+    final fun lagSince(): kotlin/Long // com.ditchoom.mqtt.client/Mqtt.lagSince|lagSince(){}[0]
+    final fun lagVersion(): kotlin/Long // com.ditchoom.mqtt.client/Mqtt.lagVersion|lagVersion(){}[0]
+    final inline fun <#A1: kotlin/Any?> delivery(kotlin/Function0<#A1>, kotlin/Function2<kotlin/Int, com.ditchoom.sansio/Nanos, #A1>): #A1 // com.ditchoom.mqtt.client/Mqtt.delivery|delivery(kotlin.Function0<0:0>;kotlin.Function2<kotlin.Int,com.ditchoom.sansio.Nanos,0:0>){0§<kotlin.Any?>}[0]
+    final suspend fun publish(com.ditchoom.mqtt/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt/QoS): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/Published> // com.ditchoom.mqtt.client/Mqtt.publish|publish(com.ditchoom.mqtt.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.QoS){}[0]
+    final suspend fun publish(com.ditchoom.mqtt/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt/QoS, com.ditchoom.mqtt/Retain, com.ditchoom.mqtt.client/Milestone): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/Published> // com.ditchoom.mqtt.client/Mqtt.publish|publish(com.ditchoom.mqtt.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.Retain;com.ditchoom.mqtt.client.Milestone){}[0]
+    final suspend fun publishTracked(com.ditchoom.mqtt/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt/QoS, com.ditchoom.mqtt/Retain): com.ditchoom.mqtt.client/PublishHandle // com.ditchoom.mqtt.client/Mqtt.publishTracked|publishTracked(com.ditchoom.mqtt.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.Retain){}[0]
+    final suspend fun subscribe(com.ditchoom.mqtt/TopicFilter, com.ditchoom.mqtt/QoS): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/MqttSubscription> // com.ditchoom.mqtt.client/Mqtt.subscribe|subscribe(com.ditchoom.mqtt.TopicFilter;com.ditchoom.mqtt.QoS){}[0]
 }
 
-final class com.ditchoom.mqtt/PublishHandle { // com.ditchoom.mqtt/PublishHandle|null[0]
-    final val state // com.ditchoom.mqtt/PublishHandle.state|{}state[0]
-        final fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.mqtt/PublishState> // com.ditchoom.mqtt/PublishHandle.state.<get-state>|<get-state>(){}[0]
+final class com.ditchoom.mqtt.client/AlreadyReceiving : kotlin/IllegalStateException { // com.ditchoom.mqtt.client/AlreadyReceiving|null[0]
+    constructor <init>(com.ditchoom.mqtt/TopicFilter) // com.ditchoom.mqtt.client/AlreadyReceiving.<init>|<init>(com.ditchoom.mqtt.TopicFilter){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishHandle.toString|toString(){}[0]
+    final val filter // com.ditchoom.mqtt.client/AlreadyReceiving.filter|{}filter[0]
+        final fun <get-filter>(): com.ditchoom.mqtt/TopicFilter // com.ditchoom.mqtt.client/AlreadyReceiving.filter.<get-filter>|<get-filter>(){}[0]
+    final val message // com.ditchoom.mqtt.client/AlreadyReceiving.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt.client/AlreadyReceiving.message.<get-message>|<get-message>(){}[0]
 }
 
-final class com.ditchoom.mqtt/PublishRefused : com.ditchoom.mqtt/MqttRejected { // com.ditchoom.mqtt/PublishRefused|null[0]
-    constructor <init>(com.ditchoom.mqtt.v5/ReasonCode) // com.ditchoom.mqtt/PublishRefused.<init>|<init>(com.ditchoom.mqtt.v5.ReasonCode){}[0]
+final class com.ditchoom.mqtt.client/ConnectRefused : com.ditchoom.mqtt.client/MqttRejected { // com.ditchoom.mqtt.client/ConnectRefused|null[0]
+    constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.mqtt.client/ConnectRefused.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
 
-    final val reason // com.ditchoom.mqtt/PublishRefused.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt/PublishRefused.reason.<get-reason>|<get-reason>(){}[0]
+    final val code // com.ditchoom.mqtt.client/ConnectRefused.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/ConnectRefused.code.<get-code>|<get-code>(){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/PublishRefused.toString|toString(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/ConnectRefused.toString|toString(){}[0]
 }
 
-final class com.ditchoom.mqtt/Published { // com.ditchoom.mqtt/Published|null[0]
-    final val milestone // com.ditchoom.mqtt/Published.milestone|{}milestone[0]
-        final fun <get-milestone>(): com.ditchoom.mqtt/Milestone // com.ditchoom.mqtt/Published.milestone.<get-milestone>|<get-milestone>(){}[0]
-    final val reason // com.ditchoom.mqtt/Published.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt/Published.reason.<get-reason>|<get-reason>(){}[0]
+final class com.ditchoom.mqtt.client/ConnectRefusedForNow : com.ditchoom.mqtt.client/MqttUnavailable { // com.ditchoom.mqtt.client/ConnectRefusedForNow|null[0]
+    constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.mqtt.client/ConnectRefusedForNow.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/Published.toString|toString(){}[0]
+    final val code // com.ditchoom.mqtt.client/ConnectRefusedForNow.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/ConnectRefusedForNow.code.<get-code>|<get-code>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/ConnectRefusedForNow.toString|toString(){}[0]
 }
 
-final class com.ditchoom.mqtt/ReceiveMaximumExceeded : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/ReceiveMaximumExceeded|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.mqtt/ReceiveMaximumExceeded.<init>|<init>(kotlin.Int){}[0]
+final class com.ditchoom.mqtt.client/FilterHeldWithOtherOptions : com.ditchoom.mqtt.client/MqttRejected { // com.ditchoom.mqtt.client/FilterHeldWithOtherOptions|null[0]
+    constructor <init>(com.ditchoom.mqtt/TopicFilter) // com.ditchoom.mqtt.client/FilterHeldWithOtherOptions.<init>|<init>(com.ditchoom.mqtt.TopicFilter){}[0]
 
-    final val code // com.ditchoom.mqtt/ReceiveMaximumExceeded.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/ReceiveMaximumExceeded.code.<get-code>|<get-code>(){}[0]
-    final val path // com.ditchoom.mqtt/ReceiveMaximumExceeded.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/ReceiveMaximumExceeded.path.<get-path>|<get-path>(){}[0]
-    final val spec // com.ditchoom.mqtt/ReceiveMaximumExceeded.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/ReceiveMaximumExceeded.spec.<get-spec>|<get-spec>(){}[0]
-    final val window // com.ditchoom.mqtt/ReceiveMaximumExceeded.window|{}window[0]
-        final fun <get-window>(): kotlin/Int // com.ditchoom.mqtt/ReceiveMaximumExceeded.window.<get-window>|<get-window>(){}[0]
+    final val filter // com.ditchoom.mqtt.client/FilterHeldWithOtherOptions.filter|{}filter[0]
+        final fun <get-filter>(): com.ditchoom.mqtt/TopicFilter // com.ditchoom.mqtt.client/FilterHeldWithOtherOptions.filter.<get-filter>|<get-filter>(){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/ReceiveMaximumExceeded.toString|toString(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/FilterHeldWithOtherOptions.toString|toString(){}[0]
 }
 
-final class com.ditchoom.mqtt/ReservedAckCode : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/ReservedAckCode|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketType, kotlin/Int) // com.ditchoom.mqtt/ReservedAckCode.<init>|<init>(com.ditchoom.mqtt.core.PacketType;kotlin.Int){}[0]
+final class com.ditchoom.mqtt.client/InFlightTooFew : kotlin/IllegalArgumentException { // com.ditchoom.mqtt.client/InFlightTooFew|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.mqtt.client/InFlightTooFew.<init>|<init>(kotlin.Int){}[0]
 
-    final val code // com.ditchoom.mqtt/ReservedAckCode.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/ReservedAckCode.code.<get-code>|<get-code>(){}[0]
-    final val path // com.ditchoom.mqtt/ReservedAckCode.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/ReservedAckCode.path.<get-path>|<get-path>(){}[0]
-    final val raw // com.ditchoom.mqtt/ReservedAckCode.raw|{}raw[0]
-        final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt/ReservedAckCode.raw.<get-raw>|<get-raw>(){}[0]
-    final val spec // com.ditchoom.mqtt/ReservedAckCode.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/ReservedAckCode.spec.<get-spec>|<get-spec>(){}[0]
-    final val type // com.ditchoom.mqtt/ReservedAckCode.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt/ReservedAckCode.type.<get-type>|<get-type>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/ReservedAckCode.toString|toString(){}[0]
+    final val asked // com.ditchoom.mqtt.client/InFlightTooFew.asked|{}asked[0]
+        final fun <get-asked>(): kotlin/Int // com.ditchoom.mqtt.client/InFlightTooFew.asked.<get-asked>|<get-asked>(){}[0]
+    final val message // com.ditchoom.mqtt.client/InFlightTooFew.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt.client/InFlightTooFew.message.<get-message>|<get-message>(){}[0]
 }
 
-final class com.ditchoom.mqtt/SessionOverfull : com.ditchoom.mqtt/MqttUnavailable { // com.ditchoom.mqtt/SessionOverfull|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.mqtt/SessionOverfull.<init>|<init>(kotlin.Int){}[0]
+final class com.ditchoom.mqtt.client/InvalidTopicAlias : com.ditchoom.mqtt.client/MqttViolation { // com.ditchoom.mqtt.client/InvalidTopicAlias|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.mqtt.client/InvalidTopicAlias.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
 
-    final val limit // com.ditchoom.mqtt/SessionOverfull.limit|{}limit[0]
-        final fun <get-limit>(): kotlin/Int // com.ditchoom.mqtt/SessionOverfull.limit.<get-limit>|<get-limit>(){}[0]
+    final val alias // com.ditchoom.mqtt.client/InvalidTopicAlias.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/Int // com.ditchoom.mqtt.client/InvalidTopicAlias.alias.<get-alias>|<get-alias>(){}[0]
+    final val code // com.ditchoom.mqtt.client/InvalidTopicAlias.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/InvalidTopicAlias.code.<get-code>|<get-code>(){}[0]
+    final val maximum // com.ditchoom.mqtt.client/InvalidTopicAlias.maximum|{}maximum[0]
+        final fun <get-maximum>(): kotlin/Int // com.ditchoom.mqtt.client/InvalidTopicAlias.maximum.<get-maximum>|<get-maximum>(){}[0]
+    final val path // com.ditchoom.mqtt.client/InvalidTopicAlias.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/InvalidTopicAlias.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/InvalidTopicAlias.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/InvalidTopicAlias.spec.<get-spec>|<get-spec>(){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/SessionOverfull.toString|toString(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/InvalidTopicAlias.toString|toString(){}[0]
 }
 
-final class com.ditchoom.mqtt/SubscribeRefused : com.ditchoom.mqtt/MqttRejected { // com.ditchoom.mqtt/SubscribeRefused|null[0]
-    constructor <init>(com.ditchoom.mqtt.v5/ReasonCode) // com.ditchoom.mqtt/SubscribeRefused.<init>|<init>(com.ditchoom.mqtt.v5.ReasonCode){}[0]
+final class com.ditchoom.mqtt.client/MalformedPacket : com.ditchoom.mqtt.client/MqttViolation { // com.ditchoom.mqtt.client/MalformedPacket|null[0]
+    constructor <init>(com.ditchoom.mqtt/DecodeFailure) // com.ditchoom.mqtt.client/MalformedPacket.<init>|<init>(com.ditchoom.mqtt.DecodeFailure){}[0]
 
-    final val reason // com.ditchoom.mqtt/SubscribeRefused.reason|{}reason[0]
-        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt/SubscribeRefused.reason.<get-reason>|<get-reason>(){}[0]
+    final val code // com.ditchoom.mqtt.client/MalformedPacket.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/MalformedPacket.code.<get-code>|<get-code>(){}[0]
+    final val failure // com.ditchoom.mqtt.client/MalformedPacket.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.mqtt/DecodeFailure // com.ditchoom.mqtt.client/MalformedPacket.failure.<get-failure>|<get-failure>(){}[0]
+    final val path // com.ditchoom.mqtt.client/MalformedPacket.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/MalformedPacket.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/MalformedPacket.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/MalformedPacket.spec.<get-spec>|<get-spec>(){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/SubscribeRefused.toString|toString(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MalformedPacket.toString|toString(){}[0]
 }
 
-final class com.ditchoom.mqtt/UnexpectedPacket : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/UnexpectedPacket|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketType) // com.ditchoom.mqtt/UnexpectedPacket.<init>|<init>(com.ditchoom.mqtt.core.PacketType){}[0]
+final class com.ditchoom.mqtt.client/MilestoneOutOfReach : kotlin/IllegalArgumentException { // com.ditchoom.mqtt.client/MilestoneOutOfReach|null[0]
+    constructor <init>(com.ditchoom.mqtt/QoS, com.ditchoom.mqtt.client/Milestone) // com.ditchoom.mqtt.client/MilestoneOutOfReach.<init>|<init>(com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.client.Milestone){}[0]
 
-    final val code // com.ditchoom.mqtt/UnexpectedPacket.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/UnexpectedPacket.code.<get-code>|<get-code>(){}[0]
-    final val path // com.ditchoom.mqtt/UnexpectedPacket.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/UnexpectedPacket.path.<get-path>|<get-path>(){}[0]
-    final val spec // com.ditchoom.mqtt/UnexpectedPacket.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/UnexpectedPacket.spec.<get-spec>|<get-spec>(){}[0]
-    final val type // com.ditchoom.mqtt/UnexpectedPacket.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt/UnexpectedPacket.type.<get-type>|<get-type>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/UnexpectedPacket.toString|toString(){}[0]
+    final val message // com.ditchoom.mqtt.client/MilestoneOutOfReach.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt.client/MilestoneOutOfReach.message.<get-message>|<get-message>(){}[0]
+    final val qos // com.ditchoom.mqtt.client/MilestoneOutOfReach.qos|{}qos[0]
+        final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.client/MilestoneOutOfReach.qos.<get-qos>|<get-qos>(){}[0]
+    final val until // com.ditchoom.mqtt.client/MilestoneOutOfReach.until|{}until[0]
+        final fun <get-until>(): com.ditchoom.mqtt.client/Milestone // com.ditchoom.mqtt.client/MilestoneOutOfReach.until.<get-until>|<get-until>(){}[0]
 }
 
-final class com.ditchoom.mqtt/UnknownPacketId : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/UnknownPacketId|null[0]
-    constructor <init>(com.ditchoom.mqtt.core/PacketType, kotlin/Int) // com.ditchoom.mqtt/UnknownPacketId.<init>|<init>(com.ditchoom.mqtt.core.PacketType;kotlin.Int){}[0]
-
-    final val code // com.ditchoom.mqtt/UnknownPacketId.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/UnknownPacketId.code.<get-code>|<get-code>(){}[0]
-    final val id // com.ditchoom.mqtt/UnknownPacketId.id|{}id[0]
-        final fun <get-id>(): kotlin/Int // com.ditchoom.mqtt/UnknownPacketId.id.<get-id>|<get-id>(){}[0]
-    final val path // com.ditchoom.mqtt/UnknownPacketId.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/UnknownPacketId.path.<get-path>|<get-path>(){}[0]
-    final val spec // com.ditchoom.mqtt/UnknownPacketId.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/UnknownPacketId.spec.<get-spec>|<get-spec>(){}[0]
-    final val type // com.ditchoom.mqtt/UnknownPacketId.type|{}type[0]
-        final fun <get-type>(): com.ditchoom.mqtt.core/PacketType // com.ditchoom.mqtt/UnknownPacketId.type.<get-type>|<get-type>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/UnknownPacketId.toString|toString(){}[0]
+final class com.ditchoom.mqtt.client/Mqtt5 : com.ditchoom.mqtt.client/Mqtt { // com.ditchoom.mqtt.client/Mqtt5|null[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/Mqtt5.toString|toString(){}[0]
+    final suspend fun publish(com.ditchoom.mqtt/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt/QoS, com.ditchoom.mqtt/Retain, com.ditchoom.mqtt.client/Milestone, com.ditchoom.mqtt.v5/PublishProperties): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/Published> // com.ditchoom.mqtt.client/Mqtt5.publish|publish(com.ditchoom.mqtt.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.Retain;com.ditchoom.mqtt.client.Milestone;com.ditchoom.mqtt.v5.PublishProperties){}[0]
+    final suspend fun subscribe(com.ditchoom.mqtt.client/MqttSubscribe): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/MqttSubscription> // com.ditchoom.mqtt.client/Mqtt5.subscribe|subscribe(com.ditchoom.mqtt.client.MqttSubscribe){}[0]
 }
 
-final class com.ditchoom.mqtt/UnknownTopicAlias : com.ditchoom.mqtt/MqttViolation { // com.ditchoom.mqtt/UnknownTopicAlias|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.mqtt/UnknownTopicAlias.<init>|<init>(kotlin.Int){}[0]
+final class com.ditchoom.mqtt.client/MqttMessage { // com.ditchoom.mqtt.client/MqttMessage|null[0]
+    final val duplicate // com.ditchoom.mqtt.client/MqttMessage.duplicate|{}duplicate[0]
+        final fun <get-duplicate>(): kotlin/Boolean // com.ditchoom.mqtt.client/MqttMessage.duplicate.<get-duplicate>|<get-duplicate>(){}[0]
+    final val payload // com.ditchoom.mqtt.client/MqttMessage.payload|{}payload[0]
+        final fun <get-payload>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.client/MqttMessage.payload.<get-payload>|<get-payload>(){}[0]
+    final val qos // com.ditchoom.mqtt.client/MqttMessage.qos|{}qos[0]
+        final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.client/MqttMessage.qos.<get-qos>|<get-qos>(){}[0]
+    final val retain // com.ditchoom.mqtt.client/MqttMessage.retain|{}retain[0]
+        final fun <get-retain>(): com.ditchoom.mqtt/Retain // com.ditchoom.mqtt.client/MqttMessage.retain.<get-retain>|<get-retain>(){}[0]
+    final val topic // com.ditchoom.mqtt.client/MqttMessage.topic|{}topic[0]
+        final fun <get-topic>(): com.ditchoom.mqtt/LentTopicName // com.ditchoom.mqtt.client/MqttMessage.topic.<get-topic>|<get-topic>(){}[0]
 
-    final val alias // com.ditchoom.mqtt/UnknownTopicAlias.alias|{}alias[0]
-        final fun <get-alias>(): kotlin/Int // com.ditchoom.mqtt/UnknownTopicAlias.alias.<get-alias>|<get-alias>(){}[0]
-    final val code // com.ditchoom.mqtt/UnknownTopicAlias.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/UnknownTopicAlias.code.<get-code>|<get-code>(){}[0]
-    final val path // com.ditchoom.mqtt/UnknownTopicAlias.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/UnknownTopicAlias.path.<get-path>|<get-path>(){}[0]
-    final val spec // com.ditchoom.mqtt/UnknownTopicAlias.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/UnknownTopicAlias.spec.<get-spec>|<get-spec>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/UnknownTopicAlias.toString|toString(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MqttMessage.toString|toString(){}[0]
 }
 
-final object com.ditchoom.mqtt/LateDuplicateAck : com.ditchoom.mqtt/MqttTolerable { // com.ditchoom.mqtt/LateDuplicateAck|null[0]
-    final val code // com.ditchoom.mqtt/LateDuplicateAck.code|{}code[0]
-        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt/LateDuplicateAck.code.<get-code>|<get-code>(){}[0]
-    final val path // com.ditchoom.mqtt/LateDuplicateAck.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt/LateDuplicateAck.path.<get-path>|<get-path>(){}[0]
-    final val spec // com.ditchoom.mqtt/LateDuplicateAck.spec|{}spec[0]
-        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt/LateDuplicateAck.spec.<get-spec>|<get-spec>(){}[0]
+final class com.ditchoom.mqtt.client/MqttSettings { // com.ditchoom.mqtt.client/MqttSettings|null[0]
+    final val closeWithin // com.ditchoom.mqtt.client/MqttSettings.closeWithin|{}closeWithin[0]
+        final fun <get-closeWithin>(): kotlin.time/Duration // com.ditchoom.mqtt.client/MqttSettings.closeWithin.<get-closeWithin>|<get-closeWithin>(){}[0]
+    final val connAckWithin // com.ditchoom.mqtt.client/MqttSettings.connAckWithin|{}connAckWithin[0]
+        final fun <get-connAckWithin>(): kotlin.time/Duration // com.ditchoom.mqtt.client/MqttSettings.connAckWithin.<get-connAckWithin>|<get-connAckWithin>(){}[0]
+    final val limits // com.ditchoom.mqtt.client/MqttSettings.limits|{}limits[0]
+        final fun <get-limits>(): com.ditchoom.sansio/Limits // com.ditchoom.mqtt.client/MqttSettings.limits.<get-limits>|<get-limits>(){}[0]
+    final val peer // com.ditchoom.mqtt.client/MqttSettings.peer|{}peer[0]
+        final fun <get-peer>(): com.ditchoom.sansio/PeerPolicy<com.ditchoom.mqtt.client/MqttViolation> // com.ditchoom.mqtt.client/MqttSettings.peer.<get-peer>|<get-peer>(){}[0]
+    final val reconnect // com.ditchoom.mqtt.client/MqttSettings.reconnect|{}reconnect[0]
+        final fun <get-reconnect>(): com.ditchoom.sansio/Reconnect // com.ditchoom.mqtt.client/MqttSettings.reconnect.<get-reconnect>|<get-reconnect>(){}[0]
+    final val unmatched // com.ditchoom.mqtt.client/MqttSettings.unmatched|{}unmatched[0]
+        final fun <get-unmatched>(): com.ditchoom.mqtt.client/Unmatched // com.ditchoom.mqtt.client/MqttSettings.unmatched.<get-unmatched>|<get-unmatched>(){}[0]
 
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/LateDuplicateAck.toString|toString(){}[0]
+    final fun <#A1: com.ditchoom.sansio/Tolerable<com.ditchoom.mqtt.client/MqttViolation> & com.ditchoom.sansio/Violation> tolerate(#A1): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.tolerate|tolerate(0:0){0§<com.ditchoom.sansio.Tolerable<com.ditchoom.mqtt.client.MqttViolation>&com.ditchoom.sansio.Violation>}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MqttSettings.toString|toString(){}[0]
+    final fun withCloseWithin(kotlin.time/Duration): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withCloseWithin|withCloseWithin(kotlin.time.Duration){}[0]
+    final fun withConnAckWithin(kotlin.time/Duration): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withConnAckWithin|withConnAckWithin(kotlin.time.Duration){}[0]
+    final fun withLimits(com.ditchoom.sansio/Limits): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withLimits|withLimits(com.ditchoom.sansio.Limits){}[0]
+    final fun withObserver(com.ditchoom.sansio/Observer): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withObserver|withObserver(com.ditchoom.sansio.Observer){}[0]
+    final fun withPeer(com.ditchoom.sansio/PeerPolicy<com.ditchoom.mqtt.client/MqttViolation>): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withPeer|withPeer(com.ditchoom.sansio.PeerPolicy<com.ditchoom.mqtt.client.MqttViolation>){}[0]
+    final fun withReconnect(com.ditchoom.sansio/Reconnect): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withReconnect|withReconnect(com.ditchoom.sansio.Reconnect){}[0]
+    final fun withUnmatched(com.ditchoom.mqtt.client/Unmatched): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withUnmatched|withUnmatched(com.ditchoom.mqtt.client.Unmatched){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.client/MqttSettings.Companion|null[0]
+        final val Default // com.ditchoom.mqtt.client/MqttSettings.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
 }
 
-final object com.ditchoom.mqtt/MqttConformance : com.ditchoom.sansio/Conformance<com.ditchoom.mqtt/MqttViolation> { // com.ditchoom.mqtt/MqttConformance|null[0]
-    final val leaves // com.ditchoom.mqtt/MqttConformance.leaves|{}leaves[0]
-        final fun <get-leaves>(): kotlin.collections/List<com.ditchoom.mqtt/MqttViolation> // com.ditchoom.mqtt/MqttConformance.leaves.<get-leaves>|<get-leaves>(){}[0]
-    final val protocol // com.ditchoom.mqtt/MqttConformance.protocol|{}protocol[0]
-        final fun <get-protocol>(): kotlin/String // com.ditchoom.mqtt/MqttConformance.protocol.<get-protocol>|<get-protocol>(){}[0]
+final class com.ditchoom.mqtt.client/MqttSubscribe { // com.ditchoom.mqtt.client/MqttSubscribe|null[0]
+    constructor <init>(com.ditchoom.mqtt/TopicFilter, com.ditchoom.mqtt/QoS) // com.ditchoom.mqtt.client/MqttSubscribe.<init>|<init>(com.ditchoom.mqtt.TopicFilter;com.ditchoom.mqtt.QoS){}[0]
+
+    final val atMostOnceQueue // com.ditchoom.mqtt.client/MqttSubscribe.atMostOnceQueue|{}atMostOnceQueue[0]
+        final fun <get-atMostOnceQueue>(): kotlin/Int // com.ditchoom.mqtt.client/MqttSubscribe.atMostOnceQueue.<get-atMostOnceQueue>|<get-atMostOnceQueue>(){}[0]
+    final val filter // com.ditchoom.mqtt.client/MqttSubscribe.filter|{}filter[0]
+        final fun <get-filter>(): com.ditchoom.mqtt/TopicFilter // com.ditchoom.mqtt.client/MqttSubscribe.filter.<get-filter>|<get-filter>(){}[0]
+    final val handlerBound // com.ditchoom.mqtt.client/MqttSubscribe.handlerBound|{}handlerBound[0]
+        final fun <get-handlerBound>(): com.ditchoom.mqtt.client/HandlerBound // com.ditchoom.mqtt.client/MqttSubscribe.handlerBound.<get-handlerBound>|<get-handlerBound>(){}[0]
+    final val localDelivery // com.ditchoom.mqtt.client/MqttSubscribe.localDelivery|{}localDelivery[0]
+        final fun <get-localDelivery>(): com.ditchoom.mqtt.v5/LocalDelivery // com.ditchoom.mqtt.client/MqttSubscribe.localDelivery.<get-localDelivery>|<get-localDelivery>(){}[0]
+    final val qos // com.ditchoom.mqtt.client/MqttSubscribe.qos|{}qos[0]
+        final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.client/MqttSubscribe.qos.<get-qos>|<get-qos>(){}[0]
+    final val retainAsPublished // com.ditchoom.mqtt.client/MqttSubscribe.retainAsPublished|{}retainAsPublished[0]
+        final fun <get-retainAsPublished>(): com.ditchoom.mqtt.v5/RetainAsPublished // com.ditchoom.mqtt.client/MqttSubscribe.retainAsPublished.<get-retainAsPublished>|<get-retainAsPublished>(){}[0]
+    final val retainHandling // com.ditchoom.mqtt.client/MqttSubscribe.retainHandling|{}retainHandling[0]
+        final fun <get-retainHandling>(): com.ditchoom.mqtt.v5/RetainHandling // com.ditchoom.mqtt.client/MqttSubscribe.retainHandling.<get-retainHandling>|<get-retainHandling>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MqttSubscribe.toString|toString(){}[0]
+    final fun withAtMostOnceQueue(kotlin/Int): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withAtMostOnceQueue|withAtMostOnceQueue(kotlin.Int){}[0]
+    final fun withHandlerBound(com.ditchoom.mqtt.client/HandlerBound): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withHandlerBound|withHandlerBound(com.ditchoom.mqtt.client.HandlerBound){}[0]
+    final fun withLocalDelivery(com.ditchoom.mqtt.v5/LocalDelivery): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withLocalDelivery|withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery){}[0]
+    final fun withRetainAsPublished(com.ditchoom.mqtt.v5/RetainAsPublished): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withRetainAsPublished|withRetainAsPublished(com.ditchoom.mqtt.v5.RetainAsPublished){}[0]
+    final fun withRetainHandling(com.ditchoom.mqtt.v5/RetainHandling): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withRetainHandling|withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling){}[0]
 }
 
-final object com.ditchoom.mqtt/MqttReconnect { // com.ditchoom.mqtt/MqttReconnect|null[0]
-    final val Default // com.ditchoom.mqtt/MqttReconnect.Default|{}Default[0]
-        final fun <get-Default>(): com.ditchoom.sansio/Reconnect // com.ditchoom.mqtt/MqttReconnect.Default.<get-Default>|<get-Default>(){}[0]
-    final val Retryable // com.ditchoom.mqtt/MqttReconnect.Retryable|{}Retryable[0]
-        final fun <get-Retryable>(): com.ditchoom.sansio/ReconnectDecide // com.ditchoom.mqtt/MqttReconnect.Retryable.<get-Retryable>|<get-Retryable>(){}[0]
+final class com.ditchoom.mqtt.client/MqttUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.mqtt.client/MqttUnfinished|null[0]
+    final val at // com.ditchoom.mqtt.client/MqttUnfinished.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.mqtt.client/MqttUnfinished.at.<get-at>|<get-at>(){}[0]
+    final val unsettled // com.ditchoom.mqtt.client/MqttUnfinished.unsettled|{}unsettled[0]
+        final fun <get-unsettled>(): kotlin/Int // com.ditchoom.mqtt.client/MqttUnfinished.unsettled.<get-unsettled>|<get-unsettled>(){}[0]
+    final val why // com.ditchoom.mqtt.client/MqttUnfinished.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.mqtt.client/MqttUnfinished.why.<get-why>|<get-why>(){}[0]
+
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.mqtt.client/MqttUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MqttUnfinished.toString|toString(){}[0]
 }
 
-final object com.ditchoom.mqtt/SessionDiscarded : com.ditchoom.mqtt/MqttUnavailable { // com.ditchoom.mqtt/SessionDiscarded|null[0]
-    final fun toString(): kotlin/String // com.ditchoom.mqtt/SessionDiscarded.toString|toString(){}[0]
+final class com.ditchoom.mqtt.client/PublishHandle { // com.ditchoom.mqtt.client/PublishHandle|null[0]
+    final val state // com.ditchoom.mqtt.client/PublishHandle.state|{}state[0]
+        final fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.mqtt.client/PublishState> // com.ditchoom.mqtt.client/PublishHandle.state.<get-state>|<get-state>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishHandle.toString|toString(){}[0]
 }
 
-final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt/connectMqtt(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ...): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/Mqtt> // com.ditchoom.mqtt/connectMqtt|connectMqtt@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher){}[0]
-final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt/connectMqtt5(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ...): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/Mqtt5> // com.ditchoom.mqtt/connectMqtt5|connectMqtt5@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher){}[0]
-final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt/connectMqtt(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt/Mqtt, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.mqtt/connectMqtt|connectMqtt@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.Mqtt,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt/connectMqtt5(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt/Mqtt5, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.mqtt/connectMqtt5|connectMqtt5@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.Mqtt5,0:0>){0§<kotlin.Any?>}[0]
+final class com.ditchoom.mqtt.client/PublishRefused : com.ditchoom.mqtt.client/MqttRejected { // com.ditchoom.mqtt.client/PublishRefused|null[0]
+    constructor <init>(com.ditchoom.mqtt.v5/ReasonCode) // com.ditchoom.mqtt.client/PublishRefused.<init>|<init>(com.ditchoom.mqtt.v5.ReasonCode){}[0]
+
+    final val reason // com.ditchoom.mqtt.client/PublishRefused.reason|{}reason[0]
+        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt.client/PublishRefused.reason.<get-reason>|<get-reason>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishRefused.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/Published { // com.ditchoom.mqtt.client/Published|null[0]
+    final val milestone // com.ditchoom.mqtt.client/Published.milestone|{}milestone[0]
+        final fun <get-milestone>(): com.ditchoom.mqtt.client/Milestone // com.ditchoom.mqtt.client/Published.milestone.<get-milestone>|<get-milestone>(){}[0]
+    final val reason // com.ditchoom.mqtt.client/Published.reason|{}reason[0]
+        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt.client/Published.reason.<get-reason>|<get-reason>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/Published.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/ReceiveMaximumExceeded : com.ditchoom.mqtt.client/MqttViolation { // com.ditchoom.mqtt.client/ReceiveMaximumExceeded|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.<init>|<init>(kotlin.Int){}[0]
+
+    final val code // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.code.<get-code>|<get-code>(){}[0]
+    final val path // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.spec.<get-spec>|<get-spec>(){}[0]
+    final val window // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.window|{}window[0]
+        final fun <get-window>(): kotlin/Int // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.window.<get-window>|<get-window>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/ReceiveMaximumExceeded.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/ReservedAckCode : com.ditchoom.mqtt.client/MqttViolation { // com.ditchoom.mqtt.client/ReservedAckCode|null[0]
+    constructor <init>(com.ditchoom.mqtt/PacketType, kotlin/Int) // com.ditchoom.mqtt.client/ReservedAckCode.<init>|<init>(com.ditchoom.mqtt.PacketType;kotlin.Int){}[0]
+
+    final val code // com.ditchoom.mqtt.client/ReservedAckCode.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/ReservedAckCode.code.<get-code>|<get-code>(){}[0]
+    final val path // com.ditchoom.mqtt.client/ReservedAckCode.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/ReservedAckCode.path.<get-path>|<get-path>(){}[0]
+    final val raw // com.ditchoom.mqtt.client/ReservedAckCode.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Int // com.ditchoom.mqtt.client/ReservedAckCode.raw.<get-raw>|<get-raw>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/ReservedAckCode.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/ReservedAckCode.spec.<get-spec>|<get-spec>(){}[0]
+    final val type // com.ditchoom.mqtt.client/ReservedAckCode.type|{}type[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.client/ReservedAckCode.type.<get-type>|<get-type>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/ReservedAckCode.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/SessionOverfull : com.ditchoom.mqtt.client/MqttUnavailable { // com.ditchoom.mqtt.client/SessionOverfull|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.mqtt.client/SessionOverfull.<init>|<init>(kotlin.Int){}[0]
+
+    final val limit // com.ditchoom.mqtt.client/SessionOverfull.limit|{}limit[0]
+        final fun <get-limit>(): kotlin/Int // com.ditchoom.mqtt.client/SessionOverfull.limit.<get-limit>|<get-limit>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/SessionOverfull.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/SubscribeRefused : com.ditchoom.mqtt.client/MqttRejected { // com.ditchoom.mqtt.client/SubscribeRefused|null[0]
+    constructor <init>(com.ditchoom.mqtt.v5/ReasonCode) // com.ditchoom.mqtt.client/SubscribeRefused.<init>|<init>(com.ditchoom.mqtt.v5.ReasonCode){}[0]
+
+    final val reason // com.ditchoom.mqtt.client/SubscribeRefused.reason|{}reason[0]
+        final fun <get-reason>(): com.ditchoom.mqtt.v5/ReasonCode // com.ditchoom.mqtt.client/SubscribeRefused.reason.<get-reason>|<get-reason>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/SubscribeRefused.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/UnexpectedPacket : com.ditchoom.mqtt.client/MqttViolation { // com.ditchoom.mqtt.client/UnexpectedPacket|null[0]
+    constructor <init>(com.ditchoom.mqtt/PacketType) // com.ditchoom.mqtt.client/UnexpectedPacket.<init>|<init>(com.ditchoom.mqtt.PacketType){}[0]
+
+    final val code // com.ditchoom.mqtt.client/UnexpectedPacket.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/UnexpectedPacket.code.<get-code>|<get-code>(){}[0]
+    final val path // com.ditchoom.mqtt.client/UnexpectedPacket.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/UnexpectedPacket.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/UnexpectedPacket.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/UnexpectedPacket.spec.<get-spec>|<get-spec>(){}[0]
+    final val type // com.ditchoom.mqtt.client/UnexpectedPacket.type|{}type[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.client/UnexpectedPacket.type.<get-type>|<get-type>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/UnexpectedPacket.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/UnknownPacketId : com.ditchoom.mqtt.client/MqttViolation { // com.ditchoom.mqtt.client/UnknownPacketId|null[0]
+    constructor <init>(com.ditchoom.mqtt/PacketType, kotlin/Int) // com.ditchoom.mqtt.client/UnknownPacketId.<init>|<init>(com.ditchoom.mqtt.PacketType;kotlin.Int){}[0]
+
+    final val code // com.ditchoom.mqtt.client/UnknownPacketId.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/UnknownPacketId.code.<get-code>|<get-code>(){}[0]
+    final val id // com.ditchoom.mqtt.client/UnknownPacketId.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.mqtt.client/UnknownPacketId.id.<get-id>|<get-id>(){}[0]
+    final val path // com.ditchoom.mqtt.client/UnknownPacketId.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/UnknownPacketId.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/UnknownPacketId.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/UnknownPacketId.spec.<get-spec>|<get-spec>(){}[0]
+    final val type // com.ditchoom.mqtt.client/UnknownPacketId.type|{}type[0]
+        final fun <get-type>(): com.ditchoom.mqtt/PacketType // com.ditchoom.mqtt.client/UnknownPacketId.type.<get-type>|<get-type>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/UnknownPacketId.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.client/UnknownTopicAlias : com.ditchoom.mqtt.client/MqttViolation { // com.ditchoom.mqtt.client/UnknownTopicAlias|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.mqtt.client/UnknownTopicAlias.<init>|<init>(kotlin.Int){}[0]
+
+    final val alias // com.ditchoom.mqtt.client/UnknownTopicAlias.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/Int // com.ditchoom.mqtt.client/UnknownTopicAlias.alias.<get-alias>|<get-alias>(){}[0]
+    final val code // com.ditchoom.mqtt.client/UnknownTopicAlias.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/UnknownTopicAlias.code.<get-code>|<get-code>(){}[0]
+    final val path // com.ditchoom.mqtt.client/UnknownTopicAlias.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/UnknownTopicAlias.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/UnknownTopicAlias.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/UnknownTopicAlias.spec.<get-spec>|<get-spec>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/UnknownTopicAlias.toString|toString(){}[0]
+}
+
+final object com.ditchoom.mqtt.client/LateDuplicateAck : com.ditchoom.mqtt.client/MqttTolerable { // com.ditchoom.mqtt.client/LateDuplicateAck|null[0]
+    final val code // com.ditchoom.mqtt.client/LateDuplicateAck.code|{}code[0]
+        final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.mqtt.client/LateDuplicateAck.code.<get-code>|<get-code>(){}[0]
+    final val path // com.ditchoom.mqtt.client/LateDuplicateAck.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.mqtt.client/LateDuplicateAck.path.<get-path>|<get-path>(){}[0]
+    final val spec // com.ditchoom.mqtt.client/LateDuplicateAck.spec|{}spec[0]
+        final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/LateDuplicateAck.spec.<get-spec>|<get-spec>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/LateDuplicateAck.toString|toString(){}[0]
+}
+
+final object com.ditchoom.mqtt.client/MqttConformance : com.ditchoom.sansio/Conformance<com.ditchoom.mqtt.client/MqttViolation> { // com.ditchoom.mqtt.client/MqttConformance|null[0]
+    final val leaves // com.ditchoom.mqtt.client/MqttConformance.leaves|{}leaves[0]
+        final fun <get-leaves>(): kotlin.collections/List<com.ditchoom.mqtt.client/MqttViolation> // com.ditchoom.mqtt.client/MqttConformance.leaves.<get-leaves>|<get-leaves>(){}[0]
+    final val protocol // com.ditchoom.mqtt.client/MqttConformance.protocol|{}protocol[0]
+        final fun <get-protocol>(): kotlin/String // com.ditchoom.mqtt.client/MqttConformance.protocol.<get-protocol>|<get-protocol>(){}[0]
+}
+
+final object com.ditchoom.mqtt.client/MqttReconnect { // com.ditchoom.mqtt.client/MqttReconnect|null[0]
+    final val Default // com.ditchoom.mqtt.client/MqttReconnect.Default|{}Default[0]
+        final fun <get-Default>(): com.ditchoom.sansio/Reconnect // com.ditchoom.mqtt.client/MqttReconnect.Default.<get-Default>|<get-Default>(){}[0]
+    final val Retryable // com.ditchoom.mqtt.client/MqttReconnect.Retryable|{}Retryable[0]
+        final fun <get-Retryable>(): com.ditchoom.sansio/ReconnectDecide // com.ditchoom.mqtt.client/MqttReconnect.Retryable.<get-Retryable>|<get-Retryable>(){}[0]
+}
+
+final object com.ditchoom.mqtt.client/SessionDiscarded : com.ditchoom.mqtt.client/MqttUnavailable { // com.ditchoom.mqtt.client/SessionDiscarded|null[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/SessionDiscarded.toString|toString(){}[0]
+}
+
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ...): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.client/Mqtt> // com.ditchoom.mqtt.client/connectMqtt|connectMqtt@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt5(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ...): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.client/Mqtt5> // com.ditchoom.mqtt.client/connectMqtt5|connectMqtt5@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher){}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Mqtt, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.mqtt.client/connectMqtt|connectMqtt@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Mqtt,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt5(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Mqtt5, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.mqtt.client/connectMqtt5|connectMqtt5@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Mqtt5,0:0>){0§<kotlin.Any?>}[0]

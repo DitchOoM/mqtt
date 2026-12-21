@@ -26,6 +26,9 @@ import kotlin.test.assertFailsWith
  *
  *  - a SUBSCRIBE reaches it only from the first reader of the filter, or from a reader raising the QoS beyond what it
  *    holds (never a second one while one is out);
+ *  - a SUBSCRIBE is written (by the lane, a step of its own after the reader asked) only while somebody reads the filter:
+ *    when every reader has left by then it is dropped in the same step on the table that looks, so a reader joining
+ *    meanwhile is never left waiting on a SUBSCRIBE nobody sends, and one arriving after asks afresh;
  *  - no SUBSCRIBE passes an UNSUBSCRIBE that is out;
  *  - an UNSUBSCRIBE goes out once per time the filter is given up, never while a reader holds it;
  *  - when everything is answered, the broker holds the filter exactly when a reader does, at the QoS the table holds it
@@ -47,10 +50,11 @@ internal open class FilterBookModel {
     private val brokerQos = AtomicInteger(NONE)
     private val subscribesOut = AtomicInteger(0)
     private val unsubscribesOut = AtomicInteger(0)
+    private val unwrittenQueue = AtomicReference<List<Asked>>(emptyList())
     private val askedQueue = AtomicReference<List<Asked>>(emptyList())
     private val leavingQueue = AtomicReference<List<Stage.Leaving>>(emptyList())
 
-    private class Asked(
+    protected class Asked(
         val held: Held,
         val asking: Stage.Asking,
         val sender: Int,
@@ -63,8 +67,8 @@ internal open class FilterBookModel {
         if (!reading.compareAndSet(i, 0, 1)) return
         when (val join = book.enter(routes[i], 0)) {
             is Join.Send -> {
-                sendSubscribe(join.held.qos)
-                push(askedQueue, Asked(join.held, join.asking, i))
+                // Reserved and submitted, not yet written: the lane writes it in [write].
+                push(unwrittenQueue, Asked(join.held, join.asking, i))
                 reading.compareAndSet(i, 1, 2)
             }
             is Join.Share -> reading.compareAndSet(i, 1, 2)
@@ -81,6 +85,24 @@ internal open class FilterBookModel {
         book.withdraw(routes[i])
         takeBack()
     }
+
+    /** The lane is about to write the oldest SUBSCRIBE: it goes out when somebody still reads the filter. */
+    @Operation(nonParallelGroup = "broker")
+    fun write() {
+        val asked = pop(unwrittenQueue) ?: return
+        when (val withdrawal = decide(asked)) {
+            Withdrawal.StillRead -> {
+                sendSubscribe(asked.held.qos)
+                push(askedQueue, asked)
+            }
+            Withdrawal.Gone -> Unit
+            is Withdrawal.Restored -> takeBack()
+            is Withdrawal.Unwinding -> error("never written is never unwound: $withdrawal")
+        }
+    }
+
+    /** What the lane decides for a SUBSCRIBE it is about to write: one step on the table. */
+    protected open fun decide(asked: Asked): Withdrawal = book.withdrawAsk(key, asked.asking, Heard.Never)
 
     /** The broker answers the oldest SUBSCRIBE: granted, or refused. */
     @Operation(nonParallelGroup = "broker")
@@ -114,7 +136,9 @@ internal open class FilterBookModel {
     @Validate
     fun theBrokerAndTheTableAgree() {
         while (true) {
-            if (askedQueue.get().isNotEmpty()) {
+            if (unwrittenQueue.get().isNotEmpty()) {
+                write()
+            } else if (askedQueue.get().isNotEmpty()) {
                 answerSubscribe(true)
             } else if (leavingQueue.get().isNotEmpty()) {
                 answerUnsubscribe()
@@ -200,6 +224,25 @@ internal class DroppedTakeBackModel : FilterBookModel() {
     override fun takeBack() = Unit
 }
 
+/**
+ * Control: the lane looks at the readers and then drops the filter in a second step, as a plain read and write would. A reader
+ * that joins in between is left waiting on a SUBSCRIBE nobody sends. MUST fail.
+ */
+internal class LooksThenDropsModel : FilterBookModel() {
+    override fun decide(asked: Asked): Withdrawal {
+        if (book
+                .snapshot()
+                .find(key)
+                .routes
+                .isNotEmpty()
+        ) {
+            return Withdrawal.StillRead
+        }
+        book.refuse(key, asked.asking)
+        return Withdrawal.Gone
+    }
+}
+
 /** Control: every reader that leaves sends an UNSUBSCRIBE, not only the last. MUST fail. */
 internal class EveryLeaverUnsubscribesModel : FilterBookModel() {
     override fun takeBack() {
@@ -227,6 +270,13 @@ class DroppedTakeBackLincheckTest {
     @Test
     fun theControlThatDropsTheTakeBackIsCaught() {
         assertFailsWith<LincheckAssertionError> { options().check(DroppedTakeBackModel::class.java) }
+    }
+}
+
+class LooksThenDropsLincheckTest {
+    @Test
+    fun theControlThatLooksAndThenDropsInTwoStepsIsCaught() {
+        assertFailsWith<LincheckAssertionError> { options().check(LooksThenDropsModel::class.java) }
     }
 }
 

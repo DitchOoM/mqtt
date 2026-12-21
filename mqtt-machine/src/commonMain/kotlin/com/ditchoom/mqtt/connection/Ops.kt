@@ -34,7 +34,11 @@ internal value class MqttOutcome(
         const val ANSWERED = 5
         const val REFUSED = 6
         const val SESSION_DISCARDED = 7
-        private val NAMES = arrayOf("?", "Written", "Acked", "Received", "Completed", "Answered", "Refused", "SessionDiscarded")
+
+        /** A SUBSCRIBE or UNSUBSCRIBE nobody wants any more, settled by the lane without being (re)written: nothing for the broker to answer. */
+        const val WITHDRAWN = 8
+        private val NAMES =
+            arrayOf("?", "Written", "Acked", "Received", "Completed", "Answered", "Refused", "SessionDiscarded", "Withdrawn")
 
         fun of(
             kind: Int,
@@ -58,6 +62,9 @@ internal sealed class MqttOp(
 
     /** Order of the first write, for resending in the order sent. */
     internal var sentAt: Long = 0
+
+    /** When the lane took this op in (its [run]), on the same count as [sentAt]: told apart from a link's CONNACK by it. */
+    internal var ranAt: Long = 0
 
     internal val seq: Seq get() = Seq(place)
 
@@ -142,12 +149,38 @@ internal abstract class PublishOp(
     internal enum class Stage { Queued, Sent, Released }
 }
 
+/** What the broker kept of the session when a link was accepted: its CONNACK's Session Present, as a type. */
+internal enum class SessionAtBroker {
+    /** Session Present: the broker holds the subscriptions this client's session had. */
+    Kept,
+
+    /** A fresh session: the broker holds none. */
+    Lost,
+}
+
+/** What the lane does with a SUBSCRIBE or UNSUBSCRIBE it is about to write (again). */
+internal sealed interface Standing {
+    /** Write it. */
+    object Wanted : Standing
+
+    /** Do not: nobody wants its answer, and what it was for is undone or never was. It is settled [MqttOutcome.WITHDRAWN]. */
+    object Unwanted : Standing
+}
+
 /** A SUBSCRIBE or UNSUBSCRIBE; settles with [codes] filled at its SUBACK / UNSUBACK. */
 internal abstract class ListOp(
     machines: MqttMachines<*>,
     internal val body: ListBody,
 ) : MqttOp(machines) {
     internal var sent: Boolean = false
+
+    /**
+     * Lane, just before this is written for the first time ([sent] is false) or again after a lost link ([sent]), with what
+     * the broker kept of [broker]. An UNSUBSCRIBE is worth nothing to a broker that lost the session (3.1.1 3.1.2.4, 5.0 4.1:
+     * its subscriptions are in the session state). A SUBSCRIBE decides by who still reads its filter ([ClientCore]).
+     */
+    open fun standing(broker: SessionAtBroker): Standing =
+        if (body.type == PacketType.Unsubscribe && broker == SessionAtBroker.Lost) Standing.Unwanted else Standing.Wanted
 
     /** The server's code per entry, once answered. */
     var codes: IntArray = NoCodes

@@ -54,6 +54,23 @@ files before; the probe's allow-list is now empty and fails on any). The typed 5
   limit; an immediate end cuts the link and reports the operations it left as `MqttUnfinished`.
 - Builds on socket 5.0 a10 (`ConnectionScope`, sans-io `save` on operations).
 
+### Fixed (a caller that leaves sends nothing for a subscription the broker never heard of)
+Subscribe while offline, cancel the caller's scope, come online: nothing is sent for that subscription (3.1.1 and 5.0). Before, the
+SUBSCRIBE stayed queued in the session, went out on reconnect, and a granting SUBACK was taken back with an UNSUBSCRIBE. No public API change.
+
+The lane now decides by what was really written and whether the session resumed (CONNACK's Session Present):
+
+| When the caller left | On (re)connect |
+|---|---|
+| SUBSCRIBE never written | nothing is sent; with several readers of one filter, one SUBSCRIBE if any reader stays |
+| SUBSCRIBE written, link lost before its SUBACK; the session resumed | one UNSUBSCRIBE, no second SUBSCRIBE (the broker may hold the first) |
+| the same, the broker started a fresh session | nothing |
+| live subscription, left while offline; the session resumed | one UNSUBSCRIBE |
+| the same, a fresh session | nothing (an UNSUBSCRIBE of a lost session is worth nothing) |
+
+The look at the readers and the drop are one compare-and-set on the filter table, so a reader that joins at the same moment is never left waiting
+on a SUBSCRIBE nobody sends. A caller's place and the filter's bytes go back exactly once (a route's leaving is now claimed once, any thread).
+
 ## [3.0.0]
 
 A breaking release: lock-free QoS 1/2 send quota (#12), any socket `Transport` through one

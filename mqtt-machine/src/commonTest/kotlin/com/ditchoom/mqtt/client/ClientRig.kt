@@ -63,17 +63,31 @@ internal class ClientRig<C : Any>(
 
     fun step() = scope.testScheduler.runCurrent()
 
-    /** Starts the client, opens its first link and answers its CONNECT with CONNACK. */
-    fun live(
-        present: SessionPresent = SessionPresent.Absent,
-        connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
-    ): MachineHarness {
+    /** Starts the client and runs it up to the dial: no link is open, so nothing can be written yet. */
+    fun start() {
         owner.start(mqtt) {
             owned = it
             scope.backgroundScope.launch { closed = it.over.await() }
         }
         step()
+    }
+
+    /** Starts the client, opens its first link and answers its CONNECT with CONNACK. */
+    fun live(
+        present: SessionPresent = SessionPresent.Absent,
+        connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
+    ): MachineHarness {
+        start()
         return reconnect(present, connAck)
+    }
+
+    /** Opens the dial the session waits on and writes nothing back: the client's CONNECT is out and waits for its CONNACK. */
+    fun dial(): MachineHarness {
+        link = transport.open()
+        val connect = link.writtenHex()
+        check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }
+        step()
+        return link
     }
 
     /** Opens the dial the session waits on and answers CONNACK. */

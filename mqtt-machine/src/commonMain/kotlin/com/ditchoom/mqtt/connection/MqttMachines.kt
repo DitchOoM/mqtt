@@ -196,6 +196,7 @@ internal class MqttMachines<C>(
 
     /** [op] ran: it waits for its first write. */
     internal fun ran(op: MqttOp) {
+        op.ranAt = stamp()
         byId[op.packetId] = op
         used.add(op.packetId)
         queue[(queueHead + queued) % queue.size] = op

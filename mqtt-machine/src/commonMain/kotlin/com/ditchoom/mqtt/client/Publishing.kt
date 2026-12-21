@@ -122,6 +122,75 @@ public class FilterHeldWithOtherOptions(
 }
 
 /**
+ * The server's CONNACK said it takes no PUBLISH above [maximum] (5.0 Maximum QoS, §3.2.2.3.4), and this one asks for [requested].
+ * Nothing was sent: a client that sends it is disconnected (0x9B), and one never lowers a QoS for the caller. Publish at or
+ * below [maximum].
+ */
+public class QosAboveServerMaximum(
+    public val requested: QoS,
+    public val maximum: QoS,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/QosAboveServerMaximum(requested=$requested, maximum=$maximum)"
+}
+
+/**
+ * The server's CONNACK said it keeps no retained messages (5.0 Retain Available 0, §3.2.2.3.5), and this PUBLISH asks it to.
+ * Nothing was sent; the retain flag is never dropped for the caller. Publish without retain.
+ */
+public object RetainNotAvailable : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/RetainNotAvailable"
+}
+
+/**
+ * The server's CONNACK said it takes no packet above [maximum] bytes (5.0 Maximum Packet Size, §3.2.2.3.6), and this one is
+ * [size] bytes. Nothing was sent. Send less.
+ */
+public class PacketAboveServerMaximum(
+    public val size: Int,
+    public val maximum: Long,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum)"
+}
+
+/**
+ * The server's CONNACK said it takes topic aliases only up to [maximum] (5.0 Topic Alias Maximum, §3.2.2.3.8; 0 takes none),
+ * and this PUBLISH carries [alias]. Nothing was sent. Publish with an alias of at most [maximum], or without one.
+ */
+public class TopicAliasAboveServerMaximum(
+    public val alias: Int,
+    public val maximum: Int,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/TopicAliasAboveServerMaximum(alias=$alias, maximum=$maximum)"
+}
+
+/**
+ * The server's CONNACK said it takes no wildcard subscription (5.0 Wildcard Subscription Available 0, §3.2.2.3.11), and the
+ * filter has one. Nothing was sent. Subscribe to exact topics.
+ */
+public object WildcardsNotAvailable : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/WildcardsNotAvailable"
+}
+
+/**
+ * The server's CONNACK said it takes no shared subscription (5.0 Shared Subscription Available 0, §3.2.2.3.13), and the
+ * filter is one. Nothing was sent. Subscribe to the topic without `$share`.
+ */
+public object SharedSubscriptionsNotAvailable : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/SharedSubscriptionsNotAvailable"
+}
+
+/**
+ * This PUBLISH was sent on an earlier link and the session was kept (Session Present), so it is owed again (§4.4), but the new
+ * link's server limits what a client may send: [because] says which, with the facts. Nothing was sent. The server may or may not
+ * have received it before. Another connection could take it; publishing it again may work.
+ */
+public class PublishNotResent(
+    public val because: MqttRejected,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishNotResent(because=$because)"
+}
+
+/**
  * The server refused CONNECT with [code] (a `ConnAckReason` on 5.0, a `ConnectReturnCode` on 3.1.1) for a reason that does
  * not pass: bad credentials, a refused client id, a banned client. The session does not dial again.
  */

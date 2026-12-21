@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed (the client obeys the server's CONNACK limits, MQTT 5.0 §3.2.2.3)
+A call above a limit the server announced is refused with a typed failure and nothing is written for it; a QoS is never lowered nor a retain flag dropped.
+Before, `maximumQoS`, Retain Available, Maximum Packet Size, Topic Alias Maximum and the Wildcard and Shared Subscription Available flags were decoded and
+then ignored, so a QoS 2 PUBLISH went to a server that said Maximum QoS 1 (MQTT-3.2.2-11) and was disconnected.
+
+| The server said | A call over it fails with | Rejected |
+|---|---|---|
+| Maximum QoS (MQTT-3.2.2-11) | `QosAboveServerMaximum(requested, maximum)` | yes |
+| Retain Available 0 (MQTT-3.2.2-14) | `RetainNotAvailable` | yes |
+| Maximum Packet Size (MQTT-3.2.2-15; PUBLISH, SUBSCRIBE, UNSUBSCRIBE) | `PacketAboveServerMaximum(size, maximum)` | yes |
+| Topic Alias Maximum (MQTT-3.2.2-17, -18) | `TopicAliasAboveServerMaximum(alias, maximum)` | yes |
+| Wildcard Subscription Available 0 | `WildcardsNotAvailable` | yes |
+| Shared Subscription Available 0 | `SharedSubscriptionsNotAvailable` | yes |
+
+When the check happens: a call made while a link is up is checked at the call (so even `until = Queued` answers the failure); a call queued
+while offline, and every call in flight across a reconnect, is checked against the limits of the link it is about to be written on, because limits
+can differ after a reconnect (the limits of an ended link are forgotten, never applied to the next). A QoS 1/2 PUBLISH written on an earlier link
+whose resend the new link's server forbids (the session was kept, §4.4, and its Maximum QoS dropped) is not sent: it fails with
+`PublishNotResent(because)`, an `MqttUnavailable` (the server may or may not have received it). A PUBREL is not a PUBLISH, so a QoS 2 exchange
+that reached PUBREC is finished on any link.
+
+Also: a resumed session resends no more QoS 1/2 PUBLISHes than the new link's Receive Maximum (MQTT-4.9.0-2) until the server answers some;
+a client connected with an empty client identifier asks for the identifier the server assigned (§3.2.2.3.7) on every later CONNECT, so a
+resumed session is found again. Server Keep Alive and Subscription Identifiers Available were already obeyed. 3.1.1 has none of this and carries
+no 5.0 class (both `footprintCheck` tasks).
+
 ### Breaking (packages, M14)
 Clean break, no typealiases. Module artifacts are unchanged; only package names move. Each package is owned by exactly one module.
 

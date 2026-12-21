@@ -20,6 +20,7 @@ import com.ditchoom.mqtt.connection.ListBody
 import com.ditchoom.mqtt.connection.ListOp
 import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
+import com.ditchoom.mqtt.connection.OverLimit
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.SubscriptionIds
@@ -286,9 +287,20 @@ internal abstract class ClientCore<C, X>(
         return op
     }
 
-    /** Reserves and submits [op]; answers the failure when the session has ended for good, else null. */
-    private fun place(op: ClientPublish): Failure? =
-        session.reserve(op, { overfull(op) }, { end ->
+    /**
+     * Reserves and submits [op]; answers the failure when the session has ended for good, or when the link that is up says
+     * (CONNACK) it takes no such PUBLISH, else null. A link that is not up has said nothing yet: the call is queued and the
+     * machine checks it against the limits of the link it is written on.
+     */
+    private fun place(op: ClientPublish): Failure? {
+        val limits = machines.limitsNow()
+        val over = limits.overForPublish(op.qos, op.body)
+        if (over != OverLimit.None) {
+            op.waiter = null
+            recycle(op)
+            return publishOverLimit(over, limits.valueOf(over), op, MqttOutcome.OVER_LIMIT)
+        }
+        return session.reserve(op, { overfull(op) }, { end ->
             op.waiter = null
             recycle(op)
             end
@@ -296,6 +308,39 @@ internal abstract class ClientCore<C, X>(
             op.placed(session, seq)
             session.submit(seq)
             null
+        }
+    }
+
+    /** The failure of [op], over [over] which the server limited to [limit]; [kind] says whether it was written before. */
+    internal fun publishOverLimit(
+        over: OverLimit,
+        limit: Long,
+        op: PublishOp,
+        kind: Int,
+    ): Failure {
+        val why: MqttRejected =
+            when (over) {
+                OverLimit.MaximumQoS -> QosAboveServerMaximum(op.qos, QoS.entries[limit.toInt()])
+                OverLimit.RetainAvailable -> RetainNotAvailable
+                OverLimit.MaximumPacketSize -> PacketAboveServerMaximum(op.body.size, limit)
+                OverLimit.TopicAliasMaximum -> TopicAliasAboveServerMaximum(op.body.topicAlias, limit.toInt())
+                OverLimit.None, OverLimit.WildcardSubscriptions, OverLimit.SharedSubscriptions ->
+                    throw IllegalStateException("a PUBLISH is never over $over")
+            }
+        return if (kind == MqttOutcome.RESEND_OVER_LIMIT) PublishNotResent(why) else why
+    }
+
+    /** The failure of a SUBSCRIBE or UNSUBSCRIBE [body] the machine refused for [outcome]: nothing was sent. */
+    internal fun listOverLimit(
+        outcome: MqttOutcome,
+        body: ListBody,
+    ): Failure =
+        when (outcome.over) {
+            OverLimit.WildcardSubscriptions -> WildcardsNotAvailable
+            OverLimit.SharedSubscriptions -> SharedSubscriptionsNotAvailable
+            OverLimit.MaximumPacketSize -> PacketAboveServerMaximum(body.size, outcome.limit)
+            OverLimit.None, OverLimit.MaximumQoS, OverLimit.RetainAvailable, OverLimit.TopicAliasMaximum ->
+                throw IllegalStateException("a subscription is never over ${outcome.over}")
         }
 
     /** The session had no room for [op] though a caller's place was held: the count of places was wrong. [op] is not sent. */
@@ -778,6 +823,10 @@ internal class ClientPublish(
                 MqttOutcome.ACKED -> PublishState.Acked
                 MqttOutcome.COMPLETED -> PublishState.Completed
                 MqttOutcome.REFUSED -> PublishState.Failed(PublishRefused(core.wire.reasons.publishRefusal(o.reason)))
+                MqttOutcome.OVER_LIMIT, MqttOutcome.RESEND_OVER_LIMIT ->
+                    PublishState.Failed(
+                        core.publishOverLimit(o.over, o.limit, this, o.kind),
+                    )
                 else -> PublishState.Failed(SessionDiscarded)
             }
         tracker?.value = state
@@ -845,6 +894,8 @@ internal class AwaitedSubscribe(
     override fun callerLeft() = core.callerLeft(route)
 
     override fun settled(outcome: OpResult) {
+        val o = MqttOutcome.of(outcome)
+        if (o.refusedByLimits) return ended(core.listOverLimit(o, body))
         val granted = core.asked(key, asking, codes.firstOrNull() ?: 0)
         answer(CallResult.ok(codes), granted)
     }
@@ -865,6 +916,8 @@ internal class AwaitedUnsubscribe(
     override fun ran() = core.sweep()
 
     override fun settled(outcome: OpResult) {
+        val o = MqttOutcome.of(outcome)
+        if (o.refusedByLimits) return ended(core.listOverLimit(o, body))
         core.leftBroker(key, leaving)
         answer(CallResult.ok(codes), granted = false)
     }
@@ -900,8 +953,13 @@ internal class Resubscribing(
     private val rest: List<String>,
 ) : ListOp(core.machines, body) {
     override fun settled(outcome: OpResult) {
-        core.asked(key, asking, codes.firstOrNull() ?: 0)
-        core.takeBackIfOrphaned(key, Place.Wanted)
+        val o = MqttOutcome.of(outcome)
+        if (o.refusedByLimits) {
+            core.askFailed(key, asking, core.listOverLimit(o, body))
+        } else {
+            core.asked(key, asking, codes.firstOrNull() ?: 0)
+            core.takeBackIfOrphaned(key, Place.Wanted)
+        }
         core.askedAgain(rest)
     }
 

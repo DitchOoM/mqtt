@@ -234,8 +234,21 @@ public final class com/ditchoom/mqtt/client/MqttViolation$DefaultImpls {
 	public static fun getEvidence (Lcom/ditchoom/mqtt/client/MqttViolation;)Lcom/ditchoom/outcome/Evidence;
 }
 
+public final class com/ditchoom/mqtt/client/PacketAboveServerMaximum : com/ditchoom/mqtt/client/MqttRejected {
+	public fun <init> (IJ)V
+	public final fun getMaximum ()J
+	public final fun getSize ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/PublishHandle {
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/PublishNotResent : com/ditchoom/mqtt/client/MqttUnavailable {
+	public fun <init> (Lcom/ditchoom/mqtt/client/MqttRejected;)V
+	public final fun getBecause ()Lcom/ditchoom/mqtt/client/MqttRejected;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -290,6 +303,13 @@ public final class com/ditchoom/mqtt/client/Published {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/QosAboveServerMaximum : com/ditchoom/mqtt/client/MqttRejected {
+	public fun <init> (Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/QoS;)V
+	public final fun getMaximum ()Lcom/ditchoom/mqtt/QoS;
+	public final fun getRequested ()Lcom/ditchoom/mqtt/QoS;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/ReceiveMaximumExceeded : com/ditchoom/mqtt/client/MqttViolation {
 	public fun <init> (I)V
 	public fun getAt-Sj986dQ ()I
@@ -313,6 +333,11 @@ public final class com/ditchoom/mqtt/client/ReservedAckCode : com/ditchoom/mqtt/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/RetainNotAvailable : com/ditchoom/mqtt/client/MqttRejected {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/RetainNotAvailable;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/SessionDiscarded : com/ditchoom/mqtt/client/MqttUnavailable {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/SessionDiscarded;
 	public fun toString ()Ljava/lang/String;
@@ -324,9 +349,21 @@ public final class com/ditchoom/mqtt/client/SessionOverfull : com/ditchoom/mqtt/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/SharedSubscriptionsNotAvailable : com/ditchoom/mqtt/client/MqttRejected {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/SharedSubscriptionsNotAvailable;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/SubscribeRefused : com/ditchoom/mqtt/client/MqttRejected {
 	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
 	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/TopicAliasAboveServerMaximum : com/ditchoom/mqtt/client/MqttRejected {
+	public fun <init> (II)V
+	public final fun getAlias ()I
+	public final fun getMaximum ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -380,6 +417,11 @@ public final class com/ditchoom/mqtt/client/Unmatched$To : com/ditchoom/mqtt/cli
 
 public abstract interface class com/ditchoom/mqtt/client/UnmatchedHandler {
 	public abstract fun unmatched (Lcom/ditchoom/mqtt/client/MqttMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/mqtt/client/WildcardsNotAvailable : com/ditchoom/mqtt/client/MqttRejected {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/WildcardsNotAvailable;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface annotation class com/ditchoom/mqtt/connection/MqttEngineApi : java/lang/annotation/Annotation {

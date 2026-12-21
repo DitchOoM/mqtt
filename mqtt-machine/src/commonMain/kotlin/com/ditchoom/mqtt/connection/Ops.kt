@@ -22,6 +22,15 @@ internal value class MqttOutcome(
     val kind: Int get() = ((raw ushr 8) and 0xFF).toInt()
     val reason: Int get() = (raw and 0xFF).toInt()
 
+    /** Whether the call was refused for the link's server limits ([OVER_LIMIT], [RESEND_OVER_LIMIT]): nothing was written. */
+    val refusedByLimits: Boolean get() = kind == OVER_LIMIT || kind == RESEND_OVER_LIMIT
+
+    /** For [OVER_LIMIT] and [RESEND_OVER_LIMIT]: the limit it was over. */
+    val over: OverLimit get() = OverLimit.ofOrdinal(reason)
+
+    /** For [OVER_LIMIT] and [RESEND_OVER_LIMIT]: the number the server limited it to. */
+    val limit: Long get() = raw ushr OVER_LIMIT_VALUE_SHIFT
+
     fun outcome(): OpResult = OpResult(raw)
 
     override fun toString(): String = "MqttOutcome(${NAMES[kind]}, 0x${reason.toString(16)})"
@@ -34,7 +43,26 @@ internal value class MqttOutcome(
         const val ANSWERED = 5
         const val REFUSED = 6
         const val SESSION_DISCARDED = 7
-        private val NAMES = arrayOf("?", "Written", "Acked", "Received", "Completed", "Answered", "Refused", "SessionDiscarded")
+
+        /** Never written: the link's server limits [OverLimit] (reason), to [OVER_LIMIT_VALUE_SHIFT]: the number it limits to. */
+        const val OVER_LIMIT = 8
+
+        /** As [OVER_LIMIT], but the message was written on an earlier link: its resend is what the new link's limits refuse. */
+        const val RESEND_OVER_LIMIT = 9
+        const val OVER_LIMIT_VALUE_SHIFT = 16
+        private val NAMES =
+            arrayOf(
+                "?",
+                "Written",
+                "Acked",
+                "Received",
+                "Completed",
+                "Answered",
+                "Refused",
+                "SessionDiscarded",
+                "OverLimit",
+                "ResendOverLimit",
+            )
 
         fun of(
             kind: Int,
@@ -42,6 +70,13 @@ internal value class MqttOutcome(
         ): MqttOutcome = MqttOutcome((kind.toLong() shl 8) or reason.toLong())
 
         fun of(outcome: OpResult): MqttOutcome = MqttOutcome(outcome.raw)
+
+        /** [kind] ([OVER_LIMIT] or [RESEND_OVER_LIMIT]): the call is over [over], which the server limited to [limit]. */
+        fun over(
+            kind: Int,
+            over: OverLimit,
+            limit: Long,
+        ): MqttOutcome = MqttOutcome((limit shl OVER_LIMIT_VALUE_SHIFT) or (kind.toLong() shl 8) or over.ordinal.toLong())
     }
 }
 
@@ -58,6 +93,9 @@ internal sealed class MqttOp(
 
     /** Order of the first write, for resending in the order sent. */
     internal var sentAt: Long = 0
+
+    /** The link whose send quota this holds: the one it was last written on. */
+    internal var link: Int = 0
 
     internal val seq: Seq get() = Seq(place)
 
@@ -126,6 +164,7 @@ internal abstract class PublishOp(
         this.qos = qos
         stage = Stage.Queued
         sentAt = 0
+        link = 0
     }
 
     internal fun delivery(redelivery: Boolean): Delivery {

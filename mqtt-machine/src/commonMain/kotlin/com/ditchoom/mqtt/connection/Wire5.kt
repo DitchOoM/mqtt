@@ -35,6 +35,7 @@ import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionIdentifier
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.mqtt.wire.AckProperties
+import com.ditchoom.mqtt.wire.ConnAckProperties
 import com.ditchoom.mqtt.wire.ConnectFlags
 import com.ditchoom.mqtt.wire.DisconnectProperties
 import com.ditchoom.mqtt.wire.Mqtt5ConnAck
@@ -80,7 +81,7 @@ internal class Wire5(
     override val keepAliveSeconds: Int = connect.keepAlive.seconds
     override val inboundWindow: Int = connect.properties.receiveMaximum.value
     private val keepAlive = connect.keepAlive
-    private val clientId = connect.clientId
+    private var clientId = connect.clientId
     private val properties = wireProperties(connect.properties)
     private val willProperties: WireWillProperties =
         when (val w = connect.will) {
@@ -115,7 +116,9 @@ internal class Wire5(
             is Mqtt5Will.Message -> ConnectFlags.of(connect.sessionStart, willTopic, w.qos, w.retain, username, password)
         }
 
-    private val connectBytes =
+    private var connectBytes = connectSizeOf()
+
+    private fun connectSizeOf(): Int =
         Mqtt5Connect.wireSize(flags, properties, clientId, willProperties, willTopic, willPayload, username, password)
 
     override val pastWindow: PastWindow get() = PastWindow.Violation
@@ -124,6 +127,9 @@ internal class Wire5(
     internal val idSupport: IdSupport = IdSupport(SubscriptionIds.Supported)
 
     override val subscriptionIds: SubscriptionIds get() = idSupport.current
+
+    override var serverLimits: LinkLimits = LinkLimits.None
+        private set
 
     override fun frame(
         input: ReadBuffer,
@@ -158,6 +164,13 @@ internal class Wire5(
         val p = ack.properties
         idSupport.current =
             if (p.subscriptionIdentifiers == Availability.NotAvailable) SubscriptionIds.Unsupported else SubscriptionIds.Supported
+        serverLimits = limitsOf(p)
+        // §3.2.2.3.7: the server named a session for a client that gave no name; every later CONNECT asks for that session.
+        val assigned = p.assignedClientIdentifier
+        if (clientId.isEmpty() && assigned is TextProperty.Present) {
+            clientId = assigned.text
+            connectBytes = connectSizeOf()
+        }
         return ConnAckView.of(
             ack.reason.raw,
             ack.sessionPresent == SessionPresent.Present,
@@ -376,6 +389,15 @@ internal class Wire5(
         const val PROP_USER_PROPERTY = 0x26
     }
 
+    /** §3.2.2.3: every limit the CONNACK puts on this client; an absent property is the specification's default (none). */
+    private fun limitsOf(p: ConnAckProperties): LinkLimits {
+        var limits = LinkLimits.None.withMaximumQoS(p.maximumQoS).withTopicAliasMaximum(p.topicAliasMaximum.value)
+        if (p.retainAvailable == Availability.NotAvailable) limits = limits.withoutRetain()
+        if (p.wildcardSubscriptions == Availability.NotAvailable) limits = limits.withoutWildcards()
+        if (p.sharedSubscriptions == Availability.NotAvailable) limits = limits.withoutShared()
+        return limits.withMaximumPacketSize(p.maximumPacketSize.fold({ 0L }, { it }))
+    }
+
     private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
         if (reason == ReasonCode.NormalDisconnection) Mqtt5Disconnect.Normal else Mqtt5Disconnect(reason, DisconnectProperties.None)
 }
@@ -384,11 +406,17 @@ internal class Wire5(
 internal class Publish5(
     private var topic: TopicName,
     private var payload: ReadBuffer,
-    private var retain: Retain,
+    retain: Retain,
     properties: PublishSettings,
     delivery: Delivery,
 ) : PublishBody {
     private var properties = wireProperties(properties)
+
+    override var retain: Retain = retain
+        private set
+
+    override var topicAlias: Int = properties.topicAlias.fold({ 0 }, { it })
+        private set
 
     override var size: Int = Mqtt5Publish.wireSize(delivery, topic.toString(), this.properties, payload.remaining())
         private set
@@ -404,6 +432,7 @@ internal class Publish5(
         val wire = wireProperties(properties)
         size = Mqtt5Publish.wireSize(delivery, topic.toString(), wire, payload.remaining())
         this.properties = wire
+        this.topicAlias = properties.topicAlias.fold({ 0 }, { it })
         this.topic = topic
         this.payload = payload
         this.retain = retain
@@ -433,6 +462,9 @@ internal class Subscribe5(
     private val identifiedSize = if (id == 0) plainSize else Mqtt5Subscribe.wireSize(identified, this.subscriptions)
 
     private val carries: Boolean get() = id != 0 && support.current == SubscriptionIds.Supported
+
+    override val use: FilterUse =
+        subscriptions.fold(FilterUse.Plain) { use, s -> use.and(s.filter) }
 
     override val type: PacketType get() = PacketType.Subscribe
     override val size: Int get() = if (carries) identifiedSize else plainSize
@@ -466,6 +498,7 @@ internal class Unsubscribe5(
 
     override val type: PacketType get() = PacketType.Unsubscribe
     override val size: Int = Mqtt5Unsubscribe(PacketId.of(1), properties, this.filters).wireSize()
+    override val use: FilterUse get() = FilterUse.Plain
 
     override fun write(
         out: WriteBuffer,

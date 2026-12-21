@@ -66,9 +66,14 @@ internal class MqttMachine<C>(
     private var pingAnswerBy = 0L
     private var pingOwed = false
 
-    // The server's Receive Maximum and how many of our QoS 1/2 PUBLISHes it holds.
+    // The server's Receive Maximum and how many of our QoS 1/2 PUBLISHes written on THIS link it holds (§4.9: a link's own
+    // send quota; one resumed from an earlier link starts full again and is spent by the resends).
     private var quota = 0xFFFF
     private var unacked = 0
+    private val linkNumber = m.nextLink()
+
+    // What the server of this link limits us to (its CONNACK); none until it is read.
+    private var limits = LinkLimits.None
 
     // Acknowledgements owed for retired inbound places, in order: id | qos << 16 | reason << 18.
     private val acks = IntArray(wire.inboundWindow)
@@ -178,6 +183,8 @@ internal class MqttMachine<C>(
         lastWrite = now.raw
         quota = ack.receiveMaximum
         unacked = 0
+        limits = wire.serverLimits
+        m.linkLimits(limits)
         val waiting = ArrayList<MqttOp>()
         for (op in m.byId) {
             when (op) {
@@ -189,7 +196,6 @@ internal class MqttMachine<C>(
         waiting.sortBy { it.sentAt }
         if (ack.sessionPresent) {
             resend = waiting
-            for (op in waiting) if (op is PublishOp) unacked++
         } else {
             // The server kept nothing: our sent publishes are gone (3.0.0's SessionDiscarded), and so is its record of
             // what we handled. Subscriptions are asked again.
@@ -213,13 +219,13 @@ internal class MqttMachine<C>(
         when (type) {
             PacketType.PubAck ->
                 if (op.qos == QoS.AtLeastOnce && op.stage == PublishOp.Stage.Sent) {
-                    unacked--
+                    release(op)
                     m.finish(op, MqttOutcome.of(if (failed) MqttOutcome.REFUSED else MqttOutcome.ACKED, ack.reason))
                 }
             PacketType.PubRec ->
                 if (op.qos == QoS.ExactlyOnce && op.stage == PublishOp.Stage.Sent) {
                     if (failed) {
-                        unacked--
+                        release(op)
                         m.finish(op, MqttOutcome.of(MqttOutcome.REFUSED, ack.reason))
                     } else {
                         op.stage = PublishOp.Stage.Released
@@ -229,11 +235,16 @@ internal class MqttMachine<C>(
                 }
             else ->
                 if (op.stage == PublishOp.Stage.Released) {
-                    unacked--
+                    release(op)
                     pubRels.remove(ack.id)
                     m.finish(op, MqttOutcome.of(MqttOutcome.COMPLETED, ack.reason))
                 }
         }
+    }
+
+    /** [op] is acknowledged: the server no longer holds its place in the quota, if this link gave it one. */
+    private fun release(op: PublishOp) {
+        if (op.link == linkNumber) unacked--
     }
 
     /**
@@ -433,7 +444,19 @@ internal class MqttMachine<C>(
             lastWrite = now.raw
         }
         while (resendAt < resend.size) {
-            if (!write(buf, resend[resendAt], redelivery = true)) return
+            val op = resend[resendAt]
+            // Finished since the CONNACK (the server answered it before we sent it again): nothing to send.
+            if (m.byId[op.packetId] !== op) {
+                resendAt++
+                continue
+            }
+            if (refused(op)) {
+                resendAt++
+                continue
+            }
+            // §4.9.0-2: the link's quota bounds the PUBLISHes of earlier links too, which wait for acknowledgements.
+            if (op is PublishOp && op.stage == PublishOp.Stage.Sent && unacked >= quota) return
+            if (!write(buf, op, redelivery = true)) return
             resendAt++
             lastWrite = now.raw
         }
@@ -456,6 +479,10 @@ internal class MqttMachine<C>(
                 phase = Phase.Finished
                 return
             }
+            if (refused(op)) {
+                m.dequeue()
+                continue
+            }
             if (op is PublishOp && op.qos != QoS.AtMostOnce && unacked >= quota) break
             if (!write(buf, op, redelivery = false)) return
             m.dequeue()
@@ -471,6 +498,25 @@ internal class MqttMachine<C>(
         }
     }
 
+    /**
+     * Whether [op] is over what this link's server limits us to (§3.2.2.3: Maximum QoS, Retain Available, Topic Alias
+     * Maximum, Maximum Packet Size, Wildcard and Shared Subscription Available). If so it is finished with the limit it is
+     * over and nothing is written for it. Never changes the call: a QoS is not lowered nor a retain flag dropped. A PUBREL
+     * is not a PUBLISH and no limit applies to it. A PUBLISH written on an earlier link (a resend) says so.
+     */
+    private fun refused(op: MqttOp): Boolean {
+        val over =
+            when (op) {
+                is PublishOp -> if (op.stage == PublishOp.Stage.Released) OverLimit.None else limits.overForPublish(op.qos, op.body)
+                is ListOp -> limits.overForList(op.body)
+                is DisconnectOp -> OverLimit.None
+            }
+        if (over == OverLimit.None) return false
+        val kind = if (op is PublishOp && op.stage == PublishOp.Stage.Sent) MqttOutcome.RESEND_OVER_LIMIT else MqttOutcome.OVER_LIMIT
+        m.finish(op, MqttOutcome.over(kind, over, limits.valueOf(over)))
+        return true
+    }
+
     /** Writes [op]'s packet if it fits. A first write marks it sent; a redelivery of a released QoS 2 is its PUBREL. */
     private fun write(
         buf: WriteBuffer,
@@ -482,17 +528,20 @@ internal class MqttMachine<C>(
                 if (op.stage == PublishOp.Stage.Released) {
                     if (buf.remaining() < wire.ackSize(0)) return false
                     wire.writeAck(buf, PacketType.PubRel, op.packetId, 0)
+                    take(op)
                     return true
                 }
                 if (buf.remaining() < op.body.size) return false
                 op.body.write(buf, op.delivery(redelivery))
                 if (op.qos == QoS.AtMostOnce) {
                     m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
-                } else if (op.stage == PublishOp.Stage.Queued) {
-                    op.stage = PublishOp.Stage.Sent
-                    op.sentAt = m.stamp()
-                    unacked++
-                    m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.WRITTEN, 0).outcome())
+                } else {
+                    take(op)
+                    if (op.stage == PublishOp.Stage.Queued) {
+                        op.stage = PublishOp.Stage.Sent
+                        op.sentAt = m.stamp()
+                        m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.WRITTEN, 0).outcome())
+                    }
                 }
             }
             is ListOp -> {
@@ -506,6 +555,12 @@ internal class MqttMachine<C>(
             is DisconnectOp -> throw IllegalStateException()
         }
         return true
+    }
+
+    /** [op] holds one of this link's quota now: it was written here. */
+    private fun take(op: PublishOp) {
+        op.link = linkNumber
+        unacked++
     }
 
     /** Moves the settled run at the ring's head to the acknowledgements owed, then admits held messages. */
@@ -563,6 +618,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         phase = Phase.Finished
+        m.linkLimits(LinkLimits.None)
         aliases.release()
         m.inbound.linkEnded()
         // Unretired places are dropped: a handled one is recorded (its redelivery is acknowledged from the record), an

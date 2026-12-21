@@ -27,9 +27,10 @@ class ToleranceAllocationGateTest {
         /**
          * What one tolerated duplicate told to an observer costs, exactly: the fact (a 12 B header and three 4 B references,
          * 24 B), its detail "PubAck id 1" (a 24 B String and a Latin-1 byte[11], 32 B). No lambda capture and no boxing: the
-         * check is inline. The least of 8 rounds, so a JIT compile request's one-off charge does not count.
+         * check is inline. The least of 8 rounds, so a JIT compile request's one-off charge does not count. Since sans-io a10 the
+         * detail is a `Shown` and the fact holds it in one more field: 8 B more than before (measured 88, was 80).
          */
-        const val FACT_AND_DETAIL_BYTES = 24L + 24L + 32L
+        const val FACT_AND_DETAIL_BYTES = 24L + 24L + 32L + 8L
     }
 
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean

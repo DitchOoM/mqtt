@@ -13,8 +13,8 @@ import com.ditchoom.mqtt.core.QoS
 import com.ditchoom.mqtt.core.Retain
 import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.core.TopicName
-import com.ditchoom.mqtt.machine.DisconnectOp
 import com.ditchoom.mqtt.machine.CarriedIds
+import com.ditchoom.mqtt.machine.DisconnectOp
 import com.ditchoom.mqtt.machine.InboundTopic
 import com.ditchoom.mqtt.machine.ListBody
 import com.ditchoom.mqtt.machine.ListOp

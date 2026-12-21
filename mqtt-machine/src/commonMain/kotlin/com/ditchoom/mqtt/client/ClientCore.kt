@@ -16,8 +16,8 @@ import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.DisconnectOp
 import com.ditchoom.mqtt.connection.InboundTopic
-import com.ditchoom.mqtt.connection.ListBody
 import com.ditchoom.mqtt.connection.LinkLimits
+import com.ditchoom.mqtt.connection.ListBody
 import com.ditchoom.mqtt.connection.ListOp
 import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
@@ -323,7 +323,12 @@ internal abstract class ClientCore<C, X>(
             when (over) {
                 OverLimit.MaximumQoS -> QosAboveServerMaximum(op.qos, QoS.entries[limit.toInt()])
                 OverLimit.RetainAvailable -> RetainNotAvailable
-                OverLimit.MaximumPacketSize -> PacketAboveServerMaximum(op.body.size, limit, LinkLimits.payloadRoom(op.body.size, op.body.payloadBytes, limit))
+                OverLimit.MaximumPacketSize ->
+                    PacketAboveServerMaximum(
+                        op.body.size,
+                        limit,
+                        LinkLimits.payloadRoom(op.body.size, op.body.payloadBytes, limit),
+                    )
                 OverLimit.TopicAliasMaximum -> TopicAliasAboveServerMaximum(op.body.topicAlias, limit.toInt())
                 OverLimit.None, OverLimit.WildcardSubscriptions, OverLimit.SharedSubscriptions ->
                     throw IllegalStateException("a PUBLISH is never over $over")

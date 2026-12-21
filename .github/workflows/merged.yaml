@@ -1,9 +1,13 @@
 name: "Build Test and Deploy"
+# Runs on `push` to main, NOT `pull_request_target`. GitHub's default policy blocks
+# `pull_request_target` on public repositories, and the run then ends in `startup_failure` with
+# zero jobs, so no merge would ever release. `push` is a trusted event that no such policy covers.
+# The merged PR (labels, files, title) is looked up from the pushed commit instead of the event
+# payload (see .github/scripts/release-flow.sh, tested by .github/scripts/tests/release-flow.test.sh).
+# A push that merged no PR, or a PR labelled skip-release, never publishes.
 on:
-  pull_request_target:
+  push:
     branches: [ main ]
-    types:
-      - closed
   workflow_dispatch:
     inputs:
       version-bump:
@@ -23,8 +27,9 @@ on:
           - dry-run
         default: release
 
+# Least privilege: the default token is read-only; write is granted per job only where needed.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: deploy
@@ -33,79 +38,28 @@ concurrency:
 jobs:
   check-release:
     name: Check if release is needed
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # release-flow.sh looks up the merged PR and lists its files via the REST API
     outputs:
       flow: ${{ steps.check.outputs.flow }}
       gradle-args: ${{ steps.check.outputs.gradle-args }}
+      pr-title: ${{ steps.check.outputs.pr-title }}
+      pr-url: ${{ steps.check.outputs.pr-url }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Determine release flow
         id: check
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # Manual dispatch has no PR to inspect — take flow and version
-          # bump straight from the workflow inputs. Lets us recover from a
-          # failed publish (e.g. transient Central API hiccup, or a merge
-          # whose deploy was blocked) without opening a sham PR to flip the
-          # classifier.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            case "${{ inputs.version-bump }}" in
-              major) echo "gradle-args=-PincrementMajor=true" >> $GITHUB_OUTPUT ;;
-              minor) echo "gradle-args=-PincrementMinor=true" >> $GITHUB_OUTPUT ;;
-              *)     echo "gradle-args=" >> $GITHUB_OUTPUT ;;
-            esac
-            echo "flow=${{ inputs.flow }}" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          gradle_args=""
-          if ${{ contains(github.event.pull_request.labels.*.name, 'major') }}; then
-            gradle_args="-PincrementMajor=true"
-          elif ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}; then
-            gradle_args="-PincrementMinor=true"
-          fi
-          echo "gradle-args=${gradle_args}" >> $GITHUB_OUTPUT
-
-          # Check for skip-release label
-          if ${{ contains(github.event.pull_request.labels.*.name, 'skip-release') }}; then
-            echo "flow=dry-run" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Check for draft-release label
-          if ${{ contains(github.event.pull_request.labels.*.name, 'draft-release') }}; then
-            echo "flow=draft" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Check if only non-code files changed.
-          # Use the paginated "list PR files" API rather than `gh pr diff`:
-          # the latter hits the .diff endpoint, which GitHub caps at ~20k
-          # lines / 300 files and returns HTTP 406 for larger PRs (this is
-          # exactly what blocked PR #14's deploy — 373 changed files, diff
-          # rejected, script exited 1). The PR-files API returns objects with
-          # a `filename` field and is paginated, so size-of-change doesn't matter.
-          changed_files=$(gh api --paginate \
-            "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
-            --jq '.[].filename')
-          for file in $changed_files; do
-            case "$file" in
-              .github/*|*.md|.gitignore|.editorconfig|CLAUDE.md|LICENSE|*.txt)
-                ;;
-              *)
-                echo "Code file changed: $file"
-                echo "flow=release" >> $GITHUB_OUTPUT
-                exit 0
-                ;;
-            esac
-          done
-
-          echo "Only non-code files changed, skipping"
-          echo "flow=skip" >> $GITHUB_OUTPUT
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BUMP: ${{ inputs.version-bump }}
+          INPUT_FLOW: ${{ inputs.flow }}
+        run: bash .github/scripts/release-flow.sh
 
   build-linux:
     needs: check-release
@@ -137,24 +91,25 @@ jobs:
     with:
       publishing-type: ${{ needs.check-release.outputs.flow == 'draft' && 'USER_MANAGED' || 'AUTOMATIC' }}
       version: ${{ needs.build-linux.outputs.version }}
-    secrets:
-      GPG_KEY_CONTENTS: ${{ secrets.GPG_KEY_CONTENTS }}
-      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+    # `inherit`, not by-name expressions: an expression here is read in this (environment-less) job, so it could only
+    # ever hold a repository or organization secret. The called job sets `environment: release`, which is where
+    # GitHub resolves the same names, with the environment's value winning (and its approval rule applying).
+    secrets: inherit
 
   finalize:
     name: Finalize Release
     needs: [check-release, build-linux, publish]
     if: always() && needs.check-release.outputs.flow != 'skip' && needs.check-release.outputs.flow != 'dry-run'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # `gh release create --target` creates the tag and the release
     # No checkout: every step drives `gh` against the remote. The tag is created by
     # `gh release create --target`, i.e. through the REST API. A `git push` of a tag with
     # GITHUB_TOKEN goes through receive-pack, which refuses refs that GitHub judges to add
     # .github/workflows/* changes unless the token has the `workflows` scope — after the
     # artifacts are already on Maven Central.
     #
-    # RELEASE_SHA is github.sha: on `pull_request_target: closed` that is the merge commit on
+    # RELEASE_SHA is github.sha: on `push` to main that is the merged (squash/merge) commit on
     # main, the tree build-linux/build-apple checked out and `publish` shipped; on
     # workflow_dispatch it is the dispatched ref's head.
     steps:
@@ -162,8 +117,8 @@ jobs:
         if: needs.check-release.outputs.flow == 'draft' && needs.publish.result == 'success'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_TITLE: ${{ needs.check-release.outputs.pr-title }}
+          PR_URL: ${{ needs.check-release.outputs.pr-url }}
           RELEASE_SHA: ${{ github.sha }}
         run: |
           version="${{ needs.build-linux.outputs.version }}"
@@ -198,8 +153,8 @@ jobs:
         if: needs.check-release.outputs.flow == 'release' && needs.publish.result == 'success'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_TITLE: ${{ needs.check-release.outputs.pr-title }}
+          PR_URL: ${{ needs.check-release.outputs.pr-url }}
           RELEASE_SHA: ${{ github.sha }}
         run: |
           set -uo pipefail

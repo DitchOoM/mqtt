@@ -8,7 +8,6 @@ import com.ditchoom.mqtt.core.TopicFilter
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
-import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -28,7 +27,7 @@ import kotlin.test.assertFailsWith
  *  - a reader whose `withdraw` returned before the lookup began is not reached by it;
  *  - at the end the table holds every identifier once.
  *
- * The control below remembers what it first found for an identifier and MUST fail.
+ * The control below remembers what it first found for an identifier; it is played in the order that breaks it (a reader leaves between two lookups) and MUST fail.
  */
 internal open class SubscriptionIdRoutingModel {
     protected val core: ClientCore<*> = SHARED
@@ -142,8 +141,20 @@ class SubscriptionIdRoutingLincheckTest {
     @Test
     fun aLookupByIdentifierSeesOnlyReadersOfThatFilterAndNoneThatHadLeft() = options().check(SubscriptionIdRoutingModel::class.java)
 
+    /** The order the control needs, played by hand: the reader subscribes, a lookup finds it, it leaves, the lookup is made again. */
+    private fun SubscriptionIdRoutingModel.leaveBetweenTwoLookups() {
+        subscribe(0)
+        route(1)
+        leave(0)
+        route(1)
+        identifiersAreNeverMixedUp()
+    }
+
     @Test
-    fun theControlThatRemembersAnEarlierLookupIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(StaleLookupRoutingModel::class.java) }
+    fun theOrderThatLeavesBetweenTwoLookupsIsFineWhenEachLookupLooksAgain() = SubscriptionIdRoutingModel().leaveBetweenTwoLookups()
+
+    @Test
+    fun theControlThatRemembersAnEarlierLookupIsCaughtInThatOrder() {
+        assertFailsWith<IllegalStateException> { StaleLookupRoutingModel().leaveBetweenTwoLookups() }
     }
 }

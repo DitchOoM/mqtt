@@ -228,6 +228,9 @@ internal class FilterBook {
     private val table = AtomicReference(FilterTable.Empty)
     private val nextId = AtomicInt(0)
 
+    /** Tests: the next identifier follows [n], to reach the end of the range and the ones in use without 268 million subscribes. */
+    internal fun resumeIdsAt(n: Int) = nextId.store(n)
+
     fun snapshot(): FilterTable = table.load()
 
     /** The end of the run: the table as it was, and nothing in it any more. */

@@ -125,6 +125,10 @@ internal interface Wire<C> {
      * The Subscription Identifiers (§3.3.2.3.8) the whole PUBLISH at [input]'s position carries, written to the front of
      * [into]; how many, 0 when it carries none (always on 3.1.1), or [IDS_UNKNOWN] when it carries more than [into] holds
      * or its properties cannot be read: the caller then matches by filter. Allocates nothing.
+     *
+     * @throws com.ditchoom.mqtt.core.MqttDecodeException for an identifier the specification forbids: 0 (a Protocol Error,
+     * §3.3.2.3.8) or a variable byte integer longer than four bytes (Malformed Packet, §1.5.5). Walked even when the link's
+     * server announced no Subscription Identifiers: a value out of range is a violation either way.
      */
     fun subscriptionIds(
         input: ReadBuffer,

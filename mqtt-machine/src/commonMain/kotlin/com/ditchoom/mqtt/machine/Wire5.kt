@@ -8,6 +8,8 @@ import com.ditchoom.buffer.codec.wire.FramePeek
 import com.ditchoom.mqtt.ConnectRefused
 import com.ditchoom.mqtt.ConnectRefusedForNow
 import com.ditchoom.mqtt.core.DecodeFailure
+import com.ditchoom.mqtt.core.MqttDecodeException
+import com.ditchoom.mqtt.core.WireField
 import com.ditchoom.mqtt.core.Delivery
 import com.ditchoom.mqtt.core.MqttCodecInternals
 import com.ditchoom.mqtt.core.PacketId
@@ -293,8 +295,13 @@ internal class Wire5(
             when (property) {
                 PROP_SUBSCRIPTION_ID -> {
                     val id = vbi(input, at, end)
-                    if (id <= 0 || found == into.size) return IDS_UNKNOWN
-                    into[found++] = id
+                    if (id == VBI_TOO_LONG) throw MqttDecodeException(DecodeFailure.InvalidVariableByteInteger(WireField.SubscriptionIdentifier))
+                    if (id < 0) return IDS_UNKNOWN
+                    // §3.3.2.3.8: 0 is a Protocol Error. The VBI's four bytes cap the value at 268,435,455 (§3.8.2.1.2).
+                    if (id == 0) throw MqttDecodeException(DecodeFailure.InvalidPropertyValue(PROP_SUBSCRIPTION_ID, 0))
+                    // More than [into] holds: the walk goes on so a bad one after them is still refused, and the caller matches by topic.
+                    if (found < into.size) into[found] = id
+                    found++
                     at += vbiBytes(id)
                 }
                 PROP_PAYLOAD_FORMAT -> at += 1
@@ -315,10 +322,10 @@ internal class Wire5(
                 else -> return IDS_UNKNOWN
             }
         }
-        return if (at == end) found else IDS_UNKNOWN
+        return if (at == end && found <= into.size) found else IDS_UNKNOWN
     }
 
-    /** The variable byte integer at [at], or -1 when it runs past [limit] or is longer than four bytes. */
+    /** The variable byte integer at [at]; -1 when it runs past [limit], [VBI_TOO_LONG] when it is longer than four bytes (§1.5.5). */
     private fun vbi(
         input: ReadBuffer,
         at: Int,
@@ -333,7 +340,7 @@ internal class Wire5(
             if (b and 0x80 == 0) return value
             i++
         }
-        return -1
+        return VBI_TOO_LONG
     }
 
     private fun vbiBytes(value: Int): Int =
@@ -353,6 +360,7 @@ internal class Wire5(
 
     private companion object {
         const val QOS_BITS = 0b0110
+        const val VBI_TOO_LONG = -2
         const val PROP_PAYLOAD_FORMAT = 0x01
         const val PROP_MESSAGE_EXPIRY = 0x02
         const val PROP_CONTENT_TYPE = 0x03

@@ -18,9 +18,9 @@ import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.onlyRun
-import com.ditchoom.mqtt.v311.Mqtt311Connect
-import com.ditchoom.mqtt.v311.Mqtt311Subscription
-import com.ditchoom.mqtt.v311.SubAckReturnCode
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Subscription
+import com.ditchoom.mqtt.v3_1_1.SubAckReturnCode
 import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
@@ -142,11 +142,11 @@ internal object V311 : Proto<Unit> {
     override fun connAck(
         present: SessionPresent,
         receiveMaximum: Int,
-    ) = bytes { Mqtt311ConnAck(present, com.ditchoom.mqtt.v311.ConnectReturnCode.Accepted).encodeInto(it) }
+    ) = bytes { Mqtt311ConnAck(present, com.ditchoom.mqtt.v3_1_1.ConnectReturnCode.Accepted).encodeInto(it) }
 
     override fun refusedConnAck() =
         bytes {
-            Mqtt311ConnAck(SessionPresent.Absent, com.ditchoom.mqtt.v311.ConnectReturnCode.NotAuthorized).encodeInto(it)
+            Mqtt311ConnAck(SessionPresent.Absent, com.ditchoom.mqtt.v3_1_1.ConnectReturnCode.NotAuthorized).encodeInto(it)
         }
 
     override fun publish(

@@ -18,9 +18,9 @@ import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.ConnectRefused
 import com.ditchoom.mqtt.client.ConnectRefusedForNow
-import com.ditchoom.mqtt.v311.ConnectReturnCode
-import com.ditchoom.mqtt.v311.Mqtt311Credentials
-import com.ditchoom.mqtt.v311.Mqtt311Will
+import com.ditchoom.mqtt.v3_1_1.ConnectReturnCode
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Credentials
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Will
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.wire.Connect311Flags
@@ -40,8 +40,8 @@ import com.ditchoom.mqtt.wire.ProtocolNameLength
 import com.ditchoom.mqtt.wire.RequestedQoS
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.mqtt.v311.Mqtt311Connect as Connect311
-import com.ditchoom.mqtt.v311.Mqtt311Subscription as Subscription311
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect as Connect311
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Subscription as Subscription311
 import com.ditchoom.mqtt.wire.Mqtt311Subscription as WireSubscription311
 
 /**

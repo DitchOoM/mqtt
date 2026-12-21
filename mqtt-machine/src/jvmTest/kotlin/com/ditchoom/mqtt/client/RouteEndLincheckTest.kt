@@ -11,7 +11,7 @@ import com.ditchoom.mqtt.EncodedTopic
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.connection.InboundView
-import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.call.StreamState
 import com.ditchoom.sansio.testkit.VirtualClock

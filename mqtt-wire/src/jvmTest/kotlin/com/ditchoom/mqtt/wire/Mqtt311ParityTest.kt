@@ -15,15 +15,15 @@ import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
-import com.ditchoom.mqtt.v311.ConnectReturnCode
-import com.ditchoom.mqtt.v311.Mqtt311Ack
-import com.ditchoom.mqtt.v311.Mqtt311Credentials
-import com.ditchoom.mqtt.v311.Mqtt311Empty
-import com.ditchoom.mqtt.v311.Mqtt311Will
-import com.ditchoom.mqtt.v311.SubAckReturnCode
-import com.ditchoom.mqtt.v311.decode
-import com.ditchoom.mqtt.v311.encodeInto
-import com.ditchoom.mqtt.v311.wireSize
+import com.ditchoom.mqtt.v3_1_1.ConnectReturnCode
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Ack
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Credentials
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Empty
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Will
+import com.ditchoom.mqtt.v3_1_1.SubAckReturnCode
+import com.ditchoom.mqtt.v3_1_1.decode
+import com.ditchoom.mqtt.v3_1_1.encodeInto
+import com.ditchoom.mqtt.v3_1_1.wireSize
 import com.ditchoom.mqtt.v5.bufferOf
 import com.ditchoom.mqtt.v5.encoded
 import com.ditchoom.mqtt.v5.remainingBytes
@@ -33,13 +33,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import com.ditchoom.mqtt.v311.Mqtt311ConnAck as OracleConnAck
-import com.ditchoom.mqtt.v311.Mqtt311Connect as OracleConnect
-import com.ditchoom.mqtt.v311.Mqtt311Publish as OraclePublish
-import com.ditchoom.mqtt.v311.Mqtt311SubAck as OracleSubAck
-import com.ditchoom.mqtt.v311.Mqtt311Subscribe as OracleSubscribe
-import com.ditchoom.mqtt.v311.Mqtt311Subscription as OracleSubscription
-import com.ditchoom.mqtt.v311.Mqtt311Unsubscribe as OracleUnsubscribe
+import com.ditchoom.mqtt.v3_1_1.Mqtt311ConnAck as OracleConnAck
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect as OracleConnect
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Publish as OraclePublish
+import com.ditchoom.mqtt.v3_1_1.Mqtt311SubAck as OracleSubAck
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Subscribe as OracleSubscribe
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Subscription as OracleSubscription
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Unsubscribe as OracleUnsubscribe
 
 /** Every MQTT 3.1.1 packet type through the generated codecs against the hand-written 3.1.1 oracle. */
 class Mqtt311ParityTest {

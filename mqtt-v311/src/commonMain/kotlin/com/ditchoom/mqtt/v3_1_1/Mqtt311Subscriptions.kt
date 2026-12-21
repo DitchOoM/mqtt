@@ -1,6 +1,6 @@
 @file:OptIn(MqttCodecInternals::class)
 
-package com.ditchoom.mqtt.v311
+package com.ditchoom.mqtt.v3_1_1
 
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS

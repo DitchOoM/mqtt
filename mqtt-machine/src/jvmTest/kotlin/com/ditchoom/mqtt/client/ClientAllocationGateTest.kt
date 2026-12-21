@@ -18,7 +18,7 @@ import com.ditchoom.mqtt.connection.Publish5
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
-import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.sansio.testkit.MachineHarness

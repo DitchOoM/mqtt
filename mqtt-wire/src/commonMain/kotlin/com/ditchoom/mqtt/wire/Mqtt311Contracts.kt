@@ -17,8 +17,8 @@ import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProblem
 import com.ditchoom.mqtt.WireField
-import com.ditchoom.mqtt.v311.ConnectReturnCode
-import com.ditchoom.mqtt.v311.SubAckReturnCode
+import com.ditchoom.mqtt.v3_1_1.ConnectReturnCode
+import com.ditchoom.mqtt.v3_1_1.SubAckReturnCode
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.TextProperty
 import kotlin.jvm.JvmInline

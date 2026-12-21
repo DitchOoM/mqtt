@@ -16,8 +16,8 @@ import com.ditchoom.mqtt.connection.Unsubscribe311
 import com.ditchoom.mqtt.connection.Unsubscribe5
 import com.ditchoom.mqtt.connection.Wire311
 import com.ditchoom.mqtt.connection.Wire5
-import com.ditchoom.mqtt.v311.Mqtt311Connect
-import com.ditchoom.mqtt.v311.Mqtt311Subscription
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Subscription
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.Mqtt5Subscription

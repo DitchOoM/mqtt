@@ -1,4 +1,4 @@
-package com.ditchoom.mqtt.v311
+package com.ditchoom.mqtt.v3_1_1
 
 /**
  * Valid 3.1.1 packets, one hex string each, for fuzzers to mutate (the deterministic

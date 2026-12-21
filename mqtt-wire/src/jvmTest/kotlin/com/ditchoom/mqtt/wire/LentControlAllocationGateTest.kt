@@ -10,8 +10,8 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
-import com.ditchoom.mqtt.v311.encodeInto
-import com.ditchoom.mqtt.v311.wireSize
+import com.ditchoom.mqtt.v3_1_1.encodeInto
+import com.ditchoom.mqtt.v3_1_1.wireSize
 import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.SubscriptionOptions
@@ -24,10 +24,10 @@ import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
-import com.ditchoom.mqtt.v311.Mqtt311Connect as Oracle311Connect
-import com.ditchoom.mqtt.v311.Mqtt311Credentials as Oracle311Credentials
-import com.ditchoom.mqtt.v311.Mqtt311Subscribe as Oracle311Subscribe
-import com.ditchoom.mqtt.v311.Mqtt311Subscription as Oracle311Subscription
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect as Oracle311Connect
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Credentials as Oracle311Credentials
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Subscribe as Oracle311Subscribe
+import com.ditchoom.mqtt.v3_1_1.Mqtt311Subscription as Oracle311Subscription
 import com.ditchoom.mqtt.v5.Mqtt5Connect as OracleConnect
 import com.ditchoom.mqtt.v5.Mqtt5Credentials as OracleCredentials
 import com.ditchoom.mqtt.v5.Mqtt5Subscribe as OracleSubscribe

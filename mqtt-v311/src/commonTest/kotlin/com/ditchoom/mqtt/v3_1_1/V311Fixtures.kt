@@ -1,4 +1,4 @@
-package com.ditchoom.mqtt.v311
+package com.ditchoom.mqtt.v3_1_1
 
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.KeepAlive

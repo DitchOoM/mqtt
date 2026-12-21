@@ -35,10 +35,26 @@ jobs:
     with:
       version: ${{ needs.build-linux.outputs.version }}
 
+  script-tests:
+    name: "Script tests"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run .github/scripts/tests/*.test.sh
+        run: |
+          for t in .github/scripts/tests/*.test.sh; do
+            echo "::group::$t"
+            bash "$t"
+            echo "::endgroup::"
+          done
+
   summary:
     name: "Summary"
     if: always()
-    needs: [build-linux, build-apple, api-check, platforms, validate]
+    needs: [build-linux, build-apple, api-check, platforms, validate, script-tests]
     runs-on: ubuntu-24.04
     steps:
       - name: Gate table

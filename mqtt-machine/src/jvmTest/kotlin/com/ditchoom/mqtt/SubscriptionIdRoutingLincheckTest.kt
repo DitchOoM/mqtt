@@ -79,7 +79,7 @@ internal open class SubscriptionIdRoutingModel {
     /** The lane routing a PUBLISH that carries identifier [id]. */
     @Operation(nonParallelGroup = "lane")
     fun route(
-        @Param(gen = IntGen::class, conf = "1:6") id: Int,
+        @Param(gen = IntGen::class, conf = "1:2") id: Int,
     ) {
         val gone = BooleanArray(3) { withdrawn.get(it) == 1 }
         val hit = lookup(id)

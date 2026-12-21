@@ -19,13 +19,14 @@ import com.ditchoom.buffer.codec.wire.TagBlock
 import com.ditchoom.buffer.codec.wire.TagKind
 import com.ditchoom.buffer.codec.wire.Tail
 import com.ditchoom.buffer.codec.wire.Text
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.v5.AuthReason
 import com.ditchoom.mqtt.v5.Availability
-import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.MaximumPacketSize
@@ -38,7 +39,6 @@ import com.ditchoom.mqtt.v5.ServerKeepAlive
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionIdentifier
 import com.ditchoom.mqtt.v5.SubscriptionOptions
-import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.UnsubAckReason
 import com.ditchoom.mqtt.v5.UserProperties
 /*

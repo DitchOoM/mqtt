@@ -92,10 +92,10 @@ sealed interface com.ditchoom.mqtt.v5/AuthReason : com.ditchoom.mqtt.v5/ReasonCo
 
 sealed interface com.ditchoom.mqtt.v5/Authentication { // com.ditchoom.mqtt.v5/Authentication|null[0]
     final class Method : com.ditchoom.mqtt.v5/Authentication { // com.ditchoom.mqtt.v5/Authentication.Method|null[0]
-        constructor <init>(kotlin/String, com.ditchoom.mqtt.v5/BinaryProperty) // com.ditchoom.mqtt.v5/Authentication.Method.<init>|<init>(kotlin.String;com.ditchoom.mqtt.v5.BinaryProperty){}[0]
+        constructor <init>(kotlin/String, com.ditchoom.mqtt/BinaryProperty) // com.ditchoom.mqtt.v5/Authentication.Method.<init>|<init>(kotlin.String;com.ditchoom.mqtt.BinaryProperty){}[0]
 
         final val data // com.ditchoom.mqtt.v5/Authentication.Method.data|{}data[0]
-            final fun <get-data>(): com.ditchoom.mqtt.v5/BinaryProperty // com.ditchoom.mqtt.v5/Authentication.Method.data.<get-data>|<get-data>(){}[0]
+            final fun <get-data>(): com.ditchoom.mqtt/BinaryProperty // com.ditchoom.mqtt.v5/Authentication.Method.data.<get-data>|<get-data>(){}[0]
         final val method // com.ditchoom.mqtt.v5/Authentication.Method.method|{}method[0]
             final fun <get-method>(): kotlin/String // com.ditchoom.mqtt.v5/Authentication.Method.method.<get-method>|<get-method>(){}[0]
 
@@ -104,21 +104,6 @@ sealed interface com.ditchoom.mqtt.v5/Authentication { // com.ditchoom.mqtt.v5/A
 
     final object None : com.ditchoom.mqtt.v5/Authentication { // com.ditchoom.mqtt.v5/Authentication.None|null[0]
         final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/Authentication.None.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.mqtt.v5/BinaryProperty { // com.ditchoom.mqtt.v5/BinaryProperty|null[0]
-    final class Present : com.ditchoom.mqtt.v5/BinaryProperty { // com.ditchoom.mqtt.v5/BinaryProperty.Present|null[0]
-        constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.v5/BinaryProperty.Present.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
-
-        final val bytes // com.ditchoom.mqtt.v5/BinaryProperty.Present.bytes|{}bytes[0]
-            final fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.v5/BinaryProperty.Present.bytes.<get-bytes>|<get-bytes>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/BinaryProperty.Present.toString|toString(){}[0]
-    }
-
-    final object Absent : com.ditchoom.mqtt.v5/BinaryProperty { // com.ditchoom.mqtt.v5/BinaryProperty.Absent|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/BinaryProperty.Absent.toString|toString(){}[0]
     }
 }
 
@@ -557,21 +542,6 @@ sealed interface com.ditchoom.mqtt.v5/SubAckReason : com.ditchoom.mqtt.v5/Reason
     }
 }
 
-sealed interface com.ditchoom.mqtt.v5/TextProperty { // com.ditchoom.mqtt.v5/TextProperty|null[0]
-    final class Present : com.ditchoom.mqtt.v5/TextProperty { // com.ditchoom.mqtt.v5/TextProperty.Present|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.mqtt.v5/TextProperty.Present.<init>|<init>(kotlin.String){}[0]
-
-        final val text // com.ditchoom.mqtt.v5/TextProperty.Present.text|{}text[0]
-            final fun <get-text>(): kotlin/String // com.ditchoom.mqtt.v5/TextProperty.Present.text.<get-text>|<get-text>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/TextProperty.Present.toString|toString(){}[0]
-    }
-
-    final object Absent : com.ditchoom.mqtt.v5/TextProperty { // com.ditchoom.mqtt.v5/TextProperty.Absent|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/TextProperty.Absent.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.mqtt.v5/UnsubAckReason : com.ditchoom.mqtt.v5/ReasonCode { // com.ditchoom.mqtt.v5/UnsubAckReason|null[0]
     final object Companion { // com.ditchoom.mqtt.v5/UnsubAckReason.Companion|null[0]
         final fun of(kotlin/Int): com.ditchoom.mqtt.v5/UnsubAckReason // com.ditchoom.mqtt.v5/UnsubAckReason.Companion.of|of(kotlin.Int){}[0]
@@ -580,12 +550,12 @@ sealed interface com.ditchoom.mqtt.v5/UnsubAckReason : com.ditchoom.mqtt.v5/Reas
 
 final class com.ditchoom.mqtt.v5/AckProperties { // com.ditchoom.mqtt.v5/AckProperties|null[0]
     final val reasonString // com.ditchoom.mqtt.v5/AckProperties.reasonString|{}reasonString[0]
-        final fun <get-reasonString>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/AckProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
+        final fun <get-reasonString>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/AckProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
     final val userProperties // com.ditchoom.mqtt.v5/AckProperties.userProperties|{}userProperties[0]
         final fun <get-userProperties>(): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/AckProperties.userProperties.<get-userProperties>|<get-userProperties>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/AckProperties.toString|toString(){}[0]
-    final fun withReasonString(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/AckProperties // com.ditchoom.mqtt.v5/AckProperties.withReasonString|withReasonString(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withReasonString(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/AckProperties // com.ditchoom.mqtt.v5/AckProperties.withReasonString|withReasonString(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withUserProperties(com.ditchoom.mqtt.v5/UserProperties): com.ditchoom.mqtt.v5/AckProperties // com.ditchoom.mqtt.v5/AckProperties.withUserProperties|withUserProperties(com.ditchoom.mqtt.v5.UserProperties){}[0]
 
     final object Companion { // com.ditchoom.mqtt.v5/AckProperties.Companion|null[0]
@@ -598,13 +568,13 @@ final class com.ditchoom.mqtt.v5/AuthProperties { // com.ditchoom.mqtt.v5/AuthPr
     final val authentication // com.ditchoom.mqtt.v5/AuthProperties.authentication|{}authentication[0]
         final fun <get-authentication>(): com.ditchoom.mqtt.v5/Authentication // com.ditchoom.mqtt.v5/AuthProperties.authentication.<get-authentication>|<get-authentication>(){}[0]
     final val reasonString // com.ditchoom.mqtt.v5/AuthProperties.reasonString|{}reasonString[0]
-        final fun <get-reasonString>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/AuthProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
+        final fun <get-reasonString>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/AuthProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
     final val userProperties // com.ditchoom.mqtt.v5/AuthProperties.userProperties|{}userProperties[0]
         final fun <get-userProperties>(): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/AuthProperties.userProperties.<get-userProperties>|<get-userProperties>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/AuthProperties.toString|toString(){}[0]
     final fun withAuthentication(com.ditchoom.mqtt.v5/Authentication): com.ditchoom.mqtt.v5/AuthProperties // com.ditchoom.mqtt.v5/AuthProperties.withAuthentication|withAuthentication(com.ditchoom.mqtt.v5.Authentication){}[0]
-    final fun withReasonString(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/AuthProperties // com.ditchoom.mqtt.v5/AuthProperties.withReasonString|withReasonString(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withReasonString(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/AuthProperties // com.ditchoom.mqtt.v5/AuthProperties.withReasonString|withReasonString(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withUserProperties(com.ditchoom.mqtt.v5/UserProperties): com.ditchoom.mqtt.v5/AuthProperties // com.ditchoom.mqtt.v5/AuthProperties.withUserProperties|withUserProperties(com.ditchoom.mqtt.v5.UserProperties){}[0]
 
     final object Companion { // com.ditchoom.mqtt.v5/AuthProperties.Companion|null[0]
@@ -615,7 +585,7 @@ final class com.ditchoom.mqtt.v5/AuthProperties { // com.ditchoom.mqtt.v5/AuthPr
 
 final class com.ditchoom.mqtt.v5/ConnAckProperties { // com.ditchoom.mqtt.v5/ConnAckProperties|null[0]
     final val assignedClientIdentifier // com.ditchoom.mqtt.v5/ConnAckProperties.assignedClientIdentifier|{}assignedClientIdentifier[0]
-        final fun <get-assignedClientIdentifier>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.assignedClientIdentifier.<get-assignedClientIdentifier>|<get-assignedClientIdentifier>(){}[0]
+        final fun <get-assignedClientIdentifier>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.assignedClientIdentifier.<get-assignedClientIdentifier>|<get-assignedClientIdentifier>(){}[0]
     final val authentication // com.ditchoom.mqtt.v5/ConnAckProperties.authentication|{}authentication[0]
         final fun <get-authentication>(): com.ditchoom.mqtt.v5/Authentication // com.ditchoom.mqtt.v5/ConnAckProperties.authentication.<get-authentication>|<get-authentication>(){}[0]
     final val maximumPacketSize // com.ditchoom.mqtt.v5/ConnAckProperties.maximumPacketSize|{}maximumPacketSize[0]
@@ -623,17 +593,17 @@ final class com.ditchoom.mqtt.v5/ConnAckProperties { // com.ditchoom.mqtt.v5/Con
     final val maximumQoS // com.ditchoom.mqtt.v5/ConnAckProperties.maximumQoS|{}maximumQoS[0]
         final fun <get-maximumQoS>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.v5/ConnAckProperties.maximumQoS.<get-maximumQoS>|<get-maximumQoS>(){}[0]
     final val reasonString // com.ditchoom.mqtt.v5/ConnAckProperties.reasonString|{}reasonString[0]
-        final fun <get-reasonString>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
+        final fun <get-reasonString>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
     final val receiveMaximum // com.ditchoom.mqtt.v5/ConnAckProperties.receiveMaximum|{}receiveMaximum[0]
         final fun <get-receiveMaximum>(): com.ditchoom.mqtt.v5/ReceiveMaximum // com.ditchoom.mqtt.v5/ConnAckProperties.receiveMaximum.<get-receiveMaximum>|<get-receiveMaximum>(){}[0]
     final val responseInformation // com.ditchoom.mqtt.v5/ConnAckProperties.responseInformation|{}responseInformation[0]
-        final fun <get-responseInformation>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.responseInformation.<get-responseInformation>|<get-responseInformation>(){}[0]
+        final fun <get-responseInformation>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.responseInformation.<get-responseInformation>|<get-responseInformation>(){}[0]
     final val retainAvailable // com.ditchoom.mqtt.v5/ConnAckProperties.retainAvailable|{}retainAvailable[0]
         final fun <get-retainAvailable>(): com.ditchoom.mqtt.v5/Availability // com.ditchoom.mqtt.v5/ConnAckProperties.retainAvailable.<get-retainAvailable>|<get-retainAvailable>(){}[0]
     final val serverKeepAlive // com.ditchoom.mqtt.v5/ConnAckProperties.serverKeepAlive|{}serverKeepAlive[0]
         final fun <get-serverKeepAlive>(): com.ditchoom.mqtt.v5/ServerKeepAlive // com.ditchoom.mqtt.v5/ConnAckProperties.serverKeepAlive.<get-serverKeepAlive>|<get-serverKeepAlive>(){}[0]
     final val serverReference // com.ditchoom.mqtt.v5/ConnAckProperties.serverReference|{}serverReference[0]
-        final fun <get-serverReference>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.serverReference.<get-serverReference>|<get-serverReference>(){}[0]
+        final fun <get-serverReference>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/ConnAckProperties.serverReference.<get-serverReference>|<get-serverReference>(){}[0]
     final val sessionExpiry // com.ditchoom.mqtt.v5/ConnAckProperties.sessionExpiry|{}sessionExpiry[0]
         final fun <get-sessionExpiry>(): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/ConnAckProperties.sessionExpiry.<get-sessionExpiry>|<get-sessionExpiry>(){}[0]
     final val sharedSubscriptions // com.ditchoom.mqtt.v5/ConnAckProperties.sharedSubscriptions|{}sharedSubscriptions[0]
@@ -648,16 +618,16 @@ final class com.ditchoom.mqtt.v5/ConnAckProperties { // com.ditchoom.mqtt.v5/Con
         final fun <get-wildcardSubscriptions>(): com.ditchoom.mqtt.v5/Availability // com.ditchoom.mqtt.v5/ConnAckProperties.wildcardSubscriptions.<get-wildcardSubscriptions>|<get-wildcardSubscriptions>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/ConnAckProperties.toString|toString(){}[0]
-    final fun withAssignedClientIdentifier(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withAssignedClientIdentifier|withAssignedClientIdentifier(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withAssignedClientIdentifier(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withAssignedClientIdentifier|withAssignedClientIdentifier(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withAuthentication(com.ditchoom.mqtt.v5/Authentication): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withAuthentication|withAuthentication(com.ditchoom.mqtt.v5.Authentication){}[0]
     final fun withMaximumPacketSize(com.ditchoom.mqtt.v5/MaximumPacketSize): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withMaximumPacketSize|withMaximumPacketSize(com.ditchoom.mqtt.v5.MaximumPacketSize){}[0]
     final fun withMaximumQoS(com.ditchoom.mqtt/QoS): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withMaximumQoS|withMaximumQoS(com.ditchoom.mqtt.QoS){}[0]
-    final fun withReasonString(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withReasonString|withReasonString(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withReasonString(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withReasonString|withReasonString(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withReceiveMaximum(com.ditchoom.mqtt.v5/ReceiveMaximum): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withReceiveMaximum|withReceiveMaximum(com.ditchoom.mqtt.v5.ReceiveMaximum){}[0]
-    final fun withResponseInformation(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withResponseInformation|withResponseInformation(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withResponseInformation(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withResponseInformation|withResponseInformation(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withRetainAvailable(com.ditchoom.mqtt.v5/Availability): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withRetainAvailable|withRetainAvailable(com.ditchoom.mqtt.v5.Availability){}[0]
     final fun withServerKeepAlive(com.ditchoom.mqtt.v5/ServerKeepAlive): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withServerKeepAlive|withServerKeepAlive(com.ditchoom.mqtt.v5.ServerKeepAlive){}[0]
-    final fun withServerReference(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withServerReference|withServerReference(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withServerReference(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withServerReference|withServerReference(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withSessionExpiry(com.ditchoom.mqtt.v5/Interval): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withSessionExpiry|withSessionExpiry(com.ditchoom.mqtt.v5.Interval){}[0]
     final fun withSharedSubscriptions(com.ditchoom.mqtt.v5/Availability): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withSharedSubscriptions|withSharedSubscriptions(com.ditchoom.mqtt.v5.Availability){}[0]
     final fun withSubscriptionIdentifiers(com.ditchoom.mqtt.v5/Availability): com.ditchoom.mqtt.v5/ConnAckProperties // com.ditchoom.mqtt.v5/ConnAckProperties.withSubscriptionIdentifiers|withSubscriptionIdentifiers(com.ditchoom.mqtt.v5.Availability){}[0]
@@ -707,17 +677,17 @@ final class com.ditchoom.mqtt.v5/ConnectProperties { // com.ditchoom.mqtt.v5/Con
 
 final class com.ditchoom.mqtt.v5/DisconnectProperties { // com.ditchoom.mqtt.v5/DisconnectProperties|null[0]
     final val reasonString // com.ditchoom.mqtt.v5/DisconnectProperties.reasonString|{}reasonString[0]
-        final fun <get-reasonString>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/DisconnectProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
+        final fun <get-reasonString>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/DisconnectProperties.reasonString.<get-reasonString>|<get-reasonString>(){}[0]
     final val serverReference // com.ditchoom.mqtt.v5/DisconnectProperties.serverReference|{}serverReference[0]
-        final fun <get-serverReference>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/DisconnectProperties.serverReference.<get-serverReference>|<get-serverReference>(){}[0]
+        final fun <get-serverReference>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/DisconnectProperties.serverReference.<get-serverReference>|<get-serverReference>(){}[0]
     final val sessionExpiry // com.ditchoom.mqtt.v5/DisconnectProperties.sessionExpiry|{}sessionExpiry[0]
         final fun <get-sessionExpiry>(): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/DisconnectProperties.sessionExpiry.<get-sessionExpiry>|<get-sessionExpiry>(){}[0]
     final val userProperties // com.ditchoom.mqtt.v5/DisconnectProperties.userProperties|{}userProperties[0]
         final fun <get-userProperties>(): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/DisconnectProperties.userProperties.<get-userProperties>|<get-userProperties>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/DisconnectProperties.toString|toString(){}[0]
-    final fun withReasonString(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/DisconnectProperties // com.ditchoom.mqtt.v5/DisconnectProperties.withReasonString|withReasonString(com.ditchoom.mqtt.v5.TextProperty){}[0]
-    final fun withServerReference(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/DisconnectProperties // com.ditchoom.mqtt.v5/DisconnectProperties.withServerReference|withServerReference(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withReasonString(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/DisconnectProperties // com.ditchoom.mqtt.v5/DisconnectProperties.withReasonString|withReasonString(com.ditchoom.mqtt.TextProperty){}[0]
+    final fun withServerReference(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/DisconnectProperties // com.ditchoom.mqtt.v5/DisconnectProperties.withServerReference|withServerReference(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withSessionExpiry(com.ditchoom.mqtt.v5/Interval): com.ditchoom.mqtt.v5/DisconnectProperties // com.ditchoom.mqtt.v5/DisconnectProperties.withSessionExpiry|withSessionExpiry(com.ditchoom.mqtt.v5.Interval){}[0]
     final fun withUserProperties(com.ditchoom.mqtt.v5/UserProperties): com.ditchoom.mqtt.v5/DisconnectProperties // com.ditchoom.mqtt.v5/DisconnectProperties.withUserProperties|withUserProperties(com.ditchoom.mqtt.v5.UserProperties){}[0]
 
@@ -766,15 +736,15 @@ final class com.ditchoom.mqtt.v5/Mqtt5Subscription { // com.ditchoom.mqtt.v5/Mqt
 
 final class com.ditchoom.mqtt.v5/PublishProperties { // com.ditchoom.mqtt.v5/PublishProperties|null[0]
     final val contentType // com.ditchoom.mqtt.v5/PublishProperties.contentType|{}contentType[0]
-        final fun <get-contentType>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/PublishProperties.contentType.<get-contentType>|<get-contentType>(){}[0]
+        final fun <get-contentType>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/PublishProperties.contentType.<get-contentType>|<get-contentType>(){}[0]
     final val correlationData // com.ditchoom.mqtt.v5/PublishProperties.correlationData|{}correlationData[0]
-        final fun <get-correlationData>(): com.ditchoom.mqtt.v5/BinaryProperty // com.ditchoom.mqtt.v5/PublishProperties.correlationData.<get-correlationData>|<get-correlationData>(){}[0]
+        final fun <get-correlationData>(): com.ditchoom.mqtt/BinaryProperty // com.ditchoom.mqtt.v5/PublishProperties.correlationData.<get-correlationData>|<get-correlationData>(){}[0]
     final val messageExpiry // com.ditchoom.mqtt.v5/PublishProperties.messageExpiry|{}messageExpiry[0]
         final fun <get-messageExpiry>(): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/PublishProperties.messageExpiry.<get-messageExpiry>|<get-messageExpiry>(){}[0]
     final val payloadFormat // com.ditchoom.mqtt.v5/PublishProperties.payloadFormat|{}payloadFormat[0]
         final fun <get-payloadFormat>(): com.ditchoom.mqtt.v5/PayloadFormat // com.ditchoom.mqtt.v5/PublishProperties.payloadFormat.<get-payloadFormat>|<get-payloadFormat>(){}[0]
     final val responseTopic // com.ditchoom.mqtt.v5/PublishProperties.responseTopic|{}responseTopic[0]
-        final fun <get-responseTopic>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/PublishProperties.responseTopic.<get-responseTopic>|<get-responseTopic>(){}[0]
+        final fun <get-responseTopic>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/PublishProperties.responseTopic.<get-responseTopic>|<get-responseTopic>(){}[0]
     final val subscriptionIdentifiers // com.ditchoom.mqtt.v5/PublishProperties.subscriptionIdentifiers|{}subscriptionIdentifiers[0]
         final fun <get-subscriptionIdentifiers>(): com.ditchoom.mqtt.v5/SubscriptionIdentifiers // com.ditchoom.mqtt.v5/PublishProperties.subscriptionIdentifiers.<get-subscriptionIdentifiers>|<get-subscriptionIdentifiers>(){}[0]
     final val topicAlias // com.ditchoom.mqtt.v5/PublishProperties.topicAlias|{}topicAlias[0]
@@ -783,11 +753,11 @@ final class com.ditchoom.mqtt.v5/PublishProperties { // com.ditchoom.mqtt.v5/Pub
         final fun <get-userProperties>(): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/PublishProperties.userProperties.<get-userProperties>|<get-userProperties>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/PublishProperties.toString|toString(){}[0]
-    final fun withContentType(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withContentType|withContentType(com.ditchoom.mqtt.v5.TextProperty){}[0]
-    final fun withCorrelationData(com.ditchoom.mqtt.v5/BinaryProperty): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withCorrelationData|withCorrelationData(com.ditchoom.mqtt.v5.BinaryProperty){}[0]
+    final fun withContentType(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withContentType|withContentType(com.ditchoom.mqtt.TextProperty){}[0]
+    final fun withCorrelationData(com.ditchoom.mqtt/BinaryProperty): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withCorrelationData|withCorrelationData(com.ditchoom.mqtt.BinaryProperty){}[0]
     final fun withMessageExpiry(com.ditchoom.mqtt.v5/Interval): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withMessageExpiry|withMessageExpiry(com.ditchoom.mqtt.v5.Interval){}[0]
     final fun withPayloadFormat(com.ditchoom.mqtt.v5/PayloadFormat): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withPayloadFormat|withPayloadFormat(com.ditchoom.mqtt.v5.PayloadFormat){}[0]
-    final fun withResponseTopic(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withResponseTopic|withResponseTopic(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withResponseTopic(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withResponseTopic|withResponseTopic(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withSubscriptionIdentifiers(com.ditchoom.mqtt.v5/SubscriptionIdentifiers): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withSubscriptionIdentifiers|withSubscriptionIdentifiers(com.ditchoom.mqtt.v5.SubscriptionIdentifiers){}[0]
     final fun withTopicAlias(com.ditchoom.mqtt.v5/TopicAlias): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withTopicAlias|withTopicAlias(com.ditchoom.mqtt.v5.TopicAlias){}[0]
     final fun withUserProperties(com.ditchoom.mqtt.v5/UserProperties): com.ditchoom.mqtt.v5/PublishProperties // com.ditchoom.mqtt.v5/PublishProperties.withUserProperties|withUserProperties(com.ditchoom.mqtt.v5.UserProperties){}[0]
@@ -850,26 +820,26 @@ final class com.ditchoom.mqtt.v5/UserProperties { // com.ditchoom.mqtt.v5/UserPr
 
 final class com.ditchoom.mqtt.v5/WillProperties { // com.ditchoom.mqtt.v5/WillProperties|null[0]
     final val contentType // com.ditchoom.mqtt.v5/WillProperties.contentType|{}contentType[0]
-        final fun <get-contentType>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/WillProperties.contentType.<get-contentType>|<get-contentType>(){}[0]
+        final fun <get-contentType>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/WillProperties.contentType.<get-contentType>|<get-contentType>(){}[0]
     final val correlationData // com.ditchoom.mqtt.v5/WillProperties.correlationData|{}correlationData[0]
-        final fun <get-correlationData>(): com.ditchoom.mqtt.v5/BinaryProperty // com.ditchoom.mqtt.v5/WillProperties.correlationData.<get-correlationData>|<get-correlationData>(){}[0]
+        final fun <get-correlationData>(): com.ditchoom.mqtt/BinaryProperty // com.ditchoom.mqtt.v5/WillProperties.correlationData.<get-correlationData>|<get-correlationData>(){}[0]
     final val messageExpiry // com.ditchoom.mqtt.v5/WillProperties.messageExpiry|{}messageExpiry[0]
         final fun <get-messageExpiry>(): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/WillProperties.messageExpiry.<get-messageExpiry>|<get-messageExpiry>(){}[0]
     final val payloadFormat // com.ditchoom.mqtt.v5/WillProperties.payloadFormat|{}payloadFormat[0]
         final fun <get-payloadFormat>(): com.ditchoom.mqtt.v5/PayloadFormat // com.ditchoom.mqtt.v5/WillProperties.payloadFormat.<get-payloadFormat>|<get-payloadFormat>(){}[0]
     final val responseTopic // com.ditchoom.mqtt.v5/WillProperties.responseTopic|{}responseTopic[0]
-        final fun <get-responseTopic>(): com.ditchoom.mqtt.v5/TextProperty // com.ditchoom.mqtt.v5/WillProperties.responseTopic.<get-responseTopic>|<get-responseTopic>(){}[0]
+        final fun <get-responseTopic>(): com.ditchoom.mqtt/TextProperty // com.ditchoom.mqtt.v5/WillProperties.responseTopic.<get-responseTopic>|<get-responseTopic>(){}[0]
     final val userProperties // com.ditchoom.mqtt.v5/WillProperties.userProperties|{}userProperties[0]
         final fun <get-userProperties>(): com.ditchoom.mqtt.v5/UserProperties // com.ditchoom.mqtt.v5/WillProperties.userProperties.<get-userProperties>|<get-userProperties>(){}[0]
     final val willDelay // com.ditchoom.mqtt.v5/WillProperties.willDelay|{}willDelay[0]
         final fun <get-willDelay>(): com.ditchoom.mqtt.v5/Interval // com.ditchoom.mqtt.v5/WillProperties.willDelay.<get-willDelay>|<get-willDelay>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/WillProperties.toString|toString(){}[0]
-    final fun withContentType(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withContentType|withContentType(com.ditchoom.mqtt.v5.TextProperty){}[0]
-    final fun withCorrelationData(com.ditchoom.mqtt.v5/BinaryProperty): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withCorrelationData|withCorrelationData(com.ditchoom.mqtt.v5.BinaryProperty){}[0]
+    final fun withContentType(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withContentType|withContentType(com.ditchoom.mqtt.TextProperty){}[0]
+    final fun withCorrelationData(com.ditchoom.mqtt/BinaryProperty): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withCorrelationData|withCorrelationData(com.ditchoom.mqtt.BinaryProperty){}[0]
     final fun withMessageExpiry(com.ditchoom.mqtt.v5/Interval): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withMessageExpiry|withMessageExpiry(com.ditchoom.mqtt.v5.Interval){}[0]
     final fun withPayloadFormat(com.ditchoom.mqtt.v5/PayloadFormat): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withPayloadFormat|withPayloadFormat(com.ditchoom.mqtt.v5.PayloadFormat){}[0]
-    final fun withResponseTopic(com.ditchoom.mqtt.v5/TextProperty): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withResponseTopic|withResponseTopic(com.ditchoom.mqtt.v5.TextProperty){}[0]
+    final fun withResponseTopic(com.ditchoom.mqtt/TextProperty): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withResponseTopic|withResponseTopic(com.ditchoom.mqtt.TextProperty){}[0]
     final fun withUserProperties(com.ditchoom.mqtt.v5/UserProperties): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withUserProperties|withUserProperties(com.ditchoom.mqtt.v5.UserProperties){}[0]
     final fun withWillDelay(com.ditchoom.mqtt.v5/Interval): com.ditchoom.mqtt.v5/WillProperties // com.ditchoom.mqtt.v5/WillProperties.withWillDelay|withWillDelay(com.ditchoom.mqtt.v5.Interval){}[0]
 

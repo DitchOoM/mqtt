@@ -56,7 +56,7 @@ import kotlinx.coroutines.flow.asSharedFlow
  * Every call is safe from any thread, the main thread included: nothing blocks.
  */
 public abstract class Mqtt internal constructor() {
-    internal abstract val core: ClientCore<*>
+    internal abstract val core: ClientCore<*, *>
 
     /** The session's life: Idle, Connecting, Live, Waiting (to dial again), Closing, Closed. */
     public val state: StateFlow<SessionState> get() = core.states.state
@@ -75,7 +75,7 @@ public abstract class Mqtt internal constructor() {
         topic: TopicName,
         payload: ReadBuffer,
         qos: QoS,
-    ): CallResult<Published> = core.publish(topic, payload, qos, Retain.NotRetained, defaultMilestone(qos), PublishProperties.None)
+    ): CallResult<Published> = core.publish(topic, payload, qos, Retain.NotRetained, defaultMilestone(qos))
 
     /**
      * Publishes and waits until [until]: [PublishState.Queued] answers once placed, without waiting. Cancelling the wait
@@ -89,7 +89,7 @@ public abstract class Mqtt internal constructor() {
         qos: QoS,
         retain: Retain,
         until: Milestone,
-    ): CallResult<Published> = core.publish(topic, payload, qos, retain, until, PublishProperties.None)
+    ): CallResult<Published> = core.publish(topic, payload, qos, retain, until)
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
@@ -97,7 +97,7 @@ public abstract class Mqtt internal constructor() {
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
-    ): PublishHandle = core.publishTracked(topic, payload, qos, retain, PublishProperties.None)
+    ): PublishHandle = core.publishTracked(topic, payload, qos, retain)
 
     /** Subscribes to [filter] at [qos]: the stream once the server granted it. */
     public suspend fun subscribe(
@@ -214,7 +214,9 @@ internal class Core311(
     transport: Transport,
     connect: Mqtt311Connect,
     settings: MqttSettings,
-) : ClientCore<Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings) {
+) : ClientCore<Unit, Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings) {
+    override val plain: Unit get() = Unit
+
     override fun newBody(): PublishBody = Publish311(PLACEHOLDER, ReadBuffer.EMPTY_BUFFER, Retain.NotRetained, Delivery.AtMostOnce)
 
     override fun reset(
@@ -223,7 +225,7 @@ internal class Core311(
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
-        properties: PublishProperties,
+        extras: Unit,
     ) = (body as Publish311).reset(topic, payload, retain, sizing(qos))
 
     override fun subscribeBody(held: Held) = Subscribe311(listOf(Mqtt311Subscription(held.filter, held.qos)))
@@ -238,7 +240,9 @@ internal class Core5(
     transport: Transport,
     connect: Mqtt5Connect,
     settings: MqttSettings,
-) : ClientCore<DisconnectReason>(transport, Wire5(announced(connect, settings)), settings) {
+) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings) {
+    override val plain: PublishProperties get() = PublishProperties.None
+
     override fun newBody(): PublishBody =
         Publish5(PLACEHOLDER, ReadBuffer.EMPTY_BUFFER, Retain.NotRetained, PublishProperties.None, Delivery.AtMostOnce)
 
@@ -248,8 +252,8 @@ internal class Core5(
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
-        properties: PublishProperties,
-    ) = (body as Publish5).reset(topic, payload, retain, properties, sizing(qos))
+        extras: PublishProperties,
+    ) = (body as Publish5).reset(topic, payload, retain, extras, sizing(qos))
 
     override fun subscribeBody(held: Held) =
         Subscribe5(

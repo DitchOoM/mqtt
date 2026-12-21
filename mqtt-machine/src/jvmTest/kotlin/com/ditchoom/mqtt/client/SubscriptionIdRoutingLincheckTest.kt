@@ -30,7 +30,7 @@ import kotlin.test.assertFailsWith
  * The control below remembers what it first found for an identifier; it is played in the order that breaks it (a reader leaves between two lookups) and MUST fail.
  */
 internal open class SubscriptionIdRoutingModel {
-    protected val core: ClientCore<*> = SHARED
+    protected val core: ClientCore<*, *> = SHARED
     protected val book = FilterBook()
     private val filters = arrayOf(TopicFilter.of("a/#"), TopicFilter.of("a/+/c"))
     protected val routes = Array(3) { i -> route(core, filters[if (i < 2) 0 else 1]) }
@@ -102,10 +102,10 @@ internal open class SubscriptionIdRoutingModel {
     }
 
     private companion object {
-        val SHARED: ClientCore<*> = Mqtt(VirtualTransport(VirtualClock()), Mqtt311Connect("lincheck-ids")).core
+        val SHARED: ClientCore<*, *> = Mqtt(VirtualTransport(VirtualClock()), Mqtt311Connect("lincheck-ids")).core
 
         fun route(
-            core: ClientCore<*>,
+            core: ClientCore<*, *>,
             filter: TopicFilter,
         ): Route =
             Route(

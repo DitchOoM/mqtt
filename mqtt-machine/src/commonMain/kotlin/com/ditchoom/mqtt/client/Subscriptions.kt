@@ -159,7 +159,7 @@ internal class Delivery : Pooled {
  * [release], on the lane, once nothing is routed to this subscription any more.
  */
 internal class Route(
-    private val core: ClientCore<*>,
+    private val core: ClientCore<*, *>,
     internal val request: MqttSubscribe,
     capacity: Int,
     private val matcher: EncodedTopic,

@@ -1,3 +1,17 @@
+public abstract interface class com/ditchoom/mqtt/BinaryProperty {
+}
+
+public final class com/ditchoom/mqtt/BinaryProperty$Absent : com/ditchoom/mqtt/BinaryProperty {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/BinaryProperty$Absent;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/BinaryProperty$Present : com/ditchoom/mqtt/BinaryProperty {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/BodyReader {
 	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/PacketType;II)V
 	public final fun binary (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/WireField;)Lcom/ditchoom/buffer/ReadBuffer;
@@ -602,6 +616,20 @@ public final class com/ditchoom/mqtt/TextProblem : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/TextProblem;
 	public static fun values ()[Lcom/ditchoom/mqtt/TextProblem;
+}
+
+public abstract interface class com/ditchoom/mqtt/TextProperty {
+}
+
+public final class com/ditchoom/mqtt/TextProperty$Absent : com/ditchoom/mqtt/TextProperty {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/TextProperty$Absent;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/TextProperty$Present : com/ditchoom/mqtt/TextProperty {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getText ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/TooManyLentTopics : java/lang/IllegalStateException {

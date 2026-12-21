@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.wire
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.DecodeFailures
 import com.ditchoom.buffer.codec.wire.WireContract
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.EncodeRefusal
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -16,11 +17,10 @@ import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.v311.ConnectReturnCode
 import com.ditchoom.mqtt.v311.SubAckReturnCode
-import com.ditchoom.mqtt.v5.BinaryProperty
-import com.ditchoom.mqtt.v5.TextProperty
 import kotlin.jvm.JvmInline
 
 /** The 3.1.1 root's failures: MQTT's, with 3.1.1's reading of a CONNECT flags or SUBSCRIBE QoS byte. */

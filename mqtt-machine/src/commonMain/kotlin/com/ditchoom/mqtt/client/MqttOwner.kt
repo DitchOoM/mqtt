@@ -167,7 +167,7 @@ internal class OwnedMqtt<M : Mqtt>(
     override val at: Where.Link,
     override val onThrow: OnThrow,
 ) : Owned {
-    private val core: ClientCore<*> get() = mqtt.core
+    private val core: ClientCore<*, *> get() = mqtt.core
 
     /** How the session ended: its last failure, once it has. */
     val over = CompletableDeferred<SessionClosed>()

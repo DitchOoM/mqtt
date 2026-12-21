@@ -6,12 +6,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.getUnsignedShort
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.MqttDecodeException
 import com.ditchoom.mqtt.MqttText
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.TextKind
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.VariableByteInteger
 import com.ditchoom.mqtt.WireField
 import kotlin.jvm.JvmInline

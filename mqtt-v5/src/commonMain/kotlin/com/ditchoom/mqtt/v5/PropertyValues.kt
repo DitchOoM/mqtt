@@ -1,35 +1,10 @@
 package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.ValueOutOfRange
 import kotlin.jvm.JvmInline
-
-/** An optional string property: [Absent], or [Present] with its text. Absent and empty differ on the wire. */
-sealed interface TextProperty {
-    object Absent : TextProperty {
-        override fun toString(): String = "Absent"
-    }
-
-    class Present(
-        val text: String,
-    ) : TextProperty {
-        override fun toString(): String = "Present($text)"
-    }
-}
-
-/** An optional binary property: [Absent], or [Present] with bytes the codec never moves. */
-sealed interface BinaryProperty {
-    object Absent : BinaryProperty {
-        override fun toString(): String = "Absent"
-    }
-
-    class Present(
-        val bytes: ReadBuffer,
-    ) : BinaryProperty {
-        override fun toString(): String = "Present(${bytes.remaining()} B)"
-    }
-}
 
 /** Extended authentication (§4.12): none, or a method with optional data. Data without a method cannot be built. */
 sealed interface Authentication {

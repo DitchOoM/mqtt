@@ -1,9 +1,9 @@
 public final class com/ditchoom/mqtt/v5/AckProperties {
 	public static final field Companion Lcom/ditchoom/mqtt/v5/AckProperties$Companion;
-	public final fun getReasonString ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getReasonString ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getUserProperties ()Lcom/ditchoom/mqtt/v5/UserProperties;
 	public fun toString ()Ljava/lang/String;
-	public final fun withReasonString (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/AckProperties;
+	public final fun withReasonString (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/AckProperties;
 	public final fun withUserProperties (Lcom/ditchoom/mqtt/v5/UserProperties;)Lcom/ditchoom/mqtt/v5/AckProperties;
 }
 
@@ -14,11 +14,11 @@ public final class com/ditchoom/mqtt/v5/AckProperties$Companion {
 public final class com/ditchoom/mqtt/v5/AuthProperties {
 	public static final field Companion Lcom/ditchoom/mqtt/v5/AuthProperties$Companion;
 	public final fun getAuthentication ()Lcom/ditchoom/mqtt/v5/Authentication;
-	public final fun getReasonString ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getReasonString ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getUserProperties ()Lcom/ditchoom/mqtt/v5/UserProperties;
 	public fun toString ()Ljava/lang/String;
 	public final fun withAuthentication (Lcom/ditchoom/mqtt/v5/Authentication;)Lcom/ditchoom/mqtt/v5/AuthProperties;
-	public final fun withReasonString (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/AuthProperties;
+	public final fun withReasonString (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/AuthProperties;
 	public final fun withUserProperties (Lcom/ditchoom/mqtt/v5/UserProperties;)Lcom/ditchoom/mqtt/v5/AuthProperties;
 }
 
@@ -44,8 +44,8 @@ public abstract interface class com/ditchoom/mqtt/v5/Authentication {
 }
 
 public final class com/ditchoom/mqtt/v5/Authentication$Method : com/ditchoom/mqtt/v5/Authentication {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/v5/BinaryProperty;)V
-	public final fun getData ()Lcom/ditchoom/mqtt/v5/BinaryProperty;
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/BinaryProperty;)V
+	public final fun getData ()Lcom/ditchoom/mqtt/BinaryProperty;
 	public final fun getMethod ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -63,32 +63,18 @@ public final class com/ditchoom/mqtt/v5/Availability : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/mqtt/v5/Availability;
 }
 
-public abstract interface class com/ditchoom/mqtt/v5/BinaryProperty {
-}
-
-public final class com/ditchoom/mqtt/v5/BinaryProperty$Absent : com/ditchoom/mqtt/v5/BinaryProperty {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/BinaryProperty$Absent;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/v5/BinaryProperty$Present : com/ditchoom/mqtt/v5/BinaryProperty {
-	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/mqtt/v5/ConnAckProperties {
 	public static final field Companion Lcom/ditchoom/mqtt/v5/ConnAckProperties$Companion;
-	public final fun getAssignedClientIdentifier ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getAssignedClientIdentifier ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getAuthentication ()Lcom/ditchoom/mqtt/v5/Authentication;
 	public final fun getMaximumPacketSize-boccoV0 ()J
 	public final fun getMaximumQoS ()Lcom/ditchoom/mqtt/QoS;
-	public final fun getReasonString ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getReasonString ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getReceiveMaximum-sDkKd7Y ()I
-	public final fun getResponseInformation ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getResponseInformation ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getRetainAvailable ()Lcom/ditchoom/mqtt/v5/Availability;
 	public final fun getServerKeepAlive-G1-hHYI ()I
-	public final fun getServerReference ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getServerReference ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getSessionExpiry-tf4LbCQ ()J
 	public final fun getSharedSubscriptions ()Lcom/ditchoom/mqtt/v5/Availability;
 	public final fun getSubscriptionIdentifiers ()Lcom/ditchoom/mqtt/v5/Availability;
@@ -96,16 +82,16 @@ public final class com/ditchoom/mqtt/v5/ConnAckProperties {
 	public final fun getUserProperties ()Lcom/ditchoom/mqtt/v5/UserProperties;
 	public final fun getWildcardSubscriptions ()Lcom/ditchoom/mqtt/v5/Availability;
 	public fun toString ()Ljava/lang/String;
-	public final fun withAssignedClientIdentifier (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
+	public final fun withAssignedClientIdentifier (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withAuthentication (Lcom/ditchoom/mqtt/v5/Authentication;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withMaximumPacketSize-6H9RKxI (J)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withMaximumQoS (Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
-	public final fun withReasonString (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
+	public final fun withReasonString (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withReceiveMaximum-vCczz6I (I)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
-	public final fun withResponseInformation (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
+	public final fun withResponseInformation (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withRetainAvailable (Lcom/ditchoom/mqtt/v5/Availability;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withServerKeepAlive-01bfoao (I)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
-	public final fun withServerReference (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
+	public final fun withServerReference (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withSessionExpiry-L7qG7fg (J)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withSharedSubscriptions (Lcom/ditchoom/mqtt/v5/Availability;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
 	public final fun withSubscriptionIdentifiers (Lcom/ditchoom/mqtt/v5/Availability;)Lcom/ditchoom/mqtt/v5/ConnAckProperties;
@@ -168,13 +154,13 @@ public final class com/ditchoom/mqtt/v5/ConnectProperties$Companion {
 
 public final class com/ditchoom/mqtt/v5/DisconnectProperties {
 	public static final field Companion Lcom/ditchoom/mqtt/v5/DisconnectProperties$Companion;
-	public final fun getReasonString ()Lcom/ditchoom/mqtt/v5/TextProperty;
-	public final fun getServerReference ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getReasonString ()Lcom/ditchoom/mqtt/TextProperty;
+	public final fun getServerReference ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getSessionExpiry-tf4LbCQ ()J
 	public final fun getUserProperties ()Lcom/ditchoom/mqtt/v5/UserProperties;
 	public fun toString ()Ljava/lang/String;
-	public final fun withReasonString (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/DisconnectProperties;
-	public final fun withServerReference (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/DisconnectProperties;
+	public final fun withReasonString (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/DisconnectProperties;
+	public final fun withServerReference (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/DisconnectProperties;
 	public final fun withSessionExpiry-L7qG7fg (J)Lcom/ditchoom/mqtt/v5/DisconnectProperties;
 	public final fun withUserProperties (Lcom/ditchoom/mqtt/v5/UserProperties;)Lcom/ditchoom/mqtt/v5/DisconnectProperties;
 }
@@ -363,20 +349,20 @@ public final class com/ditchoom/mqtt/v5/PubRelReason$DefaultImpls {
 
 public final class com/ditchoom/mqtt/v5/PublishProperties {
 	public static final field Companion Lcom/ditchoom/mqtt/v5/PublishProperties$Companion;
-	public final fun getContentType ()Lcom/ditchoom/mqtt/v5/TextProperty;
-	public final fun getCorrelationData ()Lcom/ditchoom/mqtt/v5/BinaryProperty;
+	public final fun getContentType ()Lcom/ditchoom/mqtt/TextProperty;
+	public final fun getCorrelationData ()Lcom/ditchoom/mqtt/BinaryProperty;
 	public final fun getMessageExpiry-tf4LbCQ ()J
 	public final fun getPayloadFormat ()Lcom/ditchoom/mqtt/v5/PayloadFormat;
-	public final fun getResponseTopic ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getResponseTopic ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getSubscriptionIdentifiers ()Lcom/ditchoom/mqtt/v5/SubscriptionIdentifiers;
 	public final fun getTopicAlias-TYex81o ()I
 	public final fun getUserProperties ()Lcom/ditchoom/mqtt/v5/UserProperties;
 	public fun toString ()Ljava/lang/String;
-	public final fun withContentType (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/PublishProperties;
-	public final fun withCorrelationData (Lcom/ditchoom/mqtt/v5/BinaryProperty;)Lcom/ditchoom/mqtt/v5/PublishProperties;
+	public final fun withContentType (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/PublishProperties;
+	public final fun withCorrelationData (Lcom/ditchoom/mqtt/BinaryProperty;)Lcom/ditchoom/mqtt/v5/PublishProperties;
 	public final fun withMessageExpiry-L7qG7fg (J)Lcom/ditchoom/mqtt/v5/PublishProperties;
 	public final fun withPayloadFormat (Lcom/ditchoom/mqtt/v5/PayloadFormat;)Lcom/ditchoom/mqtt/v5/PublishProperties;
-	public final fun withResponseTopic (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/PublishProperties;
+	public final fun withResponseTopic (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/PublishProperties;
 	public final fun withSubscriptionIdentifiers (Lcom/ditchoom/mqtt/v5/SubscriptionIdentifiers;)Lcom/ditchoom/mqtt/v5/PublishProperties;
 	public final fun withTopicAlias-ENKQkcU (I)Lcom/ditchoom/mqtt/v5/PublishProperties;
 	public final fun withUserProperties (Lcom/ditchoom/mqtt/v5/UserProperties;)Lcom/ditchoom/mqtt/v5/PublishProperties;
@@ -977,20 +963,6 @@ public final class com/ditchoom/mqtt/v5/SubscriptionOptions$Companion {
 	public final fun wire-7Q71H7c (I)I
 }
 
-public abstract interface class com/ditchoom/mqtt/v5/TextProperty {
-}
-
-public final class com/ditchoom/mqtt/v5/TextProperty$Absent : com/ditchoom/mqtt/v5/TextProperty {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/TextProperty$Absent;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/v5/TextProperty$Present : com/ditchoom/mqtt/v5/TextProperty {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun getText ()Ljava/lang/String;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/mqtt/v5/TopicAlias {
 	public static final field Companion Lcom/ditchoom/mqtt/v5/TopicAlias$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/mqtt/v5/TopicAlias;
@@ -1042,19 +1014,19 @@ public final class com/ditchoom/mqtt/v5/UserProperties$Companion {
 
 public final class com/ditchoom/mqtt/v5/WillProperties {
 	public static final field Companion Lcom/ditchoom/mqtt/v5/WillProperties$Companion;
-	public final fun getContentType ()Lcom/ditchoom/mqtt/v5/TextProperty;
-	public final fun getCorrelationData ()Lcom/ditchoom/mqtt/v5/BinaryProperty;
+	public final fun getContentType ()Lcom/ditchoom/mqtt/TextProperty;
+	public final fun getCorrelationData ()Lcom/ditchoom/mqtt/BinaryProperty;
 	public final fun getMessageExpiry-tf4LbCQ ()J
 	public final fun getPayloadFormat ()Lcom/ditchoom/mqtt/v5/PayloadFormat;
-	public final fun getResponseTopic ()Lcom/ditchoom/mqtt/v5/TextProperty;
+	public final fun getResponseTopic ()Lcom/ditchoom/mqtt/TextProperty;
 	public final fun getUserProperties ()Lcom/ditchoom/mqtt/v5/UserProperties;
 	public final fun getWillDelay-tf4LbCQ ()J
 	public fun toString ()Ljava/lang/String;
-	public final fun withContentType (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/WillProperties;
-	public final fun withCorrelationData (Lcom/ditchoom/mqtt/v5/BinaryProperty;)Lcom/ditchoom/mqtt/v5/WillProperties;
+	public final fun withContentType (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/WillProperties;
+	public final fun withCorrelationData (Lcom/ditchoom/mqtt/BinaryProperty;)Lcom/ditchoom/mqtt/v5/WillProperties;
 	public final fun withMessageExpiry-L7qG7fg (J)Lcom/ditchoom/mqtt/v5/WillProperties;
 	public final fun withPayloadFormat (Lcom/ditchoom/mqtt/v5/PayloadFormat;)Lcom/ditchoom/mqtt/v5/WillProperties;
-	public final fun withResponseTopic (Lcom/ditchoom/mqtt/v5/TextProperty;)Lcom/ditchoom/mqtt/v5/WillProperties;
+	public final fun withResponseTopic (Lcom/ditchoom/mqtt/TextProperty;)Lcom/ditchoom/mqtt/v5/WillProperties;
 	public final fun withUserProperties (Lcom/ditchoom/mqtt/v5/UserProperties;)Lcom/ditchoom/mqtt/v5/WillProperties;
 	public final fun withWillDelay-L7qG7fg (J)Lcom/ditchoom/mqtt/v5/WillProperties;
 }

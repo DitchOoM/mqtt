@@ -4,11 +4,13 @@ package com.ditchoom.mqtt.v5
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.MqttText
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TextKind
+import com.ditchoom.mqtt.TextProperty
 /*
  * One final class per property block. Absent fields take the spec's meaning for absence (named on
  * each field); encoding leaves out a field equal to it, so `21 FF FF` (Receive Maximum 65535)

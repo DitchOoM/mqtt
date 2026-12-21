@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.text.readText
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.EncodeRefusal
 import com.ditchoom.mqtt.InvalidTopic
@@ -14,14 +15,13 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.TopicProblem
 import com.ditchoom.mqtt.WireField
-import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.Mqtt5Samples
 import com.ditchoom.mqtt.v5.Mqtt5SeedCorpus
 import com.ditchoom.mqtt.v5.ReasonCode
-import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.TopicAlias
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.mqtt.v5.bufferOf

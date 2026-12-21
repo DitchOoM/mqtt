@@ -4,18 +4,18 @@ package com.ditchoom.mqtt.wire
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.WireContract
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.Retain
-import com.ditchoom.mqtt.v5.BinaryProperty
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.PayloadFormat
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.SubscriptionIdentifiers
-import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.TopicAlias
 import com.ditchoom.mqtt.v5.UserProperties
 /*

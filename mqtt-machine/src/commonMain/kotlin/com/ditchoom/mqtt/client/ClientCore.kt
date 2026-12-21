@@ -25,7 +25,6 @@ import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Wire
 import com.ditchoom.mqtt.v5.PubAckReason
-import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.outcome.End
@@ -74,7 +73,7 @@ public class InFlightTooFew(
  * wait for a milestone, subscriptions that route inbound messages to handlers, and the hand-back of each handled message
  * to the ordered ring. Version specifics are the four abstract members.
  */
-internal abstract class ClientCore<C>(
+internal abstract class ClientCore<C, X>(
     private val transport: Transport,
     internal val wire: Wire<C>,
     internal val settings: MqttSettings,
@@ -120,6 +119,9 @@ internal abstract class ClientCore<C>(
 
     // ── version specifics ───────────────────────────────────────────────────────────────────────────────────────────
 
+    /** What a publish with nothing extra carries: nothing on 3.1.1 (it has no publish extras), 5.0's empty [PublishProperties]. */
+    abstract val plain: X
+
     abstract fun newBody(): PublishBody
 
     /** Resets [body] (one [newBody] made) to this publish; throws, changing nothing, for a topic that cannot be sent. */
@@ -129,7 +131,7 @@ internal abstract class ClientCore<C>(
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
-        properties: PublishProperties,
+        extras: X,
     )
 
     /** The SUBSCRIBE that asks for [held]: its filter at its QoS and options, and (5.0) its Subscription Identifier. */
@@ -214,15 +216,15 @@ internal abstract class ClientCore<C>(
         qos: QoS,
         retain: Retain,
         until: Milestone,
-        properties: PublishProperties,
+        extras: X = plain,
     ): CallResult<Published> {
         if (!reaches(qos, until)) throw MilestoneOutOfReach(qos, until)
         if (until !== PublishState.Queued || !places.tryAcquire()) {
-            return publishSuspending(topic, payload, qos, retain, until, properties)
+            return publishSuspending(topic, payload, qos, retain, until, extras)
         }
         val op = publishes.take()
         try {
-            reset(op.body, topic, payload, qos, retain, properties)
+            reset(op.body, topic, payload, qos, retain, extras)
         } catch (e: Throwable) {
             owed.release()
             publishes.give(op)
@@ -239,9 +241,9 @@ internal abstract class ClientCore<C>(
         qos: QoS,
         retain: Retain,
         until: Milestone,
-        properties: PublishProperties,
+        extras: X,
     ): CallResult<Published> {
-        val op = ready(topic, payload, qos, retain, properties)
+        val op = ready(topic, payload, qos, retain, extras)
         if (until === PublishState.Queued) {
             op.until = until
             return place(op)?.let { CallResult.failed(it) } ?: QUEUED
@@ -259,9 +261,9 @@ internal abstract class ClientCore<C>(
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
-        properties: PublishProperties,
+        extras: X = plain,
     ): PublishHandle {
-        val op = ready(topic, payload, qos, retain, properties)
+        val op = ready(topic, payload, qos, retain, extras)
         val tracker = MutableStateFlow<PublishState>(PublishState.Queued)
         op.tracker = tracker
         op.until = PublishState.Queued
@@ -275,11 +277,11 @@ internal abstract class ClientCore<C>(
         payload: ReadBuffer,
         qos: QoS,
         retain: Retain,
-        properties: PublishProperties,
+        extras: X,
     ): ClientPublish {
         val op = publishes.take()
         try {
-            reset(op.body, topic, payload, qos, retain, properties)
+            reset(op.body, topic, payload, qos, retain, extras)
             op.reuse(op.body, qos)
             places.acquire()
         } catch (e: Throwable) {
@@ -749,7 +751,7 @@ internal abstract class ClientCore<C>(
 
 /** A pooled PUBLISH: resumes its waiter at the milestone asked for, moves its handle, goes back to the pool when settled. */
 internal class ClientPublish(
-    private val core: ClientCore<*>,
+    private val core: ClientCore<*, *>,
 ) : PublishOp(core.machines, core.newBody(), QoS.AtMostOnce),
     Pooled {
     override var nextFree: Pooled? = null
@@ -821,7 +823,7 @@ internal class ClientPublish(
 
 /** A SUBSCRIBE or UNSUBSCRIBE a caller waits for. Its answer holds the caller's place until the caller takes it. */
 internal abstract class Awaited(
-    core: ClientCore<*>,
+    core: ClientCore<*, *>,
     body: ListBody,
 ) : ListOp(core.machines, body) {
     var waiter: CancellableContinuation<CallResult<IntArray>>? = null
@@ -852,7 +854,7 @@ internal abstract class Awaited(
 
 /** [route]'s SUBSCRIBE for [key]: [asking] is what readers of the filter wait on. */
 internal class AwaitedSubscribe(
-    private val core: ClientCore<*>,
+    private val core: ClientCore<*, *>,
     body: ListBody,
     private val route: Route,
     private val key: String,
@@ -872,7 +874,7 @@ internal class AwaitedSubscribe(
 
 /** The UNSUBSCRIBE a reader that left last waits for. */
 internal class AwaitedUnsubscribe(
-    private val core: ClientCore<*>,
+    private val core: ClientCore<*, *>,
     body: ListBody,
     private val key: String,
     private val leaving: Stage.Leaving,
@@ -892,7 +894,7 @@ internal class AwaitedUnsubscribe(
 
 /** The UNSUBSCRIBE for a filter nobody reads, on a caller's place that goes back when it is over. */
 internal class TakeBack(
-    private val core: ClientCore<*>,
+    private val core: ClientCore<*, *>,
     body: ListBody,
     val key: String,
     val leaving: Stage.Leaving,
@@ -909,7 +911,7 @@ internal class TakeBack(
 
 /** The lane's own SUBSCRIBE of [key] for a fresh session; the filters in [rest] are asked for after it. */
 internal class Resubscribing(
-    private val core: ClientCore<*>,
+    private val core: ClientCore<*, *>,
     body: ListBody,
     private val key: String,
     private val asking: Stage.Asking,

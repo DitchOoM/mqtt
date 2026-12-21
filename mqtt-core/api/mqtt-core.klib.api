@@ -186,6 +186,21 @@ final enum class com.ditchoom.mqtt/WireField : kotlin/Enum<com.ditchoom.mqtt/Wir
     final fun values(): kotlin/Array<com.ditchoom.mqtt/WireField> // com.ditchoom.mqtt/WireField.values|values#static(){}[0]
 }
 
+sealed interface com.ditchoom.mqtt/BinaryProperty { // com.ditchoom.mqtt/BinaryProperty|null[0]
+    final class Present : com.ditchoom.mqtt/BinaryProperty { // com.ditchoom.mqtt/BinaryProperty.Present|null[0]
+        constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt/BinaryProperty.Present.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+        final val bytes // com.ditchoom.mqtt/BinaryProperty.Present.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt/BinaryProperty.Present.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt/BinaryProperty.Present.toString|toString(){}[0]
+    }
+
+    final object Absent : com.ditchoom.mqtt/BinaryProperty { // com.ditchoom.mqtt/BinaryProperty.Absent|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt/BinaryProperty.Absent.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.mqtt/DecodeFailure { // com.ditchoom.mqtt/DecodeFailure|null[0]
     sealed interface Malformed : com.ditchoom.mqtt/DecodeFailure // com.ditchoom.mqtt/DecodeFailure.Malformed|null[0]
 
@@ -446,6 +461,21 @@ sealed interface com.ditchoom.mqtt/EncodeRefusal { // com.ditchoom.mqtt/EncodeRe
 
     final object NoLocalOnSharedSubscription : com.ditchoom.mqtt/EncodeRefusal { // com.ditchoom.mqtt/EncodeRefusal.NoLocalOnSharedSubscription|null[0]
         final fun toString(): kotlin/String // com.ditchoom.mqtt/EncodeRefusal.NoLocalOnSharedSubscription.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt/TextProperty { // com.ditchoom.mqtt/TextProperty|null[0]
+    final class Present : com.ditchoom.mqtt/TextProperty { // com.ditchoom.mqtt/TextProperty.Present|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.mqtt/TextProperty.Present.<init>|<init>(kotlin.String){}[0]
+
+        final val text // com.ditchoom.mqtt/TextProperty.Present.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.mqtt/TextProperty.Present.text.<get-text>|<get-text>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt/TextProperty.Present.toString|toString(){}[0]
+    }
+
+    final object Absent : com.ditchoom.mqtt/TextProperty { // com.ditchoom.mqtt/TextProperty.Absent|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt/TextProperty.Absent.toString|toString(){}[0]
     }
 }
 

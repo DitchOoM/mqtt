@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -15,6 +16,7 @@ import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.WireField
@@ -22,7 +24,6 @@ import com.ditchoom.mqtt.client.ConnectRefused
 import com.ditchoom.mqtt.client.ConnectRefusedForNow
 import com.ditchoom.mqtt.v5.Authentication
 import com.ditchoom.mqtt.v5.Availability
-import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Mqtt5Credentials
@@ -31,7 +32,6 @@ import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.PubRelReason
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.SubscriptionIdentifier
-import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.mqtt.wire.AckProperties
 import com.ditchoom.mqtt.wire.ConnectFlags

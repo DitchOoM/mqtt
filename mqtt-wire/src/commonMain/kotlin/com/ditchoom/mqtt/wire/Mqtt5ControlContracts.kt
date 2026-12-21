@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.wire
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.WireContract
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.EncodeRefusal
 import com.ditchoom.mqtt.KeepAlive
@@ -15,10 +16,10 @@ import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProblem
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.v5.AuthReason
 import com.ditchoom.mqtt.v5.Availability
-import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.LocalDelivery
 import com.ditchoom.mqtt.v5.MaximumPacketSize
@@ -31,7 +32,6 @@ import com.ditchoom.mqtt.v5.ServerKeepAlive
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionIdentifier
 import com.ditchoom.mqtt.v5.SubscriptionOptions
-import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.UnsubAckReason
 import kotlin.jvm.JvmInline
 

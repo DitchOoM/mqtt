@@ -18,17 +18,17 @@ import com.ditchoom.buffer.codec.wire.NonZero
 import com.ditchoom.buffer.codec.wire.Packet
 import com.ditchoom.buffer.codec.wire.Shape
 import com.ditchoom.buffer.codec.wire.Text
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.v311.ConnectReturnCode
 import com.ditchoom.mqtt.v311.SubAckReturnCode
-import com.ditchoom.mqtt.v5.BinaryProperty
-import com.ditchoom.mqtt.v5.TextProperty
 /*
  * Every MQTT 3.1.1 packet as lent schemas: no properties, a CONNACK of two bytes, and AUTH (type 15)
  * reserved. mqtt-v311's hand-written codecs are the oracle the jvm parity tests hold these to.

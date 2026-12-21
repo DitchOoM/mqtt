@@ -2,8 +2,8 @@ package com.ditchoom.mqtt.conformance
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.wire.FixedHeader
-import com.ditchoom.mqtt.v5.BinaryProperty
-import com.ditchoom.mqtt.v5.TextProperty
+import com.ditchoom.mqtt.BinaryProperty
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.wire.Mqtt311AckKind
 import com.ditchoom.mqtt.wire.Mqtt311ConnAck
 import com.ditchoom.mqtt.wire.Mqtt311Connect

@@ -30,7 +30,7 @@ import kotlin.test.Test
  * at the ring again after letting go of its claim.
  */
 class RouteEndModel {
-    private val core: ClientCore<*> = Mqtt(VirtualTransport(VirtualClock()), Mqtt311Connect("lincheck")).core
+    private val core: ClientCore<*, *> = Mqtt(VirtualTransport(VirtualClock()), Mqtt311Connect("lincheck")).core
     private val route = route(core)
     private val made = AtomicInteger(0)
     private val released = AtomicInteger(0)
@@ -69,7 +69,7 @@ class RouteEndModel {
     }
 
     private companion object {
-        fun route(core: ClientCore<*>): Route =
+        fun route(core: ClientCore<*, *>): Route =
             Route(
                 core,
                 MqttSubscribe(TopicFilter.of("t"), QoS.AtMostOnce),

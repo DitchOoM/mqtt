@@ -34,7 +34,7 @@ import kotlin.test.assertFailsWith
  * The controls below break one step each and MUST fail: they show these checks can see.
  */
 internal open class FilterBookModel {
-    protected val core: ClientCore<*> = SHARED_CORE
+    protected val core: ClientCore<*, *> = SHARED_CORE
     protected val book = FilterBook()
     private val qos = arrayOf(QoS.AtMostOnce, QoS.AtLeastOnce, QoS.AtLeastOnce)
     protected val routes = Array(3) { i -> route(core, qos[i]) }
@@ -180,10 +180,10 @@ internal open class FilterBookModel {
         const val NONE = -1
 
         // Only the version's options and the routes' owner: the table under test is each model's own.
-        val SHARED_CORE: ClientCore<*> = Mqtt(VirtualTransport(VirtualClock()), Mqtt311Connect("lincheck")).core
+        val SHARED_CORE: ClientCore<*, *> = Mqtt(VirtualTransport(VirtualClock()), Mqtt311Connect("lincheck")).core
 
         fun route(
-            core: ClientCore<*>,
+            core: ClientCore<*, *>,
             qos: QoS,
         ): Route =
             Route(

@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -14,6 +15,7 @@ import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.ConnectRefused
@@ -21,8 +23,6 @@ import com.ditchoom.mqtt.client.ConnectRefusedForNow
 import com.ditchoom.mqtt.v311.ConnectReturnCode
 import com.ditchoom.mqtt.v311.Mqtt311Credentials
 import com.ditchoom.mqtt.v311.Mqtt311Will
-import com.ditchoom.mqtt.v5.BinaryProperty
-import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.wire.Connect311Flags
 import com.ditchoom.mqtt.wire.Mqtt311AckKind
 import com.ditchoom.mqtt.wire.Mqtt311ConnAck

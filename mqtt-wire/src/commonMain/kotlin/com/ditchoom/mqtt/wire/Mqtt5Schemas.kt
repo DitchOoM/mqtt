@@ -23,18 +23,18 @@ import com.ditchoom.buffer.codec.wire.TagBlock
 import com.ditchoom.buffer.codec.wire.TagKind
 import com.ditchoom.buffer.codec.wire.Tail
 import com.ditchoom.buffer.codec.wire.Text
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.WireField
-import com.ditchoom.mqtt.v5.BinaryProperty
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.PayloadFormat
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionIdentifiers
-import com.ditchoom.mqtt.v5.TextProperty
 import com.ditchoom.mqtt.v5.TopicAlias
 import com.ditchoom.mqtt.v5.UserProperties
 /*

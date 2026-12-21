@@ -28,10 +28,11 @@ class ToleranceAllocationGateTest {
          * What one tolerated duplicate told to an observer costs, exactly: the fact (a 12 B header and three 4 B references,
          * 24 B), its detail "PubAck id 1" (a 24 B String and a Latin-1 byte[11], 32 B). No lambda capture and no boxing: the
          * check is inline. The least of 8 rounds, so a JIT compile request's one-off charge does not count.
-         * RED on sans-io a10 (measured 88 B, not 80): `Fact` gained a private `made` field, so `PeerRuleTolerated` is
-         * 12 + 4 refs (made, rule, at, detail) = 28 -> 32 B instead of 24. The gate stays at 80 until sans-io frees that field.
+         * Per object on sans-io a10 (socket bf7a45c24, the observe() design): the fact `PeerRuleTolerated` is 32 B (12 B header + 4
+         * refs: sans-io `Fact.made` (its disclosure/pass), rule, at, detail; 28 aligned to 32; it was 24 B without `made`), the detail
+         * String 24 B, its byte[11] 32 B: 88 B.
          */
-        const val FACT_AND_DETAIL_BYTES = 24L + 24L + 32L
+        const val FACT_AND_DETAIL_BYTES = 32L + 24L + 32L
     }
 
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean

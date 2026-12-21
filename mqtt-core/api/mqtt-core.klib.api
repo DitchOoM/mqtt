@@ -584,6 +584,22 @@ final class com.ditchoom.mqtt/PacketIdOutOfRange : kotlin/IllegalArgumentExcepti
         final fun <get-value>(): kotlin/Int // com.ditchoom.mqtt/PacketIdOutOfRange.value.<get-value>|<get-value>(){}[0]
 }
 
+final class com.ditchoom.mqtt/SessionKey { // com.ditchoom.mqtt/SessionKey|null[0]
+    constructor <init>(com.ditchoom.mqtt/BrokerEndpoint, com.ditchoom.mqtt/ClientId) // com.ditchoom.mqtt/SessionKey.<init>|<init>(com.ditchoom.mqtt.BrokerEndpoint;com.ditchoom.mqtt.ClientId){}[0]
+
+    final val broker // com.ditchoom.mqtt/SessionKey.broker|{}broker[0]
+        final fun <get-broker>(): com.ditchoom.mqtt/BrokerEndpoint // com.ditchoom.mqtt/SessionKey.broker.<get-broker>|<get-broker>(){}[0]
+    final val client // com.ditchoom.mqtt/SessionKey.client|{}client[0]
+        final fun <get-client>(): com.ditchoom.mqtt/ClientId // com.ditchoom.mqtt/SessionKey.client.<get-client>|<get-client>(){}[0]
+
+    final fun component1(): com.ditchoom.mqtt/BrokerEndpoint // com.ditchoom.mqtt/SessionKey.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.mqtt/ClientId // com.ditchoom.mqtt/SessionKey.component2|component2(){}[0]
+    final fun copy(com.ditchoom.mqtt/BrokerEndpoint = ..., com.ditchoom.mqtt/ClientId = ...): com.ditchoom.mqtt/SessionKey // com.ditchoom.mqtt/SessionKey.copy|copy(com.ditchoom.mqtt.BrokerEndpoint;com.ditchoom.mqtt.ClientId){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt/SessionKey.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt/SessionKey.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/SessionKey.toString|toString(){}[0]
+}
+
 final class com.ditchoom.mqtt/TooManyLentTopics : kotlin/IllegalStateException // com.ditchoom.mqtt/TooManyLentTopics|null[0]
 
 final class com.ditchoom.mqtt/TopicFilter : com.ditchoom.mqtt/Topic { // com.ditchoom.mqtt/TopicFilter|null[0]
@@ -652,6 +668,28 @@ final class com.ditchoom.mqtt/ValueOutOfRange : kotlin/IllegalArgumentException 
         final fun valueOf(kotlin/String): com.ditchoom.mqtt/ValueOutOfRange.Field // com.ditchoom.mqtt/ValueOutOfRange.Field.valueOf|valueOf#static(kotlin.String){}[0]
         final fun values(): kotlin/Array<com.ditchoom.mqtt/ValueOutOfRange.Field> // com.ditchoom.mqtt/ValueOutOfRange.Field.values|values#static(){}[0]
     }
+}
+
+final value class com.ditchoom.mqtt/BrokerEndpoint { // com.ditchoom.mqtt/BrokerEndpoint|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.mqtt/BrokerEndpoint.<init>|<init>(kotlin.String){}[0]
+
+    final val value // com.ditchoom.mqtt/BrokerEndpoint.value|{}value[0]
+        final fun <get-value>(): kotlin/String // com.ditchoom.mqtt/BrokerEndpoint.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt/BrokerEndpoint.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt/BrokerEndpoint.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/BrokerEndpoint.toString|toString(){}[0]
+}
+
+final value class com.ditchoom.mqtt/ClientId { // com.ditchoom.mqtt/ClientId|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.mqtt/ClientId.<init>|<init>(kotlin.String){}[0]
+
+    final val value // com.ditchoom.mqtt/ClientId.value|{}value[0]
+        final fun <get-value>(): kotlin/String // com.ditchoom.mqtt/ClientId.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt/ClientId.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt/ClientId.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/ClientId.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.mqtt/Delivery { // com.ditchoom.mqtt/Delivery|null[0]

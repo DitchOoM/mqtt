@@ -197,3 +197,21 @@ class ValueOutOfRange(
 
 /** Whether the server discards or resumes session state: 3.1.1 Clean Session, 5.0 Clean Start. */
 enum class SessionStart { Clean, Resume }
+
+/** The MQTT Client Identifier of a connection (the identity of its session on one broker). */
+@JvmInline
+value class ClientId(
+    val value: String,
+)
+
+/** Which broker a session lives on: its address as the app names it, such as `broker.example.com:8883`. */
+@JvmInline
+value class BrokerEndpoint(
+    val value: String,
+)
+
+/** One MQTT session: a client identity on a broker. What a store keeps its records under. */
+data class SessionKey(
+    val broker: BrokerEndpoint,
+    val client: ClientId,
+)

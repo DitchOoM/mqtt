@@ -17,7 +17,15 @@ Clean break, no typealiases. Module artifacts are unchanged; only package names 
 | `com.ditchoom.mqtt.v311`, `com.ditchoom.mqtt.v5` | unchanged | `mqtt-v311`, `mqtt-v5` |
 | `com.ditchoom.mqtt.wire` (internal) | unchanged | `mqtt-wire` |
 
-`com.ditchoom.mqtt.store` (with engines at `.store.log` and `.store.sqlite`) is reserved for the store module and not created yet.
+`com.ditchoom.mqtt.store` (with engines at `.store.log` and `.store.sqlite`) is reserved for engines; the contract and the in-memory engine are in `mqtt-machine` (below).
+
+### Added (third-party engines, M16)
+- `@MqttEngineApi` (`com.ditchoom.mqtt.connection`): a `RequiresOptIn(ERROR)` marker over the engine contracts. Implementing one needs
+  `@OptIn(MqttEngineApi::class)`; an application that only connects never meets it.
+- `com.ditchoom.mqtt.store`: `MqttStoreEngine` (append, `endOfPass` group commit, `recover`), `MqttStoreEngineFactory`, `PlaceSettler`, `Place`,
+  `RecordKind`, `Append` (`Taken` / `Full`), `Recovered`, and `InMemoryStoreEngine`. `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
+- New module `mqtt-testkit`: `ClientContract` (over a `ClientEngineFactory`) and `StoreEngineContract` (over a `MqttStoreEngineFactory`).
+  Not yet: `BrokerContract` (it needs the server connection machine and the broker core, plan steps 2 and 4).
 
 ### Breaking (the sans-io client, `mqtt-machine`)
 - **The owner tree (M13).** A `ConnectionScope` owns the `Mqtt` / `Mqtt5` client, which is the MQTT session and owns its

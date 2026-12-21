@@ -48,6 +48,7 @@ include(
     "mqtt-v311",
     "mqtt-v5",
     "mqtt-machine",
+    "mqtt-testkit",
     "mqtt-wire",
     "mqtt-codec-bench",
     "mqtt-wire-bench",

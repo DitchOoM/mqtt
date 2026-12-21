@@ -81,6 +81,8 @@ kotlin {
             // A typed misbehaving broker on a FakeNetwork, and the recording observer (the consumer test kit).
             implementation(libs.testkit)
             implementation(libs.socket.tcp)
+            // The engine contract suites, run over the existing client machines (ContractSuites.kt).
+            implementation(project(":mqtt-testkit"))
         }
         jvmTest.dependencies {
             // The hand-written codecs, the allocation gates' baseline (compiled test classes of the model modules).

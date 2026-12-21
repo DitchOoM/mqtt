@@ -1,0 +1,57 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosSimulatorArm64]
+// Alias: apple => [iosArm64, iosSimulatorArm64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:mqtt-testkit>
+abstract fun interface com.ditchoom.mqtt.testkit.contract/ClientEngineFactory { // com.ditchoom.mqtt.testkit.contract/ClientEngineFactory|null[0]
+    abstract fun machine(com.ditchoom.sansio.testkit/EventLog, kotlin/Int): com.ditchoom.sansio/Machine // com.ditchoom.mqtt.testkit.contract/ClientEngineFactory.machine|machine(com.ditchoom.sansio.testkit.EventLog;kotlin.Int){}[0]
+}
+
+abstract class com.ditchoom.mqtt.testkit.contract/ClientContract : com.ditchoom.sansio.testkit/ContractSuite { // com.ditchoom.mqtt.testkit.contract/ClientContract|null[0]
+    constructor <init>(com.ditchoom.mqtt/ProtocolVersion, com.ditchoom.mqtt.testkit.contract/ClientEngineFactory) // com.ditchoom.mqtt.testkit.contract/ClientContract.<init>|<init>(com.ditchoom.mqtt.ProtocolVersion;com.ditchoom.mqtt.testkit.contract.ClientEngineFactory){}[0]
+
+    open val failures // com.ditchoom.mqtt.testkit.contract/ClientContract.failures|{}failures[0]
+        open fun <get-failures>(): com.ditchoom.sansio.testkit/Failures // com.ditchoom.mqtt.testkit.contract/ClientContract.failures.<get-failures>|<get-failures>(){}[0]
+    open val frameEnds // com.ditchoom.mqtt.testkit.contract/ClientContract.frameEnds|{}frameEnds[0]
+        open fun <get-frameEnds>(): kotlin/IntArray // com.ditchoom.mqtt.testkit.contract/ClientContract.frameEnds.<get-frameEnds>|<get-frameEnds>(){}[0]
+    open val oversizedHeader // com.ditchoom.mqtt.testkit.contract/ClientContract.oversizedHeader|{}oversizedHeader[0]
+        open fun <get-oversizedHeader>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.testkit.contract/ClientContract.oversizedHeader.<get-oversizedHeader>|<get-oversizedHeader>(){}[0]
+    open val transcript // com.ditchoom.mqtt.testkit.contract/ClientContract.transcript|{}transcript[0]
+        open fun <get-transcript>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.testkit.contract/ClientContract.transcript.<get-transcript>|<get-transcript>(){}[0]
+
+    final fun acknowledgementsLeaveInArrivalOrder() // com.ditchoom.mqtt.testkit.contract/ClientContract.acknowledgementsLeaveInArrivalOrder|acknowledgementsLeaveInArrivalOrder(){}[0]
+    final fun everyPublishReachesTheHandlerOnceInArrivalOrder() // com.ditchoom.mqtt.testkit.contract/ClientContract.everyPublishReachesTheHandlerOnceInArrivalOrder|everyPublishReachesTheHandlerOnceInArrivalOrder(){}[0]
+    open fun machine(com.ditchoom.sansio.testkit/EventLog): com.ditchoom.sansio/Machine // com.ditchoom.mqtt.testkit.contract/ClientContract.machine|machine(com.ditchoom.sansio.testkit.EventLog){}[0]
+}
+
+abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.ditchoom.mqtt.testkit.contract/StoreEngineContract|null[0]
+    constructor <init>(com.ditchoom.mqtt.store/MqttStoreEngineFactory) // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.<init>|<init>(com.ditchoom.mqtt.store.MqttStoreEngineFactory){}[0]
+
+    final fun aPlaceIsSettledExactlyOnce() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aPlaceIsSettledExactlyOnce|aPlaceIsSettledExactlyOnce(){}[0]
+    final fun anEmptyPassSettlesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.anEmptyPassSettlesNothing|anEmptyPassSettlesNothing(){}[0]
+    final fun everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass|everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass(){}[0]
+    final fun fullTakesNothingAndSettlesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.fullTakesNothingAndSettlesNothing|fullTakesNothingAndSettlesNothing(){}[0]
+    final fun theEngineClosesTheBytesItTookOver() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theEngineClosesTheBytesItTookOver|theEngineClosesTheBytesItTookOver(){}[0]
+
+    // Targets: [apple]
+    final fun everyKindRoundTrips() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everyKindRoundTrips|everyKindRoundTrips(){}[0]
+
+    // Targets: [apple]
+    final fun recoverCountsWhatItReplayedAndSaysWhenThereIsNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverCountsWhatItReplayedAndSaysWhenThereIsNothing|recoverCountsWhatItReplayedAndSaysWhenThereIsNothing(){}[0]
+
+    // Targets: [apple]
+    final fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother|recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everyKindRoundTrips(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everyKindRoundTrips|everyKindRoundTrips(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun recoverCountsWhatItReplayedAndSaysWhenThereIsNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverCountsWhatItReplayedAndSaysWhenThereIsNothing|recoverCountsWhatItReplayedAndSaysWhenThereIsNothing(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother|recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(){}[0]
+}

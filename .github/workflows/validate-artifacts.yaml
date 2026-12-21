@@ -74,7 +74,7 @@ jobs:
           done
 
           # Merge root module metadata for each module
-          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-wire; do
+          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-testkit mqtt-wire; do
             LINUX_MODULE="$LINUX_BASE/$module/$version/$module-$version.module"
             APPLE_MODULE="$APPLE_BASE/$module/$version/$module-$version.module"
             MERGED_MODULE="$MERGED/$module/$version/$module-$version.module"
@@ -131,7 +131,7 @@ jobs:
 
           PLATFORMS="jvm js linuxx64 linuxarm64 macosarm64 macosx64 iosarm64 iossimulatorarm64"
 
-          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-wire; do
+          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-testkit mqtt-wire; do
             echo "--- ${module} module metadata ---"
             MODULE_FILE="${BASE}/${module}/${version}/${module}-${version}.module"
             if [ ! -f "$MODULE_FILE" ]; then
@@ -152,7 +152,7 @@ jobs:
 
           # Apple klibs
           echo "--- Apple klibs ---"
-          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-wire; do
+          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-testkit mqtt-wire; do
             for target in macosarm64 macosx64 iosarm64 iossimulatorarm64; do
               KLIB=$(find "${BASE}/${module}-${target}" -name "${module}-${target}-${version}.klib" 2>/dev/null | head -1)
               if [ -z "$KLIB" ]; then
@@ -193,7 +193,7 @@ jobs:
           echo ""
 
           echo "--- Android & Metadata Artifacts ---"
-          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-wire; do
+          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-testkit mqtt-wire; do
             AAR_DIR="${BASE}/${module}-android/${version}"
             if [ -d "$AAR_DIR" ]; then
               AAR=$(find "$AAR_DIR" -name "*.aar" | head -1)

@@ -6,8 +6,20 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:mqtt-machine>
+open annotation class com.ditchoom.mqtt.connection/MqttEngineApi : kotlin/Annotation { // com.ditchoom.mqtt.connection/MqttEngineApi|null[0]
+    constructor <init>() // com.ditchoom.mqtt.connection/MqttEngineApi.<init>|<init>(){}[0]
+}
+
 abstract fun interface com.ditchoom.mqtt.client/UnmatchedHandler { // com.ditchoom.mqtt.client/UnmatchedHandler|null[0]
     abstract suspend fun unmatched(com.ditchoom.mqtt.client/MqttMessage) // com.ditchoom.mqtt.client/UnmatchedHandler.unmatched|unmatched(com.ditchoom.mqtt.client.MqttMessage){}[0]
+}
+
+abstract fun interface com.ditchoom.mqtt.store/MqttStoreEngineFactory { // com.ditchoom.mqtt.store/MqttStoreEngineFactory|null[0]
+    abstract fun open(com.ditchoom.mqtt.store/PlaceSettler): com.ditchoom.mqtt.store/MqttStoreEngine // com.ditchoom.mqtt.store/MqttStoreEngineFactory.open|open(com.ditchoom.mqtt.store.PlaceSettler){}[0]
+}
+
+abstract fun interface com.ditchoom.mqtt.store/PlaceSettler { // com.ditchoom.mqtt.store/PlaceSettler|null[0]
+    abstract fun settle(com.ditchoom.mqtt.store/Place, com.ditchoom.sansio/Settlement): com.ditchoom.sansio/Settle // com.ditchoom.mqtt.store/PlaceSettler.settle|settle(com.ditchoom.mqtt.store.Place;com.ditchoom.sansio.Settlement){}[0]
 }
 
 abstract interface com.ditchoom.mqtt.client/MqttSubscription : com.ditchoom.sansio.call/ReceiveStream<com.ditchoom.mqtt.client/MqttMessage> { // com.ditchoom.mqtt.client/MqttSubscription|null[0]
@@ -20,6 +32,12 @@ abstract interface com.ditchoom.mqtt.client/MqttSubscription : com.ditchoom.sans
 }
 
 abstract interface com.ditchoom.mqtt.client/MqttTolerable : com.ditchoom.mqtt.client/MqttViolation, com.ditchoom.sansio/Tolerable<com.ditchoom.mqtt.client/MqttViolation> // com.ditchoom.mqtt.client/MqttTolerable|null[0]
+
+abstract interface com.ditchoom.mqtt.store/MqttStoreEngine { // com.ditchoom.mqtt.store/MqttStoreEngine|null[0]
+    abstract fun append(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/RecordKind, com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.mqtt.store/Place): com.ditchoom.mqtt.store/Append // com.ditchoom.mqtt.store/MqttStoreEngine.append|append(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.RecordKind;com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.mqtt.store.Place){}[0]
+    abstract fun endOfPass() // com.ditchoom.mqtt.store/MqttStoreEngine.endOfPass|endOfPass(){}[0]
+    abstract suspend fun recover(com.ditchoom.mqtt/SessionKey, kotlin/Function1<com.ditchoom.mqtt.store/RecoveredRecord, kotlin/Unit>): com.ditchoom.mqtt.store/Recovered // com.ditchoom.mqtt.store/MqttStoreEngine.recover|recover(com.ditchoom.mqtt.SessionKey;kotlin.Function1<com.ditchoom.mqtt.store.RecoveredRecord,kotlin.Unit>){}[0]
+}
 
 sealed interface com.ditchoom.mqtt.client/HandlerBound { // com.ditchoom.mqtt.client/HandlerBound|null[0]
     final class Within : com.ditchoom.mqtt.client/HandlerBound { // com.ditchoom.mqtt.client/HandlerBound.Within|null[0]
@@ -123,6 +141,79 @@ sealed interface com.ditchoom.mqtt.client/Unmatched { // com.ditchoom.mqtt.clien
 
     final object AckAndCount : com.ditchoom.mqtt.client/Unmatched { // com.ditchoom.mqtt.client/Unmatched.AckAndCount|null[0]
         final fun toString(): kotlin/String // com.ditchoom.mqtt.client/Unmatched.AckAndCount.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/Append|null[0]
+    final object Full : com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/Append.Full|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Append.Full.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Append.Full.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Append.Full.toString|toString(){}[0]
+    }
+
+    final object Taken : com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/Append.Taken|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Append.Taken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Append.Taken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Append.Taken.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind|null[0]
+    final object Acked : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Acked|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Acked.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Acked.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Acked.toString|toString(){}[0]
+    }
+
+    final object Handled : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Handled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Handled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Handled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Handled.toString|toString(){}[0]
+    }
+
+    final object InboundPublish : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.InboundPublish|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.InboundPublish.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.InboundPublish.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.InboundPublish.toString|toString(){}[0]
+    }
+
+    final object OutboundPublish : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.OutboundPublish|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.OutboundPublish.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.OutboundPublish.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.OutboundPublish.toString|toString(){}[0]
+    }
+
+    final object Released : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Released|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Released.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Released.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Released.toString|toString(){}[0]
+    }
+
+    final object Subscription : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Subscription|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Subscription.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Subscription.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Subscription.toString|toString(){}[0]
+    }
+
+    final object Unsubscribed : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Unsubscribed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Unsubscribed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Unsubscribed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Unsubscribed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/Recovered { // com.ditchoom.mqtt.store/Recovered|null[0]
+    final class Replayed : com.ditchoom.mqtt.store/Recovered { // com.ditchoom.mqtt.store/Recovered.Replayed|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.mqtt.store/Recovered.Replayed.<init>|<init>(kotlin.Int){}[0]
+
+        final val count // com.ditchoom.mqtt.store/Recovered.Replayed.count|{}count[0]
+            final fun <get-count>(): kotlin/Int // com.ditchoom.mqtt.store/Recovered.Replayed.count.<get-count>|<get-count>(){}[0]
+    }
+
+    final object NothingStored : com.ditchoom.mqtt.store/Recovered { // com.ditchoom.mqtt.store/Recovered.NothingStored|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Recovered.NothingStored.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Recovered.NothingStored.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Recovered.NothingStored.toString|toString(){}[0]
     }
 }
 
@@ -443,6 +534,34 @@ final class com.ditchoom.mqtt.client/UnknownTopicAlias : com.ditchoom.mqtt.clien
         final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.mqtt.client/UnknownTopicAlias.spec.<get-spec>|<get-spec>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/UnknownTopicAlias.toString|toString(){}[0]
+}
+
+final class com.ditchoom.mqtt.store/InMemoryStoreEngine : com.ditchoom.mqtt.store/MqttStoreEngine { // com.ditchoom.mqtt.store/InMemoryStoreEngine|null[0]
+    constructor <init>(com.ditchoom.mqtt.store/PlaceSettler, com.ditchoom.buffer/BufferFactory, kotlin/Int = ...) // com.ditchoom.mqtt.store/InMemoryStoreEngine.<init>|<init>(com.ditchoom.mqtt.store.PlaceSettler;com.ditchoom.buffer.BufferFactory;kotlin.Int){}[0]
+
+    final fun append(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/RecordKind, com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.mqtt.store/Place): com.ditchoom.mqtt.store/Append // com.ditchoom.mqtt.store/InMemoryStoreEngine.append|append(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.RecordKind;com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.mqtt.store.Place){}[0]
+    final fun endOfPass() // com.ditchoom.mqtt.store/InMemoryStoreEngine.endOfPass|endOfPass(){}[0]
+    final suspend fun recover(com.ditchoom.mqtt/SessionKey, kotlin/Function1<com.ditchoom.mqtt.store/RecoveredRecord, kotlin/Unit>): com.ditchoom.mqtt.store/Recovered // com.ditchoom.mqtt.store/InMemoryStoreEngine.recover|recover(com.ditchoom.mqtt.SessionKey;kotlin.Function1<com.ditchoom.mqtt.store.RecoveredRecord,kotlin.Unit>){}[0]
+}
+
+final class com.ditchoom.mqtt.store/RecoveredRecord { // com.ditchoom.mqtt.store/RecoveredRecord|null[0]
+    constructor <init>(com.ditchoom.mqtt.store/RecordKind, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.store/RecoveredRecord.<init>|<init>(com.ditchoom.mqtt.store.RecordKind;com.ditchoom.buffer.ReadBuffer){}[0]
+
+    final val bytes // com.ditchoom.mqtt.store/RecoveredRecord.bytes|{}bytes[0]
+        final fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.store/RecoveredRecord.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val kind // com.ditchoom.mqtt.store/RecoveredRecord.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.mqtt.store/RecordKind // com.ditchoom.mqtt.store/RecoveredRecord.kind.<get-kind>|<get-kind>(){}[0]
+}
+
+final value class com.ditchoom.mqtt.store/Place { // com.ditchoom.mqtt.store/Place|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.mqtt.store/Place.<init>|<init>(kotlin.Long){}[0]
+
+    final val raw // com.ditchoom.mqtt.store/Place.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Long // com.ditchoom.mqtt.store/Place.raw.<get-raw>|<get-raw>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Place.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Place.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Place.toString|toString(){}[0]
 }
 
 final object com.ditchoom.mqtt.client/LateDuplicateAck : com.ditchoom.mqtt.client/MqttTolerable { // com.ditchoom.mqtt.client/LateDuplicateAck|null[0]

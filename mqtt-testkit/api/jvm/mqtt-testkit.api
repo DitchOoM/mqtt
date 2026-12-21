@@ -1,0 +1,27 @@
+public abstract class com/ditchoom/mqtt/testkit/contract/ClientContract : com/ditchoom/sansio/testkit/ContractSuite {
+	public fun <init> (Lcom/ditchoom/mqtt/ProtocolVersion;Lcom/ditchoom/mqtt/testkit/contract/ClientEngineFactory;)V
+	public final fun acknowledgementsLeaveInArrivalOrder ()V
+	public final fun everyPublishReachesTheHandlerOnceInArrivalOrder ()V
+	public fun getFailures ()Lcom/ditchoom/sansio/testkit/Failures;
+	public fun getFrameEnds ()[I
+	public fun getOversizedHeader ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun getTranscript ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun machine (Lcom/ditchoom/sansio/testkit/EventLog;)Lcom/ditchoom/sansio/Machine;
+}
+
+public abstract interface class com/ditchoom/mqtt/testkit/contract/ClientEngineFactory {
+	public abstract fun machine (Lcom/ditchoom/sansio/testkit/EventLog;I)Lcom/ditchoom/sansio/Machine;
+}
+
+public abstract class com/ditchoom/mqtt/testkit/contract/StoreEngineContract {
+	public fun <init> (Lcom/ditchoom/mqtt/store/MqttStoreEngineFactory;)V
+	public final fun aPlaceIsSettledExactlyOnce ()V
+	public final fun anEmptyPassSettlesNothing ()V
+	public final fun everyKindRoundTrips ()V
+	public final fun everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass ()V
+	public final fun fullTakesNothingAndSettlesNothing ()V
+	public final fun recoverCountsWhatItReplayedAndSaysWhenThereIsNothing ()V
+	public final fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother ()V
+	public final fun theEngineClosesTheBytesItTookOver ()V
+}
+

@@ -11,13 +11,13 @@ repositories {
 tasks.register("allTests") {
     description = "Run tests for all modules and platforms"
     group = "verification"
-    dependsOn(":mqtt-core:allTests", ":mqtt-v311:allTests", ":mqtt-v5:allTests", ":mqtt-machine:allTests")
+    dependsOn(":mqtt-core:allTests", ":mqtt-v311:allTests", ":mqtt-v5:allTests", ":mqtt-machine:allTests", ":mqtt-testkit:allTests")
 }
 
 tasks.register("buildAll") {
     description = "Build all modules"
     group = "build"
-    dependsOn(":mqtt-core:build", ":mqtt-v311:build", ":mqtt-v5:build", ":mqtt-machine:build")
+    dependsOn(":mqtt-core:build", ":mqtt-v311:build", ":mqtt-v5:build", ":mqtt-machine:build", ":mqtt-testkit:build")
 }
 
 tasks.register<Copy>("copyDokkaToDocusaurus") {

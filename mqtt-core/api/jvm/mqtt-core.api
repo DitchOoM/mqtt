@@ -21,6 +21,34 @@ public final class com/ditchoom/mqtt/BodyReaderKt {
 	public static final fun narrowed (Lcom/ditchoom/buffer/ReadBuffer;IILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/mqtt/BrokerEndpoint {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/mqtt/BrokerEndpoint;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/ClientId {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/mqtt/ClientId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/mqtt/DecodeFailure {
 }
 
@@ -524,6 +552,19 @@ public final class com/ditchoom/mqtt/Retain : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/Retain;
 	public static fun values ()[Lcom/ditchoom/mqtt/Retain;
+}
+
+public final class com/ditchoom/mqtt/SessionKey {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6fLvn3w ()Ljava/lang/String;
+	public final fun component2-YwzdW3E ()Ljava/lang/String;
+	public final fun copy-uQte9T8 (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/mqtt/SessionKey;
+	public static synthetic fun copy-uQte9T8$default (Lcom/ditchoom/mqtt/SessionKey;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/mqtt/SessionKey;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBroker-6fLvn3w ()Ljava/lang/String;
+	public final fun getClient-YwzdW3E ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/SessionPresent : java/lang/Enum {

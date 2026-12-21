@@ -339,6 +339,48 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
             assertTrue(answer!!.isSuccess)
         }
 
+    // ── a raise nobody wants ────────────────────────────────────────────────────────────────────────────────────────
+
+    /** A QoS 0 filter granted, the link lost, and while offline a QoS 1 reader asks for more and leaves with the first. */
+    private suspend fun ClientRig<C>.raisedThenAllLeft(scope: CoroutineScope) {
+        live()
+        val first = subscribed(MqttSubscribe(TopicFilter.of(filter), QoS.AtMostOnce))
+        link.lose()
+        step()
+        val raise = scope.launch { mqtt.subscribe(MqttSubscribe(TopicFilter.of(filter), QoS.AtLeastOnce)) }
+        step()
+        raise.cancel()
+        val left = scope.launchAnswer { first.unsubscribe() }
+        step()
+        left().fold({ it }, { error("refused: $it") })
+        clock.advance(60_000_000_000)
+        step()
+    }
+
+    @Test
+    fun aRaiseDroppedOfflineLeavesTheFilterTheBrokerKeptToBeTakenBackOnceOnAResumedSession() =
+        runTest {
+            val books = Books()
+            val r = rig(this, books)
+            r.raisedThenAllLeft(backgroundScope)
+            r.reconnect(SessionPresent.Present)
+            val unsub = r.packets().single()
+            assertEquals("a2", unsub.substring(0, 2), "no SUBSCRIBE at the higher QoS, one UNSUBSCRIBE for what the broker holds")
+            r.feed(proto.unsubAck(r.listId(unsub)))
+            r.assertGivenBack(books)
+        }
+
+    @Test
+    fun aRaiseDroppedOfflineSendsNothingWhenTheBrokerLostTheSession() =
+        runTest {
+            val books = Books()
+            val r = rig(this, books)
+            r.raisedThenAllLeft(backgroundScope)
+            r.reconnect(SessionPresent.Absent)
+            assertEquals(emptyList(), r.packets())
+            r.assertGivenBack(books)
+        }
+
     // ── live, then the link was lost ────────────────────────────────────────────────────────────────────────────────
 
     private suspend fun ClientRig<C>.liveThenLost(): MqttSubscription {

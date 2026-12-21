@@ -5,6 +5,7 @@ import com.ditchoom.mqtt.LateDuplicateAck
 import com.ditchoom.mqtt.MqttViolation
 import com.ditchoom.mqtt.core.PacketType
 import com.ditchoom.mqtt.core.QoS
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.PeerPolicy
@@ -68,7 +69,7 @@ class ToleranceAllocationGateTest {
     @Test
     fun theStrictCheckAllocatesNothing() {
         val rig = settled(PeerPolicy.strict())
-        val bytes = least { repeat(5_000) { check(!rig.machines.rules.tolerated(LateDuplicateAck) { "never built" }) } }
+        val bytes = least { repeat(5_000) { check(!rig.machines.rules.tolerated(LateDuplicateAck) { Shown("never built") }) } }
         assertEquals(0L, bytes, "strict check")
     }
 

@@ -12,11 +12,14 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.SessionState
+import com.ditchoom.address.Dial
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -41,17 +44,17 @@ class BrokerEndToEndTest {
 
     private fun run(
         version: String,
-        connect: (id: String) -> Mqtt,
+        connect: suspend ConnectionScope.(id: String) -> Outcome<Mqtt>,
     ) {
         if (broker == null) {
             println("SKIPPED BrokerEndToEndTest $version: no -PmqttBroker=host:port")
             return
         }
         val id = "e2e-$version-${System.nanoTime()}"
-        val mqtt = connect(id)
         runBlocking(Dispatchers.Default) {
             withTimeout(30.seconds) {
-                val running = async { mqtt.run() }
+              connectionScope {
+                val mqtt = connect(id).fold({ it }, { error("not opened: $it") })
                 mqtt.state.first { it is SessionState.Live }
                 val sub = mqtt.subscribe(MqttSubscribe(TopicFilter.of("$id/#"), QoS.ExactlyOnce)).fold({ it }, { error("refused: $it") })
                 val got = ArrayList<String>()
@@ -89,20 +92,21 @@ class BrokerEndToEndTest {
                 // Every inbound QoS 1/2 message was acknowledged (one with a failure): nothing is held.
                 while (!mqtt.delivery({ true }, { _, _ -> false })) kotlinx.coroutines.delay(10)
                 mqtt.close()
-                val closed = running.await()
+                val closed = mqtt.state.first { it is SessionState.Closed } as SessionState.Closed
                 assertSame(End.WeFinished, closed.last)
                 receiving.join()
                 watching.cancel()
                 println("E2E $version against ${broker.first}:${broker.second}: OK ($got)")
+              }
             }
         }
     }
 
-    private fun transport() = ClientSocket.transport(broker!!.first, broker.second, TransportConfig.Default)
+    private fun transport() = TcpConnection.transport(Dial(broker!!.first, broker.second), TransportConfig.Default)
 
     @Test
-    fun mqtt311() = run("311") { Mqtt(transport(), Mqtt311Connect(it).withKeepAlive(KeepAlive.seconds(30))) }
+    fun mqtt311() = run("311") { connectMqtt(transport(), Mqtt311Connect(it).withKeepAlive(KeepAlive.seconds(30))) }
 
     @Test
-    fun mqtt5() = run("5") { Mqtt5(transport(), Mqtt5Connect(it).withKeepAlive(KeepAlive.seconds(30))) }
+    fun mqtt5() = run("5") { connectMqtt5(transport(), Mqtt5Connect(it).withKeepAlive(KeepAlive.seconds(30))) }
 }

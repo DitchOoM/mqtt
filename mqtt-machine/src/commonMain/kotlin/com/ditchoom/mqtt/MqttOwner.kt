@@ -117,7 +117,8 @@ public class MqttUnfinished internal constructor(
     override fun toString(): String = "MqttUnfinished($at, $why, unsettled=$unsettled)"
 }
 
-private suspend fun <M : Mqtt> ConnectionScope.open(
+/** Takes [mqtt] onto this owner and starts its pump: what both `connectMqtt` forms do; tests use it for a client they built themselves. */
+internal suspend fun <M : Mqtt> ConnectionScope.open(
     mqtt: M,
     onThrow: OnThrow,
     pump: CoroutineDispatcher,
@@ -164,7 +165,8 @@ internal class OwnedMqtt<M : Mqtt>(
     override val onThrow: OnThrow,
 ) : Owned {
     private val core: ClientCore<*> get() = mqtt.core
-    private val over = CompletableDeferred<SessionClosed>()
+    /** How the session ended: its last failure, once it has. */
+    val over = CompletableDeferred<SessionClosed>()
     private val placed = AtomicReference<Held?>(null)
     private val pumping = AtomicReference<Job?>(null)
 

@@ -491,7 +491,10 @@ abstract class ClientFlowTests<C : Any> internal constructor(
     private fun TestScope.waitingForConnAck(connAck: Duration): ClientRig<C> {
         val r = ClientRig(proto, this, MqttSettings.Default.withConnAckWithin(connAck))
         r.transport.advance(THIRTY_YEARS_NANOS)
-        backgroundScope.launch { r.closed = r.mqtt.run() }
+        r.owner.start(r.mqtt) {
+            r.owned = it
+            backgroundScope.launch { r.closed = it.over.await() }
+        }
         r.step()
         r.link = r.transport.open()
         check(r.link.writtenHex().startsWith("10")) { "CONNECT expected" }

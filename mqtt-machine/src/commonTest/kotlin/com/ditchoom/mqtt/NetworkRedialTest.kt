@@ -91,8 +91,8 @@ class NetworkRedialTest {
                         )
                     },
                 )
-            val mqtt = Mqtt(inner, Mqtt311Connect("net"), slow)
-            backgroundScope.launch { mqtt.run() }
+            val owner = TestOwner(this, inner.clock)
+            owner.start(Mqtt(inner, Mqtt311Connect("net"), slow))
             advanceTimeBy(20.seconds)
             runCurrent()
             assertEquals(5_000L, inner.dialsAt.first { it > 0 }, "the path changed at 5 s, the plan said 30 s")
@@ -112,8 +112,8 @@ class NetworkRedialTest {
                         )
                     },
                 )
-            val mqtt = Mqtt(inner, Mqtt311Connect("net"), slow)
-            backgroundScope.launch { mqtt.run() }
+            val owner = TestOwner(this, inner.clock)
+            owner.start(Mqtt(inner, Mqtt311Connect("net"), slow))
             advanceTimeBy(20.seconds)
             runCurrent()
             assertEquals(listOf(0L), inner.dialsAt, "no hint: nothing before the plan's 30 s")

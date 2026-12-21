@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.mqtt
 
 import com.ditchoom.buffer.toReadBuffer
@@ -11,10 +13,15 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Violation
 import com.ditchoom.sansio.testkit.RecordingObserver
-import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.violatingServer
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
+import com.ditchoom.testkit.net.transport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.SessionState
+import kotlinx.coroutines.flow.first
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -41,30 +48,36 @@ class ViolatingBrokerTest {
         net: FakeNetwork,
         config: TransportConfig,
         leaf: MqttViolation,
-    ) = net.violatingServer("broker.test", 1883, config, kit, leaf, replies = listOf(listOf(V311.connAck(SessionPresent.Absent, 0xFFFF))))
+    ) = net.violatingServer("broker.test", Port(1883), config, kit, leaf, replies = listOf(listOf(V311.connAck(SessionPresent.Absent, 0xFFFF))))
 
-    private fun client(
+    /** The client, opened on [owner] as an app opens it: over the fake network's TCP transport. */
+    private suspend fun client(
+        owner: ConnectionScope,
+        net: FakeNetwork,
         config: TransportConfig,
         settings: MqttSettings,
-    ) = Mqtt(
-        ClientSocket.transport("broker.test", 1883, config),
-        Mqtt311Connect("app").withKeepAlive(KeepAlive.seconds(0)),
-        settings.withReconnect(Reconnect.Never),
-    )
+    ): Mqtt =
+        owner
+            .connectMqtt(
+                net.transport(Dial("broker.test", Port(1883)), config),
+                Mqtt311Connect("app").withKeepAlive(KeepAlive.seconds(0)),
+                settings.withReconnect(Reconnect.Never),
+                pump = config.endWork,
+            ).fold({ it }, { error("refused: $it") })
 
     @Test
     fun strictClientEndsTheSessionWithTheViolation() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
+            val config = net.config()
+            val owner = ConnectionScope(backgroundScope, config)
             broker(net, config, UnknownPacketId(com.ditchoom.mqtt.core.PacketType.PubAck, 7))
-            val mqtt = client(config, MqttSettings.Default)
-            val closed = async { mqtt.run() }
+            val mqtt = client(owner, net, config, MqttSettings.Default)
             val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), QoS.AtLeastOnce) }
             runCurrent()
             advanceTimeBy(5.seconds)
-            val last = closed.await().last
-            assertIs<UnknownPacketId>(last)
+            val closed = mqtt.state.first { it is SessionState.Closed } as SessionState.Closed
+            assertIs<UnknownPacketId>(closed.last)
             published.cancel()
         }
 
@@ -72,11 +85,11 @@ class ViolatingBrokerTest {
     fun tolerantClientCarriesOnAndTheObserverIsTold() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
+            val config = net.config()
+            val owner = ConnectionScope(backgroundScope, config)
             broker(net, config, LateDuplicateAck)
             val seen = RecordingObserver()
-            val mqtt = client(config, MqttSettings.Default.tolerate(LateDuplicateAck).withObserver(seen))
-            val closed = async { mqtt.run() }
+            val mqtt = client(owner, net, config, MqttSettings.Default.tolerate(LateDuplicateAck).withObserver(seen))
             val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), QoS.AtLeastOnce) }
             runCurrent()
             advanceTimeBy(5.seconds)
@@ -88,8 +101,7 @@ class ViolatingBrokerTest {
             }
             val fact = seen.tolerated.single()
             assertEquals(LateDuplicateAck, fact.rule as Violation)
-            assertEquals("PubAck id 1", fact.detail)
-            assertTrue(!closed.isCompleted, "the session is still up")
-            closed.cancel()
+            assertEquals("PubAck id 1", fact.detail.toString())
+            assertTrue(mqtt.state.value !is SessionState.Closed, "the session is still up")
         }
 }

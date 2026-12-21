@@ -54,7 +54,9 @@ internal class ClientRig<C : Any>(
                 settings,
             )
         }
+    val owner = TestOwner(scope, clock)
     var closed: SessionClosed? = null
+    lateinit var owned: OwnedMqtt<Mqtt>
     lateinit var link: MachineHarness
 
     fun step() = scope.testScheduler.runCurrent()
@@ -64,7 +66,10 @@ internal class ClientRig<C : Any>(
         present: SessionPresent = SessionPresent.Absent,
         connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
     ): MachineHarness {
-        scope.backgroundScope.launch { closed = mqtt.run() }
+        owner.start(mqtt) {
+            owned = it
+            scope.backgroundScope.launch { closed = it.over.await() }
+        }
         step()
         return reconnect(present, connAck)
     }

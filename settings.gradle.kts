@@ -51,5 +51,7 @@ include(
     "mqtt-testkit",
     "mqtt-wire",
     "mqtt-codec-bench",
+    "mqtt-footprint-v5",
+    "mqtt-footprint-v311",
     "mqtt-wire-bench",
 )

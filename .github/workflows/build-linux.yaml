@@ -90,6 +90,13 @@ jobs:
           linuxX64Test
           ${{ inputs.gradle-args }}
 
+      # Footprint probes (decision M17): a 5.0-only app and a 3.1.1-only app, shrunk by R8 and Kotlin/JS DCE; fails if the
+      # other version's core survives. The sizes land in the job summary. Runs on a release too: the shrunk app is what ships.
+      - name: Footprint probes
+        run: >-
+          ./gradlew :mqtt-footprint-v5:footprintCheck :mqtt-footprint-v311:footprintCheck
+          ${{ inputs.gradle-args }}
+
       # A release resolves every dependency from Maven Central; this fails if one came from mavenLocal.
       - name: Verify dependencies resolved from Maven Central only
         if: inputs.upstream == 'central'

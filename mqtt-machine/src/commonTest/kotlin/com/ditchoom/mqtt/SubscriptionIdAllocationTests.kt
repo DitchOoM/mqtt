@@ -56,7 +56,7 @@ class SubscriptionIdAllocationTests {
 
     @Test
     fun theLargestIdentifierIsFollowedByOneAgain() {
-        book.resumeIdsAt(FilterBook.MAX_SUBSCRIPTION_ID - 2)
+        book.resumeIdsAt(FilterBook.MAX_SUBSCRIPTION_ID - 1)
         val last = granted("a/#")
         val first = granted("b/#")
         assertEquals(268_435_455, last.id, "§3.8.2.1.2: the top of the range is a valid identifier")

@@ -289,7 +289,7 @@ internal class FilterBook {
     /** An identifier no [Held] of [now] has, 1 to 268,435,455 (§3.8.2.1.2), counting up so a retired one is not reused soon. */
     private fun freeId(now: FilterTable): Int {
         while (true) {
-            val id = (nextId.incrementAndFetch() and Int.MAX_VALUE) % MAX_SUBSCRIPTION_ID + 1
+            val id = ((nextId.incrementAndFetch() - 1) and Int.MAX_VALUE) % MAX_SUBSCRIPTION_ID + 1
             if (!now.inUse(id)) return id
         }
     }

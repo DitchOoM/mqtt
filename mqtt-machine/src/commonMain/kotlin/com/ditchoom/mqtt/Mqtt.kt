@@ -133,8 +133,10 @@ public abstract class Mqtt internal constructor() {
     @PublishedApi internal fun lagSince(): Long = core.machines.lagSinceNow()
 
     /**
-     * Ends the session in order, without waiting: DISCONNECT, then no reconnect; the link is aborted if it is still up after
-     * the settings' close bound. The owner's own end does the same, and waits.
+     * Ends this one client early, without ending its owner: a graceful end that does not wait. DISCONNECT, then no reconnect;
+     * the link is aborted if it is still up after the settings' `closeWithin` (the owner's graceful end uses the nearer of that and
+     * its own limit, and waits). The client then leaves the owner; watch [state] for `Closed`. There is no immediate form: cut a
+     * client with the owner's `shutdown(Shutdown.Immediate)`, or cancel the block form.
      */
     public fun close(): Unit = core.close()
 

@@ -207,6 +207,30 @@ class OwnerTreeTest {
         }
 
     @Test
+    fun closeEndsOneClientGracefullyWithTheSettingsBoundAndLeavesTheOwnerOpen() =
+        runTest {
+            val (world, net, _) = fresh()
+            val settings = MqttSettings.Default.withCloseWithin(3.seconds)
+            val mqtt = world.open(net, settings)
+            val link = live(world)
+            link.discardOutput()
+            mqtt.close()
+            world.step()
+            // Graceful: DISCONNECT leaves, the link stays up for the settings' bound (not the owner's 2 s), then is aborted.
+            assertTrue(link.writtenHex().startsWith("e0"), "DISCONNECT expected")
+            world.transport.advance(2_900.milliseconds.inWholeNanoseconds)
+            world.step()
+            assertTrue(!link.isEnded, "the bound is the settings' 3 s")
+            world.transport.advance(200.milliseconds.inWholeNanoseconds)
+            world.step()
+            assertTrue(link.isEnded)
+            assertSame(End.WeFinished, assertIs<SessionState.Closed>(mqtt.state.value).last)
+            // The client left its owner on its own: the owner is still open and has nothing to end.
+            assertIs<com.ditchoom.transport.ScopeState.Open>(net.state)
+            assertSame(ShutdownReport.Clean, net.shutdown(Shutdown.Immediate))
+        }
+
+    @Test
     fun anOwnerThatEndedRefusesToOpenAClient() =
         runTest {
             val (world, net, _) = fresh()

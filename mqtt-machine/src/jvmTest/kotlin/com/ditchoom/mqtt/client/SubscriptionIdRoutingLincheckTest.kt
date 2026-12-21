@@ -52,7 +52,7 @@ internal open class SubscriptionIdRoutingModel {
         @Param(gen = IntGen::class, conf = "0:2") i: Int,
     ) {
         if (!reading.compareAndSet(i, 0, 1)) return
-        when (val join = book.enter(routes[i], core.heldOptions(routes[i].request))) {
+        when (val join = book.enter(routes[i], 0)) {
             is Join.Send -> {
                 assigned.add(join.held.id to join.held.key)
                 book.grant(join.held.key, join.asking)

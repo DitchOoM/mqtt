@@ -123,6 +123,7 @@ public final class com/ditchoom/mqtt/client/Mqtt5 : com/ditchoom/mqtt/client/Mqt
 	public synthetic fun getCore$com_ditchoom_mqtt_machine_release ()Lcom/ditchoom/mqtt/client/ClientCore;
 	public final fun publish (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/client/Milestone;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun subscribe (Lcom/ditchoom/mqtt/client/MqttSubscribe;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun subscribe-tZeFe_U (Lcom/ditchoom/mqtt/client/MqttSubscribe;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -192,16 +193,10 @@ public final class com/ditchoom/mqtt/client/MqttSubscribe {
 	public final fun getAtMostOnceQueue ()I
 	public final fun getFilter ()Lcom/ditchoom/mqtt/TopicFilter;
 	public final fun getHandlerBound ()Lcom/ditchoom/mqtt/client/HandlerBound;
-	public final fun getLocalDelivery ()Lcom/ditchoom/mqtt/v5/LocalDelivery;
 	public final fun getQos ()Lcom/ditchoom/mqtt/QoS;
-	public final fun getRetainAsPublished ()Lcom/ditchoom/mqtt/v5/RetainAsPublished;
-	public final fun getRetainHandling ()Lcom/ditchoom/mqtt/v5/RetainHandling;
 	public fun toString ()Ljava/lang/String;
 	public final fun withAtMostOnceQueue (I)Lcom/ditchoom/mqtt/client/MqttSubscribe;
 	public final fun withHandlerBound (Lcom/ditchoom/mqtt/client/HandlerBound;)Lcom/ditchoom/mqtt/client/MqttSubscribe;
-	public final fun withLocalDelivery (Lcom/ditchoom/mqtt/v5/LocalDelivery;)Lcom/ditchoom/mqtt/client/MqttSubscribe;
-	public final fun withRetainAsPublished (Lcom/ditchoom/mqtt/v5/RetainAsPublished;)Lcom/ditchoom/mqtt/client/MqttSubscribe;
-	public final fun withRetainHandling (Lcom/ditchoom/mqtt/v5/RetainHandling;)Lcom/ditchoom/mqtt/client/MqttSubscribe;
 }
 
 public abstract interface class com/ditchoom/mqtt/client/MqttSubscription : com/ditchoom/sansio/call/ReceiveStream {

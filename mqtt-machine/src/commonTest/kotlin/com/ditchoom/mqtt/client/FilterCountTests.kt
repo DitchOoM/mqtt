@@ -11,6 +11,7 @@ import com.ditchoom.mqtt.client.ClientRig.Companion.q1
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.v5.SubscriptionOptions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -245,25 +246,6 @@ class Mqtt311FilterCountTest : FilterCountTests<Unit>(V311)
 
 class Mqtt5FilterCountTest : FilterCountTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5)
 
-/** 3.1.1 has no subscription options: readers of a filter always hold it alike. */
-class Mqtt311OptionsTest {
-    @Test
-    fun readersAskingOtherOptionsShareTheFilterBecauseTheVersionHasNone() =
-        runTest {
-            val r = ClientRig(V311, this)
-            r.live()
-            val filter = TopicFilter.of("a/b")
-            r.subscribed(MqttSubscribe(filter, QOS1))
-            val second =
-                backgroundScope.launchAnswer {
-                    r.mqtt.subscribe(MqttSubscribe(filter, QOS1).withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery.NoLocal))
-                }
-            r.step()
-            assertEquals(emptyList(), r.packets())
-            second().fold({ }, { error("refused: $it") })
-        }
-}
-
 /** 5.0 options belong to the broker's one subscription per filter. */
 class Mqtt5OptionsTest {
     private val filter = TopicFilter.of("a/b")
@@ -276,7 +258,10 @@ class Mqtt5OptionsTest {
             val first = r.subscribed(MqttSubscribe(filter, QOS1))
             val second =
                 backgroundScope.launchAnswer {
-                    r.mqtt.subscribe(MqttSubscribe(filter, QOS1).withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery.NoLocal))
+                    (r.mqtt as Mqtt5).subscribe(
+                        MqttSubscribe(filter, QOS1),
+                        SubscriptionOptions.of(QOS1).withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery.NoLocal),
+                    )
                 }
             r.step()
             assertEquals(emptyList(), r.packets())
@@ -296,9 +281,10 @@ class Mqtt5OptionsTest {
         runTest {
             val r = ClientRig(V5, this)
             r.live()
-            val same = MqttSubscribe(filter, QOS1).withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling.DoNotSend)
-            r.subscribed(same)
-            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(same) }
+            val same = MqttSubscribe(filter, QOS1)
+            val options = SubscriptionOptions.of(QOS1).withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling.DoNotSend)
+            r.subscribed(same, options)
+            val second = backgroundScope.launchAnswer { (r.mqtt as Mqtt5).subscribe(same, options) }
             r.step()
             assertEquals(emptyList(), r.packets())
             second().fold({ }, { error("refused: $it") })

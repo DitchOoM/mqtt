@@ -26,7 +26,6 @@ import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Wire
 import com.ditchoom.mqtt.v5.PubAckReason
 import com.ditchoom.mqtt.v5.SubAckReason
-import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -138,9 +137,6 @@ internal abstract class ClientCore<C, X>(
     abstract fun subscribeBody(held: Held): ListBody
 
     abstract fun unsubscribeBody(filter: TopicFilter): ListBody
-
-    /** [request]'s options as the server holds them: what a second reader of the filter must ask the same of. 3.1.1 has none. */
-    abstract fun heldOptions(request: MqttSubscribe): SubscriptionOptions
 
     // ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -324,7 +320,14 @@ internal abstract class ClientCore<C, X>(
     private fun open(request: MqttSubscribe): Route =
         Route(this, request, queueCapacity, EncodedTopic.encode(request.filter.withoutShare()))
 
-    suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> {
+    /**
+     * Subscribes as [request] says. [options] are the subscription options as the server holds them (5.0's options byte
+     * without the QoS bits): what a second reader of the filter must ask the same of. 3.1.1 has none, so 0.
+     */
+    suspend fun subscribe(
+        request: MqttSubscribe,
+        options: Int = 0,
+    ): CallResult<MqttSubscription> {
         val route = context(transport.memory) { open(request) }
         while (true) {
             // A place first: nothing is in the table yet, so leaving here undoes nothing.
@@ -334,7 +337,7 @@ internal abstract class ClientCore<C, X>(
                 route.release()
                 throw left
             }
-            when (val join = book.enter(route, heldOptions(route.request))) {
+            when (val join = book.enter(route, options)) {
                 is Join.Send -> return send(route, join.held, join.asking)
                 is Join.Share -> {
                     owed.release()

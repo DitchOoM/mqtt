@@ -29,7 +29,7 @@ class FilterBookOrderingTests {
     private fun route(qos: QoS): Route =
         Route(core, MqttSubscribe(filter, qos), 4, context(BufferFactory.managed()) { EncodedTopic.encode(filter) })
 
-    private fun enter(route: Route): Join = book.enter(route, core.heldOptions(route.request))
+    private fun enter(route: Route): Join = book.enter(route, 0)
 
     private fun granted(route: Route): Route {
         val send = assertIs<Join.Send>(enter(route))

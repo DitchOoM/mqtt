@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
@@ -184,6 +185,16 @@ public class Mqtt5 internal constructor(
 
     override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> = core.subscribe(request)
 
+    /**
+     * Subscribes as [request] says, with 5.0 subscription [options] (No Local, Retain As Published, Retain Handling). The
+     * server holds one subscription per exact filter, so readers of one filter must ask for the same options: a second
+     * reader asking for others is refused with [FilterHeldWithOtherOptions]. [options]' maximum QoS is [request]'s own.
+     */
+    public suspend fun subscribe(
+        request: MqttSubscribe,
+        options: SubscriptionOptions,
+    ): CallResult<MqttSubscription> = core.subscribe(request, options.withMaximumQoS(QoS.AtMostOnce).raw)
+
     /** As [Mqtt.publish] with [until], carrying [properties]. */
     public suspend fun publish(
         topic: TopicName,
@@ -231,9 +242,6 @@ internal class Core311(
     override fun subscribeBody(held: Held) = Subscribe311(listOf(Mqtt311Subscription(held.filter, held.qos)))
 
     override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe311(listOf(filter))
-
-    // 3.1.1 has no options: every reader of a filter holds it the same way.
-    override fun heldOptions(request: MqttSubscribe): SubscriptionOptions = SubscriptionOptions.of(QoS.AtMostOnce)
 }
 
 internal class Core5(
@@ -255,17 +263,17 @@ internal class Core5(
         extras: PublishProperties,
     ) = (body as Publish5).reset(topic, payload, retain, extras, sizing(qos))
 
+    // The held options are the 5.0 options byte (Mqtt5.subscribe's), built back into the codec's value.
+    @OptIn(MqttCodecInternals::class)
     override fun subscribeBody(held: Held) =
         Subscribe5(
-            listOf(Mqtt5Subscription(held.filter, held.options.withMaximumQoS(held.qos))),
+            listOf(Mqtt5Subscription(held.filter, SubscriptionOptions.wire(held.options).withMaximumQoS(held.qos))),
             SubscribeProperties.None,
             held.id,
             (wire as Wire5).idSupport,
         )
 
     override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe5(listOf(filter), UserProperties.Empty)
-
-    override fun heldOptions(request: MqttSubscribe): SubscriptionOptions = request.options.withMaximumQoS(QoS.AtMostOnce)
 
     private companion object {
         fun announced(

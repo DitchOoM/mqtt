@@ -2,7 +2,6 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
-import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -69,7 +68,7 @@ internal sealed interface Prior {
  */
 internal class Held(
     val filter: TopicFilter,
-    val options: SubscriptionOptions,
+    val options: Int,
     val id: Int,
     val qos: QoS,
     val stage: Stage,
@@ -96,7 +95,7 @@ internal class Held(
         val Absent: Held =
             Held(
                 TopicFilter.of("#"),
-                SubscriptionOptions.of(QoS.AtMostOnce),
+                0,
                 0,
                 QoS.AtMostOnce,
                 Stage.Granted,
@@ -239,7 +238,7 @@ internal class FilterBook {
     /** Puts [route] in the table, as its filter's first reader or as one more. */
     fun enter(
         route: Route,
-        options: SubscriptionOptions,
+        options: Int,
     ): Join {
         while (true) {
             val now = table.load()
@@ -258,7 +257,7 @@ internal class FilterBook {
         now: FilterTable,
         held: Held,
         route: Route,
-        options: SubscriptionOptions,
+        options: Int,
     ): Step {
         val request = route.request
         if (held === Held.Absent) {

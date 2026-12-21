@@ -32,7 +32,7 @@ class SubscriptionIdAllocationTests {
     /** Subscribes [filter] as its first reader and has it granted; the filter's [Held]. */
     private fun granted(filter: String): Held {
         val r = route(filter)
-        val send = assertIs<Join.Send>(book.enter(r, core.heldOptions(r.request)))
+        val send = assertIs<Join.Send>(book.enter(r, 0))
         assertTrue(book.grant(r.key, send.asking))
         return book.snapshot().find(r.key)
     }
@@ -78,7 +78,7 @@ class SubscriptionIdAllocationTests {
             val fresh = FilterBook()
             fresh.resumeIdsAt(start)
             val r = route("t/$start")
-            val send = assertIs<Join.Send>(fresh.enter(r, core.heldOptions(r.request)))
+            val send = assertIs<Join.Send>(fresh.enter(r, 0))
             assertTrue(send.held.id in 1..FilterBook.MAX_SUBSCRIPTION_ID, "counter $start gave ${send.held.id}")
         }
     }
@@ -113,7 +113,7 @@ class SubscriptionIdAllocationTests {
     fun aFilterAsksAgainWithTheSameIdentifierWhileItIsHeld() {
         val a = granted("a/#")
         val r = route("a/#")
-        val share = assertIs<Join.Share>(book.enter(r, core.heldOptions(r.request)))
+        val share = assertIs<Join.Share>(book.enter(r, 0))
         assertEquals(a.id, share.held.id, "a second reader of a filter holds the broker's one subscription: one identifier")
     }
 

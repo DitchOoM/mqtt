@@ -329,6 +329,7 @@ final class com.ditchoom.mqtt.client/Mqtt5 : com.ditchoom.mqtt.client/Mqtt { // 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/Mqtt5.toString|toString(){}[0]
     final suspend fun publish(com.ditchoom.mqtt/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt/QoS, com.ditchoom.mqtt/Retain, com.ditchoom.mqtt.client/Milestone, com.ditchoom.mqtt.v5/PublishProperties): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/Published> // com.ditchoom.mqtt.client/Mqtt5.publish|publish(com.ditchoom.mqtt.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.Retain;com.ditchoom.mqtt.client.Milestone;com.ditchoom.mqtt.v5.PublishProperties){}[0]
     final suspend fun subscribe(com.ditchoom.mqtt.client/MqttSubscribe): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/MqttSubscription> // com.ditchoom.mqtt.client/Mqtt5.subscribe|subscribe(com.ditchoom.mqtt.client.MqttSubscribe){}[0]
+    final suspend fun subscribe(com.ditchoom.mqtt.client/MqttSubscribe, com.ditchoom.mqtt.v5/SubscriptionOptions): com.ditchoom.sansio.call/CallResult<com.ditchoom.mqtt.client/MqttSubscription> // com.ditchoom.mqtt.client/Mqtt5.subscribe|subscribe(com.ditchoom.mqtt.client.MqttSubscribe;com.ditchoom.mqtt.v5.SubscriptionOptions){}[0]
 }
 
 final class com.ditchoom.mqtt.client/MqttMessage { // com.ditchoom.mqtt.client/MqttMessage|null[0]
@@ -385,21 +386,12 @@ final class com.ditchoom.mqtt.client/MqttSubscribe { // com.ditchoom.mqtt.client
         final fun <get-filter>(): com.ditchoom.mqtt/TopicFilter // com.ditchoom.mqtt.client/MqttSubscribe.filter.<get-filter>|<get-filter>(){}[0]
     final val handlerBound // com.ditchoom.mqtt.client/MqttSubscribe.handlerBound|{}handlerBound[0]
         final fun <get-handlerBound>(): com.ditchoom.mqtt.client/HandlerBound // com.ditchoom.mqtt.client/MqttSubscribe.handlerBound.<get-handlerBound>|<get-handlerBound>(){}[0]
-    final val localDelivery // com.ditchoom.mqtt.client/MqttSubscribe.localDelivery|{}localDelivery[0]
-        final fun <get-localDelivery>(): com.ditchoom.mqtt.v5/LocalDelivery // com.ditchoom.mqtt.client/MqttSubscribe.localDelivery.<get-localDelivery>|<get-localDelivery>(){}[0]
     final val qos // com.ditchoom.mqtt.client/MqttSubscribe.qos|{}qos[0]
         final fun <get-qos>(): com.ditchoom.mqtt/QoS // com.ditchoom.mqtt.client/MqttSubscribe.qos.<get-qos>|<get-qos>(){}[0]
-    final val retainAsPublished // com.ditchoom.mqtt.client/MqttSubscribe.retainAsPublished|{}retainAsPublished[0]
-        final fun <get-retainAsPublished>(): com.ditchoom.mqtt.v5/RetainAsPublished // com.ditchoom.mqtt.client/MqttSubscribe.retainAsPublished.<get-retainAsPublished>|<get-retainAsPublished>(){}[0]
-    final val retainHandling // com.ditchoom.mqtt.client/MqttSubscribe.retainHandling|{}retainHandling[0]
-        final fun <get-retainHandling>(): com.ditchoom.mqtt.v5/RetainHandling // com.ditchoom.mqtt.client/MqttSubscribe.retainHandling.<get-retainHandling>|<get-retainHandling>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MqttSubscribe.toString|toString(){}[0]
     final fun withAtMostOnceQueue(kotlin/Int): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withAtMostOnceQueue|withAtMostOnceQueue(kotlin.Int){}[0]
     final fun withHandlerBound(com.ditchoom.mqtt.client/HandlerBound): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withHandlerBound|withHandlerBound(com.ditchoom.mqtt.client.HandlerBound){}[0]
-    final fun withLocalDelivery(com.ditchoom.mqtt.v5/LocalDelivery): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withLocalDelivery|withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery){}[0]
-    final fun withRetainAsPublished(com.ditchoom.mqtt.v5/RetainAsPublished): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withRetainAsPublished|withRetainAsPublished(com.ditchoom.mqtt.v5.RetainAsPublished){}[0]
-    final fun withRetainHandling(com.ditchoom.mqtt.v5/RetainHandling): com.ditchoom.mqtt.client/MqttSubscribe // com.ditchoom.mqtt.client/MqttSubscribe.withRetainHandling|withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling){}[0]
 }
 
 final class com.ditchoom.mqtt.client/MqttUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.mqtt.client/MqttUnfinished|null[0]

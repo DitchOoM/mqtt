@@ -2,10 +2,6 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
-import com.ditchoom.mqtt.v5.LocalDelivery
-import com.ditchoom.mqtt.v5.RetainAsPublished
-import com.ditchoom.mqtt.v5.RetainHandling
-import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observer
@@ -117,46 +113,23 @@ public class MqttSubscribe private constructor(
     public val qos: QoS,
     public val handlerBound: HandlerBound,
     public val atMostOnceQueue: Int,
-    internal val options: SubscriptionOptions,
 ) {
     public constructor(
         filter: TopicFilter,
         qos: QoS,
-    ) : this(filter, qos, HandlerBound.None, DEFAULT_QOS0_QUEUE, SubscriptionOptions.of(qos))
+    ) : this(filter, qos, HandlerBound.None, DEFAULT_QOS0_QUEUE)
 
-    /** 5.0: whether the server sends this client's own publishes back ([LocalDelivery.NoLocal]: not). Ignored on 3.1.1. */
-    public val localDelivery: LocalDelivery get() = options.localDelivery
-
-    /** 5.0: whether the server keeps RETAIN as published. Ignored on 3.1.1. */
-    public val retainAsPublished: RetainAsPublished get() = options.retainAsPublished
-
-    /** 5.0: when the server sends retained messages. Ignored on 3.1.1. */
-    public val retainHandling: RetainHandling get() = options.retainHandling
-
-    public fun withHandlerBound(bound: HandlerBound): MqttSubscribe = MqttSubscribe(filter, qos, bound, atMostOnceQueue, options)
+    public fun withHandlerBound(bound: HandlerBound): MqttSubscribe = MqttSubscribe(filter, qos, bound, atMostOnceQueue)
 
     /**
      * @throws IllegalArgumentException when [messages] is below 1.
      */
     public fun withAtMostOnceQueue(messages: Int): MqttSubscribe {
         require(messages >= 1) { "the QoS 0 queue holds at least one message, not $messages" }
-        return MqttSubscribe(filter, qos, handlerBound, messages, options)
+        return MqttSubscribe(filter, qos, handlerBound, messages)
     }
 
-    /**
-     * 5.0 subscription options. The server holds one subscription per exact filter, so readers of one filter must ask for
-     * the same options: a second reader asking for others is refused with [FilterHeldWithOtherOptions].
-     */
-    public fun withLocalDelivery(delivery: LocalDelivery): MqttSubscribe =
-        MqttSubscribe(filter, qos, handlerBound, atMostOnceQueue, options.withLocalDelivery(delivery))
-
-    public fun withRetainAsPublished(retain: RetainAsPublished): MqttSubscribe =
-        MqttSubscribe(filter, qos, handlerBound, atMostOnceQueue, options.withRetainAsPublished(retain))
-
-    public fun withRetainHandling(handling: RetainHandling): MqttSubscribe =
-        MqttSubscribe(filter, qos, handlerBound, atMostOnceQueue, options.withRetainHandling(handling))
-
-    override fun toString(): String = "MqttSubscribe($filter, $qos, $handlerBound, QoS 0 queue $atMostOnceQueue, $options)"
+    override fun toString(): String = "MqttSubscribe($filter, $qos, $handlerBound, QoS 0 queue $atMostOnceQueue)"
 
     private companion object {
         const val DEFAULT_QOS0_QUEUE = 256

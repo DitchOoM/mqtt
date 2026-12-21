@@ -18,7 +18,9 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.sansio.SessionClosed
+import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -128,8 +130,19 @@ internal class ClientRig<C : Any>(
     }
 
     /** Subscribes to [request] and answers its SUBACK granting it. */
-    suspend fun subscribed(request: MqttSubscribe): MqttSubscription {
-        val answer = scope.backgroundScope.launchAnswer { mqtt.subscribe(request) }
+    suspend fun subscribed(request: MqttSubscribe): MqttSubscription = subscribed(request) { mqtt.subscribe(it) }
+
+    /** As [subscribed], with 5.0 subscription [options] (the client must be a [Mqtt5]). */
+    suspend fun subscribed(
+        request: MqttSubscribe,
+        options: SubscriptionOptions,
+    ): MqttSubscription = subscribed(request) { (mqtt as Mqtt5).subscribe(it, options) }
+
+    private suspend fun subscribed(
+        request: MqttSubscribe,
+        call: suspend (MqttSubscribe) -> CallResult<MqttSubscription>,
+    ): MqttSubscription {
+        val answer = scope.backgroundScope.launchAnswer { call(request) }
         step()
         val sub = packets().single()
         assertEquals("8", sub.substring(0, 1), "SUBSCRIBE expected: $sub")

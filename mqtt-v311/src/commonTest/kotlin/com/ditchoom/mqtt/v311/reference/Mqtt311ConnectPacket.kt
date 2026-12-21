@@ -1,6 +1,6 @@
 @file:OptIn(MqttCodecInternals::class)
 
-package com.ditchoom.mqtt.v3_1_1
+package com.ditchoom.mqtt.v311
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default

@@ -9,7 +9,7 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
-import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect
+import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome

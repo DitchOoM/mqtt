@@ -10,9 +10,9 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicName
-import com.ditchoom.mqtt.v3_1_1.Mqtt311Ack
-import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect
-import com.ditchoom.mqtt.v3_1_1.Mqtt311Publish
+import com.ditchoom.mqtt.v311.Mqtt311Ack
+import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v311.Mqtt311Publish
 import com.ditchoom.mqtt.v5.AckProperties
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.Mqtt5PubAckKind

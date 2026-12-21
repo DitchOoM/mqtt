@@ -1,4 +1,4 @@
-package com.ditchoom.mqtt.v3_1_1
+package com.ditchoom.mqtt.v311
 
 import com.ditchoom.mqtt.MqttDecodeException
 import kotlin.random.Random

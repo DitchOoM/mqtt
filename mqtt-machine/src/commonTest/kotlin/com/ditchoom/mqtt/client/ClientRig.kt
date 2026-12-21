@@ -14,7 +14,7 @@ import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.hex
-import com.ditchoom.mqtt.v3_1_1.Mqtt311Connect
+import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect

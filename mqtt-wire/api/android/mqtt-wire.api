@@ -193,9 +193,9 @@ public final class com/ditchoom/mqtt/wire/Mqtt311AckKind : java/lang/Enum {
 
 public final class com/ditchoom/mqtt/wire/Mqtt311ConnAck {
 	public static final field Companion Lcom/ditchoom/mqtt/wire/Mqtt311ConnAck$Companion;
-	public fun <init> (Lcom/ditchoom/mqtt/SessionPresent;Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode;)V
+	public fun <init> (Lcom/ditchoom/mqtt/SessionPresent;Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)V
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;)V
-	public final fun getReturnCode ()Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode;
+	public final fun getReturnCode ()Lcom/ditchoom/mqtt/v311/ConnectReturnCode;
 	public final fun getSessionPresent ()Lcom/ditchoom/mqtt/SessionPresent;
 	public fun toString ()Ljava/lang/String;
 	public final fun wireSize ()I

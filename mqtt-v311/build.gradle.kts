@@ -74,7 +74,7 @@ android {
     defaultConfig {
         minSdk = 23
     }
-    namespace = "com.ditchoom.mqtt.v3_1_1"
+    namespace = "com.ditchoom.mqtt.v311"
     publishing {
         singleVariant("release") {
             withSourcesJar()

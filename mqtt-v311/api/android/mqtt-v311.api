@@ -1,132 +1,132 @@
-public abstract interface class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode : com/ditchoom/outcome/WireCode {
-	public static final field Companion Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Companion;
+public abstract interface class com/ditchoom/mqtt/v311/ConnectReturnCode : com/ditchoom/outcome/WireCode {
+	public static final field Companion Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Companion;
 	public fun getName ()Ljava/lang/String;
 	public abstract fun getRaw ()I
 	public fun getWire ()J
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Accepted : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Accepted;
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$Accepted : com/ditchoom/mqtt/v311/ConnectReturnCode {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Accepted;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$BadUsernameOrPassword : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$BadUsernameOrPassword;
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$BadUsernameOrPassword : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/ConnectReturnCode$BadUsernameOrPassword;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Companion {
-	public final fun of (I)Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode;
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$Companion {
+	public final fun of (I)Lcom/ditchoom/mqtt/v311/ConnectReturnCode;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$DefaultImpls {
-	public static fun getName (Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode;)Ljava/lang/String;
-	public static fun getWire (Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode;)J
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$DefaultImpls {
+	public static fun getName (Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)Ljava/lang/String;
+	public static fun getWire (Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)J
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$IdentifierRejected : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$IdentifierRejected;
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$IdentifierRejected : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/ConnectReturnCode$IdentifierRejected;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$NotAuthorized : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$NotAuthorized;
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$NotAuthorized : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/ConnectReturnCode$NotAuthorized;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode {
+public abstract interface class com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal : com/ditchoom/mqtt/v311/ConnectReturnCode {
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal$DefaultImpls {
-	public static fun getName (Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal;)Ljava/lang/String;
-	public static fun getWire (Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal;)J
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal$DefaultImpls {
+	public static fun getName (Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Refusal;)Ljava/lang/String;
+	public static fun getWire (Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Refusal;)J
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$ServerUnavailable : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$ServerUnavailable;
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$ServerUnavailable : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/ConnectReturnCode$ServerUnavailable;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$UnacceptableProtocolVersion : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/ConnectReturnCode$UnacceptableProtocolVersion;
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$UnacceptableProtocolVersion : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/ConnectReturnCode$UnacceptableProtocolVersion;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Unrecognized : com/ditchoom/mqtt/v3_1_1/ConnectReturnCode$Refusal {
+public final class com/ditchoom/mqtt/v311/ConnectReturnCode$Unrecognized : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Connect {
-	public static final field Companion Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Connect$Companion;
+public final class com/ditchoom/mqtt/v311/Mqtt311Connect {
+	public static final field Companion Lcom/ditchoom/mqtt/v311/Mqtt311Connect$Companion;
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getClientId ()Ljava/lang/String;
-	public final fun getCredentials ()Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Credentials;
+	public final fun getCredentials ()Lcom/ditchoom/mqtt/v311/Mqtt311Credentials;
 	public final fun getKeepAlive-Z3OZQAo ()I
 	public final fun getSessionStart ()Lcom/ditchoom/mqtt/SessionStart;
-	public final fun getWill ()Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Will;
+	public final fun getWill ()Lcom/ditchoom/mqtt/v311/Mqtt311Will;
 	public fun toString ()Ljava/lang/String;
-	public final fun withCredentials (Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Credentials;)Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Connect;
-	public final fun withKeepAlive-fAXGQ3k (I)Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Connect;
-	public final fun withSessionStart (Lcom/ditchoom/mqtt/SessionStart;)Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Connect;
-	public final fun withWill (Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Will;)Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Connect;
+	public final fun withCredentials (Lcom/ditchoom/mqtt/v311/Mqtt311Credentials;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
+	public final fun withKeepAlive-fAXGQ3k (I)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
+	public final fun withSessionStart (Lcom/ditchoom/mqtt/SessionStart;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
+	public final fun withWill (Lcom/ditchoom/mqtt/v311/Mqtt311Will;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Connect$Companion {
+public final class com/ditchoom/mqtt/v311/Mqtt311Connect$Companion {
 }
 
-public abstract interface class com/ditchoom/mqtt/v3_1_1/Mqtt311Credentials {
+public abstract interface class com/ditchoom/mqtt/v311/Mqtt311Credentials {
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Credentials$None : com/ditchoom/mqtt/v3_1_1/Mqtt311Credentials {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Credentials$None;
+public final class com/ditchoom/mqtt/v311/Mqtt311Credentials$None : com/ditchoom/mqtt/v311/Mqtt311Credentials {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/Mqtt311Credentials$None;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Credentials$Username : com/ditchoom/mqtt/v3_1_1/Mqtt311Credentials {
+public final class com/ditchoom/mqtt/v311/Mqtt311Credentials$Username : com/ditchoom/mqtt/v311/Mqtt311Credentials {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getUsername ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Credentials$UsernameAndPassword : com/ditchoom/mqtt/v3_1_1/Mqtt311Credentials {
+public final class com/ditchoom/mqtt/v311/Mqtt311Credentials$UsernameAndPassword : com/ditchoom/mqtt/v311/Mqtt311Credentials {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun getPassword ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getUsername ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Subscription {
+public final class com/ditchoom/mqtt/v311/Mqtt311Subscription {
 	public fun <init> (Lcom/ditchoom/mqtt/TopicFilter;Lcom/ditchoom/mqtt/QoS;)V
 	public final fun getFilter ()Lcom/ditchoom/mqtt/TopicFilter;
 	public final fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/mqtt/v3_1_1/Mqtt311Will {
+public abstract interface class com/ditchoom/mqtt/v311/Mqtt311Will {
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Will$Message : com/ditchoom/mqtt/v3_1_1/Mqtt311Will {
+public final class com/ditchoom/mqtt/v311/Mqtt311Will$Message : com/ditchoom/mqtt/v311/Mqtt311Will {
 	public fun <init> (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/Retain;)V
 	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getQos ()Lcom/ditchoom/mqtt/QoS;
@@ -135,49 +135,49 @@ public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Will$Message : com/ditchoom/m
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/Mqtt311Will$None : com/ditchoom/mqtt/v3_1_1/Mqtt311Will {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/Mqtt311Will$None;
+public final class com/ditchoom/mqtt/v311/Mqtt311Will$None : com/ditchoom/mqtt/v311/Mqtt311Will {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/Mqtt311Will$None;
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode {
-	public static final field Companion Lcom/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Companion;
+public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode {
+	public static final field Companion Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Companion;
 	public abstract fun getRaw ()I
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Companion {
-	public final fun granted (Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Granted;
-	public final fun of (I)Lcom/ditchoom/mqtt/v3_1_1/SubAckReturnCode;
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Companion {
+	public final fun granted (Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;
+	public final fun of (I)Lcom/ditchoom/mqtt/v311/SubAckReturnCode;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Failure : com/ditchoom/mqtt/v3_1_1/SubAckReturnCode {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Failure;
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Failure : com/ditchoom/mqtt/v311/SubAckReturnCode {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Failure;
 	public fun getRaw ()I
 }
 
-public abstract interface class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Granted : com/ditchoom/mqtt/v3_1_1/SubAckReturnCode {
+public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode$Granted : com/ditchoom/mqtt/v311/SubAckReturnCode {
 	public abstract fun getQos ()Lcom/ditchoom/mqtt/QoS;
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$GrantedQoS0 : com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Granted {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/SubAckReturnCode$GrantedQoS0;
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$GrantedQoS1 : com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Granted {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/SubAckReturnCode$GrantedQoS1;
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS1 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS1;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$GrantedQoS2 : com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Granted {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/v3_1_1/SubAckReturnCode$GrantedQoS2;
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS2 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS2;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 }
 
-public final class com/ditchoom/mqtt/v3_1_1/SubAckReturnCode$Unrecognized : com/ditchoom/mqtt/v3_1_1/SubAckReturnCode {
+public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Unrecognized : com/ditchoom/mqtt/v311/SubAckReturnCode {
 	public fun getRaw ()I
 	public fun toString ()Ljava/lang/String;
 }

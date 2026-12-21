@@ -14,8 +14,7 @@ Clean break, no typealiases. Module artifacts are unchanged; only package names 
 | `com.ditchoom.mqtt.core` (shared values: `TopicName`, `TopicFilter`, `QoS`, `PacketId`, `Failures`, frames) | `com.ditchoom.mqtt` | `mqtt-core` |
 | `com.ditchoom.mqtt` (`Mqtt`, `Mqtt5`, `MqttSettings`, `connectMqtt*`, subscriptions, publishing, owner tree) | `com.ditchoom.mqtt.client` | `mqtt-machine` |
 | `com.ditchoom.mqtt.machine` (`MqttMachine`, wire seam, id sets, deadlines) | `com.ditchoom.mqtt.connection` | `mqtt-machine` |
-| `com.ditchoom.mqtt.v311` | `com.ditchoom.mqtt.v3_1_1` | `mqtt-v311` |
-| `com.ditchoom.mqtt.v5` | unchanged | `mqtt-v5` | |
+| `com.ditchoom.mqtt.v311`, `com.ditchoom.mqtt.v5` | unchanged | `mqtt-v311`, `mqtt-v5` |
 | `com.ditchoom.mqtt.wire` (internal) | unchanged | `mqtt-wire` |
 
 `com.ditchoom.mqtt.store` (with engines at `.store.log` and `.store.sqlite`) is reserved for the store module and not created yet.

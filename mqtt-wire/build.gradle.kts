@@ -158,7 +158,7 @@ kotlin.sourceSets.named("jvmTest") {
 tasks.named<Test>("jvmTest") {
     filter {
         excludeTestsMatching("com.ditchoom.mqtt.v5.*")
-        excludeTestsMatching("com.ditchoom.mqtt.v3_1_1.*")
+        excludeTestsMatching("com.ditchoom.mqtt.v311.*")
     }
 }
 

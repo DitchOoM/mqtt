@@ -291,10 +291,10 @@ final class com.ditchoom.mqtt.wire/DisconnectProperties { // com.ditchoom.mqtt.w
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt311ConnAck { // com.ditchoom.mqtt.wire/Mqtt311ConnAck|null[0]
-    constructor <init>(com.ditchoom.mqtt/SessionPresent, com.ditchoom.mqtt.v3_1_1/ConnectReturnCode) // com.ditchoom.mqtt.wire/Mqtt311ConnAck.<init>|<init>(com.ditchoom.mqtt.SessionPresent;com.ditchoom.mqtt.v3_1_1.ConnectReturnCode){}[0]
+    constructor <init>(com.ditchoom.mqtt/SessionPresent, com.ditchoom.mqtt.v311/ConnectReturnCode) // com.ditchoom.mqtt.wire/Mqtt311ConnAck.<init>|<init>(com.ditchoom.mqtt.SessionPresent;com.ditchoom.mqtt.v311.ConnectReturnCode){}[0]
 
     final val returnCode // com.ditchoom.mqtt.wire/Mqtt311ConnAck.returnCode|{}returnCode[0]
-        final fun <get-returnCode>(): com.ditchoom.mqtt.v3_1_1/ConnectReturnCode // com.ditchoom.mqtt.wire/Mqtt311ConnAck.returnCode.<get-returnCode>|<get-returnCode>(){}[0]
+        final fun <get-returnCode>(): com.ditchoom.mqtt.v311/ConnectReturnCode // com.ditchoom.mqtt.wire/Mqtt311ConnAck.returnCode.<get-returnCode>|<get-returnCode>(){}[0]
     final val sessionPresent // com.ditchoom.mqtt.wire/Mqtt311ConnAck.sessionPresent|{}sessionPresent[0]
         final fun <get-sessionPresent>(): com.ditchoom.mqtt/SessionPresent // com.ditchoom.mqtt.wire/Mqtt311ConnAck.sessionPresent.<get-sessionPresent>|<get-sessionPresent>(){}[0]
 
@@ -308,12 +308,12 @@ final class com.ditchoom.mqtt.wire/Mqtt311ConnAck { // com.ditchoom.mqtt.wire/Mq
 }
 
 final class com.ditchoom.mqtt.wire/Mqtt311SubAck { // com.ditchoom.mqtt.wire/Mqtt311SubAck|null[0]
-    constructor <init>(com.ditchoom.mqtt/PacketId, kotlin.collections/List<com.ditchoom.mqtt.v3_1_1/SubAckReturnCode>) // com.ditchoom.mqtt.wire/Mqtt311SubAck.<init>|<init>(com.ditchoom.mqtt.PacketId;kotlin.collections.List<com.ditchoom.mqtt.v3_1_1.SubAckReturnCode>){}[0]
+    constructor <init>(com.ditchoom.mqtt/PacketId, kotlin.collections/List<com.ditchoom.mqtt.v311/SubAckReturnCode>) // com.ditchoom.mqtt.wire/Mqtt311SubAck.<init>|<init>(com.ditchoom.mqtt.PacketId;kotlin.collections.List<com.ditchoom.mqtt.v311.SubAckReturnCode>){}[0]
 
     final val packetId // com.ditchoom.mqtt.wire/Mqtt311SubAck.packetId|{}packetId[0]
         final fun <get-packetId>(): com.ditchoom.mqtt/PacketId // com.ditchoom.mqtt.wire/Mqtt311SubAck.packetId.<get-packetId>|<get-packetId>(){}[0]
     final val returnCodes // com.ditchoom.mqtt.wire/Mqtt311SubAck.returnCodes|{}returnCodes[0]
-        final fun <get-returnCodes>(): kotlin.collections/List<com.ditchoom.mqtt.v3_1_1/SubAckReturnCode> // com.ditchoom.mqtt.wire/Mqtt311SubAck.returnCodes.<get-returnCodes>|<get-returnCodes>(){}[0]
+        final fun <get-returnCodes>(): kotlin.collections/List<com.ditchoom.mqtt.v311/SubAckReturnCode> // com.ditchoom.mqtt.wire/Mqtt311SubAck.returnCodes.<get-returnCodes>|<get-returnCodes>(){}[0]
 
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.mqtt.wire/Mqtt311SubAck.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.wire/Mqtt311SubAck.toString|toString(){}[0]

@@ -4,5 +4,3 @@ root = true
 # ktlint 1.8 turned these on; 1.5 did not, and the sources are written without them.
 ktlint_standard_when-entry-bracing = disabled
 ktlint_standard_blank-line-between-when-conditions = disabled
-# The 3.1.1 package is com.ditchoom.mqtt.v3_1_1 (owner decision on M14); the rule forbids the underscores.
-ktlint_standard_package-name = disabled

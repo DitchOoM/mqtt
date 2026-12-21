@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt.wire.fuzz
 
-import com.ditchoom.mqtt.v3_1_1.Mqtt311SeedCorpus
-import com.ditchoom.mqtt.v3_1_1.V311Fixtures
+import com.ditchoom.mqtt.v311.Mqtt311SeedCorpus
+import com.ditchoom.mqtt.v311.V311Fixtures
 import com.ditchoom.mqtt.v5.Mqtt5Samples
 import com.ditchoom.mqtt.v5.Mqtt5SeedCorpus
 import com.ditchoom.mqtt.v5.hex
@@ -73,7 +73,7 @@ class SeedCorpusWriter {
         val v5 = Mqtt5SeedCorpus.packets.map { hex(it) } + Mqtt5Samples.all()
         val v311 =
             Mqtt311SeedCorpus.hex.map {
-                com.ditchoom.mqtt.v3_1_1
+                com.ditchoom.mqtt.v311
                     .hex(it)
             } + V311Fixtures.all().map { it.second }
         for (packet in v5) {

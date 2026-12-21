@@ -3,7 +3,7 @@ package com.ditchoom.mqtt.wire
 import com.ditchoom.mqtt.MqttDecodeException
 import com.ditchoom.mqtt.MqttFrames
 import com.ditchoom.mqtt.ProtocolVersion
-import com.ditchoom.mqtt.v3_1_1.Mqtt311SeedCorpus
+import com.ditchoom.mqtt.v311.Mqtt311SeedCorpus
 import com.ditchoom.mqtt.v5.Mqtt5Samples
 import com.ditchoom.mqtt.v5.Mqtt5SeedCorpus
 import com.ditchoom.mqtt.v5.bufferOf
@@ -49,7 +49,7 @@ class OracleCorpusParityTest {
     fun mqtt311MutatedCorpus() {
         val seeds =
             Mqtt311SeedCorpus.hex.map {
-                com.ditchoom.mqtt.v3_1_1
+                com.ditchoom.mqtt.v311
                     .hex(it)
             }
         val tally = Tally("mqtt311 mutated corpus")

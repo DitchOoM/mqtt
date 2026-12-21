@@ -533,9 +533,10 @@ internal abstract class ClientCore<C, X>(
     ): Standing {
         val heard =
             when {
+                // A fresh session holds nothing: neither this SUBSCRIBE's filter nor what a raise was raising.
+                broker == SessionAtBroker.Lost -> Heard.NoSession
                 !sent -> Heard.Never
-                broker == SessionAtBroker.Kept -> Heard.MayHold
-                else -> Heard.NoSession
+                else -> Heard.MayHold
             }
         return withdrawIfUnread(key, asking, heard)
     }

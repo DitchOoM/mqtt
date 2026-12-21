@@ -216,7 +216,7 @@ internal sealed interface Heard {
     /** It was written on a lost link and the broker kept the session: it may have been taken in. */
     object MayHold : Heard
 
-    /** It was written on a lost link and the broker started a fresh session: it holds nothing. */
+    /** The broker started a fresh session: it holds nothing of this filter, whether the SUBSCRIBE was written or not. */
     object NoSession : Heard
 }
 

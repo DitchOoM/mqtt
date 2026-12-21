@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName

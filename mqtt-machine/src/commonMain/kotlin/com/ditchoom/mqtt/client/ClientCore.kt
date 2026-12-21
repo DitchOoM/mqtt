@@ -20,6 +20,8 @@ import com.ditchoom.mqtt.connection.ListBody
 import com.ditchoom.mqtt.connection.ListOp
 import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
+import com.ditchoom.mqtt.connection.SessionAtBroker
+import com.ditchoom.mqtt.connection.Standing
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.SubscriptionIds
@@ -400,6 +402,8 @@ internal abstract class ClientCore<C, X>(
             is AskResult.Granted -> CallResult.ok(route)
             is AskResult.Refused -> CallResult.failed(SubscribeRefused(wire.reasons.subscribeRefusal(answer.code)))
             is AskResult.Failed -> CallResult.failed(answer.failure)
+            // The lane dropped the SUBSCRIBE because nobody read the filter: a reader that waits here is one, so this is not reached.
+            AskResult.Withdrawn -> CallResult.failed(End.WeFinished)
         }
     }
 
@@ -446,6 +450,7 @@ internal abstract class ClientCore<C, X>(
 
     /** A reader is gone: nothing more is routed to [route], and what it holds is acknowledged. Any thread. */
     internal fun callerLeft(route: Route) {
+        if (!route.leaves()) return
         withdraw(route)
         route.end(End.WeFinished)
         retire(route)
@@ -512,6 +517,38 @@ internal abstract class ClientCore<C, X>(
     ) {
         callerLeft(route)
         if (granted) takeBackIfOrphaned(route.key, Place.Kept) else owed.release()
+    }
+
+    /**
+     * Lane: [asking]'s SUBSCRIBE of [key] is about to be written, or written again after a lost link ([sent]), with the
+     * session [broker] kept. Written when somebody still reads the filter. Otherwise it is dropped: what the broker may hold
+     * (a SUBSCRIBE it may have taken in, on a session it kept) is taken back with one UNSUBSCRIBE, and nothing is sent when it
+     * was never written or the session is lost.
+     */
+    internal fun subscribeStanding(
+        key: String,
+        asking: Stage.Asking,
+        sent: Boolean,
+        broker: SessionAtBroker,
+    ): Standing {
+        val heard =
+            when {
+                !sent -> Heard.Never
+                broker == SessionAtBroker.Kept -> Heard.MayHold
+                else -> Heard.NoSession
+            }
+        return when (val withdrawal = book.withdrawAsk(key, asking, heard)) {
+            Withdrawal.StillRead -> Standing.Wanted
+            Withdrawal.Gone -> Standing.Unwanted
+            is Withdrawal.Restored -> {
+                takeBackIfOrphaned(key, Place.Wanted)
+                Standing.Unwanted
+            }
+            is Withdrawal.Unwinding -> {
+                owed.owe(TakeBack(this, unsubscribeBody(withdrawal.filter), key, withdrawal.leaving))
+                Standing.Unwanted
+            }
+        }
     }
 
     /** Lane: the SUBACK for [asking]'s SUBSCRIBE of [key] carried [code]. True when it granted the filter. */
@@ -844,7 +881,15 @@ internal class AwaitedSubscribe(
 ) : Awaited(core, body) {
     override fun callerLeft() = core.callerLeft(route)
 
+    override fun standing(broker: SessionAtBroker): Standing = core.subscribeStanding(key, asking, sent, broker)
+
     override fun settled(outcome: OpResult) {
+        if (MqttOutcome.of(outcome).kind == MqttOutcome.WITHDRAWN) {
+            // Never written (again): the filter is dropped or taken back. The caller left, and its place goes back as any dropped answer's.
+            asking.ask.complete(AskResult.Withdrawn)
+            answer(CallResult.failed(End.WeFinished), granted = false)
+            return
+        }
         val granted = core.asked(key, asking, codes.firstOrNull() ?: 0)
         answer(CallResult.ok(codes), granted)
     }
@@ -899,7 +944,14 @@ internal class Resubscribing(
     private val asking: Stage.Asking,
     private val rest: List<String>,
 ) : ListOp(core.machines, body) {
+    override fun standing(broker: SessionAtBroker): Standing = core.subscribeStanding(key, asking, sent, broker)
+
     override fun settled(outcome: OpResult) {
+        if (MqttOutcome.of(outcome).kind == MqttOutcome.WITHDRAWN) {
+            asking.ask.complete(AskResult.Withdrawn)
+            core.askedAgain(rest)
+            return
+        }
         core.asked(key, asking, codes.firstOrNull() ?: 0)
         core.takeBackIfOrphaned(key, Place.Wanted)
         core.askedAgain(rest)

@@ -35,6 +35,9 @@ internal sealed interface AskResult {
     class Failed(
         val failure: Failure,
     ) : AskResult
+
+    /** Nobody read the filter when the SUBSCRIBE was about to be written (again): it was dropped, or its filter is taken back. */
+    object Withdrawn : AskResult
 }
 
 /** Where a [Held] is in its life at the broker. */
@@ -205,6 +208,38 @@ internal sealed interface Claim {
     ) : Claim
 }
 
+/** What the broker can have heard of a SUBSCRIBE the lane is about to write (again). */
+internal sealed interface Heard {
+    /** It was never written. */
+    object Never : Heard
+
+    /** It was written on a lost link and the broker kept the session: it may have been taken in. */
+    object MayHold : Heard
+
+    /** It was written on a lost link and the broker started a fresh session: it holds nothing. */
+    object NoSession : Heard
+}
+
+/** What dropping a SUBSCRIBE nobody reads any more did to its filter. */
+internal sealed interface Withdrawal {
+    /** Somebody reads the filter (or the filter no longer waits on this SUBSCRIBE): write it. */
+    object StillRead : Withdrawal
+
+    /** The filter is out of the table, and the broker holds nothing for it: nothing to undo. */
+    object Gone : Withdrawal
+
+    /** A raise nobody wants: the filter is held again as it was before, which the broker holds (its readers are gone). */
+    class Restored(
+        val held: Held,
+    ) : Withdrawal
+
+    /** The broker may hold [filter]: it is leaving, and the caller owes the UNSUBSCRIBE that [leaving] waits on. */
+    class Unwinding(
+        val filter: TopicFilter,
+        val leaving: Stage.Leaving,
+    ) : Withdrawal
+}
+
 /** What a failed SUBSCRIBE did to its filter. */
 internal sealed interface Refusal {
     /** [asking] is not what the filter waits on (any more): nothing changed. */
@@ -373,6 +408,49 @@ internal class FilterBook {
                 next = Held.Absent
             }
             if (table.compareAndSet(now, now.swap(held, next))) return Refusal.Dropped(ended, next)
+        }
+    }
+
+    /**
+     * The lane is about to write [asking]'s SUBSCRIBE and decides, in one compare-and-set on the table, whether anybody
+     * still reads the filter: then it is written ([Withdrawal.StillRead]); else the SUBSCRIBE is dropped, and a reader that
+     * comes after sees the table without it and asks afresh. A reader joining first is a reader: the decision and the join
+     * are ordered by the table. What the filter becomes follows from what the broker can have [heard].
+     */
+    fun withdrawAsk(
+        key: String,
+        asking: Stage.Asking,
+        heard: Heard,
+    ): Withdrawal {
+        while (true) {
+            val now = table.load()
+            val held = now.find(key)
+            if (held.stage !== asking || held.routes.isNotEmpty()) return Withdrawal.StillRead
+            val before = held.prior
+            // What the broker held before this SUBSCRIBE: the filter as it was, or nothing.
+            val earlier = if (before is Prior.Was) before.held.with(routes = emptyArray()) else Held.Absent
+            val next: Held
+            val result: Withdrawal
+            when (heard) {
+                Heard.NoSession -> {
+                    next = Held.Absent
+                    result = Withdrawal.Gone
+                }
+                Heard.Never ->
+                    if (earlier === Held.Absent) {
+                        next = Held.Absent
+                        result = Withdrawal.Gone
+                    } else {
+                        next = earlier
+                        result = Withdrawal.Restored(earlier)
+                    }
+                Heard.MayHold -> {
+                    val leaving = Stage.Leaving(CompletableDeferred())
+                    next = (if (earlier === Held.Absent) held.with(prior = Prior.None) else earlier).with(stage = leaving)
+                    result = Withdrawal.Unwinding(held.filter, leaving)
+                }
+            }
+            if (table.compareAndSet(now, now.swap(held, next))) return result
         }
     }
 

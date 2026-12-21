@@ -172,6 +172,7 @@ internal class Route(
     // or not, throws AlreadyReceiving before it can reach [handle].
     private val view = ReadView()
     private val atMostOnceQueued = AtomicInt(0)
+    private val left = AtomicInt(0)
     private val droppedCount = AtomicLong(0)
     private val flow = MutableStateFlow<StreamState>(StreamState.Open)
 
@@ -191,6 +192,9 @@ internal class Route(
 
     /** Lane: whether this route's filter matches the topic [name], one a Topic Alias resolved to. */
     fun matches(name: EncodedTopic): Boolean = matcher.matches(name)
+
+    /** The reader is gone: true for the first caller to say so, so what a leaving reader gives back is given back once. Any thread. */
+    fun leaves(): Boolean = left.compareAndSet(0, 1)
 
     /** Lane (or after the lane has ended): gives the filter's bytes back. Nothing may match against this route after it. */
     fun release() = matcher.close()

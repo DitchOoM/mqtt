@@ -55,6 +55,9 @@ internal class MqttMachine<C>(
     private val carried = CarriedIds(CarriedIds.MAX)
     private var phase = Phase.OweConnect
     private var connectOwed = false
+
+    // What the broker kept of the session, from CONNACK on: set before anything is written on this link.
+    private lateinit var broker: SessionAtBroker
     private var connAckBy = 0L
     private var abortWith: EndCode = EndCode.None
     private var closeReason: C = wire.normal
@@ -178,6 +181,7 @@ internal class MqttMachine<C>(
         lastWrite = now.raw
         quota = ack.receiveMaximum
         unacked = 0
+        broker = if (ack.sessionPresent) SessionAtBroker.Kept else SessionAtBroker.Lost
         val waiting = ArrayList<MqttOp>()
         for (op in m.byId) {
             when (op) {
@@ -199,8 +203,27 @@ internal class MqttMachine<C>(
                 if (op is PublishOp) m.finish(op, MqttOutcome.of(MqttOutcome.SESSION_DISCARDED, 0))
             }
         }
+        resend = stillWanted(resend)
         resendAt = 0
         m.inbound.connected(ack.sessionPresent)
+    }
+
+    /**
+     * [ops] without the SUBSCRIBEs and UNSUBSCRIBEs nobody wants any more, settled [MqttOutcome.WITHDRAWN]: what was written
+     * on a link that is gone is not written again for a caller that left (a held filter is taken back by the op itself,
+     * when the broker kept the session). The packet identifier of a dropped op is free: only PUBLISH and PUBREL are resent
+     * on a reconnect (4.4.0-1), so no answer to it can come on this link.
+     */
+    private fun stillWanted(ops: List<MqttOp>): List<MqttOp> {
+        val kept = ArrayList<MqttOp>(ops.size)
+        for (op in ops) {
+            if (op is ListOp && op.standing(broker) === Standing.Unwanted) {
+                m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+            } else {
+                kept.add(op)
+            }
+        }
+        return kept
     }
 
     private fun acknowledged(
@@ -455,6 +478,11 @@ internal class MqttMachine<C>(
                 m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 phase = Phase.Finished
                 return
+            }
+            if (op is ListOp && op.standing(broker) === Standing.Unwanted) {
+                m.dequeue()
+                m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+                continue
             }
             if (op is PublishOp && op.qos != QoS.AtMostOnce && unacked >= quota) break
             if (!write(buf, op, redelivery = false)) return

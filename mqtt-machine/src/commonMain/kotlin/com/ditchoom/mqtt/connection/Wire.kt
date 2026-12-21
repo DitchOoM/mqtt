@@ -6,6 +6,7 @@ import com.ditchoom.mqtt.DecodeFailure
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.Retain
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
@@ -125,6 +126,13 @@ internal interface Wire<C> {
     val subscriptionIds: SubscriptionIds
 
     /**
+     * What the server's last CONNACK limited this client to (5.0 §3.2.2.3: Maximum QoS, Retain Available, Maximum Packet
+     * Size, Topic Alias Maximum, Wildcard and Shared Subscription Available); [LinkLimits.None] on 3.1.1, which has none.
+     * Read right after the CONNACK is decoded. Lane.
+     */
+    val serverLimits: LinkLimits
+
+    /**
      * The Subscription Identifiers (§3.3.2.3.8) the whole PUBLISH at [input]'s position carries, written to the front of
      * [into]; how many, 0 when it carries none (always on 3.1.1), or [IDS_UNKNOWN] when it carries more than [into] holds
      * or its properties cannot be read: the caller then matches by filter. Allocates nothing.
@@ -189,6 +197,12 @@ internal interface PublishBody {
     /** Bytes the PUBLISH takes; refusals (a bad topic, too large) are thrown when the body is built. */
     val size: Int
 
+    /** Whether the PUBLISH asks the server to retain it. */
+    val retain: Retain
+
+    /** The Topic Alias it carries (§3.3.2.3.4), 0 when none (always on 3.1.1). */
+    val topicAlias: Int
+
     fun write(
         out: WriteBuffer,
         delivery: Delivery,
@@ -199,6 +213,9 @@ internal interface PublishBody {
 internal interface ListBody {
     val type: PacketType
     val size: Int
+
+    /** What its filters use, for the server's Wildcard and Shared Subscription Available. */
+    val use: FilterUse
 
     fun write(
         out: WriteBuffer,

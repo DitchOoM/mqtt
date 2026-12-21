@@ -92,6 +92,15 @@ internal class MqttMachines<C>(
         private set
     private var stamps = 0L
 
+    // What the current link's server limits us to; None while no link is up. Written on the lane, read from any thread.
+    private val serverLimits = AtomicLong(LinkLimits.None.raw)
+
+    /** What the server of the link that is up limits calls to, [LinkLimits.None] when no link is: refuses nothing. Any thread. */
+    internal fun limitsNow(): LinkLimits = LinkLimits(serverLimits.load())
+
+    /** The link is up with [limits] (its CONNACK), or is over ([LinkLimits.None]). Lane only. */
+    internal fun linkLimits(limits: LinkLimits) = serverLimits.store(limits.raw)
+
     // ── inbound, across links (lane) ────────────────────────────────────────────────────────────────────────────────
     internal lateinit var ring: OrderedRing
         private set
@@ -215,6 +224,11 @@ internal class MqttMachines<C>(
     }
 
     internal fun stamp(): Long = ++stamps
+
+    private var links = 0
+
+    /** The number of the next link's machine: 1, 2, … so a link tells its own quota's holders from an earlier link's. */
+    internal fun nextLink(): Int = ++links
 
     /** Frees [op]'s identifier and settles its place with [outcome]. */
     internal fun finish(

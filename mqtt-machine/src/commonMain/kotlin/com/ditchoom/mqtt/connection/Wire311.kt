@@ -193,6 +193,8 @@ internal class Wire311(
 
     override val subscriptionIds: SubscriptionIds get() = SubscriptionIds.Unsupported
 
+    override val serverLimits: LinkLimits get() = LinkLimits.None
+
     override fun subscriptionIds(
         input: ReadBuffer,
         view: InboundView,
@@ -220,11 +222,16 @@ internal class Wire311(
 internal class Publish311(
     private var topic: TopicName,
     private var payload: ReadBuffer,
-    private var retain: Retain,
+    retain: Retain,
     delivery: Delivery,
 ) : PublishBody {
+    override var retain: Retain = retain
+        private set
+
     override var size: Int = Mqtt311Publish.wireSize(delivery, topic.toString(), payload.remaining())
         private set
+
+    override val topicAlias: Int get() = 0
 
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
@@ -253,6 +260,7 @@ internal class Subscribe311(
 
     override val type: PacketType get() = PacketType.Subscribe
     override val size: Int = Mqtt311Subscribe.wireSize(this.subscriptions)
+    override val use: FilterUse get() = FilterUse.Plain
 
     override fun write(
         out: WriteBuffer,
@@ -269,6 +277,7 @@ internal class Unsubscribe311(
 
     override val type: PacketType get() = PacketType.Unsubscribe
     override val size: Int = Mqtt311Unsubscribe(PacketId.of(1), this.filters).wireSize()
+    override val use: FilterUse get() = FilterUse.Plain
 
     override fun write(
         out: WriteBuffer,

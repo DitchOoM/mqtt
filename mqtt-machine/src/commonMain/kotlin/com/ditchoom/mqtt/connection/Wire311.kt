@@ -13,9 +13,9 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
@@ -113,18 +113,18 @@ internal class Wire311(
         out: WriteBuffer,
         start: SessionStart,
     ) = Mqtt311Connect.encodeInto(
-            out,
-            ProtocolNameLength.Four,
-            ProtocolName.Mqtt,
-            ProtocolLevel311.V311,
-            if (start == SessionStart.Clean) cleanFlags else flags,
-            keepAlive,
-            clientId,
-            willTopic,
-            willPayload,
-            username,
-            password,
-        )
+        out,
+        ProtocolNameLength.Four,
+        ProtocolName.Mqtt,
+        ProtocolLevel311.V311,
+        if (start == SessionStart.Clean) cleanFlags else flags,
+        keepAlive,
+        clientId,
+        willTopic,
+        willPayload,
+        username,
+        password,
+    )
 
     override fun connAck(input: ReadBuffer): ConnAckView {
         val ack = Mqtt311ConnAck.decode(input, header)

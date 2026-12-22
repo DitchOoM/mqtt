@@ -14,9 +14,9 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
@@ -155,20 +155,20 @@ internal class Wire5(
         out: WriteBuffer,
         start: SessionStart,
     ) = Mqtt5Connect.encodeInto(
-            out,
-            ProtocolNameLength.Four,
-            ProtocolName.Mqtt,
-            ProtocolLevel.V5,
-            if (start == SessionStart.Clean) cleanFlags else flags,
-            keepAlive,
-            properties,
-            clientId,
-            willProperties,
-            willTopic,
-            willPayload,
-            username,
-            password,
-        )
+        out,
+        ProtocolNameLength.Four,
+        ProtocolName.Mqtt,
+        ProtocolLevel.V5,
+        if (start == SessionStart.Clean) cleanFlags else flags,
+        keepAlive,
+        properties,
+        clientId,
+        willProperties,
+        willTopic,
+        willPayload,
+        username,
+        password,
+    )
 
     override fun connAck(input: ReadBuffer): ConnAckView {
         val ack = Mqtt5ConnAck.decode(input, header)

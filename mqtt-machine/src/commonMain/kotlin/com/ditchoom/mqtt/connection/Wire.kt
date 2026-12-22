@@ -33,6 +33,15 @@ internal enum class Forgetting {
     ByCleanConnect,
 }
 
+/** How long the client's half of the session lives, which decides what close means. */
+internal enum class StateLives {
+    /** As long as the client: an orderly close ends the session. */
+    WithClient,
+
+    /** In a store: a close only means "away", and the server goes on queueing. */
+    InStore,
+}
+
 /** What the client does with the link on which the server broke a rule. */
 internal enum class AfterViolation {
     /** DISCONNECT with the reason, then close (5.0 section 4.13). */
@@ -78,10 +87,7 @@ internal interface Wire<C> {
     /** The Clean Start the CONNECTs ask for once a link was accepted. */
     val laterStart: SessionStart
 
-    /**
-     * How an orderly close makes the server forget the session. The one place that decides it: a store, once there is one, changes
-     * this to [Forgetting.Never] (close then means "away").
-     */
+    /** How an orderly close makes the server forget the session. The one place that decides it. */
     val forgetting: Forgetting
 
     val afterViolation: AfterViolation

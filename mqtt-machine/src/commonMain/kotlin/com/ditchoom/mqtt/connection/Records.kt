@@ -31,7 +31,7 @@ import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Where a PUBLISH of ours is in the store. */
+/** Where a PUBLISH or SUBSCRIBE of ours is in the store. */
 internal sealed interface Recording {
     /** It has no record: QoS 0, or a session that keeps nothing. */
     data object None : Recording
@@ -96,8 +96,12 @@ internal value class Then(
 
 /** What the session keeps beyond the process. */
 internal sealed interface Records {
+    val lives: StateLives
+
     /** Nothing. */
-    data object None : Records
+    data object None : Records {
+        override val lives: StateLives get() = StateLives.WithClient
+    }
 
     /**
      * The messages it owes, in [engine], under [key]. The engine's settler is [settle]; everything else is the lane's. A record of
@@ -113,6 +117,8 @@ internal sealed interface Records {
         /** What the store held for [key] when it was opened. */
         val stored: StoredSession,
     ) : Records {
+        override val lives: StateLives get() = StateLives.InStore
+
         internal sealed interface Link {
             object No : Link
 
@@ -168,14 +174,15 @@ internal sealed interface Records {
         /** Whether [n] more answers can be waited for. */
         fun hasRoomFor(n: Int): Boolean = link().answers.capacity - waiting >= n
 
-        /** Stores [op]'s PUBLISH, [packet]. */
-        fun publish(
-            op: PublishOp,
-            packet: ByteSegments,
+        /** Stores [op]'s [bytes], a new entry of [kind]. */
+        fun store(
+            op: MqttOp,
+            kind: EntryKind,
+            bytes: ByteSegments,
         ): Recording {
             val entry = ++lastEntry
             val place = Place((link().session.storing(op.seq).raw shl 2) or OF_OPERATION.toLong())
-            val answer = append(entry, EntryKind.OutboundPublish, packet, place)
+            val answer = append(entry, kind, bytes, place)
             return when (answer) {
                 Append.Taken -> {
                     op.entry = entry
@@ -185,6 +192,20 @@ internal sealed interface Records {
                 is Append.StoreFull -> Recording.Refused(answer)
                 is Append.Stopped -> Recording.Refused(stopped(answer.why))
             }
+        }
+
+        /**
+         * Stores that the session exists, as [bytes]. Nobody waits for the answer: whatever the server may hold for the session is
+         * stored behind this, and a store holds a beginning of what it was given. False when it was not taken.
+         */
+        fun begin(bytes: ByteSegments): Boolean {
+            when (val answer = append(++lastEntry, EntryKind.Session, bytes, Place(OF_NOBODY.toLong()))) {
+                Append.Taken -> return true
+                Append.PassFull -> stopped(noRoomInANewPass())
+                is Append.StoreFull -> Unit
+                is Append.Stopped -> stopped(answer.why)
+            }
+            return false
         }
 
         /** Stores a received PUBLISH, [packet]; [then] is answered. The entry's number, [FULL] or [STOPPED]. Only with [hasRoomFor] one more. */

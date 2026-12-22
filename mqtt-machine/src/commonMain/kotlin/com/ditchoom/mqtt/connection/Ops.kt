@@ -79,7 +79,7 @@ internal value class MqttOutcome(
         /** A PUBLISH written on a link that is gone, whose Message Expiry Interval ran out while no link was up. It is still owed. */
         const val EXPIRED_AFTER_WRITE = 14
 
-        /** A PUBLISH never written: the store did not take it ([PublishOp.recording] says why), and nothing unstored is sent. */
+        /** A PUBLISH or SUBSCRIBE never written: the store did not take it ([MqttOp.recording] says why), and nothing unstored is sent. */
         const val NOT_STORED = 15
 
         /** A PUBLISH never written, whose record the store has or may have, and which no "over" could be stored behind: a later session may send it. */
@@ -144,6 +144,10 @@ internal sealed class MqttOp(
 
     internal val seq: Seq get() = Seq(place)
 
+    /** Where its record in the store is, and the record's number there; 0 when it has none. Lane only. */
+    internal var recording: Recording = Recording.None
+    internal var entry: Long = 0
+
     /** Whether a link's pass took it in (its [run]). Lane only. */
     internal val isRan: Boolean get() = ranAt != 0L
 
@@ -170,6 +174,20 @@ internal sealed class MqttOp(
         if (this is RestoredPublish) placedBefore(now)
         if (machines.ran(this)) ran()
     }
+
+    final override fun stored(
+        how: Settlement,
+        now: Nanos,
+    ) = machines.recorded(this, how)
+
+    /** Why the store has no record of it. Lane only, once it was finished as [MqttOutcome.NOT_STORED]. */
+    internal fun notStored(): Failure =
+        when (val r = recording) {
+            is Recording.Refused -> r.failure()
+            is Recording.Leaving, Recording.None, Recording.Pending, Recording.Stored -> throw IllegalStateException(
+                "nothing refused this operation's record",
+            )
+        }
 
     /** Where it goes among the operations that wait for their first write. */
     internal open val turn: Turn get() = Turn.InOrder
@@ -232,10 +250,6 @@ internal abstract class PublishOp(
 
     internal enum class Expiry { NotTold, Told }
 
-    /** Where its record in the store is, and the record's number there; 0 when it has none. Lane only. */
-    internal var recording: Recording = Recording.None
-    internal var entry: Long = 0
-
     /** How it ends when it is given up before a link ran it. Lane only. */
     internal var givenUpAs: Int = MqttOutcome.NOT_SENT_TAKEN_BACK
 
@@ -266,11 +280,6 @@ internal abstract class PublishOp(
         givenUp()
         machines.cancelled(this)
     }
-
-    final override fun stored(
-        how: Settlement,
-        now: Nanos,
-    ) = machines.recorded(this, how)
 
     /** While no link is up and none has run it: it is settled now, or asked again when its lifetime is over. */
     final override fun offline(now: Nanos): Due = machines.offline(this, now)
@@ -418,6 +427,9 @@ internal abstract class ListOp(
     internal val body: ListBody,
 ) : MqttOp(machines) {
     internal var sent: Boolean = false
+
+    /** What the store keeps of it, from before it is written. */
+    internal open val files: Files get() = Files.Nothing
 
     /**
      * Lane, just before this is written for the first time ([sent] is false) or again after a lost link ([sent]), with what

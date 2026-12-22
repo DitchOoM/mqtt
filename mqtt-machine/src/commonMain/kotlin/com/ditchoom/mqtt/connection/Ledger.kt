@@ -8,6 +8,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Seq
@@ -80,6 +81,14 @@ internal class Ledger(
 
     private var restored: List<StoredSession.Message> = emptyList()
 
+    /** The entries of one filter: the one the server holds, and the one a SUBSCRIBE that is not answered asks for; 0 for none. */
+    private class Filed(
+        var held: Long,
+        var asked: Long,
+    )
+
+    private val subscriptions = HashMap<String, Filed>()
+
     fun attach(session: Session) = records.attach(session, 4 * window + 2 * m.byId.size)
 
     val isStopped: Boolean get() = records.isStopped
@@ -93,8 +102,66 @@ internal class Ledger(
     // ── our messages ────────────────────────────────────────────────────────────────────────────────────────────────
 
     fun publish(op: PublishOp) {
-        op.recording = records.publish(op, op.packet(m.memory))
+        op.recording = records.store(op, EntryKind.OutboundPublish, op.packet(m.memory))
     }
+
+    // ── the session and its subscriptions ───────────────────────────────────────────────────────────────────────────
+
+    /** Whether the session's own record is stored. */
+    private enum class Beginning { NotStored, Stored }
+
+    private var beginning = Beginning.NotStored
+
+    /** A server accepted the session. One the store had no room for is stored when the next link is accepted: what is stored behind it says as much. */
+    fun begin() {
+        if (beginning == Beginning.Stored || !records.begin(SessionRecord.encode(m.wire.version, m.memory))) return
+        beginning = Beginning.Stored
+    }
+
+    /** Knows again what an earlier process left of the session itself. */
+    fun restore(session: StoredSession) {
+        if (session.beginning is StoredSession.Beginning.Accepted) beginning = Beginning.Stored
+        for (s in session.subscriptions) subscriptions[s.what.filter.toString()] = Filed(s.entry, Records.In.NO_ENTRY)
+        restore(session.inbound)
+    }
+
+    /** [op] asks for a subscription: it is stored before it is written. What the server held of the filter stays stored until it answered. */
+    fun subscribing(
+        op: ListOp,
+        what: Files.Subscription,
+    ) {
+        op.recording = records.store(op, EntryKind.Subscription, what.subscription.encode(m.memory))
+        if (op.entry == Records.In.NO_ENTRY) return
+        val filed = subscriptions.getOrPut(what.key) { Filed(Records.In.NO_ENTRY, Records.In.NO_ENTRY) }
+        records.note(filed.asked, EntryNote.Over)
+        filed.asked = op.entry
+    }
+
+    /** The server granted the filter [key] as it was asked for last. */
+    fun subscribed(key: String) {
+        val filed = subscriptions[key] ?: return
+        if (filed.asked == Records.In.NO_ENTRY) return
+        records.note(filed.held, EntryNote.Over)
+        filed.held = filed.asked
+        filed.asked = Records.In.NO_ENTRY
+    }
+
+    /** What was asked for last of the filter [key] will not be: it is held as it was before, or not at all. */
+    fun notSubscribed(key: String) {
+        val filed = subscriptions[key] ?: return
+        records.note(filed.asked, EntryNote.Over)
+        filed.asked = Records.In.NO_ENTRY
+        if (filed.held == Records.In.NO_ENTRY) subscriptions.remove(key)
+    }
+
+    /** The server holds nothing of the filter [key] any more. */
+    fun unsubscribed(key: String) {
+        val filed = subscriptions.remove(key) ?: return
+        records.note(filed.asked, EntryNote.Over)
+        records.note(filed.held, EntryNote.Over)
+    }
+
+    // ── our messages, once stored ───────────────────────────────────────────────────────────────────────────────────
 
     /** The server has [op]'s message: PUBREL leaves once that is stored. */
     fun serverHas(op: PublishOp) {
@@ -369,7 +436,7 @@ internal class Ledger(
     // ── after a restart ─────────────────────────────────────────────────────────────────────────────────────────────
 
     /** Knows again what the server may still name: each received message's identifier, and what is left to hand over. */
-    fun restore(inbound: List<StoredSession.Message>) {
+    private fun restore(inbound: List<StoredSession.Message>) {
         val open = ArrayList<StoredSession.Message>()
         for (message in inbound) {
             val delivery = m.delivery(message.packet)

@@ -18,6 +18,7 @@ import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.AfterViolation
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.DisconnectOp
+import com.ditchoom.mqtt.connection.Files
 import com.ditchoom.mqtt.connection.Forgetting
 import com.ditchoom.mqtt.connection.HeadedBody
 import com.ditchoom.mqtt.connection.InboundTopic
@@ -35,6 +36,7 @@ import com.ditchoom.mqtt.connection.SessionAtBroker
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
 import com.ditchoom.mqtt.connection.StoredOverLimit
+import com.ditchoom.mqtt.connection.StoredSubscription
 import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Turn
 import com.ditchoom.mqtt.connection.Wire
@@ -212,7 +214,7 @@ internal abstract class ClientCore<C, X>(
     internal val offlineNow: PublishAnswer.Over = PublishAnswer.NeverLeft(OfflineNow)
     internal val memory: BufferFactory get() = transport.memory
     private val deliveries = Pool { Delivery() }
-    private val book = FilterBook()
+    private val book = FilterBook().also { it.restore(machines.stored.subscriptions.map { s -> s.what }) }
 
     // UNSUBSCRIBEs for filters nobody reads, waiting for a caller's place to be free.
     private val owed = Owed<TakeBack>(places) { startTakeBack(it) }
@@ -1202,7 +1204,7 @@ internal abstract class ClientCore<C, X>(
                 asking.ask.complete(AskResult.Failed(end))
                 throw e
             }
-        val op = AwaitedSubscribe(this, body, route, held.key, asking)
+        val op = AwaitedSubscribe(this, body, route, held, asking)
         return await(op).fold({ codes ->
             val code = codes.firstOrNull() ?: 0
             if (code >= 0x80) CallResult.failed(SubscribeRefused(wire.reasons.subscribeRefusal(code))) else CallResult.ok(route)
@@ -1273,6 +1275,9 @@ internal abstract class ClientCore<C, X>(
     }
 
     internal fun releasePlace() = owed.release()
+
+    /** What the store keeps of [held]'s SUBSCRIBE: nothing for a filter whose messages end with this process. */
+    internal open fun filesOf(held: Held): Files = Files.Subscription(StoredSubscription(held.filter, held.qos, held.options, held.id))
 
     /** A reader is gone: nothing more is routed to [route], and what it holds is acknowledged. Any thread. */
     internal fun callerLeft(route: Route) {
@@ -1374,8 +1379,12 @@ internal abstract class ClientCore<C, X>(
     ): Standing =
         when (val withdrawal = book.withdrawAsk(key, asking, heard)) {
             Withdrawal.StillRead -> Standing.Wanted
-            Withdrawal.Gone -> Standing.Unwanted
+            Withdrawal.Gone -> {
+                machines.unsubscribed(key)
+                Standing.Unwanted
+            }
             is Withdrawal.Restored -> {
+                machines.notSubscribed(key)
                 takeBackIfOrphaned(key, Place.Wanted)
                 Standing.Unwanted
             }
@@ -1392,31 +1401,42 @@ internal abstract class ClientCore<C, X>(
         code: Int,
     ): Boolean {
         if (code >= 0x80) {
-            refuse(key, asking, End.PeerReset(wire.reasons.subscribeRefusal(code)))
+            refuseStored(key, asking, End.PeerReset(wire.reasons.subscribeRefusal(code)))
             asking.ask.complete(AskResult.Refused(code))
             return false
         }
         book.grant(key, asking, code)
+        machines.subscribed(key)
         asking.ask.complete(AskResult.Granted(code))
         return true
     }
 
     /**
      * The SUBSCRIBE of [asking] failed: its readers end with [end], and the filter is dropped, or, when the SUBSCRIBE only
-     * raised the QoS, is held at what it was before, for the readers that had it.
+     * raised the QoS, is held at what it was before, for the readers that had it. Answers what is still held.
      */
     private fun refuse(
         key: String,
         asking: Stage.Asking,
         end: End,
-    ) {
+    ): Held {
         val refusal = book.refuse(key, asking)
-        if (refusal !is Refusal.Dropped) return
+        if (refusal !is Refusal.Dropped) return Held.Absent
         for (r in refusal.ended) {
             r.end(end)
             r.release()
         }
         if (refusal.kept !== Held.Absent) takeBackIfOrphaned(key, Place.Wanted)
+        return refusal.kept
+    }
+
+    /** Lane: as [refuse], and the store forgets what was asked for: the filter is held as before, or not at all. */
+    private fun refuseStored(
+        key: String,
+        asking: Stage.Asking,
+        end: End,
+    ) {
+        if (refuse(key, asking, end) === Held.Absent) machines.unsubscribed(key) else machines.notSubscribed(key)
     }
 
     /** Lane: a fresh session holds no subscriptions: asks again for every granted filter, one SUBSCRIBE each (one identifier per SUBSCRIBE). */
@@ -1438,7 +1458,17 @@ internal abstract class ClientCore<C, X>(
         }
     }
 
-    /** [asking]'s SUBSCRIBE was never answered: its readers end with [end], and the filter is not held. */
+    /** Lane: [asking]'s SUBSCRIBE was not written, for [end]: as [askFailed], and the store does not keep it. */
+    internal fun notAsked(
+        key: String,
+        asking: Stage.Asking,
+        end: Failure,
+    ) {
+        refuseStored(key, asking, end.asEnd())
+        asking.ask.complete(AskResult.Failed(end))
+    }
+
+    /** The session ended before [asking]'s SUBSCRIBE was answered: its readers end with [end]. What the store has of the filter stays. */
     internal fun askFailed(
         key: String,
         asking: Stage.Asking,
@@ -1481,7 +1511,7 @@ internal abstract class ClientCore<C, X>(
             book
                 .snapshot()
                 .held
-                .filter { it.stage === Stage.Granted && it.routes.isNotEmpty() }
+                .filter { it.stage === Stage.Granted && it.isWanted }
                 .map { it.key }
                 .sortedBy { turnOf(it).ordinal },
         )
@@ -1817,14 +1847,6 @@ internal class ClientPublish(
         }
     }
 
-    private fun notStored(): Failure =
-        when (val r = recording) {
-            is Recording.Refused -> r.failure()
-            is Recording.Leaving, Recording.None, Recording.Pending, Recording.Stored -> throw IllegalStateException(
-                "nothing refused this message's record",
-            )
-        }
-
     override fun ended(end: Failure) {
         // Its caller is told once it is known whether the store let go of it ([left]).
         if (recording is Recording.Leaving) return
@@ -1879,6 +1901,15 @@ internal abstract class Awaited(
     /** The session ended before this was answered. */
     protected open fun failed(end: Failure) = Unit
 
+    /** Lane: it was not written, for [why], and the session goes on. */
+    protected fun notWritten(why: Failure) {
+        unasked(why)
+        answer(CallResult.failed(why), granted = false)
+    }
+
+    /** What [notWritten] undoes. */
+    protected open fun unasked(why: Failure) = failed(why)
+
     protected fun answer(
         result: CallResult<IntArray>,
         granted: Boolean,
@@ -1897,9 +1928,12 @@ internal class AwaitedSubscribe(
     private val core: ClientCore<*, *>,
     body: ListBody,
     private val route: Route,
-    private val key: String,
+    held: Held,
     private val asking: Stage.Asking,
 ) : Awaited(core, body) {
+    private val key: String = held.key
+    override val files: Files = core.filesOf(held)
+
     private enum class Caller { Waits, Left }
 
     private enum class Queue { NotYet, In }
@@ -1941,12 +1975,15 @@ internal class AwaitedSubscribe(
             return
         }
         val o = MqttOutcome.of(outcome)
-        if (o.refusedByLimits) return ended(core.listOverLimit(o, body))
+        if (o.refusedByLimits) return notWritten(core.listOverLimit(o, body))
+        if (o.kind == MqttOutcome.NOT_STORED) return notWritten(notStored())
         val granted = core.asked(key, asking, codes.firstOrNull() ?: 0)
         answer(CallResult.ok(codes), granted)
     }
 
     override fun failed(end: Failure) = core.askFailed(key, asking, end)
+
+    override fun unasked(why: Failure) = core.notAsked(key, asking, why)
 
     override fun dropped(granted: Boolean) = core.answerDropped(route, granted)
 }
@@ -1963,7 +2000,8 @@ internal class AwaitedUnsubscribe(
 
     override fun settled(outcome: OpResult) {
         val o = MqttOutcome.of(outcome)
-        if (o.refusedByLimits) return ended(core.listOverLimit(o, body))
+        if (o.refusedByLimits) return notWritten(core.listOverLimit(o, body))
+        core.machines.unsubscribed(key)
         core.leftBroker(key, leaving)
         answer(CallResult.ok(codes), granted = false)
     }
@@ -1983,7 +2021,10 @@ internal class TakeBack(
     // The lane has the UNSUBSCRIBE in hand: no snapshot of the lane's holds the leavers' filter bytes any more.
     override fun ran() = core.sweep()
 
-    override fun settled(outcome: OpResult) = over()
+    override fun settled(outcome: OpResult) {
+        if (!MqttOutcome.of(outcome).refusedByLimits) core.machines.unsubscribed(key)
+        over()
+    }
 
     override fun ended(end: Failure) = over()
 
@@ -2014,7 +2055,7 @@ internal class Resubscribing(
             return
         }
         if (o.refusedByLimits) {
-            core.askFailed(key, asking, core.listOverLimit(o, body))
+            core.notAsked(key, asking, core.listOverLimit(o, body))
         } else {
             core.asked(key, asking, codes.firstOrNull() ?: 0)
             core.takeBackIfOrphaned(key, Place.Wanted)

@@ -189,6 +189,8 @@ internal class MqttMachines<C>(
         accepted = Accepted.Once
         atBroker = if (wire.outlivesLink(connectStart)) AtBroker.MayHold else AtBroker.Nothing
         connectStart = wire.laterStart
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.begin()
     }
 
     /** A CONNACK said Session Present for a session we do not hold: the next CONNECT starts clean ([MQTT-3.2.2-4]). */
@@ -485,11 +487,12 @@ internal class MqttMachines<C>(
         val keeping = keeping
         if (keeping !is Keeping.InStore) return
         keeping.ledger.attach(session)
-        if (stored.isEmpty) return
-        // The session of the earlier process is this client's own: it is asked for, and the server may say it is present.
+        if (!stored.exists) return
+        // The session of the earlier process is this client's own: it is asked for as on any later link, and the server may say it is present.
         accepted = Accepted.Once
-        connectStart = SessionStart.Resume
-        keeping.ledger.restore(stored.inbound)
+        atBroker = AtBroker.MayHold
+        connectStart = wire.laterStart
+        keeping.ledger.restore(stored)
         restore(session, stored.outbound, keeping.ledger)
     }
 
@@ -652,6 +655,7 @@ internal class MqttMachines<C>(
             return false
         }
         if (op is PublishOp && !isKept(op)) return false
+        if (op is ListOp && !isKept(op)) return false
         if (op is PublishOp) lookAgainAt(expiryOf(op))
         when (op.turn) {
             Turn.InOrder -> queue[(queueHead + queued) % queue.size] = op
@@ -666,22 +670,53 @@ internal class MqttMachines<C>(
 
     /** The store answered for [op]'s record, in the lane's next pass: now it may be written, or it never is. Lane only. */
     internal fun recorded(
-        op: PublishOp,
+        op: MqttOp,
         how: Settlement,
     ) {
         val keeping = keeping
         if (op.recording !== Recording.Pending || keeping !is Keeping.InStore) return
         if (how == Settlement.Done) {
-            op.packetClosed()
+            if (op is PublishOp) op.packetClosed()
             op.recording = Recording.Stored
             return
         }
         op.recording = Recording.Refused(keeping.ledger.whyStopped())
         // The store stopped after it took the record: the message is not sent now, and may be found again.
         op.entry = Records.In.NO_ENTRY
-        val _ = op.claimForWrite()
+        if (op is PublishOp) {
+            val _ = op.claimForWrite()
+        }
         keepQueued { it !== op }
-        finish(op, Ledger.STILL_STORED)
+        finish(op, if (op is PublishOp) Ledger.STILL_STORED else NOT_STORED)
+    }
+
+    /** As the other: a SUBSCRIBE whose subscription the store did not take is finished. Lane only. */
+    private fun isKept(op: ListOp): Boolean {
+        val keeping = keeping
+        val files = op.files
+        if (keeping !is Keeping.InStore || files !is Files.Subscription) return true
+        keeping.ledger.subscribing(op, files)
+        if (op.recording !is Recording.Refused) return true
+        finish(op, NOT_STORED)
+        return false
+    }
+
+    /** The server granted the filter [key]. Lane only. */
+    internal fun subscribed(key: String) {
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.subscribed(key)
+    }
+
+    /** The filter [key] is held as it was before the last SUBSCRIBE for it, or not at all. Lane only. */
+    internal fun notSubscribed(key: String) {
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.notSubscribed(key)
+    }
+
+    /** The server holds nothing of the filter [key] any more. Lane only. */
+    internal fun unsubscribed(key: String) {
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.unsubscribed(key)
     }
 
     /** Whether [op] goes on: it has its record in the store, or needs none. One the store did not take is finished. Lane only. */
@@ -934,6 +969,7 @@ internal class MqttMachines<C>(
     companion object {
         private val NO_ORPHANS = arrayOf<Orphan>()
         private const val NANOS_PER_SECOND = 1_000_000_000L
+        private val NOT_STORED = MqttOutcome.of(MqttOutcome.NOT_STORED, 0)
 
         /** Packet identifiers are 1 to 65535; the table's size is a power of two at least the bound. */
         const val MAX_IN_FLIGHT: Int = 1 shl 15

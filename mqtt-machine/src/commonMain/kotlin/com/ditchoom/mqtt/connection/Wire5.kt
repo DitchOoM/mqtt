@@ -81,6 +81,7 @@ import com.ditchoom.mqtt.wire.WillProperties as WireWillProperties
 /** MQTT 5.0 over the generated codecs. Its end code is the DISCONNECT reason; our window is the Receive Maximum. */
 internal class Wire5(
     connect: Connect5,
+    lives: StateLives = StateLives.WithClient,
 ) : GeneratedWire<DisconnectReason>(ProtocolVersion.V5) {
     override val reasons: Reasons = Reasons5
 
@@ -178,7 +179,14 @@ internal class Wire5(
             SessionPolicy.AlwaysClean -> SessionStart.Clean
         }
 
-    override val forgetting: Forgetting = if (leavesSessionOpen) Forgetting.InDisconnect else Forgetting.Never
+    override val forgetting: Forgetting =
+        if (leavesSessionOpen &&
+            lives == StateLives.WithClient
+        ) {
+            Forgetting.InDisconnect
+        } else {
+            Forgetting.Never
+        }
 
     override val afterViolation: AfterViolation get() = AfterViolation.SayWhy
 
@@ -493,7 +501,7 @@ internal class Wire5(
     private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
         when {
             // §3.14.2.2.2: lowering the expiry to 0 is allowed at DISCONNECT, and makes the server forget the session now.
-            reason == ReasonCode.NormalDisconnection && leavesSessionOpen ->
+            reason == ReasonCode.NormalDisconnection && forgetting == Forgetting.InDisconnect ->
                 Mqtt5Disconnect(reason, DisconnectProperties.None.withSessionExpiry(Interval.seconds(0)))
             reason == ReasonCode.NormalDisconnection -> Mqtt5Disconnect.Normal
             else -> Mqtt5Disconnect(reason, DisconnectProperties.None)

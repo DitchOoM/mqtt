@@ -139,8 +139,11 @@ sealed interface EntryKind {
     /** A QoS 1/2 PUBLISH of the peer. It is stored before it is acknowledged. */
     data object InboundPublish : EntryKind
 
-    /** A subscription the session holds. */
+    /** A subscription the session holds. It is stored before it is asked for. */
     data object Subscription : EntryKind
+
+    /** The session itself, once a server accepted it: it exists, also when it owes nothing and holds nothing else. */
+    data object Session : EntryKind
 }
 
 /** What happened to an entry since it was stored. Holds no bytes. */

@@ -1,0 +1,273 @@
+@file:OptIn(MqttEngineApi::class, ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.connection.MqttEngineApi
+import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.connection.hex
+import com.ditchoom.mqtt.connection.notes
+import com.ditchoom.mqtt.connection.packets
+import com.ditchoom.mqtt.store.Append
+import com.ditchoom.mqtt.store.EntryKind
+import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.EntryNumber
+import com.ditchoom.mqtt.store.InMemoryRecords
+import com.ditchoom.mqtt.store.MqttStoreEngine
+import com.ditchoom.mqtt.store.Noted
+import com.ditchoom.mqtt.store.Place
+import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.mqtt.v5.DisconnectReason
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.fail
+
+/** One process: from moment [endsAt] on nothing it does reaches the disk, the broker or the application's memory. */
+private class Lifetime(
+    private val endsAt: Int,
+) {
+    private enum class Being { Alive, Dead }
+
+    private var being = Being.Alive
+    var moments = 0
+        private set
+    val isOver: Boolean get() = being == Being.Dead
+
+    /** The next moment; false when the process did not live to see it. */
+    fun moment(): Boolean {
+        if (being == Being.Alive && ++moments >= endsAt) being = Being.Dead
+        return being == Being.Alive
+    }
+}
+
+/** What a dead process still asks for is taken and goes nowhere. */
+private class DiskOf(
+    private val life: Lifetime,
+    private val engine: MqttStoreEngine,
+) : MqttStoreEngine by engine {
+    override fun append(
+        session: SessionKey,
+        entry: EntryNumber,
+        kind: EntryKind,
+        bytes: ByteSegments,
+        at: StoredAt,
+        done: Place,
+    ): Append = if (life.moment()) engine.append(session, entry, kind, bytes, at, done) else Append.Taken
+
+    override fun note(
+        session: SessionKey,
+        entry: EntryNumber,
+        note: EntryNote,
+        done: Place,
+    ): Noted = if (life.moment()) engine.note(session, entry, note, done) else Noted.Taken
+
+    override fun endOfPass() {
+        if (life.moment()) engine.endOfPass()
+    }
+}
+
+/**
+ * A broker by the book: a session and its subscriptions live until a clean CONNECT, which throws away what was queued. It answers at
+ * once and uses packet identifiers again as soon as it may.
+ */
+private class BookBroker<C : Any>(
+    private val proto: Proto<C>,
+    private val qos: QoS,
+) {
+    private class Flight(
+        val text: String,
+        val id: Int,
+    ) {
+        var isReleased = false
+    }
+
+    private var session = SessionPresent.Absent
+    private var subscribed = false
+    private val flights = ArrayList<Flight>()
+    private val queue = ArrayDeque<String>()
+
+    /** What was published while the broker held the subscription: the client must get all of it. */
+    val owed = ArrayList<String>()
+    val owesNothing get() = flights.isEmpty() && queue.isEmpty()
+
+    fun publish(text: String) {
+        if (!subscribed) return
+        owed += text
+        queue += text
+    }
+
+    fun connected(connect: String): Pair<SessionPresent, List<ReadBuffer>> {
+        if (connect.substring(18, 20).toInt(16) and 0b10 != 0) {
+            session = SessionPresent.Absent
+            subscribed = false
+            flights.clear()
+            queue.clear()
+        }
+        val present = session
+        session = SessionPresent.Present
+        val again = flights.map { if (it.isReleased) proto.ack(PacketType.PubRel, it.id, 0) else again(it) }
+        return present to again + more()
+    }
+
+    private fun delivery(id: Int) =
+        if (qos ==
+            QoS.ExactlyOnce
+        ) {
+            Delivery.exactlyOnce(PacketId.of(id))
+        } else {
+            Delivery.atLeastOnce(PacketId.of(id))
+        }
+
+    private fun packet(f: Flight) = proto.publish(delivery(f.id), "t", f.text)
+
+    private fun again(f: Flight) = proto.publish(delivery(f.id).redelivered(), "t", f.text)
+
+    fun more(): List<ReadBuffer> =
+        buildList {
+            while (flights.size < 2 && queue.isNotEmpty()) {
+                val f = Flight(queue.removeFirst(), (1..2).first { id -> flights.none { it.id == id } })
+                flights += f
+                add(packet(f))
+            }
+        }
+
+    fun take(hex: String): List<ReadBuffer> {
+        val id = hex.drop(4).take(4).toInt(16)
+        return when (hex[0]) {
+            '4', '7' -> {
+                flights.removeAll { it.id == id }
+                more()
+            }
+            '5' -> {
+                flights.firstOrNull { it.id == id }?.isReleased = true
+                listOf(proto.ack(PacketType.PubRel, id, 0))
+            }
+            '8' -> {
+                subscribed = true
+                listOf(proto.subAck(id, qos))
+            }
+            else -> fail("the client wrote $hex")
+        }
+    }
+}
+
+/**
+ * A client with a store against a broker by the book, its process ended at every moment (before each call of the store, each answer of
+ * it, each packet the broker gets, each message the application handles), then started once more. Nothing that was published while the
+ * broker held the subscription is lost.
+ */
+abstract class SessionCrashTests<C : Any> internal constructor(
+    private val proto: Proto<C>,
+) {
+    private class App {
+        val handled = ArrayList<String>()
+    }
+
+    private suspend fun TestScope.process(
+        disk: InMemoryRecords,
+        life: Lifetime,
+        broker: BookBroker<C>,
+        app: App,
+        qos: QoS,
+        subscribesAt: Int,
+        publishes: Map<Int, String>,
+    ) {
+        val s = StoredClient.open(proto, this, disk, around = { DiskOf(life, it) })
+        s.rig.start()
+        val inbox = ArrayDeque<ReadBuffer>()
+
+        fun subscribe() {
+            backgroundScope.launch {
+                s.rig.mqtt.subscribe(TopicFilter.of("t"), qos) {
+                    readEach {
+                        if (life.moment()) {
+                            app.handled +=
+                                it.payload
+                                    .hex()
+                                    .chunked(2)
+                                    .joinToString("") { b -> b.toInt(16).toChar().toString() }
+                        }
+                    }
+                }
+            }
+        }
+        repeat(60) { pass ->
+            if (pass == subscribesAt) subscribe()
+            if (pass == CONNECTS_AT) {
+                s.rig.step()
+                s.rig.link = s.rig.transport.open()
+                val connect = s.rig.link.writtenHex()
+                if (!life.moment()) return
+                val (present, packets) = broker.connected(connect)
+                s.rig.feed(proto.connAck(present, 0xFFFF))
+                inbox += packets
+            }
+            publishes[pass]?.let {
+                broker.publish(it)
+                inbox += broker.more()
+            }
+            while (inbox.isNotEmpty()) s.rig.feed(inbox.removeFirst())
+            s.rig.step()
+            s.settle { life.moment() }
+            if (pass >= CONNECTS_AT) {
+                for (packet in s.rig.packets()) {
+                    if (!life.moment()) return
+                    inbox += broker.take(packet)
+                }
+            }
+            if (life.isOver) return
+            if (pass > 20 && inbox.isEmpty() && broker.owesNothing && s.engine.packets().isEmpty()) return
+        }
+        fail("did not end: stored ${s.engine.packets()}, notes ${s.engine.notes()}, handled ${app.handled}, owed ${broker.owed}")
+    }
+
+    private fun runs(
+        qos: QoS,
+        secondSubscribesAt: Int,
+    ) = runTest {
+        var at = Int.MAX_VALUE
+        var moments = 0
+        var endsAt = 0
+        while (endsAt <= moments) {
+            val disk = InMemoryRecords()
+            val broker = BookBroker(proto, qos)
+            val app = App()
+            val life = Lifetime(at)
+            process(disk, life, broker, app, qos, 0, mapOf(8 to "a", 9 to "b", 12 to "c"))
+            if (at == Int.MAX_VALUE) {
+                moments = life.moments
+            } else {
+                broker.publish("d")
+                process(disk, Lifetime(Int.MAX_VALUE), broker, app, qos, secondSubscribesAt, mapOf(9 to "e"))
+            }
+            val lost = broker.owed - app.handled.toSet()
+            assertEquals(emptyList(), lost, "ended at moment $at of $moments: owed ${broker.owed}, handled ${app.handled}")
+            at = ++endsAt
+        }
+    }
+
+    @Test
+    fun nothingIsLostAtQos1() = runs(QoS.AtLeastOnce, secondSubscribesAt = 0)
+
+    private companion object {
+        const val CONNECTS_AT = 2
+    }
+}
+
+class SessionCrash311Test : SessionCrashTests<Unit>(V311)
+
+class SessionCrash5Test : SessionCrashTests<DisconnectReason>(V5)

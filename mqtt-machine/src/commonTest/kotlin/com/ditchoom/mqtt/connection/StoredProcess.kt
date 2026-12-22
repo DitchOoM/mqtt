@@ -12,6 +12,7 @@ import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.client.MqttStoreStopped
+import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.InMemoryRecords
 import com.ditchoom.mqtt.store.InMemoryStore
@@ -146,14 +147,17 @@ internal class Process<C : Any> private constructor(
 internal suspend fun MqttStoreEngine.session(): StoredSession =
     assertIs<StoredSession.Reading.Read>(StoredSession.read(this, STORE_KEY, BufferFactory.managed())).session
 
-/** The packets stored, in order. */
-internal suspend fun MqttStoreEngine.packets(): List<String> {
+/** The messages stored, in order. */
+internal suspend fun MqttStoreEngine.packets(): List<String> = stored { it == EntryKind.OutboundPublish || it == EntryKind.InboundPublish }
+
+/** Everything stored, in order. */
+internal suspend fun MqttStoreEngine.stored(which: (EntryKind) -> Boolean = { true }): List<String> {
     val entries = ArrayList<EntryNumber>()
-    val _ = recover(STORE_KEY) { if (it is StoredRecord.Opened) entries += it.entry }
+    val _ = recover(STORE_KEY) { if (it is StoredRecord.Opened && which(it.kind)) entries += it.entry }
     return entries.map { assertIs<StoreRead.Read<String>>(read(STORE_KEY, it) { bytes -> bytes.hex() }).value }
 }
 
-/** Every note stored, with the packet it belongs to. */
+/** Every note stored, with the number of the entry it belongs to. */
 internal suspend fun MqttStoreEngine.notes(): List<String> {
     val notes = ArrayList<String>()
     val _ = recover(STORE_KEY) { if (it is StoredRecord.Noted) notes += "${it.entry.raw} ${it.note}" }

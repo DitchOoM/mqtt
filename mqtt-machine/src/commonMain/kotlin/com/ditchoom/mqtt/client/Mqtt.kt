@@ -443,7 +443,7 @@ internal class Core311(
     records: Records = Records.None,
 ) : ClientCore<Unit, Unit>(
         transport,
-        Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)),
+        Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW), records.lives),
         settings,
         drains,
         records,
@@ -522,7 +522,13 @@ internal class Core5(
     /** The first half of its requests' Correlation Data: [correlationPrefix], or a number a test knows. */
     correlation: Long,
     records: Records,
-) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings, drains, records) {
+) : ClientCore<DisconnectReason, PublishProperties>(
+        transport,
+        Wire5(announced(connect, settings), records.lives),
+        settings,
+        drains,
+        records,
+    ) {
     internal val requests = RequestDesk(this, connect, correlation)
 
     override fun beside(scope: CoroutineScope): Job = requests.start(scope)

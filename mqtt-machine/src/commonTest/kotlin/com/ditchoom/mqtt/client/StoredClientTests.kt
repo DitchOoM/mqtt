@@ -68,61 +68,19 @@ abstract class StoredClientTests<C : Any> internal constructor(
 ) {
     private val topic = TopicName.of("t")
 
-    /** A client over a store, and when its storage answers. */
-    private inner class Stored(
-        val rig: ClientRig<C>,
-        private val records: Records.In,
-        val engine: MqttStoreEngine,
-        private val waiting: ArrayDeque<Pair<Place, Settlement>>,
-        val told: List<MqttStoreStopped>,
-    ) {
-        /** The storage answers everything until there is nothing more to say. */
-        fun answers() {
-            rig.step()
-            while (waiting.isNotEmpty()) {
-                while (waiting.isNotEmpty()) {
-                    val (place, how) = waiting.removeFirst()
-                    val _ = records.settle(place, how)
-                }
-                rig.step()
-            }
-        }
-
-        suspend fun publish(
-            text: String,
-            qos: Confirmed = Confirmed.ExactlyOnce,
-        ) = rig.mqtt.publishTracked(topic, payload(text), qos).also { rig.step() }
-
-        val texts: suspend () -> List<String> = {
-            engine.packets().map { hex -> hex.takeLast(2).chunked(2).joinToString("") { it.toInt(16).toChar().toString() } }
-        }
-    }
-
     private suspend fun stored(
         scope: TestScope,
         disk: InMemoryRecords = InMemoryRecords(),
         memory: BufferFactory = BufferFactory.managed(),
         bounds: StoreBounds = StoreBounds.Unbounded,
         settings: MqttSettings = MqttSettings.Default,
-    ): Stored {
-        val waiting = ArrayDeque<Pair<Place, Settlement>>()
-        val settler =
-            PlaceSettler { place, how ->
-                waiting.addLast(place to how)
-                Settle.Settled
-            }
-        val engine = assertIs<StoreOpening.Opened>(InMemoryStore(memory, bounds, Int.MAX_VALUE, disk).open(settler)).engine
-        val told = ArrayList<MqttStoreStopped>()
-        val watch = Watch.of(Observer { if (it is MqttStoreStopped) told += it }, InlineDrains)
-        val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, watch, Where.Session("client"), engine.session())
-        return Stored(ClientRig(proto, scope, settings, records = records), records, engine, waiting, told)
-    }
+    ): StoredClient<C> = StoredClient.open(proto, scope, disk, memory, bounds, settings)
 
     private fun PublishHandle.result(): PublishResult.Unacked = assertIs<PublishState.Ended.Failed>(state.value).result
 
     private fun PublishHandle.isOpen() = state.value is PublishState.Open
 
-    private fun endSession(s: Stored) {
+    private fun endSession(s: StoredClient<C>) {
         s.rig.mqtt.close()
         s.rig.step()
     }
@@ -230,7 +188,8 @@ abstract class StoredClientTests<C : Any> internal constructor(
     fun aMessageTakenBackWhoseStoreStopsBeforeItLetGoIsStillStored() =
         runTest {
             for (link in listOf(false, true)) {
-                val s = stored(this, memory = FailingMemory(left = 1))
+                // On a link the session's own record comes first.
+                val s = stored(this, memory = FailingMemory(left = if (link) 2 else 1))
                 if (link) s.rig.live() else s.rig.start()
                 val handle = s.publish("a")
                 s.answers()
@@ -333,7 +292,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             }
             assertEquals(sizes.size, memory.allocations - before, "one buffer for each message, and none for its record")
             slow.write()
-            for ((size, hex) in sizes.zip(slow.written)) {
+            for ((size, hex) in sizes.zip(slow.written.drop(1))) {
                 assertEquals("78".repeat(size), hex.takeLast(2 * size))
                 assertEquals(rig.proto.publish(ClientRig.q1(sizes.indexOf(size) + 1), "t", "x".repeat(size)).hex(), hex, "$size bytes")
             }

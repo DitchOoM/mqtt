@@ -242,7 +242,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     @Test
     fun aStoreThatStopsRefusesWhatItCannotKeepAndTheSessionGoesOn() =
         runTest {
-            val p = process(memory = FailingMemory(left = 1))
+            val p = process(memory = FailingMemory(left = 2))
             p.rig.live()
             val kept = p.publish(QoS.AtLeastOnce, payload = "kept")
             val refused = listOf(p.publish(QoS.ExactlyOnce), p.publish(QoS.AtLeastOnce))
@@ -264,7 +264,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     @Test
     fun aRecordTheStoreAbandonsAfterItTookItIsNeverSent() =
         runTest {
-            val p = process(memory = FailingMemory(left = 1))
+            val p = process(memory = FailingMemory(left = 2))
             p.rig.live()
             // One pass: the first record is taken, the second one stops the store before the commit.
             val taken = p.place(QoS.ExactlyOnce, "taken")
@@ -280,15 +280,15 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     @Test
     fun aFullStoreRefusesWithItsNumbersAndTakesAgainOnceThereIsRoom() =
         runTest {
-            val p = process(bounds = StoreBounds(entries = 1, bytes = Long.MAX_VALUE))
+            val p = process(bounds = StoreBounds(entries = 2, bytes = Long.MAX_VALUE))
             p.rig.live()
             p.publish(QoS.AtLeastOnce)
             val refused = p.publish(QoS.AtLeastOnce)
             assertEquals(MqttOutcome.NOT_STORED, refused.rec.settled?.kind)
             val limit = assertIs<Append.StoreFull>(assertIs<Recording.Refused>(refused.recording).failure().why).limit
-            assertEquals(1L to 1L, assertIs<StoreLimit.Entries>(limit).let { it.allowed to it.held })
+            assertEquals(2L to 2L, assertIs<StoreLimit.Entries>(limit).let { it.allowed to it.held })
             assertEquals(emptyList(), p.told, "a full store works on")
-            p.engine.note(STORE_KEY, EntryNumber(1), EntryNote.Over, Place(Long.MAX_VALUE))
+            p.engine.note(STORE_KEY, EntryNumber(2), EntryNote.Over, Place(Long.MAX_VALUE))
             p.engine.endOfPass()
             val taken = p.publish(QoS.AtLeastOnce)
             assertEquals(Recording.Pending, taken.recording)

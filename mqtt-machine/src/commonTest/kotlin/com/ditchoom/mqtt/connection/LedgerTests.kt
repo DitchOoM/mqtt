@@ -56,7 +56,7 @@ abstract class LedgerTests<C : Any> internal constructor(
             p.feed(ack(PacketType.PubRec, op.packetId))
             repeat(3) { p.pass() }
             assertEquals("", p.rig.written(), "PUBREL, and a restarted session would send the PUBLISH again")
-            assertEquals(listOf("1 PeerHasIt"), p.engine.notes())
+            assertEquals(listOf("2 PeerHasIt"), p.engine.notes())
             p.settle()
             assertEquals(ack(PacketType.PubRel, op.packetId).hex(), p.rig.written())
         }
@@ -260,7 +260,7 @@ abstract class LedgerTests<C : Any> internal constructor(
     @Test
     fun aStoppedStoreAcknowledgesNothingAndHandsNothingOver() =
         runTest {
-            val p = process(memory = FailingMemory(left = 1))
+            val p = process(memory = FailingMemory(left = 2))
             p.rig.live()
             p.feed(pub(q1(1), "stored"))
             p.settle()
@@ -291,7 +291,7 @@ abstract class LedgerTests<C : Any> internal constructor(
     fun aStoppedStoreDoesNotEndTheLinkHoweverMuchComes() =
         runTest {
             val p =
-                Process.open(proto, memory = FailingMemory(left = 1), window = 1, limits = Limits.Default.withMaxHeldMessages(2))
+                Process.open(proto, memory = FailingMemory(left = 2), window = 1, limits = Limits.Default.withMaxHeldMessages(2))
             p.rig.live()
             p.feed(pub(q1(1), "stored"))
             p.settle()
@@ -311,7 +311,7 @@ abstract class LedgerTests<C : Any> internal constructor(
     @Test
     fun aFullStoreHoldsReceivedMessagesInOrderUntilThereIsRoom() =
         runTest {
-            val p = process(bounds = StoreBounds(entries = 1, bytes = Long.MAX_VALUE))
+            val p = process(bounds = StoreBounds(entries = 2, bytes = Long.MAX_VALUE))
             p.rig.live()
             for (i in 1..3) p.feed(pub(q1(i), "m$i"))
             for (i in 1..3) {

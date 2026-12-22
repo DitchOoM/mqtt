@@ -4,10 +4,13 @@ package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.Recovered
 import com.ditchoom.mqtt.store.StoreFailure
@@ -15,12 +18,29 @@ import com.ditchoom.mqtt.store.StoreRead
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.mqtt.store.StoredRecord
 
-/** What a session owed when its process ended, read back from its store: the messages of both directions, oldest first. */
+/** What a session was when its process ended, read back from its store: the messages of both directions, oldest first, and its subscriptions. */
 internal class StoredSession private constructor(
     val lastEntry: Long,
+    val beginning: Beginning,
     val outbound: List<Message>,
     val inbound: List<Message>,
+    val subscriptions: List<Subscribed>,
 ) {
+    /** Whether a server ever accepted the session. */
+    sealed interface Beginning {
+        object NotYet : Beginning
+
+        class Accepted(
+            val version: ProtocolVersion,
+        ) : Beginning
+    }
+
+    /** One subscription and the number of its entry. */
+    class Subscribed(
+        val entry: Long,
+        val what: StoredSubscription,
+    )
+
     /** One stored PUBLISH, whole, and how far its exchange was. */
     class Message(
         val entry: Long,
@@ -38,15 +58,17 @@ internal class StoredSession private constructor(
         ) : Reading
 
         class Failed(
-            val why: StoreFailure.AtWork,
+            val why: StoreFailure,
         ) : Reading
     }
 
-    val isEmpty: Boolean get() = outbound.isEmpty() && inbound.isEmpty()
+    /** Whether a server may hold this session: only then the client may ask to resume it. */
+    val exists: Boolean
+        get() = beginning is Beginning.Accepted || outbound.isNotEmpty() || inbound.isNotEmpty() || subscriptions.isNotEmpty()
 
     companion object {
         /** A session nothing is stored for. */
-        val Empty = StoredSession(0, emptyList(), emptyList())
+        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList())
 
         /** Reads what [engine] holds for [key]; the packets are copied into [memory]. */
         suspend fun read(
@@ -67,30 +89,63 @@ internal class StoredSession private constructor(
             if (end is Recovered.Failed) return Reading.Failed(end.why)
             val outbound = ArrayList<Message>()
             val inbound = ArrayList<Message>()
+            val subscriptions = LinkedHashMap<String, Subscribed>()
+            var beginning: Beginning = Beginning.NotYet
             for (record in opened) {
                 val into =
                     when (record.kind) {
                         EntryKind.OutboundPublish -> outbound
                         EntryKind.InboundPublish -> inbound
-                        EntryKind.Subscription -> continue
+                        EntryKind.Subscription -> {
+                            engine.reading(key, record.entry, { return Reading.Failed(it) }, { StoredSubscription.decode(it) }) { read ->
+                                when (read) {
+                                    is StoredSubscription.Decoded.Unreadable -> return Reading.Failed(read.why)
+                                    // The last one of a filter is what the server was asked for last.
+                                    is StoredSubscription.Decoded.Of ->
+                                        subscriptions[read.subscription.filter.toString()] = Subscribed(record.entry.raw, read.subscription)
+                                }
+                            }
+                            continue
+                        }
+                        EntryKind.Session -> {
+                            engine.reading(key, record.entry, { return Reading.Failed(it) }, { SessionRecord.decode(it) }) { read ->
+                                when (read) {
+                                    is SessionRecord.Decoded.Unreadable -> return Reading.Failed(read.why)
+                                    is SessionRecord.Decoded.Of -> beginning = Beginning.Accepted(read.version)
+                                }
+                            }
+                            continue
+                        }
                     }
-                val read =
-                    engine.read(key, record.entry) { bytes ->
-                        val copy = memory.allocate(bytes.remaining().bytes)
-                        copy.write(bytes)
-                        copy.resetForRead()
-                        copy
-                    }
-                when (read) {
-                    is StoreRead.Failed -> return Reading.Failed(read.why)
-                    StoreRead.Gone -> Unit
-                    is StoreRead.Read -> {
-                        val progress = if (record.entry.raw in noted) Progress.Noted else Progress.Stored
-                        into += Message(record.entry.raw, record.at, read.value, progress)
-                    }
+                engine.reading(key, record.entry, { return Reading.Failed(it) }, { copyOf(it, memory) }) { packet ->
+                    val progress = if (record.entry.raw in noted) Progress.Noted else Progress.Stored
+                    into += Message(record.entry.raw, record.at, packet, progress)
                 }
             }
-            return Reading.Read(StoredSession(opened.maxOfOrNull { it.entry.raw } ?: 0, outbound, inbound))
+            val last = opened.maxOfOrNull { it.entry.raw } ?: 0
+            return Reading.Read(StoredSession(last, beginning, outbound, inbound, subscriptions.values.toList()))
+        }
+
+        private fun copyOf(
+            bytes: ReadBuffer,
+            memory: BufferFactory,
+        ): PlatformBuffer {
+            val copy = memory.allocate(bytes.remaining().bytes)
+            copy.write(bytes)
+            copy.resetForRead()
+            return copy
+        }
+
+        private suspend inline fun <R> MqttStoreEngine.reading(
+            key: SessionKey,
+            entry: EntryNumber,
+            failed: (StoreFailure) -> Unit,
+            noinline block: (ReadBuffer) -> R,
+            then: (R) -> Unit,
+        ) = when (val read = read(key, entry, block)) {
+            is StoreRead.Failed -> failed(read.why)
+            StoreRead.Gone -> Unit
+            is StoreRead.Read -> then(read.value)
         }
     }
 }

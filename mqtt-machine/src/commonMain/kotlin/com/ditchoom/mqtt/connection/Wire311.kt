@@ -56,6 +56,7 @@ import com.ditchoom.mqtt.wire.Mqtt311Subscription as WireSubscription311
 internal class Wire311(
     connect: Connect311,
     override val inboundWindow: Int,
+    lives: StateLives = StateLives.WithClient,
 ) : GeneratedWire<Unit>(ProtocolVersion.V311) {
     override val reasons: Reasons = Reasons311
 
@@ -136,7 +137,7 @@ internal class Wire311(
 
     override val laterStart: SessionStart get() = firstStart
 
-    override val forgetting: Forgetting = if (automatic) Forgetting.ByCleanConnect else Forgetting.Never
+    override val forgetting: Forgetting = if (automatic && lives == StateLives.WithClient) Forgetting.ByCleanConnect else Forgetting.Never
 
     override val afterViolation: AfterViolation get() = AfterViolation.JustClose
 

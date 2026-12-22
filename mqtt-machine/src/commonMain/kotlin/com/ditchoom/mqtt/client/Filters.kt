@@ -1,7 +1,11 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.mqtt.EncodedTopic
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.connection.StoredSubscription
 import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -56,6 +60,17 @@ internal sealed interface Stage {
     ) : Stage
 }
 
+/** Whether a filter an earlier process subscribed has found its reader in this one. */
+internal sealed interface Reader {
+    /** It has, or the filter is this process's own. */
+    object Came : Reader
+
+    /** Not yet. The server holds the filter, or is asked for it again: messages for it are expected, and [matcher] finds them. */
+    class Expected(
+        val matcher: EncodedTopic,
+    ) : Reader
+}
+
 /** What a [Held] was before the SUBSCRIBE that raised its QoS, so a refusal can put it back. */
 internal sealed interface Prior {
     object None : Prior
@@ -79,8 +94,26 @@ internal class Held(
     val prior: Prior,
     /** The QoS the server granted (its SUBACK); [qos], the one asked for, until the SUBACK is read. Every reader of the filter sees this one. */
     val granted: QoS = qos,
+    val reader: Reader = Reader.Came,
 ) {
     val key: String = filter.toString()
+
+    /** Whether somebody reads it, or it is held for a reader who has not come yet. */
+    val isWanted: Boolean get() = routes.isNotEmpty() || reader is Reader.Expected
+
+    /** Whether the SUBSCRIBE that is out was asked for by readers of this process, who come to an expected filter. */
+    private val isAskedByReaders: Boolean get() = prior is Prior.Was && prior.held.reader is Reader.Expected
+
+    /** Granted: whoever asked for an expected filter has come. */
+    fun granted(granted: QoS): Held =
+        Held(filter, options, id, qos, Stage.Granted, routes, Prior.None, granted, if (isAskedByReaders) Reader.Came else reader)
+
+    /** An expected filter, asked for as [route] wants it. The identifier stays: messages the server queued name it. */
+    fun asked(
+        route: Route,
+        options: Int,
+        asking: Stage.Asking,
+    ): Held = Held(filter, options, id, route.request.qos, asking, arrayOf(route), Prior.Was(this), route.request.qos, reader)
 
     fun with(
         stage: Stage = this.stage,
@@ -88,7 +121,7 @@ internal class Held(
         qos: QoS = this.qos,
         prior: Prior = this.prior,
         granted: QoS = this.granted,
-    ): Held = Held(filter, options, id, qos, stage, routes, prior, granted)
+    ): Held = Held(filter, options, id, qos, stage, routes, prior, granted, reader)
 
     fun plus(route: Route): Held = with(routes = routes + route)
 
@@ -119,6 +152,8 @@ internal class FilterTable private constructor(
     val held: Array<Held>,
     /** Every reader of every filter, for matching a PUBLISH that names no identifier. */
     val routes: Array<Route>,
+    /** The filters whose reader is [Reader.Expected]. */
+    val expected: Array<Held>,
     private val slots: Array<Held>,
 ) {
     private val mask = slots.size - 1
@@ -164,7 +199,8 @@ internal class FilterTable private constructor(
                 while (slots[i] !== Held.Absent) i = (i + 1) and mask
                 slots[i] = h
             }
-            return FilterTable(held.toTypedArray(), held.flatMap { it.routes.asList() }.toTypedArray(), slots)
+            val expected = held.filter { it.reader is Reader.Expected }.toTypedArray()
+            return FilterTable(held.toTypedArray(), held.flatMap { it.routes.asList() }.toTypedArray(), expected, slots)
         }
     }
 }
@@ -270,6 +306,17 @@ internal class FilterBook {
 
     fun snapshot(): FilterTable = table.load()
 
+    /** Before the first reader: what an earlier process left subscribed, each filter granted and its reader expected. */
+    fun restore(subscriptions: List<StoredSubscription>) {
+        for (s in subscriptions) {
+            val matcher = context(BufferFactory.managed()) { EncodedTopic.encode(s.filter.withoutShare()) }
+            val held =
+                Held(s.filter, s.options, s.id, s.qos, Stage.Granted, emptyArray(), Prior.None, s.qos, Reader.Expected(matcher))
+            table.store(table.load().swap(Held.Absent, held))
+            if (nextId.load() < s.id) nextId.store(s.id)
+        }
+    }
+
     /** The end of the run: the table as it was, and nothing in it any more. */
     fun takeAll(): FilterTable = table.exchange(FilterTable.Empty)
 
@@ -305,6 +352,13 @@ internal class FilterBook {
         }
         val stage = held.stage
         if (stage is Stage.Leaving) return Step(now, Join.Wait(stage.done))
+        if (held.reader is Reader.Expected && held.routes.isEmpty()) {
+            // Always asked for anew, also as it was: whether the server ever took the SUBSCRIBE of the earlier process is not known.
+            if (stage is Stage.Asking) return Step(now, Join.Wait(stage.ask))
+            val asking = Stage.Asking(CompletableDeferred())
+            val asked = held.asked(route, options, asking)
+            return Step(now.swap(held, asked), Join.Send(asked, asking))
+        }
         if (held.options != options) return Step(now, Join.Refused(FilterHeldWithOtherOptions(request.filter)))
         val joined = held.plus(route)
         val covered = request.qos.level <= held.qos.level
@@ -349,7 +403,7 @@ internal class FilterBook {
         while (true) {
             val now = table.load()
             val held = now.find(key)
-            if (held === Held.Absent || held.routes.isNotEmpty() || held.stage !== Stage.Granted) return Claim.None
+            if (held === Held.Absent || held.isWanted || held.stage !== Stage.Granted) return Claim.None
             val leaving = Stage.Leaving(CompletableDeferred())
             if (table.compareAndSet(now, now.swap(held, held.with(stage = leaving)))) return Claim.Won(held.filter, leaving)
         }
@@ -394,7 +448,7 @@ internal class FilterBook {
             val granted = granting(held)
             if (table.compareAndSet(
                     now,
-                    now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None, granted = granted)),
+                    now.swap(held, held.granted(granted)),
                 )
             ) {
                 return true
@@ -449,6 +503,8 @@ internal class FilterBook {
             val now = table.load()
             val held = now.find(key)
             if (held.stage !== asking || held.routes.isNotEmpty()) return Withdrawal.StillRead
+            // The server is to hold it for a reader who has not come; only a SUBSCRIBE that was never written is dropped.
+            if (held.reader is Reader.Expected && (heard !== Heard.Never || held.prior === Prior.None)) return Withdrawal.StillRead
             val before = held.prior
             // What the broker held before this SUBSCRIBE: the filter as it was, or nothing.
             val earlier = if (before is Prior.Was) before.held.with(routes = emptyArray()) else Held.Absent
@@ -485,7 +541,7 @@ internal class FilterBook {
         while (true) {
             val now = table.load()
             val held = now.find(key)
-            if (held === Held.Absent || held.stage !== Stage.Granted || held.routes.isEmpty()) return Held.Absent
+            if (held === Held.Absent || held.stage !== Stage.Granted || !held.isWanted) return Held.Absent
             val again = held.with(stage = asking)
             if (table.compareAndSet(now, now.swap(held, again))) return again
         }

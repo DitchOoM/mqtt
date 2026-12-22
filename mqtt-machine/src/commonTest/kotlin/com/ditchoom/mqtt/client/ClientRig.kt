@@ -140,6 +140,15 @@ internal class ClientRig<C : Any>(
         return link
     }
 
+    /**
+     * The server closes a link that said DISCONNECT and finished (3.1.1 and 5.0 §3.14.4): the links the client replaces while it wipes a
+     * stale session end this way. Takes what [on] wrote; does nothing for a link that goes on.
+     */
+    fun closeIfSaidGoodbye(on: MachineHarness) {
+        if (on.writtenHex().endsWith("e000|Finished|")) on.finish()
+        step()
+    }
+
     fun feed(bytes: ReadBuffer) {
         link.feed(bytes)
         step()

@@ -31,6 +31,10 @@ Every call answers a closed list of cases that never throws. One line per type t
 - `requestOf(message)` is the answering side: `ReceivedRequest.Answerable.respond(...)`, once.
 - `MqttMessage.properties5`: the properties a received message was published with, lent, and `copied()`.
 
+### Fixed (3.1.1: the Will while a stale session is wiped)
+- The link that found an old session said DISCONNECT and was then reset. The reset could overtake the DISCONNECT, and the server then published the
+  client's Will (§3.1.2.5). The link now ends in order and is reset only when the server does not close it within `connAckWithin`.
+
 ### Changed (the publish queue, owner decisions 2026-12-21)
 - **QoS 0 offline fails at once.** A QoS 0 publish while no link is Live (before the first CONNACK, while CONNECT is out and not answered,
   between links, while the link is being replaced or is ending) answers `PublishNotSent(OfflineNow)` and is never queued. Before, it was

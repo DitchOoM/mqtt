@@ -67,6 +67,9 @@ internal class MqttMachine<C>(
     // When this link's CONNACK was read, on the machines' count of lane events (MqttOp.ranAt): what ran before it was asked of an earlier session.
     private var acceptedAt = 0L
     private var connAckBy = 0L
+
+    // When a link that said DISCONNECT for the next one to take its place is cut, if the server does not close it; 0 for any other.
+    private var replacedBy = 0L
     private var abortWith: EndCode = EndCode.None
     private var closeReason: C = wire.normal
 
@@ -473,6 +476,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ): Next {
         // Nothing more is written once we finished or abort: the outlet is not even asked for room (rule 3).
+        if (phase == Phase.Finished && replacedBy != 0L && now.raw >= replacedBy) phase = Phase.Aborting
         if (phase == Phase.Aborting || phase == Phase.Finished) return next(now)
         val buf = out.buffer()
         when (phase) {
@@ -489,7 +493,15 @@ internal class MqttMachine<C>(
             Phase.OweDisconnect -> {
                 if (buf.remaining() < wire.disconnectSize(closeReason)) return Next.Idle
                 wire.writeDisconnect(buf, closeReason)
-                abort()
+                if (m.link == MqttMachines.Link.Replaced) {
+                    // An orderly end: a reset may overtake the DISCONNECT, and a server that did not read it publishes the Will this link
+                    // carried (3.1.1 §3.1.2.5). It closes the link (§3.14.4); one that does not is cut after [MqttMachines.connAckWithin].
+                    out.cut(Mark.Finished)
+                    phase = Phase.Finished
+                    replacedBy = now.after(m.connAckWithin)
+                } else {
+                    abort()
+                }
             }
             Phase.Aborting, Phase.Finished -> Unit
         }
@@ -755,7 +767,8 @@ internal class MqttMachine<C>(
                     pingOutstanding -> Next.wakeAt(Nanos(pingAnswerBy))
                     else -> Next.wakeAt(Nanos(lastWrite + keepAlive))
                 }
-            else -> Next.Idle
+            Phase.Finished -> if (replacedBy != 0L) Next.wakeAt(Nanos(replacedBy)) else Next.Idle
+            Phase.OweConnect, Phase.OweDisconnect -> Next.Idle
         }
 
     override fun probe(now: Nanos) {

@@ -673,6 +673,7 @@ internal class MqttMachine<C>(
                 if (op.stage == PublishOp.Stage.Released) {
                     if (buf.remaining() < wire.ackSize(0)) return false
                     wire.writeAck(buf, PacketType.PubRel, op.packetId, 0)
+                    pubRels.remove(op.packetId) // a PUBREC read before this resend already owed it: once is enough
                     take(op)
                     return true
                 }

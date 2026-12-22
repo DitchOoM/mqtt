@@ -59,7 +59,6 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.addAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
@@ -997,15 +996,15 @@ internal class ClientPublish(
         tracker?.value = PublishState.Sending
     }
 
-    override fun takeBack(generation: Long): TakeBack {
+    override fun takeBack(generation: Long): Retraction {
         // Read before deciding: once this use is taken back the session may recycle the op at once.
         val bytes = heldBytes
         val handle = tracker
-        if (!claimForTakeBack(generation)) return TakeBack.TooLate
+        if (!claimForTakeBack(generation)) return Retraction.TooLate
         core.releaseHeld(this, bytes)
         handle?.value = PublishState.Failed(PublishNotSent(PublishTakenBack))
         core.wake()
-        return TakeBack.TakenBack
+        return Retraction.TakenBack
     }
 
     override fun milestone(outcome: MqttOutcome) {
@@ -1208,7 +1207,7 @@ private val SessionNumbers = AtomicLong(1)
 
 /** What a handle that refused its publish at once takes back: nothing. */
 internal object NothingToTakeBack : Retractable {
-    override fun takeBack(generation: Long): TakeBack = TakeBack.TooLate
+    override fun takeBack(generation: Long): Retraction = Retraction.TooLate
 }
 
 /**

@@ -235,6 +235,10 @@ internal class Publish311(
 
     override val payloadBytes: Int get() = payload.remaining()
 
+    override val lifetime: Lifetime get() = Lifetime.Forever
+
+    override fun remaining(seconds: Long) = Unit
+
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
         topic: TopicName,

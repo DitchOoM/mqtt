@@ -85,17 +85,17 @@ public class PublishHandle internal constructor(
     private val generation: Long,
 ) {
     /**
-     * Takes the message back: [TakeBack.TakenBack] when nothing of it was written (it then fails as [PublishNotSent] with
-     * [PublishTakenBack], its place and its bytes go back), [TakeBack.TooLate] once the session began to write it, or when it is
+     * Takes the message back: [Retraction.TakenBack] when nothing of it was written (it then fails as [PublishNotSent] with
+     * [PublishTakenBack], its place and its bytes go back), [Retraction.TooLate] once the session began to write it, or when it is
      * over. Decided by one compare-and-set against the session's writer: exactly one of the two wins.
      */
-    public fun takeBack(): TakeBack = from.takeBack(generation)
+    public fun takeBack(): Retraction = from.takeBack(generation)
 
     override fun toString(): String = "PublishHandle(${state.value})"
 }
 
 /** What [PublishHandle.takeBack] did. */
-public enum class TakeBack {
+public enum class Retraction {
     /** Nothing of the message was written: it will not be, and it failed as not sent. */
     TakenBack,
 
@@ -105,7 +105,7 @@ public enum class TakeBack {
 
 /** What a [PublishHandle] takes a message back from. */
 internal interface Retractable {
-    fun takeBack(generation: Long): TakeBack
+    fun takeBack(generation: Long): Retraction
 }
 
 /**

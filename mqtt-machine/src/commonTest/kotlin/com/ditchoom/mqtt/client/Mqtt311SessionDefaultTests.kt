@@ -1,11 +1,13 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.bytes
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -78,8 +80,12 @@ class Mqtt311SessionDefaultTests {
             val link = r.transport.open()
             link.writtenHex()
             // The CONNACK and a queued PUBLISH of the old session arrive together.
-            link.feed(V311.connAck(SessionPresent.Present, 0xFFFF))
-            link.feed(V311.publish(Delivery.atLeastOnce(com.ditchoom.mqtt.PacketId.of(7)), "t/a", "old"))
+            val chunk =
+                bytes {
+                    it.write(V311.connAck(SessionPresent.Present, 0xFFFF))
+                    it.write(V311.publish(Delivery.atLeastOnce(PacketId.of(7)), "t/a", "old"))
+                }
+            link.feed(chunk)
             r.step()
             val written = link.writtenHex()
             assertTrue(!written.contains("4002"), "no PUBACK: $written")

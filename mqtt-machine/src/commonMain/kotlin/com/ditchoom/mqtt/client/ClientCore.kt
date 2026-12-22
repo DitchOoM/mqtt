@@ -283,7 +283,9 @@ internal abstract class ClientCore<C, X>(
 
     // When the first close was asked (the transport's clock), the limit it was asked within, and whether a link was up then.
     private val closeAskedAt = AtomicLong(NOT_ASKED)
+
     @Volatile private var closeLimit: Duration = Duration.ZERO
+
     @Volatile private var liveWhenAsked = false
 
     /**

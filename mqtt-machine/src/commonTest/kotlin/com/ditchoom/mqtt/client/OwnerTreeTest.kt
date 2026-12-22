@@ -7,6 +7,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.V311
@@ -70,7 +71,7 @@ class OwnerTreeTest {
         scope
             .connectMqtt(
                 transport,
-                Mqtt311Connect("owner-tree").withKeepAlive(KeepAlive.seconds(0)),
+                Mqtt311Connect("owner-tree").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(SessionStart.Clean),
                 settings,
                 pump = owner.dispatcher,
             ).fold({ it }, { error("not opened: $it") })
@@ -236,7 +237,12 @@ class OwnerTreeTest {
             val (world, net, _) = fresh()
             assertSame(ShutdownReport.Clean, net.shutdown())
             val refused =
-                net.connectMqtt(world.transport, Mqtt311Connect("late"), MqttSettings.Default, pump = world.owner.dispatcher)
+                net.connectMqtt(
+                    world.transport,
+                    Mqtt311Connect("late").withSessionStart(SessionStart.Clean),
+                    MqttSettings.Default,
+                    pump = world.owner.dispatcher,
+                )
             assertTrue(refused.fold({ false }, { it is ScopeEnded }), "ScopeEnded, and nothing was dialled")
         }
 
@@ -252,7 +258,7 @@ class OwnerTreeTest {
                         connectionScope(world.owner.config) {
                             connectMqtt(
                                 world.transport,
-                                Mqtt311Connect("block").withKeepAlive(KeepAlive.seconds(0)),
+                                Mqtt311Connect("block").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(SessionStart.Clean),
                                 pump = world.owner.dispatcher,
                             ) {
                                 seen = this

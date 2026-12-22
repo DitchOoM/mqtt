@@ -38,12 +38,12 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * An MQTT client: one session (one client id at one broker) over any sans-io [Transport] (TCP, TLS, WebSocket, QUIC

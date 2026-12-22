@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed (the publish queue, owner decisions 2026-12-21)
+- **QoS 0 offline fails at once.** A QoS 0 publish while no link is Live (before the first CONNACK, while CONNECT is out and not answered,
+  between links, while the link is being replaced or is ending) answers `PublishNotSent(OfflineNow)` and is never queued. Before, it was
+  queued and written when the next link came. A QoS 0 publish placed while a link was Live whose link went before the session took it in is
+  settled the same way, never queued for the next link.
+- **The queue owns its bytes.** The payload of a publish is copied once into the client's own memory (the transport's buffer factory, one
+  buffer kept per pooled publish, 0 B per publish in steady state) when the publish is placed: a caller that returns, is cancelled, or reuses
+  or frees its buffer cannot change what is sent. This was a use-after-free: a cancelled QoS 1/2 publish was sent later from its caller's
+  buffer. An internal `publishWriting(topic, ...) { write into the queue's memory }` path writes the payload once, with no copy (for the
+  generated API).
+- **QoS 1/2 offline are queued and sent when online again**, also when their caller's scope was cancelled meanwhile (cancelling stops the wait,
+  not the message).
+- **A failed publish says whether it left.** `PublishNotSent(why)`: nothing of it was written, safe to send again. `PublishSentNoAck(why)`:
+  written to a link that is gone, it may have arrived (`why` is `SessionDiscarded`, `PublishNotResent`, or how the session ended). Before,
+  `SessionDiscarded` stood for both. Refusals that cannot succeed as sent (`QosAboveServerMaximum`, `PacketAboveServerMaximum`, ...) are unchanged.
+- **The queue is limited by messages and by bytes, full is a typed refusal at once.** Bytes: `Limits.maxQueuedSendBytes` (default 16 MiB),
+  counting every message not yet acknowledged; messages: while no link is up, the callers' places (`Limits.maxInFlightOps` minus 2);
+  `PublishNotSent(PublishQueueFull(limit, allowed, held, asked))`. While a link is up a full session still makes the caller wait for a place.
+- **Take a queued message back**: `PublishHandle.takeBack()` answers `Retraction.TakenBack` while nothing of the message was written (it fails as
+  `PublishNotSent(PublishTakenBack)`, its bytes are free at once, its place when the session reaches it) or `Retraction.TooLate`. One
+  compare-and-set against the writer decides; a handle of an earlier message cannot take back the next one that reuses the op.
+- **MQTT 5 Message Expiry Interval on a waiting message**: one that waited past its interval is dropped when the session reaches it and
+  reported `PublishNotSent(MessageExpired)`; one that waited less is written with what is left, rounded up to whole seconds (§3.3.2.3.3).
+- **`MqttSubscription.granted`**: the QoS the server granted (SUBACK). A server that takes a filter at a lower QoS than asked was silent; now
+  every reader of the filter sees the lower value, and it changes if a fresh session grants differently.
+
 ### Fixed (the client obeys the server's CONNACK limits, MQTT 5.0 §3.2.2.3)
 A call above a limit the server announced is refused with a typed failure and nothing is written for it; a QoS is never lowered nor a retain flag dropped.
 Before, `maximumQoS`, Retain Available, Maximum Packet Size, Topic Alias Maximum and the Wildcard and Shared Subscription Available flags were decoded and

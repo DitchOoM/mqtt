@@ -135,6 +135,46 @@ class ClientAllocationGateTest {
                 }
         }
         assertEquals(codec, client, "${proto.name}: a QoS 0 publish allocated $client B per $OPS; the codec's write alone $codec B")
+        // The same message, the caller writing the payload straight into the queue's memory (no copy): also nothing beyond the codec.
+        val fill: (com.ditchoom.buffer.WriteBuffer) -> Unit = { out -> out.writeBytes(ZEROS, 0, ZEROS.size) }
+        var writing = 0L
+        start {
+            writing =
+                least("${proto.name} QoS 0 publishWriting, caller writes into the queue's memory", OPS) {
+                    for (i in 0 until OPS) {
+                        c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued, 64, fill)
+                        c.link.discardOutput()
+                    }
+                }
+        }
+        assertEquals(codec, writing, "${proto.name}: publishWriting allocated $writing B per $OPS; the codec's write alone $codec B")
+        // Speed, both ways (not asserted: a machine's speed is not a gate): copy in, and write in place.
+        repeat(3) { timed(c, sensors, payload, fill) }
+    }
+
+    private fun timed(
+        c: Live,
+        sensors: TopicName,
+        payload: PlatformBuffer,
+        fill: (com.ditchoom.buffer.WriteBuffer) -> Unit,
+    ) {
+        var copy = 0L
+        var place = 0L
+        start {
+            val t0 = System.nanoTime()
+            for (i in 0 until OPS) {
+                c.mqtt.publish(sensors, payload, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued)
+                c.link.discardOutput()
+            }
+            copy = System.nanoTime() - t0
+            val t1 = System.nanoTime()
+            for (i in 0 until OPS) {
+                c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued, 64, fill)
+                c.link.discardOutput()
+            }
+            place = System.nanoTime() - t1
+        }
+        println("TIME 64 B QoS 0: publish (copy in) ${copy / OPS} ns/op, publishWriting (in place) ${place / OPS} ns/op")
     }
 
     private fun <C : Any> receives(proto: Proto<C>) {
@@ -187,6 +227,7 @@ class ClientAllocationGateTest {
 
     private companion object {
         const val ROUNDS = 8
+        val ZEROS = ByteArray(64)
         const val OPS = 10_000
         const val BATCH = 64
         const val WAKES = 100

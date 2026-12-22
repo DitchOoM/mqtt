@@ -131,23 +131,25 @@ public final class com/ditchoom/mqtt/client/InFlightTooFew : java/lang/IllegalAr
 }
 
 public abstract interface class com/ditchoom/mqtt/client/Incoming {
+	public abstract fun collect (Lcom/ditchoom/mqtt/client/MessageSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun collect (Lcom/ditchoom/mqtt/client/UnreadableSink;Lcom/ditchoom/mqtt/client/MessageSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getGranted ()Lcom/ditchoom/mqtt/QoS;
 	public abstract fun getUnreadable ()J
 	public abstract fun read-ogkYw7w (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun readEach (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun readEach (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/mqtt/client/IncomingFrom {
+	public abstract fun collect (Lcom/ditchoom/mqtt/client/LevelsSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun collect (Lcom/ditchoom/mqtt/client/UnreadableSink;Lcom/ditchoom/mqtt/client/LevelsSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getGranted ()Lcom/ditchoom/mqtt/QoS;
 	public abstract fun getUnreadable ()J
 	public abstract fun read-ogkYw7w (Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun readEach (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun readEach (Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/mqtt/client/IncomingKt {
 	public static final fun incoming (Lcom/ditchoom/mqtt/client/MqttSubscription;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/Incoming;
+	public static final fun readEach (Lcom/ditchoom/mqtt/client/Incoming;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun readEach (Lcom/ditchoom/mqtt/client/Incoming;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/mqtt/client/InvalidTopicAlias : com/ditchoom/mqtt/client/MqttViolation {
@@ -198,6 +200,10 @@ public abstract interface class com/ditchoom/mqtt/client/LevelReader {
 	public abstract fun read (Lcom/ditchoom/mqtt/client/TopicLevels;Lcom/ditchoom/mqtt/client/LevelBox;)Lcom/ditchoom/mqtt/client/LevelRead;
 }
 
+public abstract interface class com/ditchoom/mqtt/client/LevelsSink {
+	public abstract fun take (Ljava/lang/Object;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/mqtt/client/MalformedPacket : com/ditchoom/mqtt/client/MqttViolation {
 	public fun <init> (Lcom/ditchoom/mqtt/DecodeFailure;)V
 	public fun getAt-Sj986dQ ()I
@@ -212,6 +218,10 @@ public final class com/ditchoom/mqtt/client/MalformedPacket : com/ditchoom/mqtt/
 public final class com/ditchoom/mqtt/client/MessageExpired : com/ditchoom/mqtt/client/MqttUnavailable {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/MessageExpired;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/MessageSink {
+	public abstract fun take (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/mqtt/client/Mqtt {
@@ -271,6 +281,8 @@ public abstract interface annotation class com/ditchoom/mqtt/client/MqttApi : ja
 
 public final class com/ditchoom/mqtt/client/MqttApiKt {
 	public static final fun incomingFrom (Lcom/ditchoom/mqtt/client/MqttSubscription;Lcom/ditchoom/mqtt/client/LevelReader;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/IncomingFrom;
+	public static final fun readEach (Lcom/ditchoom/mqtt/client/IncomingFrom;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun readEach (Lcom/ditchoom/mqtt/client/IncomingFrom;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/mqtt/client/MqttConformance : com/ditchoom/sansio/Conformance {
@@ -1146,6 +1158,10 @@ public final class com/ditchoom/mqtt/client/UnreadableKt {
 	public static final fun countUnreadable (Lcom/ditchoom/mqtt/client/MqttSubscription;)V
 	public static final fun readEach (Lcom/ditchoom/mqtt/client/MqttSubscription;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun readEach (Lcom/ditchoom/mqtt/client/MqttSubscription;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/UnreadableSink {
+	public abstract fun take (Lcom/ditchoom/mqtt/client/Unreadable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/mqtt/client/WhyRemains {

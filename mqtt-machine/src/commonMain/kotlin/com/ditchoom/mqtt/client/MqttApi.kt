@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected

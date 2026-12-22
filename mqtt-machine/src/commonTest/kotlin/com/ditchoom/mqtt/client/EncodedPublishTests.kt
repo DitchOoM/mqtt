@@ -3,8 +3,8 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
@@ -39,7 +39,7 @@ class EncodedPublishTests {
         override fun wireSize(
             value: String,
             context: EncodeContext,
-        ): WireSize = WireSize.atLeast(ByteCount(16))
+        ): WireSize = WireSize.atLeast(16.bytes)
 
         override fun encode(
             buffer: WriteBuffer,
@@ -54,7 +54,7 @@ class EncodedPublishTests {
         override fun wireSize(
             value: String,
             context: EncodeContext,
-        ): WireSize = WireSize.exact(ByteCount(4))
+        ): WireSize = WireSize.exact(4.bytes)
 
         override fun encode(
             buffer: WriteBuffer,
@@ -78,7 +78,7 @@ class EncodedPublishTests {
     @Test
     fun aValueLargerThanTheGuessIsSentWhole() =
         runTest {
-            val audit = AuditedMemory(BufferFactory.Default)
+            val audit = AuditedMemory(BufferFactory.managed())
             val r = rig(audit)
             val text = "x".repeat(3000)
             val sent = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(topic, text, Guessing) }
@@ -92,7 +92,7 @@ class EncodedPublishTests {
     @Test
     fun aValueAboveTheServersMaximumPacketSizeIsNotSentAndLeavesNoMemoryBehind() =
         runTest {
-            val audit = AuditedMemory(BufferFactory.Default)
+            val audit = AuditedMemory(BufferFactory.managed())
             val r = rig(audit, ConnAckProperties.None.withMaximumPacketSize(MaximumPacketSize.bytes(100)))
             val before = audit.live
             val sent = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(topic, "x".repeat(5000), Guessing) }
@@ -107,7 +107,7 @@ class EncodedPublishTests {
     @Test
     fun aCodecThatThrowsIsANotSentWithItsOwnReasonAndLeavesNoMemoryBehind() =
         runTest {
-            val audit = AuditedMemory(BufferFactory.Default)
+            val audit = AuditedMemory(BufferFactory.managed())
             val r = rig(audit)
             val before = audit.live
             val sent = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(topic, "x", Throwing) }

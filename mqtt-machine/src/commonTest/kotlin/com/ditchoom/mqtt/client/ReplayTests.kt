@@ -250,6 +250,49 @@ class ReplayTests {
             assertEquals(1, r.replaysFromItsFile().count { "NotSentTakenBack" in it })
         }
 
+    /** A request taken back by its handle while its question waits behind a full quota. */
+    @Test
+    fun aRequestTakenBackBeforeItWasWritten() =
+        runTest {
+            val r = RequestRig(this, again)
+            r.rig.live(connAck = V5.connAck(SessionPresent.Absent, 1))
+            val (_, first) = r.asked()
+            val second = r.mqtt.requestTracked(r.topic, ClientRig.payload("second"), Confirmed.AtLeastOnce, RequestRig::text)
+            r.rig.step()
+            assertEquals(emptyList(), r.rig.packets(), "the server takes one message at a time")
+            assertEquals(Retraction.TakenBack, second.takeBack())
+            r.rig.step()
+            r.ack(first)
+            assertEquals(emptyList(), r.rig.packets(), "the second question is never written")
+            assertEquals(1, r.rig.replaysFromItsFile().count { "NotSentTakenBack" in it })
+        }
+
+    /** The caller of a SUBSCRIBE leaves while no link has it, while a link waits for its CONNACK, and in the turn the CONNACK is read. */
+    @Test
+    fun aSubscriberThatLeftBeforeItsSubscribeWasWritten() {
+        for (leaves in Leaves.entries) {
+            runTest {
+                val r = ClientRig(V5, this, again)
+                r.start()
+                val caller = backgroundScope.launch { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("left/#"), QoS.AtLeastOnce)) }
+                r.step()
+                if (leaves != Leaves.Offline) r.dial()
+                caller.cancel()
+                if (leaves != Leaves.WithTheConnAck) r.step()
+                if (leaves == Leaves.Offline) r.dial()
+                r.feed(V5.connAck(SessionPresent.Absent, 0xFFFF))
+                assertEquals(emptyList(), r.packets(), "$leaves: nothing is written for it")
+                val calls = r.replaysFromItsFile()
+                // One given up offline never reached a machine: there is nothing to play.
+                val withdrawn = if (leaves == Leaves.Offline) 0 else 1
+                assertEquals(withdrawn, calls.count { "Withdrawn" in it }, "$leaves: $calls")
+                assertEquals(withdrawn, calls.size, "$leaves: $calls")
+            }
+        }
+    }
+
+    private enum class Leaves { Offline, BeforeTheConnAck, WithTheConnAck }
+
     // ── what is never in a recording ────────────────────────────────────────────────────────────────────────────────
 
     private fun recorded(connect: Any): Recorder<FromStart> {

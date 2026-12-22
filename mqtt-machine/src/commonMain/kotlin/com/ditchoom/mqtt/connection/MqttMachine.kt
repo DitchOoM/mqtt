@@ -67,6 +67,9 @@ internal class MqttMachine<C>(
     // When this link's CONNACK was read, on the machines' count of lane events (MqttOp.ranAt): what ran before it was asked of an earlier session.
     private var acceptedAt = 0L
     private var connAckBy = 0L
+
+    // When a link that said DISCONNECT for the next one to take its place is cut, if the server does not close it; 0 for any other.
+    private var replacedBy = 0L
     private var abortWith: EndCode = EndCode.None
     private var closeReason: C = wire.normal
 
@@ -473,6 +476,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ): Next {
         // Nothing more is written once we finished or abort: the outlet is not even asked for room (rule 3).
+        if (phase == Phase.Finished && replacedBy != 0L && now.raw >= replacedBy) phase = Phase.Aborting
         if (phase == Phase.Aborting || phase == Phase.Finished) return next(now)
         val buf = out.buffer()
         when (phase) {
@@ -489,7 +493,15 @@ internal class MqttMachine<C>(
             Phase.OweDisconnect -> {
                 if (buf.remaining() < wire.disconnectSize(closeReason)) return Next.Idle
                 wire.writeDisconnect(buf, closeReason)
-                abort()
+                if (m.link == MqttMachines.Link.Replaced) {
+                    // An orderly end: a reset may overtake the DISCONNECT, and a server that did not read it publishes the Will this link
+                    // carried (3.1.1 §3.1.2.5). It closes the link (§3.14.4); one that does not is cut after [MqttMachines.connAckWithin].
+                    out.cut(Mark.Finished)
+                    phase = Phase.Finished
+                    replacedBy = now.after(m.connAckWithin)
+                } else {
+                    abort()
+                }
             }
             Phase.Aborting, Phase.Finished -> Unit
         }
@@ -545,7 +557,10 @@ internal class MqttMachine<C>(
                 continue
             }
             // §4.9.0-2: the link's quota bounds the PUBLISHes of earlier links too, which wait for acknowledgements.
-            if (op is PublishOp && op.stage == PublishOp.Stage.Sent && unacked >= quota) break
+            if (op is PublishOp && op.stage == PublishOp.Stage.Sent) {
+                if (unacked >= quota) break
+                m.tellRemaining(op, now)
+            }
             if (!write(buf, op, redelivery = true)) return
             resendAt++
             lastWrite = now.raw
@@ -591,10 +606,11 @@ internal class MqttMachine<C>(
             if (op is PublishOp && op.stage == PublishOp.Stage.Queued) {
                 if (buf.remaining() < op.body.size) return
                 // The claim is the last step before the write: until then the caller can still take the message back.
-                if (!claimed(op, now)) {
+                if (!m.claimed(op, now)) {
                     m.dequeue()
                     continue
                 }
+                m.tellRemaining(op, now)
             }
             if (!write(buf, op, redelivery = false)) return
             m.dequeue()
@@ -607,33 +623,6 @@ internal class MqttMachine<C>(
             pingOutstanding = true
             pingAnswerBy = now.raw + keepAlive
             lastWrite = now.raw
-        }
-    }
-
-    /**
-     * Before [op]'s first write: whether it is the session's to write. A message its caller took back is settled
-     * [MqttOutcome.NOT_SENT_TAKEN_BACK]; a 5.0 message that waited past its Message Expiry Interval is dropped, settled
-     * [MqttOutcome.NOT_SENT_EXPIRED]; otherwise its body carries what is left of its lifetime (§3.3.2.3.3), rounded up to whole
-     * seconds. Either way, nothing is written for a message answered false.
-     */
-    private fun claimed(
-        op: PublishOp,
-        now: Nanos,
-    ): Boolean {
-        if (!op.claimForWrite()) {
-            m.finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
-            return false
-        }
-        return op.body.lifetime.fold({ true }) { seconds ->
-            val waited = now.raw - op.placedAt
-            val left = seconds * NANOS_PER_SECOND - waited
-            if (left <= 0 && waited > 0) {
-                m.finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_EXPIRED, 0))
-                false
-            } else {
-                op.body.remaining(if (left <= 0) 0 else (left + NANOS_PER_SECOND - 1) / NANOS_PER_SECOND)
-                true
-            }
         }
     }
 
@@ -755,7 +744,8 @@ internal class MqttMachine<C>(
                     pingOutstanding -> Next.wakeAt(Nanos(pingAnswerBy))
                     else -> Next.wakeAt(Nanos(lastWrite + keepAlive))
                 }
-            else -> Next.Idle
+            Phase.Finished -> if (replacedBy != 0L) Next.wakeAt(Nanos(replacedBy)) else Next.Idle
+            Phase.OweConnect, Phase.OweDisconnect -> Next.Idle
         }
 
     override fun probe(now: Nanos) {
@@ -771,6 +761,7 @@ internal class MqttMachine<C>(
         aliases.release()
         m.inbound.linkEnded()
         m.dropQueuedAtMostOnce()
+        m.unlinked()
         m.dropPlaces { id, qos, was -> m.dropped(id, qos, was) }
         while (heldCount > 0) {
             byteSegmentsOf(held[heldHead]).close()

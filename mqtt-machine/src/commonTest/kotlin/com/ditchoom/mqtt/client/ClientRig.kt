@@ -56,6 +56,8 @@ internal class ClientRig<C : Any>(
     /** What a test changes in the 5.0 CONNECT the rig made. */
     connect5: (Mqtt5Connect) -> Mqtt5Connect = { it },
     drains: DrainStart = InlineDrains,
+    /** The first half of a 5.0 client's Correlation Data, so a test can name a response that is not this client's. */
+    correlation: Long = CORRELATION,
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
@@ -74,6 +76,7 @@ internal class ClientRig<C : Any>(
                 ),
                 settings,
                 drains,
+                correlation,
             )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
@@ -87,6 +90,7 @@ internal class ClientRig<C : Any>(
                 ),
                 settings,
                 drains,
+                correlation,
             )
         }
     val owner = TestOwner(scope, clock)
@@ -116,6 +120,7 @@ internal class ClientRig<C : Any>(
 
     /** Opens the dial the session waits on and writes nothing back: the client's CONNECT is out and waits for its CONNACK. */
     fun dial(): MachineHarness {
+        step() // what the session does while no link is up is over before one is
         link = transport.open()
         val connect = link.writtenHex()
         check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }
@@ -128,12 +133,22 @@ internal class ClientRig<C : Any>(
         present: SessionPresent = SessionPresent.Absent,
         connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
     ): MachineHarness {
+        step() // what the session does while no link is up is over before one is
         link = transport.open()
         val connect = link.writtenHex()
         check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }
         link.feed(connAck)
         step()
         return link
+    }
+
+    /**
+     * The server closes a link that said DISCONNECT and finished (3.1.1 and 5.0 §3.14.4): the links the client replaces while it wipes a
+     * stale session end this way. Takes what [on] wrote; does nothing for a link that goes on.
+     */
+    fun closeIfSaidGoodbye(on: MachineHarness) {
+        if (on.writtenHex().endsWith("e000|Finished|")) on.finish()
+        step()
     }
 
     fun feed(bytes: ReadBuffer) {
@@ -210,6 +225,8 @@ internal class ClientRig<C : Any>(
     ): String = proto.ack(type, id, reason).hex()
 
     companion object {
+        const val CORRELATION = 0x1122334455667788L
+
         fun q1(id: Int) = Delivery.atLeastOnce(PacketId.of(id))
 
         fun q2(id: Int) = Delivery.exactlyOnce(PacketId.of(id))

@@ -30,6 +30,7 @@ import com.ditchoom.mqtt.connection.SessionAtBroker
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
 import com.ditchoom.mqtt.connection.SubscriptionIds
+import com.ditchoom.mqtt.connection.Turn
 import com.ditchoom.mqtt.connection.Wire
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -39,6 +40,7 @@ import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.QueuedCancel
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
@@ -116,7 +118,8 @@ internal abstract class ClientCore<C, X>(
             settings.peer.rules(where),
             transport.memory,
         )
-    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer)
+    internal val session: Session =
+        Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer).also { machines.serve(it) }
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
@@ -240,6 +243,18 @@ internal abstract class ClientCore<C, X>(
 
     abstract fun unsubscribeBody(filter: TopicFilter): ListBody
 
+    /** What a version runs beside its session, in [scope]; cancelled when the session is over. Nothing on 3.1.1. */
+    internal open fun beside(scope: CoroutineScope): Job? = null
+
+    /** The session is over with [last]; every operation it held was told so before. */
+    internal open fun over(last: End) = Unit
+
+    /** Lane: the broker started a fresh session: it kept nothing of the one before. */
+    internal open fun freshSession() = Unit
+
+    /** Whether [key]'s filter is asked for on a fresh session before anything that waits in the queue. */
+    internal open fun turnOf(key: String): Turn = Turn.InOrder
+
     // ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     suspend fun run(): SessionClosed =
@@ -258,6 +273,7 @@ internal abstract class ClientCore<C, X>(
                     null
                 }
             var last: End = End.WeFinished
+            val extra = beside(this)
             try {
                 val closed =
                     session.runOn(
@@ -298,7 +314,9 @@ internal abstract class ClientCore<C, X>(
                 // No place will be free for these: the session they would have gone on has ended.
                 for (op in owed.takeAll()) book.left(op.key, op.leaving)
                 sweep()
+                over(last)
                 helper?.cancel()
+                extra?.cancel()
             }
         }
 
@@ -515,12 +533,66 @@ internal abstract class ClientCore<C, X>(
         // acquirePlace gives [op] back itself on every way out that is not a place.
         acquirePlace(op)?.let { return refusedHandle(it) }
         val tracker = MutableStateFlow<PublishState>(PublishState.Open.Queued)
-        op.tracker = tracker
+        op.tracker = ShownState(tracker)
         op.until = Until.Placed
         val generation = op.generation()
         place(op)?.let { failed -> tracker.value = PublishState.Ended.Failed(failed.unacked()) }
         return PublishHandle(tracker, op, generation)
     }
+
+    /**
+     * An operation holding a copy of [payload], for a question placed later ([placeQuestion]) or given back ([dropDraft]). Its bytes count
+     * against the queue's from now on, as a queued message's do.
+     */
+    internal fun draft(payload: ReadBuffer): Drafted {
+        val op = publishes.take()
+        admit(op, payload.remaining().toLong())?.let { return Drafted.No(it.why) }
+        return Draft(op, op.owned.copyOf(payload))
+    }
+
+    /** [draft] was not placed and will not be: its memory goes back. */
+    internal fun dropDraft(draft: Draft) = discard(draft.op)
+
+    /**
+     * Places [draft]'s message, following it with [tracker]. [claim] runs once everything but the queue is settled, with the generation
+     * [Retractable.takeBack] names this use by: false means that it was given up meanwhile, and nothing is placed. Answers why nothing
+     * was placed; null when it was, or was given up. Owns [draft] from here on, however it ends.
+     */
+    internal suspend fun placeQuestion(
+        draft: Draft,
+        topic: TopicName,
+        qos: QoS,
+        extras: X,
+        tracker: PublishTracker,
+        claim: (Retractable, Long) -> Boolean,
+    ): PublishAnswer.Over? {
+        val op = draft.op
+        releaseHeld(op)
+        prepare(op, topic, draft.view, qos, Retain.NotRetained, extras)?.let { return it }
+        acquirePlace(op)?.let { return it }
+        op.tracker = tracker
+        op.until = Until.Placed
+        if (!claim(op, op.generation())) {
+            op.tracker = null
+            discard(op)
+            owed.release()
+            return null
+        }
+        return place(op)
+    }
+
+    /** What [draft] made. */
+    internal sealed interface Drafted {
+        class No(
+            val why: Failure,
+        ) : Drafted
+    }
+
+    /** The queue's own copy of a payload, not placed yet. */
+    internal class Draft(
+        val op: ClientPublish,
+        val view: ReadBuffer,
+    ) : Drafted
 
     private fun refusedHandle(why: PublishAnswer.Over): PublishHandle =
         PublishHandle(MutableStateFlow(PublishState.Ended.Failed(why.unacked())), NothingToTakeBack, 0)
@@ -546,7 +618,14 @@ internal abstract class ClientCore<C, X>(
         }
         op.reuse(op.body, qos)
         op.topic = topic
-        val size = op.body.size.toLong()
+        return admit(op, op.body.size.toLong())
+    }
+
+    /** Counts [size] bytes for [op] against the queue's limit; answers the refusal, with [op] given back, when they do not fit. */
+    private fun admit(
+        op: ClientPublish,
+        size: Long,
+    ): PublishAnswer.NeverLeft? {
         val allowed = settings.limits.maxQueuedSendBytes.inWholeBytes
         while (true) {
             val held = heldBytes.load()
@@ -657,8 +736,42 @@ internal abstract class ClientCore<C, X>(
         heldBytes.addAndFetch(-bytes)
     }
 
-    /** Wakes the lane: something it holds was taken back. */
-    internal fun wake() = session.laneWake.wake()
+    /**
+     * Use [generation] of [op] was taken back: the lane lets go of it now, not when it would have written it. While no link took it in, the
+     * session gives it up ([Session.cancelQueued]) and tells it on the lane ([ClientPublish.cancelled]); else the lane finds it in its queue.
+     */
+    internal fun letGo(
+        op: ClientPublish,
+        generation: Long,
+    ) {
+        val at = op.seq
+        // Still that use after its place was read: the place is not the next use's.
+        if (op.generation() != generation || session.cancelQueued(at) == QueuedCancel.Cancelled) return
+        machines.tookBack()
+        session.laneWake.wake()
+    }
+
+    // The places of messages the session gave up in this pass. Lane only.
+    private var givenUp = 0
+
+    /** Lane: the session gave [op] up, and it is never used again ([com.ditchoom.sansio.CancelledOpReused]): it leaves the client for good. */
+    internal fun retire(op: ClientPublish) {
+        val _ = op.claimDone()
+        op.owned.free()
+        while (true) {
+            val now = everMade.load()
+            if (everMade.compareAndSet(now, now.filter { it !== op })) break
+        }
+        givenUp++
+    }
+
+    // The session frees the slot of a message it gave up after telling it so, and a caller let in before that would find no slot free.
+    override fun passEnded() {
+        while (givenUp > 0) {
+            givenUp--
+            owed.release()
+        }
+    }
 
     /**
      * Reserves and submits [op]; answers the failure when the session has ended for good, or when the link that is up says
@@ -1083,13 +1196,15 @@ internal abstract class ClientCore<C, X>(
     override fun connected(resumed: Boolean) {
         showConnected(if (resumed) BrokerSession.Kept else BrokerSession.Fresh)
         if (resumed) return
-        // A fresh session holds no subscriptions: ask again for every answered one.
+        freshSession()
+        // A fresh session holds no subscriptions: ask again for every answered one, first the ones the queued operations need.
         askAgain(
             book
                 .snapshot()
                 .held
                 .filter { it.stage === Stage.Granted && it.routes.isNotEmpty() }
-                .map { it.key },
+                .map { it.key }
+                .sortedBy { turnOf(it).ordinal },
         )
     }
 
@@ -1240,7 +1355,7 @@ internal class ClientPublish(
 
     /** PUBREC's answer once it came (QoS 2): what the broker said when it had the message. Shared. */
     var pubRec: PublishState.Open.Acked = core.answers.openAcked(0)
-    var tracker: MutableStateFlow<PublishState>? = null
+    var tracker: PublishTracker? = null
 
     /** The queue's own bytes of this message: its caller's buffer is not read after the publish was placed. */
     val owned = OwnedBytes(core.memory)
@@ -1299,7 +1414,7 @@ internal class ClientPublish(
     @Volatile var heldBytes: Long = 0
 
     override fun ran() {
-        tracker?.value = PublishState.Open.Sending
+        tracker?.moved(PublishState.Open.Sending)
     }
 
     override fun takeBack(generation: Long): Retraction {
@@ -1309,9 +1424,15 @@ internal class ClientPublish(
         if (!claimForTakeBack(generation)) return Retraction.TooLate
         core.uncounted(this, generation, bytes)
         core.giveBytes(bytes)
-        handle?.value = PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack))
-        core.wake()
+        handle?.moved(PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack)))
+        core.letGo(this, generation)
         return Retraction.TakenBack
+    }
+
+    override fun cancelled(now: Nanos) {
+        tracker = null
+        answer(PublishAnswer.NeverLeft(PublishTakenBack))
+        core.retire(this)
     }
 
     override fun milestone(outcome: MqttOutcome) {
@@ -1319,18 +1440,26 @@ internal class ClientPublish(
             // A QoS 2 message the new link will not take again: its caller is told now; the session keeps the op (and its packet
             // identifier, which the broker may hold) until it can be sure the broker does not.
             val over = PublishAnswer.MayHaveArrived(core.publishOverLimit(outcome.over, outcome.limit, this, outcome.kind))
-            tracker?.value = PublishState.Ended.Failed(over.unacked())
+            tracker?.moved(PublishState.Ended.Failed(over.unacked()))
+            answer(over)
+            return
+        }
+        if (outcome.kind == MqttOutcome.EXPIRED_AFTER_WRITE) {
+            // Its caller is told now. The session sends it once more if the broker kept the session, and nobody follows that.
+            val over = PublishAnswer.MayHaveArrived(MessageExpired)
+            tracker?.moved(PublishState.Ended.Failed(over.unacked()))
+            tracker = null
             answer(over)
             return
         }
         if (outcome.kind == MqttOutcome.WRITTEN) {
-            tracker?.value = PublishState.Open.Written
+            tracker?.moved(PublishState.Open.Written)
             if (until === Until.Written) answer(PublishAnswer.Written)
             return
         }
         // PUBREC: the broker has the message. PUBREL and PUBCOMP are the client's to finish.
         pubRec = core.answers.openAcked(outcome.reason)
-        tracker?.value = pubRec
+        tracker?.moved(pubRec)
         if (until === Until.Answered) answer(core.answers.acked(outcome.reason))
     }
 
@@ -1357,21 +1486,22 @@ internal class ClientPublish(
             }
         when {
             over == null -> {
-                tracker?.value =
+                tracker?.moved(
                     when (o.kind) {
                         MqttOutcome.WRITTEN -> PublishState.Open.Written
                         MqttOutcome.ACKED -> core.answers.endedAcked(o.reason)
                         else -> core.answers.completed(pubRec)
-                    }
+                    },
+                )
                 answer(if (o.kind == MqttOutcome.WRITTEN) PublishAnswer.Written else core.answers.acked(o.reason))
             }
             acked -> {
-                tracker?.value = PublishState.Ended.NotCompleted(pubRec.reason, over.why())
+                tracker?.moved(PublishState.Ended.NotCompleted(pubRec.reason, over.why()))
                 // The caller of a default-wait publish was answered at PUBREC already.
                 answer(over)
             }
             else -> {
-                tracker?.value = PublishState.Ended.Failed(over.unacked())
+                tracker?.moved(PublishState.Ended.Failed(over.unacked()))
                 answer(over)
             }
         }
@@ -1381,12 +1511,13 @@ internal class ClientPublish(
     override fun ended(end: Failure) {
         // The session ended: a message never written is not sent; one written to a link that is gone may have arrived.
         val over: PublishAnswer.Over = if (stage == Stage.Queued) PublishAnswer.NeverLeft(end) else PublishAnswer.MayHaveArrived(end)
-        tracker?.value =
+        tracker?.moved(
             if (qos == QoS.ExactlyOnce && stage == Stage.Released) {
                 PublishState.Ended.NotCompleted(pubRec.reason, end)
             } else {
                 PublishState.Ended.Failed(over.unacked())
-            }
+            },
+        )
         answer(over)
         core.recycle(this)
     }
@@ -1515,6 +1646,8 @@ internal class Resubscribing(
     private val asking: Stage.Asking,
     private val rest: List<String>,
 ) : ListOp(core.machines, body) {
+    override val turn: Turn get() = core.turnOf(key)
+
     override fun standing(broker: SessionAtBroker): Standing = core.subscribeStanding(key, asking, sent, broker)
 
     override fun settled(outcome: OpResult) {

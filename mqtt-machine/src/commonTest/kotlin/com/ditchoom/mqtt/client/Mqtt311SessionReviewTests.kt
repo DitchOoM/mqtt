@@ -55,6 +55,7 @@ class Mqtt311SessionReviewTests {
     ) {
         link.feed(V311.connAck(present, 0xFFFF))
         step()
+        if (mqtt.connection.value === MqttConnection.NotConnected) closeIfSaidGoodbye(link)
     }
 
     /** 3.1.1 [MQTT-3.2.2-1]: a server that accepts Clean Session = 1 must set Session Present to 0. */
@@ -112,6 +113,27 @@ class Mqtt311SessionReviewTests {
             assertEquals(listOf(1), states.filterIsInstance<SessionState.Connecting>().map { it.attempt })
         }
 
+    /**
+     * 3.1.1 §3.1.2.5 and §3.14: the first link carried the Will. Its DISCONNECT is followed by our orderly end, not by a reset, which could
+     * overtake it and make the server publish the Will. A server that does not close the link (§3.14.4) is not waited for longer than for
+     * a CONNACK.
+     */
+    @Test
+    fun theLinkBeforeTheWipeEndsInOrderAndIsCutWhenTheServerDoesNotCloseIt() =
+        runTest {
+            val r = rig(Reconnect.Never) { it.withWill(will) }
+            r.start()
+            val first = r.transport.open()
+            first.takeFlags()
+            first.feed(V311.connAck(SessionPresent.Present, 0xFFFF))
+            r.step()
+            assertEquals("e000|Finished|", first.writtenHex())
+            assertEquals(1, r.transport.dials, "the next link waits for the server's close")
+            first.advance(MqttSettings.Default.connAckWithin.inWholeNanoseconds)
+            r.step()
+            assertEquals(CLEAN, r.transport.open().takeFlags())
+        }
+
     /** A dial of the wipe that fails is what the connect failed with, not the link before it. */
     @Test
     fun aDialOfTheWipeThatIsRefusedIsWhatTheUserSees() =
@@ -151,8 +173,6 @@ class Mqtt311SessionReviewTests {
             val clean = r.transport.open()
             assertEquals(CLEAN, clean.takeFlags())
             r.answer(clean, SessionPresent.Absent)
-            clean.finish()
-            r.step()
             assertEquals(End.WeFinished, r.closed?.last)
             assertEquals(2, r.transport.dials)
         }

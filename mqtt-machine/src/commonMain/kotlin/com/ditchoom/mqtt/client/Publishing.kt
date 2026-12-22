@@ -9,6 +9,7 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
@@ -149,6 +150,20 @@ public enum class Retraction {
 
     /** The session began to write it, or it was over: it was left as it was. */
     TooLate,
+}
+
+/** Who follows one use of a pooled publish through its [PublishState]s. Called on the lane, or by the caller that placed it or took it back. */
+internal interface PublishTracker {
+    fun moved(to: PublishState)
+}
+
+/** The tracker of a [PublishHandle]: shows the state. */
+internal class ShownState(
+    private val shown: MutableStateFlow<PublishState>,
+) : PublishTracker {
+    override fun moved(to: PublishState) {
+        shown.value = to
+    }
 }
 
 /** What a [PublishHandle] takes a message back from. */

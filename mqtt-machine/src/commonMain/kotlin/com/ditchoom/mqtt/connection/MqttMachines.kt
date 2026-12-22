@@ -8,6 +8,7 @@ import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.Due
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
@@ -16,6 +17,7 @@ import com.ditchoom.sansio.OrderedRing
 import com.ditchoom.sansio.PeerRules
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.SessionStore
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Unretired
@@ -56,6 +58,9 @@ internal interface Inbound {
 
     /** The link ended: places not yet retired are dropped (their messages are redelivered on a resumed session). */
     fun linkEnded()
+
+    /** A pass of the lane is over, on a link or without one. */
+    fun passEnded() = Unit
 }
 
 /** More in-flight operations than distinct packet identifiers can name. */
@@ -399,11 +404,16 @@ internal class MqttMachines<C>(
 
     // ── MachineFactory ──────────────────────────────────────────────────────────────────────────────────────────────
 
+    /** The session these machines are for, before it runs: an offline pass comes before the first link's machine. */
+    internal fun serve(session: Session) {
+        this.session = session
+    }
+
     override fun machine(
         session: Session,
         link: LinkAttempt,
     ): Machine {
-        if (!::session.isInitialized) {
+        if (!::ring.isInitialized) {
             this.session = session
             ring = OrderedRing(wire.inboundWindow, session.laneWake)
         }
@@ -453,7 +463,14 @@ internal class MqttMachines<C>(
             finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
             return false
         }
-        queue[(queueHead + queued) % queue.size] = op
+        if (op is PublishOp) lookAgainAt(expiryOf(op))
+        when (op.turn) {
+            Turn.InOrder -> queue[(queueHead + queued) % queue.size] = op
+            Turn.First -> {
+                queueHead = (queueHead + queue.size - 1) % queue.size
+                queue[queueHead] = op
+            }
+        }
         queued++
         return true
     }
@@ -463,16 +480,140 @@ internal class MqttMachines<C>(
      * or the room holds back) is settled [MqttOutcome.NOT_SENT_OFFLINE], as one taken in offline is: QoS 0 is never kept through an
      * outage. The rest of the queue keeps its order. Lane only.
      */
-    internal fun dropQueuedAtMostOnce() {
+    internal fun dropQueuedAtMostOnce() =
+        keepQueued { op ->
+            if (op !is PublishOp || op.qos != QoS.AtMostOnce) return@keepQueued true
+            finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
+            false
+        }
+
+    // ── messages that wait, link or no link (lane) ──────────────────────────────────────────────────────────────────
+
+    // Set by a caller that took back a message the lane had taken in, and read at the end of every pass.
+    private val takenBack = AtomicInt(0)
+
+    // The earliest expiry among the messages this looks after; Long.MAX_VALUE when none has one.
+    private var lookAt = Long.MAX_VALUE
+
+    /** Any thread: a message in the lane's queue was taken back; the caller wakes the lane next. */
+    internal fun tookBack() = takenBack.store(1)
+
+    private fun lookAgainAt(time: Long) {
+        if (time < lookAt) lookAt = time
+    }
+
+    /** When [op]'s Message Expiry Interval is over (§3.3.2.3.3), counted from when it was placed; [Long.MAX_VALUE] for one that has none. */
+    private fun expiryOf(op: PublishOp): Long =
+        op.body.lifetime.fold({ Long.MAX_VALUE }, { seconds ->
+            val end = op.placedAt + seconds * NANOS_PER_SECOND
+            if (end < op.placedAt) Long.MAX_VALUE else end
+        })
+
+    private fun isExpired(
+        op: PublishOp,
+        now: Nanos,
+    ): Boolean = expiryOf(op).let { it != Long.MAX_VALUE && now.raw >= it && now.raw > op.placedAt }
+
+    /** What is left of [op]'s lifetime at [now], for its next write: whole seconds, rounded up, 0 when it is over. */
+    internal fun tellRemaining(
+        op: PublishOp,
+        now: Nanos,
+    ) {
+        val end = expiryOf(op)
+        if (end != Long.MAX_VALUE) op.body.remaining(((end - now.raw).coerceAtLeast(0) + NANOS_PER_SECOND - 1) / NANOS_PER_SECOND)
+    }
+
+    /**
+     * Before [op]'s first write: whether it is the session's to write. A message its caller took back is settled
+     * [MqttOutcome.NOT_SENT_TAKEN_BACK], one that waited past its lifetime [MqttOutcome.NOT_SENT_EXPIRED].
+     */
+    internal fun claimed(
+        op: PublishOp,
+        now: Nanos,
+    ): Boolean {
+        val outcome =
+            when {
+                !op.claimForWrite() -> MqttOutcome.NOT_SENT_TAKEN_BACK
+                isExpired(op, now) -> MqttOutcome.NOT_SENT_EXPIRED
+                else -> return true
+            }
+        finish(op, MqttOutcome.of(outcome, 0))
+        return false
+    }
+
+    /** [op], which no link has run, in an offline pass: settled, or when to ask again. */
+    internal fun offline(
+        op: PublishOp,
+        now: Nanos,
+    ): Due {
+        when {
+            op.qos == QoS.AtMostOnce -> finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
+            op.isTakenBack() || isExpired(op, now) -> {
+                val _ = claimed(op, now)
+            }
+            else -> return dueAt(expiryOf(op), now)
+        }
+        return Due.Never
+    }
+
+    private fun dueAt(
+        time: Long,
+        now: Nanos,
+    ): Due = if (time == Long.MAX_VALUE) Due.Never else Due.at(Nanos(maxOf(time, now.raw + 1)))
+
+    /** The link ended: from now on the messages written on it are looked after here too. */
+    internal fun unlinked() {
+        lookAt = 0
+    }
+
+    /**
+     * What the session asks at the end of every pass, link or no link: nothing is kept beyond the process, but this is where the messages a
+     * link took in are looked after. One that waits for its first write is settled when it was taken back or its lifetime is over; one that
+     * was written and not acknowledged, with no link up, is told that its lifetime is over and stays owed ([MQTT-4.4.0-1]).
+     */
+    override val store: SessionStore =
+        object : SessionStore {
+            override fun endOfPass(now: Nanos): Due {
+                inbound.passEnded()
+                if (takenBack.load() != 0 || now.raw >= lookAt) {
+                    takenBack.store(0)
+                    lookAt = Long.MAX_VALUE
+                    lookAfterQueued(now)
+                    if (!online()) lookAfterWritten(now)
+                }
+                return dueAt(lookAt, now)
+            }
+        }
+
+    private fun lookAfterQueued(now: Nanos) =
+        keepQueued { op ->
+            if (op !is PublishOp || op.stage != PublishOp.Stage.Queued) return@keepQueued true
+            if ((op.isTakenBack() || isExpired(op, now)) && !claimed(op, now)) return@keepQueued false
+            lookAgainAt(expiryOf(op))
+            true
+        }
+
+    private fun lookAfterWritten(now: Nanos) {
+        for (op in byId) {
+            if (op !is PublishOp || op.stage != PublishOp.Stage.Sent || op.expiry == PublishOp.Expiry.Told) continue
+            if (isExpired(op, now)) {
+                op.expiry = PublishOp.Expiry.Told
+                val _ = session.reach(op.seq, MqttOutcome.of(MqttOutcome.EXPIRED_AFTER_WRITE, 0).outcome())
+            } else {
+                lookAgainAt(expiryOf(op))
+            }
+        }
+    }
+
+    /** Drops from the queue each operation [keep] settled (it answers false); the rest keep their order. */
+    private inline fun keepQueued(keep: (MqttOp) -> Boolean) {
         var kept = 0
         val count = queued
         for (i in 0 until count) {
             val at = (queueHead + i) % queue.size
             val op = queue[at]!!
             queue[at] = null
-            if (op is PublishOp && op.qos == QoS.AtMostOnce) {
-                finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
-            } else {
+            if (keep(op)) {
                 queue[(queueHead + kept) % queue.size] = op
                 kept++
             }
@@ -519,6 +660,7 @@ internal class MqttMachines<C>(
 
     companion object {
         private val NO_ORPHANS = arrayOf<Orphan>()
+        private const val NANOS_PER_SECOND = 1_000_000_000L
 
         /** Packet identifiers are 1 to 65535; the table's size is a power of two at least the bound. */
         const val MAX_IN_FLIGHT: Int = 1 shl 15

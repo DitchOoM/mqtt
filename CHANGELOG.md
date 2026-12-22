@@ -21,6 +21,19 @@ Every call answers a closed list of cases that never throws. One line per type t
 | `publishTracked(..., qos: QoS)` accepted QoS 0 | takes `Confirmed` (QoS 1 or 2): a QoS 0 publish has no handle, nobody confirms it |
 | `OutgoingState.Open(state: PublishState)` | `OutgoingState.Open(state: PublishState.Open)`: an end cannot be held |
 | `OutgoingPublish.view(gone, block)` could run both blocks | runs exactly one |
+| `subscribe(filter, qos)` and `subscribe(request)` without a block, answering `CallResult<MqttSubscription>` (you called `unsubscribe()` yourself) | `subscribe(filter, qos, atLeast) { ... }`: the block has the subscription, leaving it unsubscribes, and the call answers `SubscribeResult` (`Acked(granted, value)` / `Refused` / `GrantedTooLow` / `NotSubscribed`). To keep a subscription as long as a screen or a service lives, run the call in that scope |
+| the fact `MqttSessionForgotten`, told only when the broker was made to forget | the fact `MqttSessionLeft(outcome)`, told however the client ended: `ForgetOutcome.Forgotten` or `MayRemain(why)`; `Level.Warning` when a session may be left behind unasked |
+
+### Added: request and response (MQTT 5.0 §4.10, on `Mqtt5` only)
+- `request(topic, payload, qos, decode)`, `requestAtMostOnce(...)` and `requestTracked(...)` publish a question and answer with its response. The first
+  one subscribes to the client's one reply topic (`clients/<client id>/replies`, or below the server's Response Information, or
+  `Mqtt5Connect.withReplyTopic`); Correlation Data is the client's own. No timeout: use `withTimeout`, or a handle.
+- `requestOf(message)` is the answering side: `ReceivedRequest.Answerable.respond(...)`, once.
+- `MqttMessage.properties5`: the properties a received message was published with, lent, and `copied()`.
+
+### Fixed (3.1.1: the Will while a stale session is wiped)
+- The link that found an old session said DISCONNECT and was then reset. The reset could overtake the DISCONNECT, and the server then published the
+  client's Will (§3.1.2.5). The link now ends in order and is reset only when the server does not close it within `connAckWithin`.
 
 ### Changed (the publish queue, owner decisions 2026-12-21)
 - **QoS 0 offline fails at once.** A QoS 0 publish while no link is Live (before the first CONNACK, while CONNECT is out and not answered,

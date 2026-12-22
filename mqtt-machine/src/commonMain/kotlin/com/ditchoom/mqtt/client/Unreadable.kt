@@ -30,14 +30,21 @@ public class Unreadable internal constructor(
             payload: ReadBuffer,
         ): Unreadable {
             val size = payload.remaining()
-            val n = minOf(size, CAP)
-            val start = payload.position()
-            val copy = BufferFactory.managed().allocate(n.bytes)
-            for (i in 0 until n) copy.writeByte(payload[start + i])
-            copy.resetForRead()
-            return Unreadable(why, copy, size)
+            return Unreadable(why, managedCopy(payload, minOf(size, CAP)), size)
         }
     }
+}
+
+/** The first [length] bytes of [source] from its position, which does not move, in garbage-collected memory: what an application may keep. */
+internal fun managedCopy(
+    source: ReadBuffer,
+    length: Int = source.remaining(),
+): ReadBuffer {
+    val start = source.position()
+    val copy = BufferFactory.managed().allocate(length.bytes)
+    for (i in 0 until length) copy.writeByte(source[start + i])
+    copy.resetForRead()
+    return copy
 }
 
 /** The payload could not be decoded by the decoder the caller gave: [cause] is what it threw. */

@@ -83,6 +83,9 @@ jobs:
         id: version
         run: echo "version=$(./gradlew -q :mqtt-core:nextVersion ${{ inputs.gradle-args }})" >> $GITHUB_OUTPUT
 
+      - name: Mosquitto for the broker tests
+        uses: ./.github/actions/mosquitto
+
       # linuxX64Test for native test-execution parity (JVM behaviour differs from native memory/lifecycle).
       - name: Run JVM / JS / Android / Linux-native tests
         run: >-
@@ -90,6 +93,7 @@ jobs:
           jvmTest jsNodeTest jsBrowserTest
           testDebugUnitTest
           linuxX64Test
+          -PmqttBroker="$MQTT_BROKER"
           ${{ inputs.gradle-args }}
 
       # Footprint probes (decision M17): a 5.0-only app and a 3.1.1-only app, shrunk by R8 and Kotlin/JS DCE; fails if the

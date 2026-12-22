@@ -14,6 +14,7 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.connection.AfterViolation
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.DisconnectOp
 import com.ditchoom.mqtt.connection.Forgetting
@@ -260,16 +261,7 @@ internal abstract class ClientCore<C, X>(
                 }
             var last: End = End.WeFinished
             try {
-                val closed =
-                    session.runOn(
-                        if (wire.staleSession ==
-                            StaleSession.Wiped
-                        ) {
-                            OneConnect(transport, machines, ::isOpen)
-                        } else {
-                            transport
-                        },
-                    )
+                val closed = session.runOn(dialled(this))
                 last = closed.last.asEnd()
                 tell(sessionAfter(closed.last))
                 closed
@@ -301,6 +293,14 @@ internal abstract class ClientCore<C, X>(
                 sweep()
                 helper?.cancel()
             }
+        }
+
+    /** The transport as the session dials it: what one dial of the session is, beyond one link of [transport]. */
+    private fun dialled(links: CoroutineScope): Transport =
+        when {
+            wire.afterViolation == AfterViolation.SayWhy -> LeavingTransport(transport, machines, links)
+            wire.staleSession == StaleSession.Wiped -> OneConnect(transport, machines, ::isOpen)
+            else -> transport
         }
 
     /** The QoS the server granted the filter [key] now: [asked] while it is not held (the reader left, or the session ended). */

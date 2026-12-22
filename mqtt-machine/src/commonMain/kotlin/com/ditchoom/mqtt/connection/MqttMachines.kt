@@ -190,6 +190,9 @@ internal class MqttMachines<C>(
     internal var link: Link = Link.Final
         private set
 
+    /** What the session has left to do with the link that is up ([LeavableLink]). Lane only. */
+    internal var leaving: Leaving = Leaving.No
+
     /** The link that is up ends here, and the next one of the same connect takes its place ([OneConnect]). */
     internal fun replaceLink() {
         link = Link.Replaced
@@ -412,6 +415,7 @@ internal class MqttMachines<C>(
         verdict = Verdict.Unset
         this.link = Link.Final
         goodbye = Goodbye.NotSaid
+        leaving = Leaving.No
         return MqttMachine(this)
     }
 

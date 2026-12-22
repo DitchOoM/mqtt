@@ -3,10 +3,13 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The machine-level findings of the review of c8a0f5b (mqtt-review-c8a0f5b-2026-12-21.md), each red before its fix. */
 abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
@@ -35,6 +38,44 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
         r.link.feed(pub(q1(5).redelivered())) // the broker resends Y, a different message, under the freed id
         assertEquals(2, r.inbound.ordered.size, "Y reaches the handler")
+    }
+
+    // ── 3: Session Present = 1 where this client has no session [MQTT-3.2.2-4] ─────────────────────────────────────
+
+    /** The CONNECT flags byte, as a number: fixed header (2 bytes here), protocol name (6), level (1), then the flags. */
+    private fun connectFlags(hex: String) = hex.substring(18, 20).toInt(16)
+
+    private val cleanStartBit = 0x02
+
+    @Test
+    fun aSessionPresentOnAClientThatNeverHadAnAcceptedLinkClosesTheLinkAndSendsNothing() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.open()
+        val (_, id) = r.publish(QoS.ExactlyOnce)
+        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+        assertTrue(r.link.isEnded, "the client closes the link")
+        assertFalse(r.written().contains(pub(Delivery.exactlyOnce(id)).hex()), "no PUBLISH goes out")
+    }
+
+    @Test
+    fun theConnectAfterThatViolationIsCleanAndTheOneAfterAnAcceptedLinkIsAsConfigured() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+        assertEquals(cleanStartBit, connectFlags(r.openRaw()) and cleanStartBit, "Clean Start = 1 after the violation")
+        r.link.feed(proto.connAck(SessionPresent.Absent, 0xFFFF))
+        r.link.lose()
+        assertEquals(0, connectFlags(r.openRaw()) and cleanStartBit, "back to the configured Clean Start = 0")
+    }
+
+    @Test
+    fun aSessionPresentAfterACleanStartConnectClosesTheLinkEvenOnAClientThatHasLived() {
+        val r = Rig(proto, start = SessionStart.Clean)
+        r.live()
+        r.link.lose()
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+        assertTrue(r.link.isEnded, "a clean start never has a session present")
     }
 }
 

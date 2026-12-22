@@ -452,13 +452,18 @@ internal class Rig<C : Any>(
 
     /** Opens a link: the first flush writes CONNECT, which is taken and checked. */
     fun open(): MachineHarness {
+        val connect = bytes { wire.writeConnect(it) }.hex()
+        val written = openRaw()
+        if (written != connect) fail("expected CONNECT $connect, wrote $written")
+        return link
+    }
+
+    /** Opens a link and answers what the first flush wrote (CONNECT), unchecked, as hex. */
+    fun openRaw(): String {
         session.driven.opened(LinkInfo.ByteStream, LaneWake { }, clock.now())
         link = MachineHarness(session.driven, clock, 1 shl 16, 1 shl 16)
         link.room(1 shl 16)
-        val connect = bytes { wire.writeConnect(it) }.hex()
-        val written = link.writtenBytes().hex()
-        if (written != connect) fail("expected CONNECT $connect, wrote $written")
-        return link
+        return link.writtenBytes().hex()
     }
 
     /** Opens a link and answers CONNACK. */

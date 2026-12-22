@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,9 @@ import kotlin.test.Test
 internal class TakeBackWhilePlacingModel :
     PlacementClaim,
     PublishTracker {
-    private val core = Core311(VirtualTransport(VirtualClock()), Mqtt311Connect("rig"), MqttSettings.Default)
+    // The session makes its table at the first place, inside the scenario: Lincheck takes a loop over more than 50 slots for a livelock.
+    private val settings = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 2))
+    private val core = Core311(VirtualTransport(VirtualClock()), Mqtt311Connect("rig"), settings)
 
     private class Use(
         val from: Retractable,

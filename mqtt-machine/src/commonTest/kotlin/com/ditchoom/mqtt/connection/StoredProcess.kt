@@ -85,7 +85,7 @@ internal class Process<C : Any> private constructor(
                 if (it is Append.Taken &&
                     kind != EntryKind.Session
                 ) {
-                    writes += "$kind"
+                    writes += "$kind".substringBefore("(")
                 }
             }
 
@@ -178,7 +178,7 @@ internal suspend fun MqttStoreEngine.session(): StoredSession =
     assertIs<StoredSession.Reading.Read>(StoredSession.read(this, STORE_KEY, BufferFactory.managed())).session
 
 /** The messages stored, in order. */
-internal suspend fun MqttStoreEngine.packets(): List<String> = stored { it == EntryKind.OutboundPublish || it == EntryKind.InboundPublish }
+internal suspend fun MqttStoreEngine.packets(): List<String> = stored { it is EntryKind.OutboundPublish || it == EntryKind.InboundPublish }
 
 /** Everything stored, in order. */
 internal suspend fun MqttStoreEngine.stored(which: (EntryKind) -> Boolean = { true }): List<String> {

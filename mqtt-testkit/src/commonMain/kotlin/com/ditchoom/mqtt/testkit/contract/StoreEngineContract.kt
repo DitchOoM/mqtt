@@ -5,12 +5,15 @@ package com.ditchoom.mqtt.testkit.contract
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.client.MessageKey
+import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.store.Append
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNotOver
 import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.mqtt.store.EntryNumber
+import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.Recovered
 import com.ditchoom.mqtt.store.StoreFailure
@@ -48,7 +51,9 @@ abstract class StoreEngineContract(
         entry: Long,
         text: String = "m$entry",
         session: SessionKey = alice,
-    ) = Write.Opens(session, entry, EntryKind.OutboundPublish, text)
+        key: PublishKey = PublishKey.None,
+        leaves: Leaves = Leaves.AtOnce,
+    ) = Write.Opens(session, entry, EntryKind.OutboundPublish.of(key, leaves), text)
 
     private fun note(
         entry: Long,
@@ -116,6 +121,26 @@ abstract class StoreEngineContract(
             assertEquals(writes.filter { it.session == bob }, run.engine.replayed(bob))
             val stranger = SessionKey(BrokerEndpoint("other.test:1883"), ClientId("alice"))
             assertIs<Recovered.NothingStored>(run.engine.recover(stranger) { }, "the same client id on another broker is another session")
+        }
+
+    /** The application finds its messages again by these, also after a restart; two may have the same one. */
+    @Test
+    fun aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater() =
+        runTest {
+            val medium = ample()
+            val writes =
+                listOf(
+                    publish(1, key = MessageKey("same"), leaves = Leaves.Later),
+                    publish(2, key = MessageKey("same")),
+                    publish(3),
+                    publish(4, key = MessageKey("\u0000\u00ff")),
+                    publish(5, key = MessageKey("k".repeat(MessageKey.MAX_BYTES))),
+                )
+            val run = StoreRun.open(medium)
+            writes.forEach(run::write)
+            run.commit()
+            run.engine.close()
+            assertEquals<List<Write>>(writes, StoreRun.open(medium).engine.replayed(alice))
         }
 
     @Test
@@ -277,6 +302,8 @@ abstract class StoreEngineContract(
             listOf(Write.Forgets(bob), publish(1, "bob anew", bob), note(1, EntryNote.Over)),
             listOf(Write.Opens(alice, 4, EntryKind.Session, "s"), Write.Opens(alice, 5, EntryKind.HandledIdentifier, "7")),
             listOf(Write.Opens(alice, 6, EntryKind.SentIdentifier, "8"), note(5, EntryNote.Over)),
+            listOf(publish(7, key = MessageKey("order-7"), leaves = Leaves.Later), publish(8, key = MessageKey(""))),
+            listOf(note(7, EntryNote.Leaving), publish(9, key = MessageKey("k".repeat(MessageKey.MAX_BYTES)))),
         )
 
     private suspend fun play(run: StoreRun) {

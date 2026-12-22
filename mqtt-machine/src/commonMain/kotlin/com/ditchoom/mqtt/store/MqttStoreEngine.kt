@@ -6,6 +6,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.client.MessageKey
+import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
@@ -158,8 +160,31 @@ value class EntryNumber(
 /** What an entry is. Its bytes are stored with it, once. */
 @MqttEngineApi
 sealed interface EntryKind {
-    /** A QoS 1/2 PUBLISH of ours. It is stored before it is sent. */
-    data object OutboundPublish : EntryKind
+    /** A QoS 1/2 PUBLISH of ours. It is stored before it is sent, with the application's [key], which is replayed with it. */
+    class OutboundPublish private constructor(
+        val key: PublishKey,
+        val leaves: Leaves,
+    ) : EntryKind {
+        override fun equals(other: Any?): Boolean = other is OutboundPublish && other.key == key && other.leaves == leaves
+
+        override fun hashCode(): Int = 31 * key.hashCode() + leaves.hashCode()
+
+        override fun toString(): String = "OutboundPublish($key, $leaves)"
+
+        companion object {
+            private val AtOnce = OutboundPublish(PublishKey.None, Leaves.AtOnce)
+            private val Later = OutboundPublish(PublishKey.None, Leaves.Later)
+
+            fun of(
+                key: PublishKey,
+                leaves: Leaves,
+            ): OutboundPublish =
+                when (key) {
+                    PublishKey.None -> if (leaves == Leaves.AtOnce) AtOnce else Later
+                    is MessageKey -> OutboundPublish(key, leaves)
+                }
+        }
+    }
 
     /** A QoS 1/2 PUBLISH of the peer that cannot be handled now. It is stored before it is acknowledged; one that is handled first never is. */
     data object InboundPublish : EntryKind
@@ -183,9 +208,22 @@ sealed interface EntryKind {
     data object HandledIdentifier : Small
 }
 
+/** Whether a PUBLISH of ours can be with the peer already, which decides whether a later process may still take it back. */
+@MqttEngineApi
+enum class Leaves {
+    /** It is sent as soon as it is stored: from then on it may have arrived. */
+    AtOnce,
+
+    /** It was stored while no link was up, and has not left before [EntryNote.Leaving] is stored. */
+    Later,
+}
+
 /** What happened to an entry since it was stored. Holds no bytes. */
 @MqttEngineApi
 sealed interface EntryNote {
+    /** Our PUBLISH that was to leave [Leaves.Later] is about to. Stored before it is sent. */
+    data object Leaving : EntryNote
+
     /** The peer has our QoS 2 PUBLISH (PUBREC seen): from now on PUBREL is sent again, never the PUBLISH. Stored before PUBREL is sent. */
     data object PeerHasIt : EntryNote
 

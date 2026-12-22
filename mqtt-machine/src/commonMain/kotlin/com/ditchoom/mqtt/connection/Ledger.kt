@@ -5,7 +5,9 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.mqtt.client.MqttSessionLost
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settlement
 
 /**
  * The order between the store and the link, for a session that keeps its messages in [records]. Nothing is told to the server
@@ -48,7 +50,10 @@ internal class Ledger(
     fun publish(op: PublishOp) {
         op.recording =
             when (op.keeps) {
-                PublishOp.Keeps.Message -> records.store(op, EntryKind.OutboundPublish, op.packet(m.memory))
+                PublishOp.Keeps.Message -> {
+                    op.leaves = if (m.online()) Leaves.AtOnce else Leaves.Later
+                    records.store(op, EntryKind.OutboundPublish.of(op.key, op.leaves), op.packet(m.memory))
+                }
                 PublishOp.Keeps.Identifier -> records.storeIdentifier(op, IdentifierRecord.encode(op.packetId, m.memory))
             }
     }
@@ -112,6 +117,26 @@ internal class Ledger(
 
     // ── our messages, once stored ───────────────────────────────────────────────────────────────────────────────────
 
+    /** Those of [ops] that were stored while no link was up may be written next: a later process must know that before. */
+    fun leaving(ops: List<PublishOp>) {
+        for (op in ops) {
+            if (op.leaves == Leaves.AtOnce || op.recording !== Recording.Stored) continue
+            if (!records.hasRoomFor(1)) return
+            op.leaves = Leaves.AtOnce
+            op.recording = Recording.Pending
+            records.note(op.entry, EntryNote.Leaving, Then.packet(Then.Action.Leaves, op.packetId, m.links))
+            if (isStopped) m.recorded(op, Settlement.Abandoned)
+        }
+    }
+
+    private fun mayLeave(
+        id: Int,
+        how: Settlement,
+    ) {
+        val op = m.opFor(id)
+        if (op is PublishOp && op.stage == PublishOp.Stage.Queued) m.recorded(op, how)
+    }
+
     /** The server has [op]'s message: PUBREL leaves once that is stored. */
     fun serverHas(op: PublishOp) {
         op.recording = Recording.Pending
@@ -142,7 +167,7 @@ internal class Ledger(
         toRelease.remove(op.packetId)
         val before = op.entry
         op.entry = Records.In.NO_ENTRY
-        val answer = records.store(op, EntryKind.OutboundPublish, op.packet(m.memory))
+        val answer = records.store(op, EntryKind.OutboundPublish.of(op.key, Leaves.AtOnce), op.packet(m.memory))
         if (answer === Recording.Pending) {
             op.recording = answer
             records.note(before, EntryNote.Over)
@@ -211,12 +236,14 @@ internal class Ledger(
                 Then.Action.PubComp -> if (then.link == m.links) link.complete(then.id)
                 Then.Action.PubRel -> released(then.id, link)
                 Then.Action.Left -> left(then.entry)
+                Then.Action.Leaves -> mayLeave(then.id, Settlement.Done)
             }
         }, { then ->
             when (then.action) {
                 Then.Action.Stored -> received.isNotStored(then.entry)
                 Then.Action.PubRel -> refused(then.id)
                 Then.Action.Left -> left(then.entry, STILL_STORED)
+                Then.Action.Leaves -> mayLeave(then.id, Settlement.Abandoned)
                 Then.Action.Ack, Then.Action.PubComp -> Unit
             }
         })

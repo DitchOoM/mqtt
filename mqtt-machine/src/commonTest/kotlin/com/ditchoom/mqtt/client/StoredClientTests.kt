@@ -97,6 +97,8 @@ abstract class StoredClientTests<C : Any> internal constructor(
             assertEquals(listOf("a", "b"), s.texts(), "stored with no link")
             s.answers()
             s.rig.reconnect()
+            assertEquals(emptyList(), s.rig.packets(), "a later process could still take them back")
+            s.answers()
             s.publish("c")
             assertEquals(listOf("a", "b", "c"), s.texts(), "one order")
             assertEquals(2, s.rig.packets().size, "c waits for its record")
@@ -117,6 +119,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             second.publish("d")
             second.answers()
             second.rig.reconnect()
+            second.answers()
             assertEquals(
                 listOf("a", "b", "c", "d"),
                 second.rig.packets().map {
@@ -149,6 +152,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             assertIs<PublishQueueFull>(assertIs<PublishResult.NotSent>(second.publish("c", Confirmed.AtLeastOnce).result()).why)
             second.answers()
             second.rig.reconnect(SessionPresent.Present)
+            second.answers()
             for (packet in second.rig.packets()) second.rig.feed(proto.ack(PacketType.PubAck, second.rig.publishId(packet, "t"), 0))
             second.answers()
             assertEquals(

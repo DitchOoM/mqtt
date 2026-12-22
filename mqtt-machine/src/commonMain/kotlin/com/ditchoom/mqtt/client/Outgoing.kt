@@ -13,7 +13,7 @@ public sealed interface Origin {
         override fun toString(): String = "Origin.ThisRun"
     }
 
-    /** Recovered from before a restart. Nothing makes one until the store exists. */
+    /** Left in the client's store by an earlier run. */
     public object BeforeRestart : Origin {
         override fun toString(): String = "Origin.BeforeRestart"
     }
@@ -38,6 +38,19 @@ public sealed interface OutgoingState {
     }
 }
 
+/** What an [OutgoingPublish] looks at: use `generation` of an operation. */
+internal interface OutgoingOp : Retractable {
+    fun outgoingState(generation: Long): OutgoingState
+
+    /** [block] over a copy of the payload ([length] bytes), or [gone] when that use is over. */
+    fun <R> viewed(
+        generation: Long,
+        length: Int,
+        gone: () -> R,
+        block: (ReadBuffer) -> R,
+    ): R
+}
+
 /**
  * One QoS 1/2 publish that was not finished when [Mqtt.outgoing] looked: what it is, and a way to follow or take it back. The
  * facts are read once; [state] is live. The client reuses the memory behind a finished publish for the next one, and this handle
@@ -48,10 +61,12 @@ public class OutgoingPublish internal constructor(
     public val qos: QoS,
     /** The payload's size in bytes. */
     public val payloadSize: Int,
-    /** When the publish was placed, on the clock the client was given. */
+    /** When the publish was placed, on the clock the client was given; for one of an earlier run that clock is counted back. */
     public val since: Nanos,
     public val origin: Origin,
-    private val op: ClientPublish,
+    /** What the application named it when it was published, also by an earlier run. */
+    public val key: PublishKey,
+    private val op: OutgoingOp,
     private val generation: Long,
 ) {
     /** Where it is now. Any thread; allocates only for the answer. */
@@ -62,7 +77,8 @@ public class OutgoingPublish internal constructor(
 
     /**
      * Takes the message back as [PublishHandle.takeBack] does: [Retraction.TakenBack] when nothing of it was written, else
-     * [Retraction.TooLate] (also when it is over).
+     * [Retraction.TooLate] (also when it is over). One of an earlier run can be taken back when that run published it while no link was
+     * up and none came after; any other may have left.
      */
     public fun takeBack(): Retraction = op.takeBack(generation)
 
@@ -75,5 +91,5 @@ public class OutgoingPublish internal constructor(
         block: (ReadBuffer) -> R,
     ): R = op.viewed(generation, payloadSize, gone, block)
 
-    override fun toString(): String = "OutgoingPublish($topic, $qos, $payloadSize B, since $since, $origin)"
+    override fun toString(): String = "OutgoingPublish($topic, $qos, $payloadSize B, since $since, $origin, $key)"
 }

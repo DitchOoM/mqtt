@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.onlyRun
+import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -99,6 +100,9 @@ internal interface Inbound {
     /** A message an earlier process left in the store is over, and its place is free. */
     fun restoredIsOver() = Unit
 
+    /** As [restoredIsOver], of one that was given up before a link ran it: its place is free when this pass has ended. */
+    fun restoredIsGivenUp() = Unit
+
     /** A pass of the lane is over, on a link or without one. */
     fun passEnded() = Unit
 }
@@ -172,6 +176,9 @@ internal class MqttMachines<C>(
         }
 
     internal val keepsMessages: Boolean get() = keeping is Keeping.InStore
+
+    /** The messages of ours among them, oldest first. Filled before anything runs. */
+    internal val restored = ArrayList<RestoredPublish>()
 
     /** What an earlier process left in the store. */
     internal val stored: StoredSession = if (records is Records.In) records.stored else StoredSession.Empty
@@ -572,8 +579,16 @@ internal class MqttMachines<C>(
             val delivery = delivery(message.packet)
             val op = RestoredPublish(this, wire.stored(message.packet), delivery.qos, ledger.age(message))
             op.entry = message.entry
+            op.key = message.key
             op.recording = Recording.Stored
-            op.stage = if (message.progress == StoredSession.Progress.ServerHasIt) PublishOp.Stage.Released else PublishOp.Stage.Sent
+            if (message.progress == StoredSession.Progress.NeverSent) {
+                op.leaves = Leaves.Later
+            } else {
+                // It may have left: nobody can take it back any more.
+                val _ = op.claimForWrite()
+                op.stage = if (message.progress == StoredSession.Progress.ServerHasIt) PublishOp.Stage.Released else PublishOp.Stage.Sent
+            }
+            restored += op
             op.sentAt = stamp()
             waiting[delivery.fold({ 0 }, { id, _ -> id.value })] = op
         }
@@ -723,7 +738,7 @@ internal class MqttMachines<C>(
         byId[op.packetId] = op
         used.add(op.packetId)
         // It waits for the CONNACK, which says whether the server knows the session it was sent in.
-        if (op is RestoredOp) return true
+        if (op is RestoredOp && op.stage != PublishOp.Stage.Queued) return true
         if (op is PublishOp && op.qos == QoS.AtMostOnce && !online()) {
             finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
             return false
@@ -920,7 +935,7 @@ internal class MqttMachines<C>(
     ): Due {
         when {
             op.qos == QoS.AtMostOnce -> finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
-            op is RestoredOp -> Unit
+            op is RestoredOp && op.stage != PublishOp.Stage.Queued -> Unit
             op.isTakenBack() || isExpired(op, now) -> {
                 if (op.isInStore) {
                     // Its place is free at once, and its caller is told when the store has let go of it ([cancelled]).
@@ -1014,6 +1029,16 @@ internal class MqttMachines<C>(
     internal fun opFor(id: Int): MqttOp? = if (id < byId.size) byId[id] else null
 
     internal fun peekQueued(): MqttOp = queue[queueHead]!!
+
+    /** The PUBLISHes that wait for their first write, in order. */
+    internal fun queuedPublishes(): List<PublishOp> {
+        val out = ArrayList<PublishOp>(queued)
+        for (i in 0 until queued) {
+            val op = queue[(queueHead + i) % queue.size]
+            if (op is PublishOp && op.stage == PublishOp.Stage.Queued) out += op
+        }
+        return out
+    }
 
     internal fun dequeue() {
         queue[queueHead] = null

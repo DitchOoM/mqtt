@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, MqttEngineApi::class)
 
 package com.ditchoom.mqtt.connection
 
@@ -23,6 +23,7 @@ import com.ditchoom.mqtt.client.SessionPresentAfterCleanStart
 import com.ditchoom.mqtt.client.UnexpectedPacket
 import com.ditchoom.mqtt.client.UnknownPacketId
 import com.ditchoom.mqtt.client.onlyRun
+import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -630,6 +631,12 @@ internal class MqttMachine<C>(
             }
             // Its record first: a restarted session must know every packet identifier the server may hold. What is behind it keeps its order.
             if (op.recording === Recording.Pending) break
+            if (keeping is Keeping.InStore && op is PublishOp && op.leaves == Leaves.Later) {
+                // All that wait with it, in one commit; one that the store could not note is finished, and out of the queue.
+                keeping.ledger.leaving(m.queuedPublishes())
+                if (op.leaves == Leaves.Later) break
+                continue
+            }
             if (op is PublishOp && op.qos != QoS.AtMostOnce && unacked >= quota) break
             if (op is PublishOp && op.stage == PublishOp.Stage.Queued) {
                 if (buf.remaining() < op.body.size) return

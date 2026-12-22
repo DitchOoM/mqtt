@@ -1,9 +1,10 @@
-@file:OptIn(InternalBufferApi::class)
+@file:OptIn(InternalBufferApi::class, MqttEngineApi::class)
 
 package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
@@ -14,12 +15,20 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.AckReason
+import com.ditchoom.mqtt.client.OutgoingOp
+import com.ditchoom.mqtt.client.OutgoingState
+import com.ditchoom.mqtt.client.PublishKey
+import com.ditchoom.mqtt.client.PublishState
+import com.ditchoom.mqtt.client.Retraction
+import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Due
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.QueuedCancel
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Settlement
 import kotlin.concurrent.Volatile
@@ -174,7 +183,7 @@ internal sealed class MqttOp(
     }
 
     final override fun run(now: Nanos) {
-        if (this is RestoredPublish) placedBefore(now)
+        if (this is RestoredPublish && placedAt == 0L) placedBefore(now)
         if (machines.ran(this)) ran()
     }
 
@@ -247,6 +256,12 @@ internal abstract class PublishOp(
 
     /** What a store keeps of this use. Set before it is placed. */
     internal var keeps: Keeps = Keeps.Message
+
+    /** What the application named this use. Set before it is placed. */
+    internal var key: PublishKey = PublishKey.None
+
+    /** Whether a store that has it knows that it may have left. Lane only. */
+    internal var leaves: Leaves = Leaves.AtOnce
 
     internal enum class Keeps {
         /** The message, from before it is sent until it is over: a later process sends it if this one does not. */
@@ -347,6 +362,8 @@ internal abstract class PublishOp(
         this.qos = qos
         stage = Stage.Queued
         keeps = Keeps.Message
+        key = PublishKey.None
+        leaves = Leaves.AtOnce
         sentAt = 0
         link = 0
         expiry = Expiry.NotTold
@@ -392,11 +409,9 @@ internal class RestoredIdentifier(
         keeps = Keeps.Identifier
     }
 
-    override fun settled(outcome: OpResult) = Unit
+    override fun settled(outcome: OpResult) = machines.inbound.restoredIsOver()
 
     override fun ended(end: Failure) = Unit
-
-    override fun released() = machines.inbound.restoredIsOver()
 
     /** Never written: only its PUBREL is. */
     private object NoBody : PublishBody {
@@ -422,7 +437,8 @@ internal class RestoredPublish(
     qos: QoS,
     /** How long it was in the store before this process. */
     private val age: Duration,
-) : RestoredOp(machines, stored, qos) {
+) : RestoredOp(machines, stored, qos),
+    OutgoingOp {
     /** Its Message Expiry Interval went on while no process ran. */
     fun placedBefore(now: Nanos) {
         placedAt = now.raw - age.inWholeNanoseconds
@@ -437,15 +453,58 @@ internal class RestoredPublish(
     }
 
     override fun settled(outcome: OpResult) {
-        if (stage != Stage.Held) machines.inbound.restoredEnded(this, MqttOutcome.of(outcome))
-    }
-
-    override fun ended(end: Failure) = Unit
-
-    override fun released() {
-        stored.free()
+        val how = MqttOutcome.of(outcome)
+        // Taken back by the application, which knows.
+        if (stage != Stage.Held && how.kind != MqttOutcome.NOT_SENT_TAKEN_BACK) machines.inbound.restoredEnded(this, how)
+        val _ = claimDone()
         machines.inbound.restoredIsOver()
     }
+
+    override fun ended(end: Failure) {
+        val _ = claimDone()
+    }
+
+    override fun givenUp() = machines.inbound.restoredIsGivenUp()
+
+    override fun left(outcome: MqttOutcome) {
+        if (outcome.kind != MqttOutcome.NOT_SENT_TAKEN_BACK) machines.inbound.restoredEnded(this, outcome)
+    }
+
+    override fun released() = stored.free()
+
+    // ── in the list of outgoing messages ────────────────────────────────────────────────────────────────────────────
+
+    /** Whether it still counts as outgoing: until it is over or taken back. */
+    val isListed: Boolean get() = !claimOver(claimWord())
+
+    override fun outgoingState(generation: Long): OutgoingState {
+        val word = claimWord()
+        if (claimOver(word)) return OutgoingState.Over
+        return OutgoingState.Open(
+            when (stage) {
+                Stage.Queued -> if (claimWriting(word)) PublishState.Open.Sending else PublishState.Open.Queued
+                Stage.Sent, Stage.Held -> PublishState.Open.Written
+                Stage.Released -> PublishState.Open.Acked(AckReason.NoCode)
+            },
+        )
+    }
+
+    override fun takeBack(generation: Long): Retraction {
+        if (!claimForTakeBack(generation)) return Retraction.TooLate
+        val session = machines.session
+        if (session.cancelQueued(seq) != QueuedCancel.Cancelled) {
+            machines.lookAgain()
+            session.laneWake.wake()
+        }
+        return Retraction.TakenBack
+    }
+
+    override fun <R> viewed(
+        generation: Long,
+        length: Int,
+        gone: () -> R,
+        block: (ReadBuffer) -> R,
+    ): R = if (isListed) stored.payload(gone, block) else gone()
 }
 
 /**

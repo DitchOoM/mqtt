@@ -141,12 +141,18 @@ internal abstract class ClientCore<C, X>(
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
 
     init {
+        val now = transport.clock.now()
+        for (op in machines.restored) op.placedBefore(now)
         // What an earlier process left has places already.
         val left = machines.stored.outbound.size + machines.stored.sent.size
         repeat(left) { if (!places.tryAcquire()) throw StoredOverLimit(left, settings.limits.maxInFlightOps - CONTROL_PLACES) }
     }
 
     override fun restoredIsOver() = owed.release()
+
+    override fun restoredIsGivenUp() {
+        givenUp++
+    }
 
     internal val answers = PublishAnswers(wire.reasons)
     private val made = Made<ClientPublish>()
@@ -159,9 +165,9 @@ internal abstract class ClientCore<C, X>(
     private val outgoingCounted = AtomicInt(0)
     private val outgoingHeld = AtomicLong(0)
 
-    internal fun outgoingCount(): Int = outgoingCounted.load()
+    internal fun outgoingCount(): Int = outgoingCounted.load() + machines.restored.count { it.isListed }
 
-    internal fun outgoingBytes(): Long = outgoingHeld.load()
+    internal fun outgoingBytes(): Long = outgoingHeld.load() + machines.restored.sumOf { if (it.isListed) it.body.size.toLong() else 0L }
 
     /**
      * The QoS 1/2 publishes not finished now, each as it was when read: a use that finished or was reused while it was read is left
@@ -169,6 +175,11 @@ internal abstract class ClientCore<C, X>(
      */
     internal fun outgoing(): List<OutgoingPublish> {
         val out = ArrayList<OutgoingPublish>()
+        for (op in machines.restored) {
+            if (!op.isListed) continue
+            val since = Nanos(op.placedAt)
+            out += OutgoingPublish(op.topic, op.qos, op.body.payloadBytes, since, Origin.BeforeRestart, op.key, op, op.generation())
+        }
         made.each { op ->
             val generation = op.visibleGeneration
             if (!op.isUnfinished(generation)) return@each
@@ -177,9 +188,10 @@ internal abstract class ClientCore<C, X>(
             val topic = op.topic
             val size = op.body.payloadBytes
             val since = op.placedAt
+            val key = op.key
             // Still that use, whatever became of it meanwhile (its first write included): what was read is its own.
             if (!op.isUnfinished(generation)) return@each
-            out += OutgoingPublish(topic, qos, size, Nanos(since), Origin.ThisRun, op, generation)
+            out += OutgoingPublish(topic, qos, size, Nanos(since), Origin.ThisRun, key, op, generation)
         }
         return out
     }
@@ -477,15 +489,16 @@ internal abstract class ClientCore<C, X>(
         retain: Retain,
         until: Until,
         extras: X = plain,
+        key: PublishKey = PublishKey.None,
     ): PublishAnswer {
         if (qos == QoS.AtMostOnce && !machines.online()) return offlineNow
         if (until !== Until.Placed || !places.tryAcquire()) {
-            return publishSuspending(topic, payload, qos, retain, until, extras)
+            return publishSuspending(topic, payload, qos, retain, until, extras, key)
         }
         val op = publishes.take()
         val refused =
             try {
-                prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras)
+                prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras, key)
             } catch (e: Throwable) {
                 owed.release()
                 throw e
@@ -505,9 +518,10 @@ internal abstract class ClientCore<C, X>(
         retain: Retain,
         until: Until,
         extras: X,
+        key: PublishKey,
     ): PublishAnswer {
         val op = publishes.take()
-        prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras)?.let { return it }
+        prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras, key)?.let { return it }
         return awaitPlace(op, until)
     }
 
@@ -558,15 +572,16 @@ internal abstract class ClientCore<C, X>(
         value: T,
         codec: Encoder<T>,
         extras: X = plain,
+        key: PublishKey = PublishKey.None,
     ): PublishAnswer {
         if (qos == QoS.AtMostOnce && !machines.online()) return offlineNow
         if (until !== Until.Placed || !places.tryAcquire()) {
-            return publishEncodingSuspending(topic, qos, retain, until, capacity, value, codec, extras)
+            return publishEncodingSuspending(topic, qos, retain, until, capacity, value, codec, extras, key)
         }
         val op = publishes.take()
         val refused =
             try {
-                prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras)
+                prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras, key)
             } catch (e: Throwable) {
                 owed.release()
                 throw e
@@ -588,9 +603,18 @@ internal abstract class ClientCore<C, X>(
         value: T,
         codec: Encoder<T>,
         extras: X,
+        key: PublishKey,
     ): PublishAnswer {
         val op = publishes.take()
-        prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras)?.let { return it }
+        prepare(
+            op,
+            topic,
+            writtenEncoded(op, capacity, before(topic, qos, extras), value, codec),
+            qos,
+            retain,
+            extras,
+            key,
+        )?.let { return it }
         return awaitPlace(op, until)
     }
 
@@ -646,9 +670,10 @@ internal abstract class ClientCore<C, X>(
         qos: QoS,
         retain: Retain,
         extras: X = plain,
+        key: PublishKey = PublishKey.None,
     ): PublishHandle {
         val op = publishes.take()
-        prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras)?.let { return refusedHandle(it) }
+        prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras, key)?.let { return refusedHandle(it) }
         // acquirePlace gives [op] back itself on every way out that is not a place.
         acquirePlace(op)?.let { return refusedHandle(it) }
         val tracker = MutableStateFlow<PublishState>(PublishState.Open.Queued)
@@ -668,9 +693,10 @@ internal abstract class ClientCore<C, X>(
         value: T,
         codec: Encoder<T>,
         extras: X = plain,
+        key: PublishKey = PublishKey.None,
     ): PublishHandle {
         val op = publishes.take()
-        prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras)?.let {
+        prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras, key)?.let {
             return refusedHandle(it)
         }
         acquirePlace(op)?.let { return refusedHandle(it) }
@@ -816,6 +842,7 @@ internal abstract class ClientCore<C, X>(
         qos: QoS,
         retain: Retain,
         extras: X,
+        key: PublishKey = PublishKey.None,
     ): PublishAnswer.Over? {
         try {
             reset(op.body, topic, view, qos, retain, extras)
@@ -825,6 +852,7 @@ internal abstract class ClientCore<C, X>(
         }
         op.reuse(op.body, qos)
         op.topic = topic
+        op.key = key
         return admit(op, op.body.size.toLong())
     }
 
@@ -1827,7 +1855,7 @@ internal class ClientPublish(
 ) : PublishOp(core.machines, core.newBody(), QoS.AtMostOnce),
     Pooled,
     Listed,
-    Retractable {
+    OutgoingOp {
     override var nextFree: Pooled? = null
 
     @Volatile override var olderMade: Listed? = null
@@ -1863,7 +1891,7 @@ internal class ClientPublish(
     }
 
     /** Where this use is now, for a handle that names its [generation]: never another use's. */
-    fun outgoingState(generation: Long): OutgoingState {
+    override fun outgoingState(generation: Long): OutgoingState {
         val word = claimWord()
         if (word ushr 2 != generation || claimOver(word)) return OutgoingState.Over
         val state: PublishState.Open =
@@ -1876,7 +1904,7 @@ internal class ClientPublish(
     }
 
     /** [block] over a copy of the payload of use [generation] ([length] bytes), or [gone] when that use is not the one in the memory. */
-    fun <R> viewed(
+    override fun <R> viewed(
         generation: Long,
         length: Int,
         gone: () -> R,

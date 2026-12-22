@@ -8,9 +8,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.mqtt.store.EntryNumber
+import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.Recovered
 import com.ditchoom.mqtt.store.StoreFailure
@@ -51,11 +53,16 @@ internal class StoredSession private constructor(
         val at: StoredAt,
         val packet: PlatformBuffer,
         val progress: Progress,
+        /** Ours: what the application named it. */
+        val key: PublishKey = PublishKey.None,
     )
 
     enum class Progress {
-        /** Nothing but the message is stored. */
+        /** Nothing but the message is stored. Ours may have left. */
         Stored,
+
+        /** Ours: it was stored while no link was up, and has never left. */
+        NeverSent,
 
         /** Ours, QoS 2: the server has it. */
         ServerHasIt,
@@ -113,6 +120,7 @@ internal class StoredSession private constructor(
                         is StoredRecord.Opened -> opened += record
                         is StoredRecord.Noted ->
                             when (record.note) {
+                                EntryNote.Leaving -> noted[record.entry.raw] = Progress.Stored
                                 EntryNote.PeerHasIt -> noted[record.entry.raw] = Progress.ServerHasIt
                                 EntryNote.Handled -> noted[record.entry.raw] = Progress.Handled
                                 EntryNote.Released -> noted[record.entry.raw] = Progress.Released
@@ -129,8 +137,14 @@ internal class StoredSession private constructor(
             var beginning: Beginning = Beginning.NotYet
             for (record in opened) {
                 val into =
-                    when (record.kind) {
-                        EntryKind.OutboundPublish -> outbound
+                    when (val kind = record.kind) {
+                        is EntryKind.OutboundPublish -> {
+                            val first = if (kind.leaves == Leaves.Later) Progress.NeverSent else Progress.Stored
+                            engine.reading(key, record.entry, { return Reading.Failed(it) }, { copyOf(it, memory) }) { packet ->
+                                outbound += Message(record.entry.raw, record.at, packet, noted[record.entry.raw] ?: first, kind.key)
+                            }
+                            continue
+                        }
                         EntryKind.InboundPublish -> inbound
                         EntryKind.Subscription -> {
                             engine.reading(key, record.entry, { return Reading.Failed(it) }, { StoredSubscription.decode(it) }) { read ->

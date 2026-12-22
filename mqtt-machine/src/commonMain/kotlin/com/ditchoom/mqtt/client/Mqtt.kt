@@ -104,6 +104,9 @@ public abstract class Mqtt internal constructor() {
      */
     public fun outgoing(): List<OutgoingPublish> = core.outgoing()
 
+    /** Those of [outgoing] that were published with [key], in this run or an earlier one; [OutgoingPublish.since] says which came first. */
+    public fun outgoing(key: MessageKey): List<OutgoingPublish> = core.outgoing().filter { it.key == key }
+
     /** How many publishes [outgoing] would list, readable at any time without building the list. */
     public val outgoingCount: Int get() = core.outgoingCount()
 
@@ -124,14 +127,15 @@ public abstract class Mqtt internal constructor() {
      * reused or freed as soon as this returns or suspends, and the position is not moved) and waits for the broker's first answer:
      * PUBACK (QoS 1) or PUBREC (QoS 2: the broker has it; the client finishes PUBREL and PUBCOMP alone, across reconnects, and a
      * handle from [publishTracked] ends at PUBCOMP). While offline the message is queued and sent when a link is up, also when this
-     * call is cancelled: cancelling stops the wait, not the message.
+     * call is cancelled: cancelling stops the wait, not the message. [key] is the application's name for it, to find it in [outgoing].
      */
     public suspend fun publish(
         topic: TopicName,
         payload: ReadBuffer,
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
-    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered).confirmed()
+        key: PublishKey = PublishKey.None,
+    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered, key = key).confirmed()
 
     /** A QoS 0 publish: [Qos0PublishResult.Sent] once written to the link; while no link is up it is [Qos0PublishResult.NotSent] at once, never queued. */
     public suspend fun publishAtMostOnce(
@@ -154,7 +158,8 @@ public abstract class Mqtt internal constructor() {
         codec: Encoder<T>,
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
-    ): PublishResult = encoded(topic, value, codec, qos.qos, retain, Until.Answered).confirmed()
+        key: PublishKey = PublishKey.None,
+    ): PublishResult = encoded(topic, value, codec, qos.qos, retain, Until.Answered, key).confirmed()
 
     /** As [publishAtMostOnce], encoding as [publish] above does. */
     public suspend fun <T> publishAtMostOnce(
@@ -162,7 +167,7 @@ public abstract class Mqtt internal constructor() {
         value: T,
         codec: Encoder<T>,
         retain: Retain = Retain.NotRetained,
-    ): Qos0PublishResult = encoded(topic, value, codec, QoS.AtMostOnce, retain, Until.Written).unconfirmed()
+    ): Qos0PublishResult = encoded(topic, value, codec, QoS.AtMostOnce, retain, Until.Written, PublishKey.None).unconfirmed()
 
     private suspend inline fun <T> encoded(
         topic: TopicName,
@@ -171,9 +176,10 @@ public abstract class Mqtt internal constructor() {
         qos: QoS,
         retain: Retain,
         until: Until,
+        key: PublishKey,
     ): PublishAnswer =
         growing(core, topic, qos, value, codec, { why -> PublishAnswer.NeverLeft(why) }) { capacity ->
-            core.publishEncoding(topic, qos, retain, until, capacity, value, codec)
+            core.publishEncoding(topic, qos, retain, until, capacity, value, codec, key = key)
         }
 
     /** As [publishTracked], encoding [value] with [codec] as [publish] does (the handle ends as [PublishResult.NotSent] when it cannot be). */
@@ -183,9 +189,10 @@ public abstract class Mqtt internal constructor() {
         codec: Encoder<T>,
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
+        key: PublishKey = PublishKey.None,
     ): PublishHandle =
         growing(core, topic, qos.qos, value, codec, { why -> PublishHandle.notSent(why) }) { capacity ->
-            core.publishTrackedEncoding(topic, qos.qos, retain, capacity, value, codec)
+            core.publishTrackedEncoding(topic, qos.qos, retain, capacity, value, codec, key = key)
         }
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
@@ -194,7 +201,8 @@ public abstract class Mqtt internal constructor() {
         payload: ReadBuffer,
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
-    ): PublishHandle = core.publishTracked(topic, payload, qos.qos, retain)
+        key: PublishKey = PublishKey.None,
+    ): PublishHandle = core.publishTracked(topic, payload, qos.qos, retain, key = key)
 
     /**
      * As [publish], where the caller writes the payload itself, straight into the queue's own memory for the message (room for
@@ -319,7 +327,8 @@ public class Mqtt5 internal constructor(
         qos: Confirmed,
         retain: Retain,
         properties: PublishProperties,
-    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered, properties).confirmed()
+        key: PublishKey = PublishKey.None,
+    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered, properties, key).confirmed()
 
     /** As [Mqtt.publishAtMostOnce], carrying [properties]. */
     public suspend fun publishAtMostOnce(

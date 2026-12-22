@@ -3,9 +3,11 @@
 package com.ditchoom.mqtt.testkit.contract
 
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.sansio.Settlement
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -160,7 +162,7 @@ private class Exchanges(
             val id = w.text.substringBefore('|').toInt()
             val text = w.text.substringAfter('|')
             val noted = notes[entry].orEmpty()
-            if (w.kind == EntryKind.OutboundPublish) {
+            if (w.kind is EntryKind.OutboundPublish) {
                 known += text
                 outbound[id] = Out(entry, text)
                 val again = if (EntryNote.PeerHasIt in noted) Packet.PubRel(id) else Packet.Publish(id, text)
@@ -220,7 +222,7 @@ private class Exchanges(
         val id = (1..WINDOW).first { it !in outbound }
         val entry = nextEntry++
         outbound[id] = Out(entry, text)
-        write(Write.Opens(key, entry, EntryKind.OutboundPublish, "$id|$text")) {
+        write(Write.Opens(key, entry, EntryKind.OutboundPublish.of(PublishKey.None, Leaves.AtOnce), "$id|$text")) {
             world.accepted += text
             send(Packet.Publish(id, text))
         }

@@ -79,7 +79,7 @@ internal fun interface WallClock {
 internal value class Then(
     val raw: Long,
 ) {
-    enum class Action { Stored, Ack, PubComp, PubRel, Left }
+    enum class Action { Stored, Ack, PubComp, PubRel, Left, Leaves }
 
     val action: Action get() = Action.entries[(raw and 7L).toInt()]
     val id: Int get() = ((raw ushr 3) and 0xFFFF).toInt()

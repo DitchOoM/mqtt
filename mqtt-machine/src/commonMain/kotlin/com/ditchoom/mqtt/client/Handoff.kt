@@ -47,30 +47,17 @@ internal class Pool<T : Pooled>(
         return make()
     }
 
-    /**
-     * Hands each free object to [each], emptying the pool: the client has ended, and what they hold is given back. It pops as a
-     * taker does, under the token: a pop that did not would let a taker's stale compare-and-set put an object back in the pool
-     * that [each] is freeing. A taker holds the token for a few instructions only, so the wait is a short spin.
-     */
+    /** Hands each free object to [each], emptying the pool: the client has ended, and what they hold is given back. */
     fun drain(each: (T) -> Unit) {
-        while (!taking.compareAndSet(0, 1)) {
-            // a taker is mid-pop
-        }
-        val all = ArrayList<T>()
-        try {
-            while (true) {
-                val top = head.load() ?: break
-                if (head.compareAndSet(top, top.nextFree)) {
-                    top.nextFree = null
-                    top.inPool.store(0)
-                    @Suppress("UNCHECKED_CAST")
-                    all.add(top as T)
-                }
+        while (true) {
+            val top = head.load() ?: return
+            if (head.compareAndSet(top, top.nextFree)) {
+                top.nextFree = null
+                top.inPool.store(0)
+                @Suppress("UNCHECKED_CAST")
+                each(top as T)
             }
-        } finally {
-            taking.store(0)
         }
-        for (item in all) each(item)
     }
 
     fun give(item: T) {

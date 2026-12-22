@@ -13,7 +13,7 @@ import kotlin.test.Test
 
 /** The real open request in the real table, its question in a queue that lets it be taken back until the lane writes it. */
 internal abstract class OpenRequestModel {
-    private class Queue : Retractable {
+    protected class Queue : Retractable {
         val word = AtomicInt(WAITING)
 
         override fun takeBack(generation: Long): Retraction =
@@ -22,7 +22,7 @@ internal abstract class OpenRequestModel {
 
     protected val table = OpenRequests()
     protected val request = OpenRequest(1, QoS.AtLeastOnce, { "response" }, table).also { table.add(it) }
-    private val queue = Queue()
+    protected val queue = Queue()
     private val ends = AtomicInt(0)
 
     protected fun placed() = request.placed(queue, 0)
@@ -57,7 +57,7 @@ internal abstract class OpenRequestModel {
         check((table.count() == 0) == request.isOver) { "${table.count()} listed, ${endedAs()}" }
     }
 
-    private companion object {
+    protected companion object {
         const val WAITING = 0
         const val WRITTEN = 1
         const val TAKEN = 2
@@ -93,14 +93,21 @@ internal class AnswerCancelSessionLostModel : OpenRequestModel() {
 
 /** A question that is not placed yet: the caller takes it back while it is placed. Either it is not sent, or it is too late to say so. */
 internal class TakeBackWhilePlacedModel : OpenRequestModel() {
+    @Volatile private var inQueue = false
+
+    @Volatile private var takenBack = false
+
     @Operation(nonParallelGroup = "placer", runOnce = true)
-    fun place(): Boolean = placed()
+    fun place(): Boolean = placed().also { inQueue = it }
 
     @Operation(nonParallelGroup = "caller", runOnce = true)
-    fun takeBack(): Retraction = request.takeBack()
+    fun takeBack(): Retraction = request.takeBack().also { takenBack = it == Retraction.TakenBack }
 
     @Validate
-    fun listedWhileOpen() = checkClosed()
+    fun aTakenBackQuestionIsNotInTheQueueOrIsTakenOutOfIt() {
+        checkEnds()
+        check(!(inQueue && takenBack) || queue.word.load() == TAKEN) { "taken back, and still waiting to be written" }
+    }
 }
 
 /** The server refuses the reply topic while it confirms the question: whichever comes last ends the request, so nobody waits for a response that cannot come. */

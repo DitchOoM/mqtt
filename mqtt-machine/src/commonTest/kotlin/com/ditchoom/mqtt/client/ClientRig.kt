@@ -120,6 +120,7 @@ internal class ClientRig<C : Any>(
 
     /** Opens the dial the session waits on and writes nothing back: the client's CONNECT is out and waits for its CONNACK. */
     fun dial(): MachineHarness {
+        step() // what the session does while no link is up is over before one is
         link = transport.open()
         val connect = link.writtenHex()
         check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }
@@ -132,6 +133,7 @@ internal class ClientRig<C : Any>(
         present: SessionPresent = SessionPresent.Absent,
         connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
     ): MachineHarness {
+        step() // what the session does while no link is up is over before one is
         link = transport.open()
         val connect = link.writtenHex()
         check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }

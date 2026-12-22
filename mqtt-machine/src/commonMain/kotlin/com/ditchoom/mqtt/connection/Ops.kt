@@ -5,10 +5,12 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.sansio.CallBuilder
+import com.ditchoom.sansio.Due
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.jvm.JvmInline
 
@@ -63,6 +65,9 @@ internal value class MqttOutcome(
         /** As [OVER_LIMIT], but the message was written on an earlier link: its resend is what the new link's limits refuse. */
         const val RESEND_OVER_LIMIT = 9
         const val OVER_LIMIT_VALUE_SHIFT = 16
+
+        /** A PUBLISH written on a link that is gone, whose Message Expiry Interval ran out while no link was up. It is still owed. */
+        const val EXPIRED_AFTER_WRITE = 14
         private val NAMES =
             arrayOf(
                 "?",
@@ -79,6 +84,7 @@ internal value class MqttOutcome(
                 "NotSentOffline",
                 "NotSentExpired",
                 "NotSentTakenBack",
+                "ExpiredAfterWrite",
             )
 
         fun of(
@@ -106,7 +112,8 @@ internal value class MqttOutcome(
 internal sealed class MqttOp(
     internal val machines: MqttMachines<*>,
 ) : Op() {
-    private var place: Long = 0
+    // Read by a caller that takes a message back, on any thread; no session ever gives [NO_PLACE].
+    @Volatile private var place: Long = NO_PLACE
 
     /** Order of the first write, for resending in the order sent. */
     internal var sentAt: Long = 0
@@ -131,6 +138,11 @@ internal sealed class MqttOp(
         place = seq.raw
         packetId = session.slot(seq) + 1
         return PacketId.of(packetId)
+    }
+
+    /** Its place is given back: a use that has none yet is not taken for the one before. */
+    protected fun unplaced() {
+        place = NO_PLACE
     }
 
     final override fun run(now: Nanos) {
@@ -162,6 +174,10 @@ internal sealed class MqttOp(
             }
         }
     }
+
+    private companion object {
+        const val NO_PLACE = -1L
+    }
 }
 
 /** Where an operation goes in the queue of those that wait for their first write. */
@@ -188,6 +204,14 @@ internal abstract class PublishOp(
 
     /** When the caller placed it, on the transport's clock: what its Message Expiry Interval counts from. */
     internal var placedAt: Long = 0
+
+    /** Whether its caller was told that it expired after it was written: once, however long the session still owes the packet. */
+    internal var expiry: Expiry = Expiry.NotTold
+
+    internal enum class Expiry { NotTold, Told }
+
+    /** While no link is up and none has run it: it is settled now, or asked again when its lifetime is over. */
+    final override fun offline(now: Nanos): Due = machines.offline(this, now)
 
     /** Who decides whether the session writes this message or its caller takes it back. */
     private val claim = WriteClaim()
@@ -223,6 +247,8 @@ internal abstract class PublishOp(
         stage = Stage.Queued
         sentAt = 0
         link = 0
+        expiry = Expiry.NotTold
+        unplaced()
         claim.renew()
     }
 

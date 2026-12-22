@@ -40,6 +40,7 @@ import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.QueuedCancel
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
@@ -117,7 +118,8 @@ internal abstract class ClientCore<C, X>(
             settings.peer.rules(where),
             transport.memory,
         )
-    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer)
+    internal val session: Session =
+        Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer).also { machines.serve(it) }
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
@@ -734,8 +736,42 @@ internal abstract class ClientCore<C, X>(
         heldBytes.addAndFetch(-bytes)
     }
 
-    /** Wakes the lane: something it holds was taken back. */
-    internal fun wake() = session.laneWake.wake()
+    /**
+     * Use [generation] of [op] was taken back: the lane lets go of it now, not when it would have written it. While no link took it in, the
+     * session gives it up ([Session.cancelQueued]) and tells it on the lane ([ClientPublish.cancelled]); else the lane finds it in its queue.
+     */
+    internal fun letGo(
+        op: ClientPublish,
+        generation: Long,
+    ) {
+        val at = op.seq
+        // Still that use after its place was read: the place is not the next use's.
+        if (op.generation() != generation || session.cancelQueued(at) == QueuedCancel.Cancelled) return
+        machines.tookBack()
+        session.laneWake.wake()
+    }
+
+    // The places of messages the session gave up in this pass. Lane only.
+    private var givenUp = 0
+
+    /** Lane: the session gave [op] up, and it is never used again ([com.ditchoom.sansio.CancelledOpReused]): it leaves the client for good. */
+    internal fun retire(op: ClientPublish) {
+        val _ = op.claimDone()
+        op.owned.free()
+        while (true) {
+            val now = everMade.load()
+            if (everMade.compareAndSet(now, now.filter { it !== op })) break
+        }
+        givenUp++
+    }
+
+    // The session frees the slot of a message it gave up after telling it so, and a caller let in before that would find no slot free.
+    override fun passEnded() {
+        while (givenUp > 0) {
+            givenUp--
+            owed.release()
+        }
+    }
 
     /**
      * Reserves and submits [op]; answers the failure when the session has ended for good, or when the link that is up says
@@ -1389,8 +1425,14 @@ internal class ClientPublish(
         core.uncounted(this, generation, bytes)
         core.giveBytes(bytes)
         handle?.moved(PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack)))
-        core.wake()
+        core.letGo(this, generation)
         return Retraction.TakenBack
+    }
+
+    override fun cancelled(now: Nanos) {
+        tracker = null
+        answer(PublishAnswer.NeverLeft(PublishTakenBack))
+        core.retire(this)
     }
 
     override fun milestone(outcome: MqttOutcome) {
@@ -1399,6 +1441,14 @@ internal class ClientPublish(
             // identifier, which the broker may hold) until it can be sure the broker does not.
             val over = PublishAnswer.MayHaveArrived(core.publishOverLimit(outcome.over, outcome.limit, this, outcome.kind))
             tracker?.moved(PublishState.Ended.Failed(over.unacked()))
+            answer(over)
+            return
+        }
+        if (outcome.kind == MqttOutcome.EXPIRED_AFTER_WRITE) {
+            // Its caller is told now. The session sends it once more if the broker kept the session, and nobody follows that.
+            val over = PublishAnswer.MayHaveArrived(MessageExpired)
+            tracker?.moved(PublishState.Ended.Failed(over.unacked()))
+            tracker = null
             answer(over)
             return
         }

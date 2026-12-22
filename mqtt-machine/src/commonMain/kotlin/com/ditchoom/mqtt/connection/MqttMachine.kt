@@ -557,7 +557,10 @@ internal class MqttMachine<C>(
                 continue
             }
             // §4.9.0-2: the link's quota bounds the PUBLISHes of earlier links too, which wait for acknowledgements.
-            if (op is PublishOp && op.stage == PublishOp.Stage.Sent && unacked >= quota) break
+            if (op is PublishOp && op.stage == PublishOp.Stage.Sent) {
+                if (unacked >= quota) break
+                m.tellRemaining(op, now)
+            }
             if (!write(buf, op, redelivery = true)) return
             resendAt++
             lastWrite = now.raw
@@ -603,10 +606,11 @@ internal class MqttMachine<C>(
             if (op is PublishOp && op.stage == PublishOp.Stage.Queued) {
                 if (buf.remaining() < op.body.size) return
                 // The claim is the last step before the write: until then the caller can still take the message back.
-                if (!claimed(op, now)) {
+                if (!m.claimed(op, now)) {
                     m.dequeue()
                     continue
                 }
+                m.tellRemaining(op, now)
             }
             if (!write(buf, op, redelivery = false)) return
             m.dequeue()
@@ -619,33 +623,6 @@ internal class MqttMachine<C>(
             pingOutstanding = true
             pingAnswerBy = now.raw + keepAlive
             lastWrite = now.raw
-        }
-    }
-
-    /**
-     * Before [op]'s first write: whether it is the session's to write. A message its caller took back is settled
-     * [MqttOutcome.NOT_SENT_TAKEN_BACK]; a 5.0 message that waited past its Message Expiry Interval is dropped, settled
-     * [MqttOutcome.NOT_SENT_EXPIRED]; otherwise its body carries what is left of its lifetime (§3.3.2.3.3), rounded up to whole
-     * seconds. Either way, nothing is written for a message answered false.
-     */
-    private fun claimed(
-        op: PublishOp,
-        now: Nanos,
-    ): Boolean {
-        if (!op.claimForWrite()) {
-            m.finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
-            return false
-        }
-        return op.body.lifetime.fold({ true }) { seconds ->
-            val waited = now.raw - op.placedAt
-            val left = seconds * NANOS_PER_SECOND - waited
-            if (left <= 0 && waited > 0) {
-                m.finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_EXPIRED, 0))
-                false
-            } else {
-                op.body.remaining(if (left <= 0) 0 else (left + NANOS_PER_SECOND - 1) / NANOS_PER_SECOND)
-                true
-            }
         }
     }
 
@@ -784,6 +761,7 @@ internal class MqttMachine<C>(
         aliases.release()
         m.inbound.linkEnded()
         m.dropQueuedAtMostOnce()
+        m.unlinked()
         m.dropPlaces { id, qos, was -> m.dropped(id, qos, was) }
         while (heldCount > 0) {
             byteSegmentsOf(held[heldHead]).close()

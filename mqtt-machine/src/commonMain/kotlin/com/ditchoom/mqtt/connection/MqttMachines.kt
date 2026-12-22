@@ -18,6 +18,7 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Unretired
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -198,6 +199,57 @@ internal class MqttMachines<C>(
 
     internal fun forgetOrphans() {
         orphans = NO_ORPHANS
+    }
+
+    /** Lane: reserves the ring's next place for the message [payload] names (identifier, then QoS from bit 16). */
+    internal inline fun <R> reserve(
+        payload: Long,
+        now: Nanos,
+        full: () -> R,
+        reserved: (Seq) -> R,
+    ): R = ring.reserve(payload, now, full, reserved)
+
+    /** Lane: the link ended: drops every unretired place, oldest first; [each] runs right after a place was dropped. */
+    internal inline fun dropPlaces(each: (id: Int, qos: Int, was: Unretired) -> Unit) {
+        ring.reset { payload, was ->
+            val id = (payload and 0xFFFF).toInt()
+            val qos = ((payload ushr 16) and 3).toInt()
+            each(id, qos, was)
+            own(id, qos, was, headSeq++)
+        }
+    }
+
+    internal fun own(
+        id: Int,
+        qos: Int,
+        was: Unretired,
+        seq: Long,
+    ) {
+        val orphan = orphan(id)
+        if (was == Unretired.Done || was == Unretired.Abandoned) {
+            if (orphan != null) forgetOrphan(id)
+        } else if (qos == QoS.ExactlyOnce.level) {
+            if (orphan == null) orphaned(id, seq) else orphan.linkEnded()
+        }
+    }
+
+    /**
+     * Lane: what the record of [id] says once its place was dropped with its link: a handled message is recorded (its redelivery is
+     * acknowledged from the record), an open QoS 1 one is forgotten (its redelivery runs the handler again, at least once), an open
+     * QoS 2 one is still being handled: its handler runs once, and its late settle answers the redelivery (see [Orphan]).
+     */
+    internal fun dropped(
+        id: Int,
+        qos: Int,
+        was: Unretired,
+    ) {
+        handled[id] =
+            when {
+                was == Unretired.Done -> HandledRecord.DONE
+                was == Unretired.Abandoned -> HandledRecord.ABANDONED
+                qos == QoS.ExactlyOnce.level -> HandledRecord.IN_PROGRESS
+                else -> HandledRecord.NONE
+            }
     }
 
     private fun settleOrphan(

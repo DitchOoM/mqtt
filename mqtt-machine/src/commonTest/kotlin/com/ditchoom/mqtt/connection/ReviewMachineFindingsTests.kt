@@ -6,6 +6,8 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Settlement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -111,6 +113,55 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.link.feed(pub(q2(5).redelivered()))
         assertEquals(1, r.inbound.ordered.size, "the handler does not run a second time")
         assertEquals(ack(PacketType.PubRec, 5).hex(), r.written())
+    }
+
+    // ── a settle that arrives while the link's places are dropped is owned by somebody (3.1.1 and 5.0 §4.3.3, §4.6) ──
+
+    /** The handler settles at the first moment after its place was dropped: the interleaving, forced. */
+    private fun settledAsItsPlaceIsDropped(how: Settlement) {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live()
+        r.link.feed(pub(q2(5)))
+        val first = r.inbound.ordered[0].first
+        r.machines.dropPlaces { id, qos, was ->
+            r.machines.dropped(id, qos, was)
+            assertEquals(Settle.Settled, r.machines.settle(first, how), "the settle is not lost")
+        }
+        r.link.lose()
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+        r.link.feed(pub(q2(5).redelivered()))
+        assertEquals(1, r.inbound.ordered.size, "the handler does not run a second time")
+        val reason = if (how == Settlement.Done) 0 else 0x80
+        assertEquals(proto.ack(PacketType.PubRec, 5, reason).hex(), r.written(), "the redelivery is acknowledged from it")
+        r.link.feed(pub(q1(6)))
+        r.settle(r.inbound.ordered[1].first)
+        assertEquals(ack(PacketType.PubAck, 6).hex(), r.written(), "and later messages are acknowledged too")
+    }
+
+    @Test
+    fun aQos2SettleInTheMomentItsPlaceIsDroppedAnswersTheRedelivery() = settledAsItsPlaceIsDropped(Settlement.Done)
+
+    @Test
+    fun aQos2FailureInTheMomentItsPlaceIsDroppedAnswersTheRedelivery() = settledAsItsPlaceIsDropped(Settlement.Abandoned)
+
+    /** A broker that sends PUBREL before any PUBREC (3.1.1 and 5.0 §4.3.3) must not leave a place nobody settles. */
+    @Test
+    fun aPubRelForARedeliveryStillInItsHandlerDoesNotStopLaterAcknowledgements() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live()
+        r.link.feed(pub(q2(5)))
+        val first = r.inbound.ordered[0].first
+        r.link.lose()
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+        r.link.feed(pub(q2(5).redelivered()))
+        r.link.feed(ack(PacketType.PubRel, 5))
+        r.link.feed(pub(q1(6)))
+        r.written()
+        r.settle(first)
+        r.settle(r.inbound.ordered[1].first)
+        assertEquals(ack(PacketType.PubRec, 5).hex() + ack(PacketType.PubAck, 6).hex(), r.written())
     }
 
     // ── suspicion: a PUBREC read before the resend reaches its op must not make two PUBRELs ─────────────────────

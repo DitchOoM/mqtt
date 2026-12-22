@@ -35,7 +35,6 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Shown
-import com.ditchoom.sansio.Unretired
 import com.ditchoom.sansio.Want
 
 /**
@@ -408,7 +407,7 @@ internal class MqttMachine<C>(
                 if (delivery.duplicate) {
                     // Handled before the link died: acknowledge from the record, in order, without running it again.
                     val how = if (m.handled[id] == HandledRecord.DONE) Settlement.Done else Settlement.Abandoned
-                    return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
+                    return m.reserve(payload(id, qos), now, { false }) { seq ->
                         kept.close()
                         m.ring.settle(seq, how)
                         true
@@ -417,7 +416,7 @@ internal class MqttMachine<C>(
                 m.handled[id] = HandledRecord.NONE
             }
         }
-        return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
+        return m.reserve(payload(id, qos), now, { false }) { seq ->
             m.handled[id] = HandledRecord.IN_PROGRESS
             m.inbound.ordered(seq, kept, topic, carries)
             true
@@ -440,7 +439,7 @@ internal class MqttMachine<C>(
             kept.close()
             return true
         }
-        return m.ring.reserve(payload, now, { false }) { seq ->
+        return m.reserve(payload, now, { false }) { seq ->
             kept.close()
             // The handler finished first: answer from what it said.
             orphan.adopt(seq.raw) { how -> m.ring.settle(seq, how) }
@@ -782,28 +781,7 @@ internal class MqttMachine<C>(
         aliases.release()
         m.inbound.linkEnded()
         m.dropQueuedAtMostOnce()
-        // Unretired places are dropped: a handled one is recorded (its redelivery is acknowledged from the record), an
-        // open QoS 1 one is forgotten (its redelivery runs the handler again, at least once), an open QoS 2 one is kept as an
-        // orphan: its handler runs once, and its late settle answers the redelivery (see [Orphan]).
-        m.ring.reset { payload, was ->
-            val id = (payload and 0xFFFF).toInt()
-            val seq = m.headSeq++
-            val orphan = m.orphan(id)
-            if (was == Unretired.Done || was == Unretired.Abandoned) {
-                m.handled[id] = if (was == Unretired.Done) HandledRecord.DONE else HandledRecord.ABANDONED
-                if (orphan != null) m.forgetOrphan(id)
-            } else if (((payload ushr 16) and 3).toInt() == QoS.ExactlyOnce.level) {
-                m.handled[id] = HandledRecord.IN_PROGRESS
-                if (orphan == null) {
-                    m.orphaned(id, seq)
-                } else {
-                    // The redelivery's place was dropped too: the orphan waits for its handler again.
-                    orphan.linkEnded()
-                }
-            } else {
-                m.handled[id] = HandledRecord.NONE
-            }
-        }
+        m.dropPlaces { id, qos, was -> m.dropped(id, qos, was) }
         while (heldCount > 0) {
             byteSegmentsOf(held[heldHead]).close()
             held[heldHead] = 0L

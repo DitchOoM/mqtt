@@ -252,18 +252,12 @@ public final class com/ditchoom/mqtt/client/Mqtt5 : com/ditchoom/mqtt/client/Mqt
 	public final fun publish (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun publishAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun request (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-<<<<<<< HEAD
 	public final fun request (Lcom/ditchoom/mqtt/TopicName;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun requestAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun requestAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun requestOf (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/client/ReceivedRequest;
 	public final fun requestTracked (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/RequestHandle;
 	public final fun requestTracked (Lcom/ditchoom/mqtt/TopicName;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/RequestHandle;
-=======
-	public final fun requestAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun requestOf (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/client/ReceivedRequest;
-	public final fun requestTracked (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/RequestHandle;
->>>>>>> origin/m1/request-offline
 	public final fun subscribe-aRQrgTg (Lcom/ditchoom/mqtt/client/MqttSubscribe;ILcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun subscribe-aRQrgTg$default (Lcom/ditchoom/mqtt/client/Mqtt5;Lcom/ditchoom/mqtt/client/MqttSubscribe;ILcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
@@ -775,7 +769,6 @@ public final class com/ditchoom/mqtt/client/ReplyTopicSource : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/mqtt/client/ReplyTopicSource;
 }
 
-<<<<<<< HEAD
 public abstract interface annotation class com/ditchoom/mqtt/client/Request : java/lang/annotation/Annotation {
 	public abstract fun qos ()Lcom/ditchoom/mqtt/QoS;
 	public abstract fun topic ()Ljava/lang/String;
@@ -783,22 +776,16 @@ public abstract interface annotation class com/ditchoom/mqtt/client/Request : ja
 
 public final class com/ditchoom/mqtt/client/RequestHandle {
 	public static final field Companion Lcom/ditchoom/mqtt/client/RequestHandle$Companion;
-=======
-public final class com/ditchoom/mqtt/client/RequestHandle {
->>>>>>> origin/m1/request-offline
 	public final fun await (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun takeBack ()Lcom/ditchoom/mqtt/client/Retraction;
 	public fun toString ()Ljava/lang/String;
 }
 
-<<<<<<< HEAD
 public final class com/ditchoom/mqtt/client/RequestHandle$Companion {
 	public final fun notSent (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/mqtt/client/RequestHandle;
 }
 
-=======
->>>>>>> origin/m1/request-offline
 public abstract interface class com/ditchoom/mqtt/client/RequestResult {
 	public static final field Companion Lcom/ditchoom/mqtt/client/RequestResult$Companion;
 }

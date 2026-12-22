@@ -156,7 +156,7 @@ internal class OpenRequest<T>(
         when (val s = shown.value) {
             is RequestState.Open.Acked -> true
             RequestState.Open.Written -> qos == QoS.AtMostOnce
-            else -> s !is RequestState.Open
+                RequestState.Open.Queued, RequestState.Open.Sending, is RequestState.Ended -> false
         }
 
     /** The session that held the reply subscription is gone at the broker, and a response sent to it with it. Lane. */
@@ -295,7 +295,7 @@ internal class OpenRequests {
     }
 
     /** Runs [found] with the request numbered [number], or answers false when none is open. */
-    inline fun find(
+    fun find(
         number: Long,
         found: (OpenRequest<*>) -> Boolean,
     ): Boolean {

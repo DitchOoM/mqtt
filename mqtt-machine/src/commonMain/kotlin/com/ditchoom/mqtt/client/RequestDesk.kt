@@ -160,37 +160,45 @@ internal class RequestDesk(
     ) {
         val ready =
             try {
-                ready()
+                heard(request)
             } catch (left: CancellationException) {
                 core.dropDraft(draft)
                 throw left
             }
-        when (ready) {
-            is Readiness.No -> {
-                core.dropDraft(draft)
-                request.end(RequestResult.notSent(ready.why))
+        if (ready is Readiness.No) {
+            core.dropDraft(draft)
+            request.end(RequestResult.notSent(ready.why))
+            return
+        }
+        val properties =
+            PublishProperties.None
+                .withResponseTopic(TextProperty.Present((ready as Readiness.Ready).topic.toString()))
+                .withCorrelationData(BinaryProperty.Present(correlation(request.number)))
+        val failed =
+            try {
+                core.placeQuestion(draft, topic, request.qos, properties, request, request::placed)
+            } catch (left: CancellationException) {
+                throw left
+            } catch (thrown: Throwable) {
+                // A question the codec cannot write (longer than any MQTT packet): nothing was sent.
+                request.end(RequestResult.notSent(End.Threw(thrown)))
+                return
             }
-            is Readiness.Ready -> {
-                open.add(request)
-                // Refused between the two lines above: whoever told the open requests did not see this one.
-                val now = replies.load()
-                if (now !is Replies.Subscribed || now.ready !== ready) request.unheard(ReplyTopicLost.whyNow(now))
-                val properties =
-                    PublishProperties.None
-                        .withResponseTopic(TextProperty.Present(ready.topic.toString()))
-                        .withCorrelationData(BinaryProperty.Present(correlation(request.number)))
-                val failed =
-                    try {
-                        core.placeQuestion(draft, topic, request.qos, properties, request, request::placed)
-                    } catch (left: CancellationException) {
-                        throw left
-                    } catch (thrown: Throwable) {
-                        // A question the codec cannot write (longer than any MQTT packet): nothing was sent.
-                        request.end(RequestResult.notSent(End.Threw(thrown)))
-                        return
-                    }
-                if (failed != null) request.moved(PublishState.Ended.Failed(failed.unacked()))
-            }
+        if (failed != null) request.moved(PublishState.Ended.Failed(failed.unacked()))
+    }
+
+    /**
+     * Waits until responses can come and lists [request] as open. A subscription lost in between is asked for again: either it is still
+     * there after the request was listed, and its loss then finds the request, or this goes round once more.
+     */
+    private suspend fun heard(request: OpenRequest<*>): Readiness {
+        while (true) {
+            val ready = ready()
+            if (ready !is Readiness.Ready) return ready
+            open.add(request)
+            val now = replies.load()
+            if (request.isOver || (now is Replies.Subscribed && now.ready === ready)) return ready
+            open.remove(request)
         }
     }
 
@@ -239,7 +247,7 @@ internal class RequestDesk(
         val end = route.readEach { received(it) }
         // The server refused the topic when a fresh session asked for it again (or the client is over, and [over] says so).
         if (replies.compareAndSet(subscribed, Replies.Idle)) {
-            val why = ReplyTopicLost.why(end)
+            val why = whyLost(end)
             open.each { it.unheard(why) }
         }
     }
@@ -352,12 +360,8 @@ internal class RequestDesk(
         return if (now is Replies.Subscribed && now.ready.key == key) Turn.First else Turn.InOrder
     }
 
-    /** Why the reply topic's subscription is gone. */
-    private object ReplyTopicLost {
-        fun why(end: End): Failure = if (end is End.PeerReset) (end.code as? WireCode)?.let { ReplyTopicRefused(it) } ?: end else end
-
-        fun whyNow(now: Replies): Failure = if (now is Replies.Over) now.last else SessionDiscarded
-    }
+    /** Why the reply topic's subscription is gone, from how its stream ended. */
+    private fun whyLost(end: End): Failure = if (end is End.PeerReset) (end.code as? WireCode)?.let { ReplyTopicRefused(it) } ?: end else end
 
     private companion object {
         const val CORRELATION_BYTES = 2 * Long.SIZE_BYTES

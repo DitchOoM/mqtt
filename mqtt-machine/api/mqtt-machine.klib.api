@@ -407,10 +407,12 @@ final class com.ditchoom.mqtt.client/MqttUnfinished : com.ditchoom.sansio/Unfini
 }
 
 final class com.ditchoom.mqtt.client/PacketAboveServerMaximum : com.ditchoom.mqtt.client/MqttRejected { // com.ditchoom.mqtt.client/PacketAboveServerMaximum|null[0]
-    constructor <init>(kotlin/Int, kotlin/Long) // com.ditchoom.mqtt.client/PacketAboveServerMaximum.<init>|<init>(kotlin.Int;kotlin.Long){}[0]
+    constructor <init>(kotlin/Int, kotlin/Long, kotlin/Int) // com.ditchoom.mqtt.client/PacketAboveServerMaximum.<init>|<init>(kotlin.Int;kotlin.Long;kotlin.Int){}[0]
 
     final val maximum // com.ditchoom.mqtt.client/PacketAboveServerMaximum.maximum|{}maximum[0]
         final fun <get-maximum>(): kotlin/Long // com.ditchoom.mqtt.client/PacketAboveServerMaximum.maximum.<get-maximum>|<get-maximum>(){}[0]
+    final val payloadRoom // com.ditchoom.mqtt.client/PacketAboveServerMaximum.payloadRoom|{}payloadRoom[0]
+        final fun <get-payloadRoom>(): kotlin/Int // com.ditchoom.mqtt.client/PacketAboveServerMaximum.payloadRoom.<get-payloadRoom>|<get-payloadRoom>(){}[0]
     final val size // com.ditchoom.mqtt.client/PacketAboveServerMaximum.size|{}size[0]
         final fun <get-size>(): kotlin/Int // com.ditchoom.mqtt.client/PacketAboveServerMaximum.size.<get-size>|<get-size>(){}[0]
 

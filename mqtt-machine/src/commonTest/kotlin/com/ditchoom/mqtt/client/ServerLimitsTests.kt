@@ -35,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -121,9 +122,9 @@ class ServerLimitsTests {
 
     // ── Maximum Packet Size (§3.2.2.3.6, MQTT-3.2.2-15) ─────────────────────────────────────────────────────────────
 
-    private fun TestScope.sizeOfAPublish(): Int {
+    private fun TestScope.sizeOfAPublish(text: String = "some payload"): Int {
         val r = rig()
-        val sent = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("some payload"), QoS.AtMostOnce) }
+        val sent = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload(text), QoS.AtMostOnce) }
         r.step()
         sent()
         return r.packets().single().length / 2
@@ -146,6 +147,35 @@ class ServerLimitsTests {
             assertEquals(size, failure.size)
             assertEquals(size - 1L, failure.maximum)
             assertEquals(emptyList(), over.packets())
+        }
+
+    @Test
+    fun thePayloadRoomOfARefusedPublishIsExactlyWhatFitsAcrossTheRemainingLengthBorder() =
+        runTest {
+            val fixed = sizeOfAPublish("") - 2L
+            for (maximum in longArrayOf(129, 130, 131, 133)) {
+                val big = "x".repeat(400)
+                val over = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(maximum)))
+                val refused = backgroundScope.launchAnswer { over.mqtt.publish(topic, payload(big), QoS.AtMostOnce) }
+                over.step()
+                val room = assertIs<PacketAboveServerMaximum>(refused().failure()).payloadRoom
+                val remaining =
+                    when {
+                        maximum - 2 <= 127 -> maximum - 2
+                        maximum - 3 >= 128 -> maximum - 3
+                        else -> 127L
+                    }
+                assertEquals(remaining - fixed, room.toLong(), "maximum $maximum")
+                val fits = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(maximum)))
+                val sent = backgroundScope.launchAnswer { fits.mqtt.publish(topic, payload("x".repeat(room)), QoS.AtMostOnce) }
+                fits.step()
+                assertSame(PublishState.Written, sent().fold({ it.milestone }, { it }))
+                assertTrue(fits.packets().single().length / 2 <= maximum)
+                val one = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(maximum)))
+                val tooMuch = backgroundScope.launchAnswer { one.mqtt.publish(topic, payload("x".repeat(room + 1)), QoS.AtMostOnce) }
+                one.step()
+                assertIs<PacketAboveServerMaximum>(tooMuch().failure())
+            }
         }
 
     @Test

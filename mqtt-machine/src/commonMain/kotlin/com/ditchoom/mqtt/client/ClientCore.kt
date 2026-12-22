@@ -436,8 +436,13 @@ internal abstract class ClientCore<C, X>(
     /** [op] never got a place: its bytes are not counted any more and it goes back to the pool. */
     private fun discard(op: ClientPublish) {
         releaseHeld(op)
-        op.owned.trim()
+        trimOrFree(op)
         publishes.give(op)
+    }
+
+    /** [op]'s message is over: its bytes are kept for the next one, unless the client has ended and nobody will free them later. */
+    private fun trimOrFree(op: ClientPublish) {
+        if (laneEnded) op.owned.free() else op.owned.trim()
     }
 
     /** Gives back the bytes [op] was counted for, once. */
@@ -536,7 +541,7 @@ internal abstract class ClientCore<C, X>(
         // A message taken back gave its bytes back when it was taken back: one compare-and-set decides which of the two does.
         if (!op.claimDone()) releaseHeld(op)
         op.heldBytes = 0
-        op.owned.trim()
+        trimOrFree(op)
         owed.release()
         publishes.give(op)
     }

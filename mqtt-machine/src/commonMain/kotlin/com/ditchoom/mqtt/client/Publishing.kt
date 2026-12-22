@@ -134,6 +134,12 @@ public class PublishHandle internal constructor(
             }.first()
 
     override fun toString(): String = "PublishHandle(${state.value})"
+
+    public companion object {
+        /** A handle that ended as soon as it was made, as [PublishResult.NotSent] for [why]: nothing was queued. */
+        public fun notSent(why: Failure): PublishHandle =
+            PublishHandle(MutableStateFlow(PublishState.Ended.Failed(PublishResult.NotSent(why))), NothingToTakeBack, 0)
+    }
 }
 
 /** The message was never acknowledged by the broker, so it cannot have completed: [result] is how it ended. */

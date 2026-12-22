@@ -238,7 +238,7 @@ class ClientAllocationGateTest {
 
     /**
      * What generated code calls (`publishAtMostOnce(topic, value, codec)`) costs what the hand-written `publishWriting` with the same
-     * encode costs plus [GENERATED_OVERHEAD] (the wrapper's suspend frame and the closure that carries the value to the writer): the size
+     * encode costs plus [GENERATED_OVERHEAD] (the one suspend frame of the wrapper, `publishAtMostOnce`, which keeps its parameters and the growth loop's locals across the call into the queue; no closure is made): the size
      * probe, the growth loop and the failure mapping add nothing else.
      */
     private fun <C : Any> generatedPublishes(proto: Proto<C>) {
@@ -265,7 +265,7 @@ class ClientAllocationGateTest {
                     }
                 }
         }
-        // The wrapper's own suspend frame and the closure that carries the value to the writer: pinned, so that growing it fails here.
+        // The wrapper's own suspend frame: pinned, so that growing it fails here.
         assertEquals(
             byHand + GENERATED_OVERHEAD * OPS,
             generated,
@@ -295,7 +295,7 @@ class ClientAllocationGateTest {
         val SIZE =
             com.ditchoom.buffer.codec.WireSize
                 .exact(64.bytes)
-        const val GENERATED_OVERHEAD = 0L
+        const val GENERATED_OVERHEAD = 152L
         const val ROUNDS = 8
         val ZEROS = ByteArray(16_384)
         const val OPS = 10_000

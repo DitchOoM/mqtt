@@ -605,6 +605,27 @@ internal abstract class ClientCore<C, X>(
         return PublishHandle(tracker, op, generation)
     }
 
+    /** As [publishTracked] where the payload is [value] encoded by [codec] into the queue's own memory (see [publishEncoding]). */
+    suspend fun <T> publishTrackedEncoding(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+        extras: X = plain,
+    ): PublishHandle {
+        val op = publishes.take()
+        prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)?.let { return refusedHandle(it) }
+        acquirePlace(op)?.let { return refusedHandle(it) }
+        val tracker = MutableStateFlow<PublishState>(PublishState.Open.Queued)
+        op.tracker = ShownState(tracker)
+        op.until = Until.Placed
+        val generation = op.generation()
+        place(op)?.let { failed -> tracker.value = PublishState.Ended.Failed(failed.unacked()) }
+        return PublishHandle(tracker, op, generation)
+    }
+
     /**
      * An operation holding a copy of [payload], for a question placed later ([placeQuestion]) or given back ([dropDraft]). Its bytes count
      * against the queue's from now on, as a queued message's do.

@@ -174,6 +174,18 @@ public abstract class Mqtt internal constructor() {
             core.publishEncoding(topic, qos, retain, until, capacity, value, codec)
         }
 
+    /** As [publishTracked], encoding [value] with [codec] as [publish] does (the handle ends as [PublishResult.NotSent] when it cannot be). */
+    public suspend fun <T> publishTracked(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        qos: Confirmed,
+        retain: Retain = Retain.NotRetained,
+    ): PublishHandle =
+        growing(core, topic, qos.qos, value, codec, { why -> PublishHandle.notSent(why) }) { capacity ->
+            core.publishTrackedEncoding(topic, qos.qos, retain, capacity, value, codec)
+        }
+
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
         topic: TopicName,

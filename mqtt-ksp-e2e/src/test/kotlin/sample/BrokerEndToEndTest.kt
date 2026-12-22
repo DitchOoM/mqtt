@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.client.Confirmed
 import com.ditchoom.mqtt.client.Mqtt5
 import com.ditchoom.mqtt.client.PublishResult
+import com.ditchoom.mqtt.client.PublishState
 import com.ditchoom.mqtt.client.Qos0PublishResult
 import com.ditchoom.mqtt.client.ReceivedRequest
 import com.ditchoom.mqtt.client.RequestResult
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -128,6 +130,16 @@ class BrokerEndToEndTest {
             assertEquals(CalibrateReply.Busy(9), busy.value)
             asker.close()
             responder.close()
+        }
+
+    @Test
+    fun aPublishHandleFollowsAQos2MessageToItsEnd() =
+        test { owner ->
+            val mqtt = owner.client("d")
+            val handle = SensorApi(mqtt).firmware(SensorId(505), Calibration(1f))
+            val end = handle.state.first { it is PublishState.Ended }
+            assertIs<PublishState.Ended.Completed>(end)
+            mqtt.close()
         }
 
     @Test

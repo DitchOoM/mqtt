@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.client.Incoming
 import com.ditchoom.mqtt.client.IncomingFrom
 import com.ditchoom.mqtt.client.MqttApi
 import com.ditchoom.mqtt.client.Publish
+import com.ditchoom.mqtt.client.PublishHandle
 import com.ditchoom.mqtt.client.PublishResult
 import com.ditchoom.mqtt.client.Qos0PublishResult
 import com.ditchoom.mqtt.client.Request
@@ -98,6 +99,12 @@ interface SensorApi {
         @TopicLevel sensor: SensorId,
         reading: Reading,
     ): PublishResult
+
+    @Publish("sensors/{id}/firmware", qos = QoS.ExactlyOnce)
+    suspend fun firmware(
+        @TopicLevel id: SensorId,
+        image: Calibration,
+    ): PublishHandle
 
     @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
     suspend fun calibrate(

@@ -56,6 +56,8 @@ private val qos0RequestResult = ClassName(CLIENT, "Qos0RequestResult")
 private val requestHandle = ClassName(CLIENT, "RequestHandle")
 private val publishResult = ClassName(CLIENT, "PublishResult")
 private val qos0Result = ClassName(CLIENT, "Qos0PublishResult")
+private val topicParsed = ClassName("com.ditchoom.outcome", "Outcome").parameterizedBy(ClassName("com.ditchoom.mqtt", "TopicName"))
+private val publishHandle = ClassName(CLIENT, "PublishHandle")
 private val subscribeResult = ClassName(CLIENT, "SubscribeResult")
 private val incoming = ClassName(CLIENT, "Incoming")
 private val incomingFrom = ClassName(CLIENT, "IncomingFrom")
@@ -110,6 +112,7 @@ internal sealed interface Call {
         val levels: List<LevelParameter>,
         val message: KSValueParameter,
         val codec: CodecRef,
+        val handle: Boolean,
     ) : Call
 
     /** A question and its response: [handle] is the form that returns a RequestHandle at once. */
@@ -313,10 +316,19 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val segments = segmentsOf(note, wildcards = false, kit) ?: return null
         if (signatureOf(fn, CallShape.OneWay, kit.diagnostics, "") == null) return null
         if (Modifier.SUSPEND !in fn.modifiers) {
-            kit.diagnostics.error("$name: the handle form of a publish is not generated yet: write a suspend function", fn)
+            kit.diagnostics.error(
+                "$name: a publish waits for a place in the client's queue before it can be followed: write a suspend function " +
+                    "(returning PublishResult, or PublishHandle to watch it)",
+                fn,
+            )
             return null
         }
-        val wanted = if (delivery == Delivery.AtMostOnce) qos0Result else publishResult
+        val handle = fn.returnType?.resolve()?.declaration?.qualifiedName?.asString() == publishHandle.canonicalName
+        if (handle && delivery == Delivery.AtMostOnce) {
+            kit.diagnostics.error("$name: a QoS 0 publish has no handle: it returns Qos0PublishResult", fn.returnType ?: fn)
+            return null
+        }
+        val wanted = if (handle) publishHandle else if (delivery == Delivery.AtMostOnce) qos0Result else publishResult
         val returned =
             fn.returnType
                 ?.resolve()
@@ -347,7 +359,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val message = rest.single()
         val codec = kit.codecs.find(message.type.resolve(), message, api, message)
         if (codec !is CodecLookupResult.Found) return null
-        return Call.Publishing(fn, delivery, segments, levels, message, codec.codec)
+        return Call.Publishing(fn, delivery, segments, levels, message, codec.codec, handle)
     }
 
     private fun subscribe(
@@ -535,6 +547,17 @@ internal class MqttFront : FrontEnd<MqttModel> {
                 .build(),
         )
         for (call in model.calls) {
+            // A topic with no level is the same text on every call: parsed once, when the API is made, not on each call.
+            val fixedTopic =
+                (call as? Call.Publishing)?.takeIf { it.levels.isEmpty() } != null || (call as? Call.Requesting)?.takeIf { it.levels.isEmpty() } != null
+            if (fixedTopic) {
+                impl.addProperty(
+                    com.squareup.kotlinpoet.PropertySpec
+                        .builder(preparedName(call), topicParsed, KModifier.PRIVATE)
+                        .initializer("%T.parse(%L)", topicName, topicText(call.segments, emptyList(), code))
+                        .build(),
+                )
+            }
             impl.addFunction(
                 when (call) {
                     is Call.Publishing -> publishFunction(call, code)
@@ -558,6 +581,8 @@ internal class MqttFront : FrontEnd<MqttModel> {
     }
 
     /** The topic as text: literals, each level's text, `+` for a level nobody passes. */
+    private fun preparedName(call: Call): String = "topicOf" + call.fn.simpleName.asString().replaceFirstChar { it.uppercase() }
+
     private fun topicText(
         segments: List<Segment>,
         levels: List<LevelParameter>,
@@ -605,7 +630,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
     ): FunSpec {
         val fn = call.fn
         val b = overriding(call, emptyList())
-        val result = if (call.delivery == Delivery.AtMostOnce) qos0Result else publishResult
+        val result = if (call.handle) publishHandle else if (call.delivery == Delivery.AtMostOnce) qos0Result else publishResult
         for (p in fn.parameters) b.addParameter(p.name!!.asString(), p.type.resolve().toTypeName())
         b.returns(result)
         for (level in call.levels) {
@@ -618,16 +643,22 @@ internal class MqttFront : FrontEnd<MqttModel> {
                     .endControlFlow()
             }
         }
-        b.addStatement(
-            "val topic = %T.parse(%L).%M { return %T.notSent(it) }",
-            topicName,
-            topicText(call.segments, call.levels, code),
-            orReturn,
-            result,
-        )
+        if (call.levels.isEmpty()) {
+            b.addStatement("val topic = %N.%M { return %T.notSent(it) }", preparedName(call), orReturn, result)
+        } else {
+            b.addStatement(
+                "val topic = %T.parse(%L).%M { return %T.notSent(it) }",
+                topicName,
+                topicText(call.segments, call.levels, code),
+                orReturn,
+                result,
+            )
+        }
         val message = call.message.name!!.asString()
         // The client encodes into its own memory and gives it back; a codec that throws is NotSent(EncodingFailed).
-        if (call.delivery == Delivery.AtMostOnce) {
+        if (call.handle) {
+            b.addStatement("return mqtt.publishTracked(topic, %N, %T, %T.%N)", message, codecOf(call.codec), confirmed, call.delivery.entry)
+        } else if (call.delivery == Delivery.AtMostOnce) {
             b.addStatement("return mqtt.publishAtMostOnce(topic, %N, %T)", message, codecOf(call.codec))
         } else {
             b.addStatement("return mqtt.publish(topic, %N, %T, %T.%N)", message, codecOf(call.codec), confirmed, call.delivery.entry)
@@ -662,21 +693,16 @@ internal class MqttFront : FrontEnd<MqttModel> {
                     .endControlFlow()
             }
         }
-        if (call.handle) {
-            b.addStatement(
-                "val topic = %T.parse(%L).%M { return %T.notSent(it) }",
-                topicName,
-                topicText(call.segments, call.levels, code),
-                orReturn,
-                requestHandle,
-            )
+        val failure = if (call.handle) requestHandle else kind
+        if (call.levels.isEmpty()) {
+            b.addStatement("val topic = %N.%M { return %T.notSent(it) }", preparedName(call), orReturn, failure)
         } else {
             b.addStatement(
                 "val topic = %T.parse(%L).%M { return %T.notSent(it) }",
                 topicName,
                 topicText(call.segments, call.levels, code),
                 orReturn,
-                kind,
+                failure,
             )
         }
         val question = call.question.name!!.asString()

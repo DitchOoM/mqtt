@@ -7,6 +7,8 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.LentTopicName
+import com.ditchoom.mqtt.TopicLevelText
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -130,14 +132,23 @@ internal fun <T> encodeInto(
  * The levels of the topic of one received message, as text. [LevelRead] is what a generated reader answers: the value the levels make,
  * or that they are not what the interface says (a message that came on a topic of the filter but not of its types).
  */
-public class TopicLevels internal constructor(
-    private val parts: List<String>,
-) {
-    /** How many levels the topic has. */
-    public val count: Int get() = parts.size
+public class TopicLevels internal constructor() {
+    private var topic: LentTopicName = LentTopicName.Over
+    private val text = TopicLevelText()
 
-    /** The text of level [index]. */
-    public operator fun get(index: Int): CharSequence = parts[index]
+    internal fun of(topic: LentTopicName): TopicLevels {
+        this.topic = topic
+        return this
+    }
+
+    /** How many levels the topic has. */
+    public val count: Int get() = topic.levelCount()
+
+    /**
+     * The text of level [index], read in place from the received topic: nothing is copied. The answer is one object, pointed at that
+     * level: it is good until the next call to `get`, and only inside the reader (use `toString()` to keep it).
+     */
+    public operator fun get(index: Int): CharSequence = topic.levelAt(index, text)
 }
 
 /** What a generated reader says about the levels of a topic. */
@@ -192,6 +203,9 @@ private class SubscriptionIncomingFrom<L, T>(
     override val granted: QoS get() = subscription.granted
     override val unreadable: Long get() = subscription.unreadable
 
+    // One reader at a time, as on a subscription: one view of the levels for all of its messages.
+    private val topicLevels = TopicLevels()
+
     override suspend fun readEach(each: suspend (L, T) -> Unit): End = readEach({ subscription.countUnreadable() }, each)
 
     override suspend fun readEach(
@@ -199,15 +213,7 @@ private class SubscriptionIncomingFrom<L, T>(
         each: suspend (L, T) -> Unit,
     ): End =
         subscription.readEach { message ->
-            val read =
-                levels.read(
-                    TopicLevels(
-                        message.topic
-                            .owned()
-                            .toString()
-                            .split('/'),
-                    ),
-                )
+            val read = levels.read(topicLevels.of(message.topic))
             if (read !is LevelRead.Value) {
                 unreadable(Unreadable.of(InvalidTopicLevel("topic"), message.payload))
                 return@readEach
@@ -228,15 +234,7 @@ private class SubscriptionIncomingFrom<L, T>(
         while (true) {
             val got =
                 subscription.read { message ->
-                    val read =
-                        levels.read(
-                            TopicLevels(
-                                message.topic
-                                    .owned()
-                                    .toString()
-                                    .split('/'),
-                            ),
-                        )
+                    val read = levels.read(topicLevels.of(message.topic))
                     if (read !is LevelRead.Value) {
                         subscription.countUnreadable()
                         Got.Bad

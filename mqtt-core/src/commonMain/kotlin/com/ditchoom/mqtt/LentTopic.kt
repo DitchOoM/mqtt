@@ -65,6 +65,43 @@ value class LentTopicName
         fun contentEquals(other: EncodedTopic): Boolean =
             LentTopics.read(lease) { it.length == other.utf8Length && sameBytesAt(it.bytes, it.at, other.utf8, it.length) }
 
+        /** How many levels (the texts between `/`) the topic has: one more than its separators. Reads the lent bytes in place. */
+        fun levelCount(): Int =
+            LentTopics.read(lease) { s ->
+                var n = 1
+                val slash = '/'.code.toByte()
+                for (i in 0 until s.length) if (s.bytes[s.at + i] == slash) n++
+                n
+            }
+
+        /**
+         * Points [into] at level [index] (from 0) of this topic, in place: nothing is copied and nothing is made. [into] is good until the
+         * next call that points it, or until the block this topic is lent to ends. Throws [IndexOutOfBoundsException] for a level it has not.
+         */
+        fun levelAt(
+            index: Int,
+            into: TopicLevelText,
+        ): TopicLevelText {
+            LentTopics.read(lease) { s ->
+                val slash = '/'.code.toByte()
+                var level = 0
+                var start = 0
+                var i = 0
+                while (i < s.length && level < index) {
+                    if (s.bytes[s.at + i] == slash) {
+                        level++
+                        start = i + 1
+                    }
+                    i++
+                }
+                if (level < index) throw IndexOutOfBoundsException("topic level $index")
+                var end = start
+                while (end < s.length && s.bytes[s.at + end] != slash) end++
+                into.point(lease, start, end - start)
+            }
+            return into
+        }
+
         /** An owned copy that outlives the block. */
         fun owned(): TopicName =
             LentTopics.read(lease) { s ->
@@ -300,3 +337,42 @@ internal object LentTopics : LeaseTable()
 
 /** A million topics are lent at once: they are not ending. */
 class TooManyLentTopics internal constructor() : IllegalStateException()
+
+/**
+ * One level of a lent topic, read in place as a [CharSequence]: nothing is copied. Made once, then pointed at a level of each message
+ * ([LentTopicName.levelAt]); every read checks the lease, so a use after the block ends throws [LentTopicAfterScope]. A byte that
+ * is not ASCII reads as U+FFFD (so it is no digit and no name); [toString] decodes the UTF-8, and makes the string.
+ */
+class TopicLevelText : CharSequence {
+    private var lease = 0L
+    private var start = 0
+    private var size = 0
+
+    internal fun point(
+        lease: Long,
+        start: Int,
+        size: Int,
+    ) {
+        this.lease = lease
+        this.start = start
+        this.size = size
+    }
+
+    override val length: Int get() = size
+
+    override fun get(index: Int): Char {
+        if (index < 0 || index >= size) throw IndexOutOfBoundsException("index $index of $size")
+        val b = LentTopics.read(lease) { s -> s.bytes[s.at + start + index] }.toInt()
+        return if (b >= 0) b.toChar() else '\uFFFD'
+    }
+
+    override fun subSequence(
+        startIndex: Int,
+        endIndex: Int,
+    ): CharSequence = toString().subSequence(startIndex, endIndex)
+
+    override fun toString(): String =
+        LentTopics.read(lease) { s ->
+            TopicBytes.decode(s.bytes, s.at + start, size, (0 until size).all { s.bytes[s.at + start + it] >= 0 })
+        }
+}

@@ -163,4 +163,39 @@ class DocumentExamplesTest {
         assertEquals(com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR, built.result.exitCode)
         assertTrue(built.result.messages.contains("a QoS 0 request has no handle"), built.result.messages)
     }
+
+    @Test
+    fun aPublishCanReturnAHandleToWatchIt() {
+        val built =
+            compile(
+                "Pub.kt" to
+                    apiIn(
+                        "sample",
+                        """@MqttApi interface Firmware {
+                            @Publish("sensors/{id}/firmware", qos = QoS.ExactlyOnce)
+                            suspend fun firmware(@TopicLevel id: SensorId, image: Calibration): PublishHandle
+                        }""",
+                    ),
+            )
+        assertEquals(OK, built.result.exitCode, built.result.messages)
+        assertTrue(built.generated.contains("mqtt.publishTracked(topic, image, CalibrationCodec, Confirmed.ExactlyOnce)"), built.generated)
+        assertTrue(built.generated.contains("PublishHandle.notSent(InvalidTopicLevel"), built.generated)
+    }
+
+    @Test
+    fun aQos0PublishHasNoHandle() {
+        val built =
+            compile(
+                "Pub.kt" to
+                    apiIn(
+                        "sample",
+                        """@MqttApi interface Firmware {
+                            @Publish("a", qos = QoS.AtMostOnce)
+                            suspend fun firmware(image: Calibration): PublishHandle
+                        }""",
+                    ),
+            )
+        assertEquals(com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR, built.result.exitCode)
+        assertTrue(built.result.messages.contains("a QoS 0 publish has no handle"), built.result.messages)
+    }
 }

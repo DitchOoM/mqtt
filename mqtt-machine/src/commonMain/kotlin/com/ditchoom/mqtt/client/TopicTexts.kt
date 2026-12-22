@@ -12,7 +12,10 @@ public annotation class MqttGeneratedApi
 @MqttGeneratedApi
 public fun apiIsPartText(text: CharSequence): Boolean {
     if (text.length == 0) return false
-    for (c in text) if (c == '/' || c == '+' || c == '#') return false
+    for (i in 0 until text.length) {
+        val c = text[i]
+        if (c == '/' || c == '+' || c == '#') return false
+    }
     return true
 }
 

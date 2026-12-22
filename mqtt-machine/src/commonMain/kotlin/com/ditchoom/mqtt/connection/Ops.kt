@@ -215,7 +215,12 @@ internal abstract class PublishOp(
         return if (redelivery) d.redelivered() else d
     }
 
-    internal enum class Stage { Queued, Sent, Released }
+    /**
+     * [Queued]: not written yet. [Sent]: written, awaiting PUBACK (QoS 1) or PUBREC (QoS 2). [Released]: PUBREC read, awaiting PUBCOMP.
+     * [Held]: a QoS 2 PUBLISH written on an earlier link that the new link's limits refuse to resend. The broker may hold its packet
+     * identifier, so the op keeps it, unsent, until a CONNACK without Session Present ends what the broker holds. Its caller was told.
+     */
+    internal enum class Stage { Queued, Sent, Released, Held }
 }
 
 /**

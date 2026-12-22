@@ -499,6 +499,10 @@ internal class MqttMachine<C>(
                 resendAt++
                 continue
             }
+            if (op is PublishOp && op.stage == PublishOp.Stage.Held) {
+                resendAt++
+                continue
+            }
             if (refused(op)) {
                 resendAt++
                 continue
@@ -600,8 +604,17 @@ internal class MqttMachine<C>(
                 is DisconnectOp -> OverLimit.None
             }
         if (over == OverLimit.None) return false
-        val kind = if (op is PublishOp && op.stage == PublishOp.Stage.Sent) MqttOutcome.RESEND_OVER_LIMIT else MqttOutcome.OVER_LIMIT
-        m.finish(op, MqttOutcome.over(kind, over, limits.valueOf(over)))
+        val resend = op is PublishOp && op.stage == PublishOp.Stage.Sent
+        val kind = if (resend) MqttOutcome.RESEND_OVER_LIMIT else MqttOutcome.OVER_LIMIT
+        val outcome = MqttOutcome.over(kind, over, limits.valueOf(over))
+        if (resend && op is PublishOp && op.qos == QoS.ExactlyOnce) {
+            // The broker may hold this identifier (it may have the message, PUBREC lost): the op is told but keeps it, so no later
+            // message is numbered with it. A CONNACK without Session Present, which clears what the broker holds, finishes it.
+            op.stage = PublishOp.Stage.Held
+            m.session.reach(op.seq, outcome.outcome())
+            return true
+        }
+        m.finish(op, outcome)
         return true
     }
 

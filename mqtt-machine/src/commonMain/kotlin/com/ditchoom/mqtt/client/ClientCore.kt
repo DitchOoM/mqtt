@@ -1056,12 +1056,25 @@ internal class ClientPublish(
     }
 
     override fun milestone(outcome: MqttOutcome) {
+        if (outcome.kind == MqttOutcome.RESEND_OVER_LIMIT) {
+            // A QoS 2 message the new link will not take again: its caller is told now; the session keeps the op (and its packet
+            // identifier, which the broker may hold) until it can be sure the broker does not.
+            val failed = PublishState.Failed(PublishSentNoAck(core.publishOverLimit(outcome.over, outcome.limit, this, outcome.kind)))
+            tracker?.value = failed
+            answer(CallResult.failed(failed.failure))
+            return
+        }
         val reached = if (outcome.kind == MqttOutcome.WRITTEN) PublishState.Written else PublishState.Received
         tracker?.value = reached
         if (reached === until) answer(ok(reached, outcome.reason))
     }
 
     override fun settled(outcome: OpResult) {
+        if (stage == Stage.Held) {
+            // Its caller heard of the refusal when the link refused it; this is the session letting go of the identifier.
+            core.recycle(this)
+            return
+        }
         val o = MqttOutcome.of(outcome)
         val state: PublishState =
             when (o.kind) {

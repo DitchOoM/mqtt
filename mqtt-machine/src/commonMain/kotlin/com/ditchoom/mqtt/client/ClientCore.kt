@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
@@ -495,6 +496,70 @@ internal abstract class ClientCore<C, X>(
         return place(op) ?: PublishAnswer.Placed
     }
 
+    /**
+     * As [publishWriting] where the payload is [value] encoded by [codec]: no closure is made to carry them to the writer. An overflow of
+     * the room throws [EncodeOverflow] and a throwing codec [EncodingFailure]; nothing is queued then and the memory is given back.
+     */
+    suspend fun <T> publishEncoding(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        until: Until,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+        extras: X = plain,
+    ): PublishAnswer {
+        if (qos == QoS.AtMostOnce && !machines.online()) return offlineNow
+        if (until !== Until.Placed || !places.tryAcquire()) {
+            return publishEncodingSuspending(topic, qos, retain, until, capacity, value, codec, extras)
+        }
+        val op = publishes.take()
+        val refused =
+            try {
+                prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)
+            } catch (e: Throwable) {
+                owed.release()
+                throw e
+            }
+        if (refused != null) {
+            owed.release()
+            return refused
+        }
+        op.until = until
+        return place(op) ?: PublishAnswer.Placed
+    }
+
+    private suspend fun <T> publishEncodingSuspending(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        until: Until,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+        extras: X,
+    ): PublishAnswer {
+        val op = publishes.take()
+        prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)?.let { return it }
+        return awaitPlace(op, until)
+    }
+
+    private fun <T> writtenEncoded(
+        op: ClientPublish,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+    ): ReadBuffer {
+        try {
+            encodeInto(codec, value, op.owned.writer(capacity))
+            return op.owned.written()
+        } catch (e: Throwable) {
+            discard(op)
+            throw e
+        }
+    }
+
     private suspend fun publishWritingSuspending(
         topic: TopicName,
         qos: QoS,
@@ -543,6 +608,27 @@ internal abstract class ClientCore<C, X>(
         return PublishHandle(tracker, op, generation)
     }
 
+    /** As [publishTracked] where the payload is [value] encoded by [codec] into the queue's own memory (see [publishEncoding]). */
+    suspend fun <T> publishTrackedEncoding(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+        extras: X = plain,
+    ): PublishHandle {
+        val op = publishes.take()
+        prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)?.let { return refusedHandle(it) }
+        acquirePlace(op)?.let { return refusedHandle(it) }
+        val tracker = MutableStateFlow<PublishState>(PublishState.Open.Queued)
+        op.tracker = ShownState(tracker)
+        op.until = Until.Placed
+        val generation = op.generation()
+        place(op)?.let { failed -> tracker.value = PublishState.Ended.Failed(failed.unacked()) }
+        return PublishHandle(tracker, op, generation)
+    }
+
     /**
      * An operation holding a copy of [payload], for a question placed later ([placeQuestion]) or given back ([dropDraft]). Its bytes count
      * against the queue's from now on, as a queued message's do.
@@ -551,6 +637,17 @@ internal abstract class ClientCore<C, X>(
         val op = publishes.take()
         admit(op, payload.remaining().toLong())?.let { return Drafted.No(it.why) }
         return Draft(op, op.owned.copyOf(payload))
+    }
+
+    /** As [draft], for a caller that writes the message itself into the queue's own memory ([capacity] bytes of room): [write] throws, [op] is given back. */
+    internal fun draftWriting(
+        capacity: Int,
+        write: (WriteBuffer) -> Unit,
+    ): Drafted {
+        val op = publishes.take()
+        val view = written(op, capacity, write)
+        admit(op, view.remaining().toLong())?.let { return Drafted.No(it.why) }
+        return Draft(op, view)
     }
 
     /** [draft] was not placed and will not be: its memory goes back. */

@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -45,6 +46,7 @@ import kotlin.test.assertTrue
  * Everything runs on the test's thread over the kit's scripted transport. Each figure is the least of 8 rounds;
  * `jvmTest` runs them under C2, `jvmTestC1` under C1 only.
  */
+@OptIn(MqttGeneratedApi::class, com.ditchoom.mqtt.MqttCodecInternals::class)
 class ClientAllocationGateTest {
     @PublishedApi internal val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
@@ -220,6 +222,170 @@ class ClientAllocationGateTest {
         assertTrue(small <= WAKES * WAKE_BOUND, "${proto.name}: a wake cost ${small / WAKES} B (bound $WAKE_BOUND)")
     }
 
+    /**
+     * A message received through what generated code builds (`incomingFrom(LevelReader { ... }, decode).readEach { levels, message -> }`)
+     * costs what the same reading costs written by hand against the subscription (the levels read in place from the topic's bytes,
+     * the payload decoded, the handler called): the same number, exactly, for each message, and the same for twice as many per wake.
+     */
+    private fun <C : Any> generatedReceives(proto: Proto<C>) {
+        fun cost(
+            name: String,
+            handler: suspend (com.ditchoom.mqtt.client.MqttSubscription) -> Unit,
+        ): Pair<Long, Long> {
+            val c = live(proto)
+            val loop = Loop()
+            suspend {
+                val sub =
+                    c.mqtt.core
+                        .subscribe(MqttSubscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce))
+                        .fold({ it }, { error("refused $it") })
+                handler(sub)
+            }.startCoroutine(Continuation(loop) { it.getOrThrow() })
+            loop.drain()
+            val written = c.link.writtenHex()
+            c.link.feed(proto.subAck(written.substring(4, 8).toInt(16), QoS.AtMostOnce))
+            loop.drain()
+            val one = proto.publish(Delivery.AtMostOnce, "sensors/7/b", "x".repeat(64))
+
+            fun batch(n: Int): PlatformBuffer {
+                val b = BufferFactory.Default.allocate((one.remaining() * n).bytes)
+                repeat(n) { b.write(one.slice()) }
+                b.resetForRead()
+                return b
+            }
+
+            fun wakes(
+                perWake: Int,
+                bytes: PlatformBuffer,
+            ) = least("${proto.name} QoS 0 receive with levels, $name, $WAKES wakes of $perWake", WAKES * perWake) {
+                for (i in 0 until WAKES) {
+                    bytes.position(0)
+                    c.link.feed(bytes)
+                    loop.drain()
+                }
+            }
+            return wakes(BATCH, batch(BATCH)) to wakes(BATCH * 2, batch(BATCH * 2))
+        }
+
+        val byHand =
+            cost("by hand") { sub ->
+                val text = com.ditchoom.mqtt.TopicLevelText()
+                sub.readEach { message ->
+                    message.topic.levelAt(1, text)
+                    val level = apiParseDecimal(text).toInt()
+                    val decoded = message.payload.remaining()
+                    sink += level + decoded
+                }
+            }
+        val generated =
+            cost("generated shape") { sub ->
+                sub
+                    .incomingFrom(
+                        LevelReader<Int> { levels, into ->
+                            if (levels.count != 3 || !apiIsDecimal(levels[1], -2147483648L, 2147483647L)) {
+                                return@LevelReader into.invalid()
+                            }
+                            into.found(apiParseDecimal(levels[1]).toInt())
+                        },
+                        { it.remaining() },
+                    ).readEach { level, decoded -> sink += level + decoded }
+            }
+        assertEquals(
+            byHand.first,
+            generated.first,
+            "${proto.name}: generated receive ${generated.first} B per wakes; by hand ${byHand.first} B",
+        )
+        assertEquals(
+            byHand.second,
+            generated.second,
+            "${proto.name}: at twice the batch: generated ${generated.second} B; by hand ${byHand.second} B",
+        )
+        assertEquals(generated.first, generated.second, "${proto.name}: more messages per wake cost more")
+    }
+
+    @Test
+    fun mqtt311GeneratedReceive() = generatedReceives(V311)
+
+    @Test
+    fun mqtt5GeneratedReceive() = generatedReceives(V5)
+
+    /** A value of a fixed size 64: the encode of the generated call and the hand-written one are the same bytes. */
+    private object Fixed64 : com.ditchoom.buffer.codec.Encoder<Int> {
+        override fun encode(
+            buffer: com.ditchoom.buffer.WriteBuffer,
+            value: Int,
+            context: com.ditchoom.buffer.codec.EncodeContext,
+        ) {
+            buffer.writeBytes(ZEROS, 0, 64)
+        }
+
+        override fun wireSize(
+            value: Int,
+            context: com.ditchoom.buffer.codec.EncodeContext,
+        ) = SIZE
+    }
+
+    /**
+     * What generated code calls (`publishAtMostOnce(topic, value, codec)`) costs what the hand-written `publishWriting` with the same
+     * encode costs plus [GENERATED_OVERHEAD] (the one suspend frame of the wrapper, `publishAtMostOnce`, which keeps its parameters and the growth loop's locals across the call into the queue; no closure is made): the size
+     * probe, the growth loop and the failure mapping add nothing else.
+     */
+    private val preparedTopic = TopicName.parse("sensors/a/b")
+
+    /** The body `mqtt-ksp` writes for `@Publish("sensors/a/b", qos = AtMostOnce)`: the topic parsed once, then the one call. */
+    private suspend fun generatedBody(mqtt: Mqtt): Qos0PublishResult {
+        val topic = preparedTopic.orReturn { return Qos0PublishResult.notSent(it) }
+        return mqtt.publishAtMostOnce(topic, 1, Fixed64)
+    }
+
+    private fun <C : Any> generatedPublishes(proto: Proto<C>) {
+        val c = live(proto)
+        val sensors = TopicName.of("sensors/a/b")
+        val write: (
+            com.ditchoom.buffer.WriteBuffer,
+        ) -> Unit = { out -> Fixed64.encode(out, 1, com.ditchoom.buffer.codec.EncodeContext.Empty) }
+        var byHand = 0L
+        var generated = 0L
+        var body = 0L
+        start {
+            byHand =
+                least("${proto.name} QoS 0 publishWriting (hand-written)", OPS) {
+                    for (i in 0 until OPS) {
+                        c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, Until.Written, 64, write)
+                        c.link.discardOutput()
+                    }
+                }
+            generated =
+                least("${proto.name} QoS 0 mqtt.publishAtMostOnce(topic, value, codec), written by hand", OPS) {
+                    for (i in 0 until OPS) {
+                        c.mqtt.publishAtMostOnce(sensors, 1, Fixed64)
+                        c.link.discardOutput()
+                    }
+                }
+            body =
+                least("${proto.name} QoS 0 the generated function's body (fixed topic prepared once)", OPS) {
+                    for (i in 0 until OPS) {
+                        generatedBody(c.mqtt)
+                        c.link.discardOutput()
+                    }
+                }
+        }
+        // The call a person writes against the client: its own pinned number over the raw queue write, the one suspend frame named above.
+        assertEquals(
+            byHand + GENERATED_OVERHEAD * OPS,
+            generated,
+            "${proto.name}: mqtt.publishAtMostOnce(topic, value, codec) allocated $generated B per $OPS; publishWriting $byHand B plus $GENERATED_OVERHEAD each",
+        )
+        // What the generator writes costs what that call costs: nothing is added by generating it.
+        assertEquals(generated, body, "${proto.name}: the generated body allocated $body B per $OPS; the same call by hand $generated B")
+    }
+
+    @Test
+    fun mqtt311GeneratedPublish() = generatedPublishes(V311)
+
+    @Test
+    fun mqtt5GeneratedPublish() = generatedPublishes(V5)
+
     @Test
     fun mqtt311Publish() = publishes(V311)
 
@@ -233,6 +399,10 @@ class ClientAllocationGateTest {
     fun mqtt5Receive() = receives(V5)
 
     private companion object {
+        val SIZE =
+            com.ditchoom.buffer.codec.WireSize
+                .exact(64.bytes)
+        const val GENERATED_OVERHEAD = 152L
         const val ROUNDS = 8
         val ZEROS = ByteArray(16_384)
         const val OPS = 10_000

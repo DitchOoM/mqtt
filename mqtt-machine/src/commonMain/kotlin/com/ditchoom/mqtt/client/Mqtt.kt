@@ -2,6 +2,8 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -135,6 +137,54 @@ public abstract class Mqtt internal constructor() {
         payload: ReadBuffer,
         retain: Retain = Retain.NotRetained,
     ): Qos0PublishResult = core.publish(topic, payload, QoS.AtMostOnce, retain, Until.Written).unconfirmed()
+
+    /**
+     * As [publish], where the client encodes [value] with [codec] straight into the memory of the message (its own buffer factory, given back
+     * when the message is done, and also when [codec] throws or the publish is [PublishResult.NotSent]): no buffer of the caller's to free.
+     * A codec that throws is [PublishResult.NotSent] with [EncodingFailed]; nothing was sent. An exact [com.ditchoom.buffer.codec.WireSize]
+     * is allocated once; otherwise the message starts at its likely size and doubles, from the same factory, until the value fits (the codec
+     * runs again, as buffer's own `encodeToPlatformBuffer` does), up to the server's Maximum Packet Size: above it the answer is
+     * [PublishResult.NotSent] with [PacketAboveServerMaximum] and nothing is queued.
+     */
+    public suspend fun <T> publish(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        qos: Confirmed,
+        retain: Retain = Retain.NotRetained,
+    ): PublishResult = encoded(topic, value, codec, qos.qos, retain, Until.Answered).confirmed()
+
+    /** As [publishAtMostOnce], encoding as [publish] above does. */
+    public suspend fun <T> publishAtMostOnce(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        retain: Retain = Retain.NotRetained,
+    ): Qos0PublishResult = encoded(topic, value, codec, QoS.AtMostOnce, retain, Until.Written).unconfirmed()
+
+    private suspend inline fun <T> encoded(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        qos: QoS,
+        retain: Retain,
+        until: Until,
+    ): PublishAnswer =
+        growing(core, topic, qos, value, codec, { why -> PublishAnswer.NeverLeft(why) }) { capacity ->
+            core.publishEncoding(topic, qos, retain, until, capacity, value, codec)
+        }
+
+    /** As [publishTracked], encoding [value] with [codec] as [publish] does (the handle ends as [PublishResult.NotSent] when it cannot be). */
+    public suspend fun <T> publishTracked(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        qos: Confirmed,
+        retain: Retain = Retain.NotRetained,
+    ): PublishHandle =
+        growing(core, topic, qos.qos, value, codec, { why -> PublishHandle.notSent(why) }) { capacity ->
+            core.publishTrackedEncoding(topic, qos.qos, retain, capacity, value, codec)
+        }
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
@@ -311,6 +361,46 @@ public class Mqtt5 internal constructor(
         qos: Confirmed,
         decode: (ReadBuffer) -> T,
     ): RequestHandle<T> = core.requests.tracked(topic, payload, qos.qos, decode)
+
+    /**
+     * As [request], where the question is [question] encoded with [codec] straight into the queue's own memory (see [Mqtt.publish] with a
+     * codec: the same growth up to the server's Maximum Packet Size, the same [EncodingFailed], nothing left behind).
+     */
+    public suspend fun <Q, T> request(
+        topic: TopicName,
+        question: Q,
+        codec: Encoder<Q>,
+        qos: Confirmed,
+        decode: (ReadBuffer) -> T,
+    ): RequestResult<T> =
+        growing(core, topic, qos.qos, question, codec, { why -> RequestResult.notSent(why) }) { capacity ->
+            core.requests.request(topic, qos.qos, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
+        }
+
+    /** As [requestAtMostOnce], encoding the question as [request] above does. */
+    public suspend fun <Q, T> requestAtMostOnce(
+        topic: TopicName,
+        question: Q,
+        codec: Encoder<Q>,
+        decode: (ReadBuffer) -> T,
+    ): Qos0RequestResult<T> {
+        if (!core.machines.online()) return Qos0RequestResult.notSent(OfflineNow)
+        return growing(core, topic, QoS.AtMostOnce, question, codec, { why -> RequestResult.notSent(why) }) { capacity ->
+            core.requests.request(topic, QoS.AtMostOnce, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
+        }.unconfirmed()
+    }
+
+    /** As [requestTracked], encoding the question as [request] above does. */
+    public fun <Q, T> requestTracked(
+        topic: TopicName,
+        question: Q,
+        codec: Encoder<Q>,
+        qos: Confirmed,
+        decode: (ReadBuffer) -> T,
+    ): RequestHandle<T> =
+        growing(core, topic, qos.qos, question, codec, { why -> RequestHandle.notSent<T>(why) }) { capacity ->
+            core.requests.tracked(topic, qos.qos, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
+        }
 
     /** Messages on the reply topic that no open request asked for: late, repeated, or not for this client. Each was acknowledged and ignored. */
     public val strayResponses: Long get() = core.requests.stray.load()

@@ -421,6 +421,8 @@ public final class com/ditchoom/mqtt/LentTopicName {
 	public static final fun hash-impl (J)I
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
+	public static final fun levelAt-impl (JILcom/ditchoom/mqtt/TopicLevelText;)Lcom/ditchoom/mqtt/TopicLevelText;
+	public static final fun levelCount-impl (J)I
 	public static final fun matchAll-impl (J[Lcom/ditchoom/mqtt/EncodedTopic;[I)I
 	public static final fun matches-impl (JLcom/ditchoom/mqtt/EncodedTopic;)Z
 	public static final fun owned-impl (J)Lcom/ditchoom/mqtt/TopicName;
@@ -701,6 +703,16 @@ public final class com/ditchoom/mqtt/TopicFilter$Companion {
 	public final fun of (Ljava/lang/String;)Lcom/ditchoom/mqtt/TopicFilter;
 	public final fun parse-ijl6eEc (Ljava/lang/String;)Ljava/lang/Object;
 	public final fun parse-lPfEYJk (Lcom/ditchoom/buffer/ReadBuffer;II)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/mqtt/TopicLevelText : java/lang/CharSequence {
+	public fun <init> ()V
+	public final fun charAt (I)C
+	public fun get (I)C
+	public fun getLength ()I
+	public final fun length ()I
+	public fun subSequence (II)Ljava/lang/CharSequence;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/TopicName : com/ditchoom/mqtt/Topic {

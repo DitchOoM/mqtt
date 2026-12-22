@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -45,7 +46,7 @@ import kotlin.test.assertTrue
  * Everything runs on the test's thread over the kit's scripted transport. Each figure is the least of 8 rounds;
  * `jvmTest` runs them under C2, `jvmTestC1` under C1 only.
  */
-@OptIn(MqttGeneratedApi::class)
+@OptIn(MqttGeneratedApi::class, com.ditchoom.mqtt.MqttCodecInternals::class)
 class ClientAllocationGateTest {
     @PublishedApi internal val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
@@ -329,6 +330,14 @@ class ClientAllocationGateTest {
      * encode costs plus [GENERATED_OVERHEAD] (the one suspend frame of the wrapper, `publishAtMostOnce`, which keeps its parameters and the growth loop's locals across the call into the queue; no closure is made): the size
      * probe, the growth loop and the failure mapping add nothing else.
      */
+    private val preparedTopic = TopicName.parse("sensors/a/b")
+
+    /** The body `mqtt-ksp` writes for `@Publish("sensors/a/b", qos = AtMostOnce)`: the topic parsed once, then the one call. */
+    private suspend fun generatedBody(mqtt: Mqtt): Qos0PublishResult {
+        val topic = preparedTopic.orReturn { return Qos0PublishResult.notSent(it) }
+        return mqtt.publishAtMostOnce(topic, 1, Fixed64)
+    }
+
     private fun <C : Any> generatedPublishes(proto: Proto<C>) {
         val c = live(proto)
         val sensors = TopicName.of("sensors/a/b")
@@ -337,6 +346,7 @@ class ClientAllocationGateTest {
         ) -> Unit = { out -> Fixed64.encode(out, 1, com.ditchoom.buffer.codec.EncodeContext.Empty) }
         var byHand = 0L
         var generated = 0L
+        var body = 0L
         start {
             byHand =
                 least("${proto.name} QoS 0 publishWriting (hand-written)", OPS) {
@@ -346,19 +356,28 @@ class ClientAllocationGateTest {
                     }
                 }
             generated =
-                least("${proto.name} QoS 0 publishAtMostOnce(topic, value, codec) (what generated code calls)", OPS) {
+                least("${proto.name} QoS 0 mqtt.publishAtMostOnce(topic, value, codec), written by hand", OPS) {
                     for (i in 0 until OPS) {
                         c.mqtt.publishAtMostOnce(sensors, 1, Fixed64)
                         c.link.discardOutput()
                     }
                 }
+            body =
+                least("${proto.name} QoS 0 the generated function's body (fixed topic prepared once)", OPS) {
+                    for (i in 0 until OPS) {
+                        generatedBody(c.mqtt)
+                        c.link.discardOutput()
+                    }
+                }
         }
-        // The wrapper's own suspend frame: pinned, so that growing it fails here.
+        // The call a person writes against the client: its own pinned number over the raw queue write, the one suspend frame named above.
         assertEquals(
             byHand + GENERATED_OVERHEAD * OPS,
             generated,
-            "${proto.name}: the codec overload allocated $generated B per $OPS; the hand-written call $byHand B plus $GENERATED_OVERHEAD each",
+            "${proto.name}: mqtt.publishAtMostOnce(topic, value, codec) allocated $generated B per $OPS; publishWriting $byHand B plus $GENERATED_OVERHEAD each",
         )
+        // What the generator writes costs what that call costs: nothing is added by generating it.
+        assertEquals(generated, body, "${proto.name}: the generated body allocated $body B per $OPS; the same call by hand $generated B")
     }
 
     @Test

@@ -66,6 +66,7 @@ value class LentTopicName
             LentTopics.read(lease) { it.length == other.utf8Length && sameBytesAt(it.bytes, it.at, other.utf8, it.length) }
 
         /** How many levels (the texts between `/`) the topic has: one more than its separators. Reads the lent bytes in place. */
+        @MqttCodecInternals
         fun levelCount(): Int =
             LentTopics.read(lease) { s ->
                 var n = 1
@@ -78,6 +79,7 @@ value class LentTopicName
          * Points [into] at level [index] (from 0) of this topic, in place: nothing is copied and nothing is made. [into] is good until the
          * next call that points it, or until the block this topic is lent to ends. Throws [IndexOutOfBoundsException] for a level it has not.
          */
+        @MqttCodecInternals
         fun levelAt(
             index: Int,
             into: TopicLevelText,
@@ -343,6 +345,7 @@ class TooManyLentTopics internal constructor() : IllegalStateException()
  * ([LentTopicName.levelAt]); every read checks the lease, so a use after the block ends throws [LentTopicAfterScope]. A byte that
  * is not ASCII reads as U+FFFD (so it is no digit and no name); [toString] decodes the UTF-8, and makes the string.
  */
+@MqttCodecInternals
 class TopicLevelText : CharSequence {
     private var lease = 0L
     private var start = 0

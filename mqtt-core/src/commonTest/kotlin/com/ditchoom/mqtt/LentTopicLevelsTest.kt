@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /** The levels of a lent topic read in place, as a generated reader reads them. */
+@OptIn(MqttCodecInternals::class)
 class LentTopicLevelsTest {
     private fun <R> lent(
         text: String,

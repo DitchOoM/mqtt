@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.mqtt.MqttCodecInternals::class)
+
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferOverflowException

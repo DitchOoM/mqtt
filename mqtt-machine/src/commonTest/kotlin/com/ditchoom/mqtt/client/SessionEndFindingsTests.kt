@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt.client
 
-import com.ditchoom.buffer.text.readText
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.text.readText
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter

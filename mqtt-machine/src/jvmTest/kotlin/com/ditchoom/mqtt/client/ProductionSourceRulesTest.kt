@@ -71,7 +71,8 @@ class ProductionSourceRulesTest {
         for ((n, line) in lines.withIndex()) {
             for (rule in rules) {
                 if (!rule.pattern.containsMatchIn(line)) continue
-                val allowed = rule.allowedBy != null && (maxOf(0, n - 2)..n).any { rule.allowedBy.containsMatchIn(raw.getOrElse(it) { "" }) }
+                val allowed =
+                    rule.allowedBy != null && (maxOf(0, n - 2)..n).any { rule.allowedBy.containsMatchIn(raw.getOrElse(it) { "" }) }
                 if (!allowed) found += "${n + 1}: ${rule.name}"
             }
         }
@@ -89,8 +90,9 @@ class ProductionSourceRulesTest {
         val published = listOf("mqtt-core", "mqtt-v311", "mqtt-v5", "mqtt-machine", "mqtt-wire", "mqtt-testkit")
         val files =
             published
-                .flatMap { module -> File(root(), "$module/src").listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith("Main") } }
-                .flatMap { it.walkTopDown().filter { f -> f.isFile && f.extension == "kt" }.toList() }
+                .flatMap { module ->
+                    File(root(), "$module/src").listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith("Main") }
+                }.flatMap { it.walkTopDown().filter { f -> f.isFile && f.extension == "kt" }.toList() }
         assertTrue(files.size > 100, "the scan found ${files.size} files: a scan that matched nothing must not look clean")
         val all = files.flatMap { f -> findings(f.readText()).map { "${f.relativeTo(root())}:$it" } }
         assertEquals(emptyList(), all, "production source rules")

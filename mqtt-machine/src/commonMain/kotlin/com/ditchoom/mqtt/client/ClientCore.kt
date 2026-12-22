@@ -120,6 +120,9 @@ internal abstract class ClientCore<C, X>(
             }
         }
 
+    /** Every publish operation this client made; the pool gives each one use after another. */
+    internal fun everMade(): List<ClientPublish> = everMade.load()
+
     // The QoS 1/2 publishes not finished: how many, and their bytes. Any thread.
     private val outgoingCounted = AtomicInt(0)
     private val outgoingHeld = AtomicLong(0)
@@ -135,15 +138,15 @@ internal abstract class ClientCore<C, X>(
     internal fun outgoing(): List<OutgoingPublish> {
         val out = ArrayList<OutgoingPublish>()
         for (op in everMade.load()) {
-            val word = op.claimWord()
-            val generation = word ushr 2
-            if (op.visibleGeneration != generation || op.claimOver(word)) continue
+            val generation = op.visibleGeneration
+            if (!op.isUnfinished(generation)) continue
             val qos = op.qos
             if (qos == QoS.AtMostOnce) continue
             val topic = op.topic
             val size = op.body.payloadBytes
             val since = op.placedAt
-            if (op.claimWord() != word || op.visibleGeneration != generation) continue
+            // Still that use, whatever became of it meanwhile (its first write included): what was read is its own.
+            if (!op.isUnfinished(generation)) continue
             out += OutgoingPublish(topic, qos, size, Nanos(since), Origin.ThisRun, op, generation)
         }
         return out
@@ -151,17 +154,25 @@ internal abstract class ClientCore<C, X>(
 
     /** [op] is a QoS 1/2 publish that is about to be queued: it is counted until it ends. */
     private fun counted(op: ClientPublish) {
-        if (op.qos == QoS.AtMostOnce || !op.counting.compareAndSet(0, 1)) return
+        if (op.qos == QoS.AtMostOnce) return
         op.countedBytes = op.heldBytes
         outgoingCounted.incrementAndFetch()
         outgoingHeld.addAndFetch(op.countedBytes)
+        op.countedUse.store(op.generation())
     }
 
-    /** [op] ended (whichever of its ends comes first): not counted any more. */
-    internal fun uncounted(op: ClientPublish) {
-        if (!op.counting.compareAndSet(1, 0)) return
+    /**
+     * Use [generation] of [op], counted with [bytes], ended (whichever of its ends comes first): not counted any more. A use that
+     * is over already changes nothing, also when the operation has its next use by now.
+     */
+    internal fun uncounted(
+        op: ClientPublish,
+        generation: Long,
+        bytes: Long,
+    ) {
+        if (!op.countedUse.compareAndSet(generation, ClientPublish.NOT_COUNTED)) return
         outgoingCounted.decrementAndFetch()
-        outgoingHeld.addAndFetch(-op.countedBytes)
+        outgoingHeld.addAndFetch(-bytes)
     }
 
     // The bytes of every message in the queue, counted against Limits.maxQueuedSendBytes.
@@ -670,7 +681,7 @@ internal abstract class ClientCore<C, X>(
     }
 
     internal fun recycle(op: ClientPublish) {
-        uncounted(op)
+        uncounted(op, op.generation(), op.countedBytes)
         op.waiter = null
         op.tracker = null
         // A message taken back gave its bytes back when it was taken back: one compare-and-set decides which of the two does.
@@ -1189,9 +1200,15 @@ internal class ClientPublish(
     /** The generation of the use that is placed in the queue (set once its fields are final); older until then. */
     @Volatile var visibleGeneration: Long = -1
 
-    /** 1 while this use is counted in the outgoing totals. */
-    val counting = AtomicInt(0)
+    /** The generation of the use that is counted in the outgoing totals; [NOT_COUNTED] when none is. */
+    val countedUse = AtomicLong(NOT_COUNTED)
     var countedBytes: Long = 0
+
+    /** Whether use [generation] is this operation's current one and not over. Its first write does not change that. */
+    fun isUnfinished(generation: Long): Boolean {
+        val word = claimWord()
+        return word ushr 2 == generation && !claimOver(word)
+    }
 
     /** Where this use is now, for a handle that names its [generation]: never another use's. */
     fun outgoingState(generation: Long): OutgoingState {
@@ -1203,7 +1220,7 @@ internal class ClientPublish(
                 Stage.Sent, Stage.Held -> PublishState.Written
                 Stage.Released -> PublishState.Received
             }
-        return if (claimWord() == word) OutgoingState.Open(state) else OutgoingState.Over
+        return if (isUnfinished(generation)) OutgoingState.Open(state) else OutgoingState.Over
     }
 
     /** [block] over a copy of the payload of use [generation] ([length] bytes), or [gone] when that use is not the one in the memory. */
@@ -1215,14 +1232,11 @@ internal class ClientPublish(
     ): R {
         owned.pin()
         try {
-            val before = claimWord()
-            if (before ushr 2 != generation || claimOver(before)) return gone()
+            if (!isUnfinished(generation)) return gone()
             val copy = owned.copyOut(length)
-            val after = claimWord()
-            if (after ushr 2 != generation || claimOver(after)) return gone()
+            if (!isUnfinished(generation)) return gone()
             val result = block(copy)
-            val last = claimWord()
-            return if (last ushr 2 == generation && !claimOver(last)) result else gone()
+            return if (isUnfinished(generation)) result else gone()
         } finally {
             owned.unpin()
         }
@@ -1240,7 +1254,7 @@ internal class ClientPublish(
         val bytes = heldBytes
         val handle = tracker
         if (!claimForTakeBack(generation)) return Retraction.TooLate
-        core.uncounted(this)
+        core.uncounted(this, generation, bytes)
         core.giveBytes(bytes)
         handle?.value = PublishState.Failed(PublishNotSent(PublishTakenBack))
         core.wake()
@@ -1306,6 +1320,10 @@ internal class ClientPublish(
         val w = waiter ?: return
         waiter = null
         w.resume(result)
+    }
+
+    companion object {
+        const val NOT_COUNTED = -1L
     }
 }
 

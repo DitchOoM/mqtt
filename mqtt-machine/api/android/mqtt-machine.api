@@ -57,6 +57,12 @@ public final class com/ditchoom/mqtt/client/ConnectRefusedForNow : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/EncodingFailed : com/ditchoom/mqtt/client/MqttRejected {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/FilterHeldWithOtherOptions : com/ditchoom/mqtt/client/MqttRejected {
 	public fun <init> (Lcom/ditchoom/mqtt/TopicFilter;)V
 	public final fun getFilter ()Lcom/ditchoom/mqtt/TopicFilter;
@@ -125,6 +131,14 @@ public abstract interface class com/ditchoom/mqtt/client/Incoming {
 	public abstract fun readEach (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/mqtt/client/IncomingFrom {
+	public abstract fun getGranted ()Lcom/ditchoom/mqtt/QoS;
+	public abstract fun getUnreadable ()J
+	public abstract fun read-ogkYw7w (Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readEach (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readEach (Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/mqtt/client/IncomingKt {
 	public static final fun incoming (Lcom/ditchoom/mqtt/client/MqttSubscription;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/Incoming;
 }
@@ -141,6 +155,12 @@ public final class com/ditchoom/mqtt/client/InvalidTopicAlias : com/ditchoom/mqt
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/InvalidTopicLevel : com/ditchoom/outcome/Rejected {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getLevel ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/LateDuplicateAck : com/ditchoom/mqtt/client/MqttTolerable {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/LateDuplicateAck;
 	public fun getAt-Sj986dQ ()I
@@ -149,6 +169,22 @@ public final class com/ditchoom/mqtt/client/LateDuplicateAck : com/ditchoom/mqtt
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/LevelRead {
+}
+
+public final class com/ditchoom/mqtt/client/LevelRead$Invalid : com/ditchoom/mqtt/client/LevelRead {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/LevelRead$Invalid;
+}
+
+public final class com/ditchoom/mqtt/client/LevelRead$Value : com/ditchoom/mqtt/client/LevelRead {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getLevels ()Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/LevelReader {
+	public abstract fun read (Lcom/ditchoom/mqtt/client/TopicLevels;)Lcom/ditchoom/mqtt/client/LevelRead;
 }
 
 public final class com/ditchoom/mqtt/client/MalformedPacket : com/ditchoom/mqtt/client/MqttViolation {
@@ -181,9 +217,13 @@ public abstract class com/ditchoom/mqtt/client/Mqtt {
 	public final fun lagVersion ()J
 	public final fun outgoing ()Ljava/util/List;
 	public final fun publish (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun publish (Lcom/ditchoom/mqtt/TopicName;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun publish$default (Lcom/ditchoom/mqtt/client/Mqtt;Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun publish$default (Lcom/ditchoom/mqtt/client/Mqtt;Lcom/ditchoom/mqtt/TopicName;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun publishAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun publishAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun publishAtMostOnce$default (Lcom/ditchoom/mqtt/client/Mqtt;Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun publishAtMostOnce$default (Lcom/ditchoom/mqtt/client/Mqtt;Lcom/ditchoom/mqtt/TopicName;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun publishTracked (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun publishTracked$default (Lcom/ditchoom/mqtt/client/Mqtt;Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun subscribe (Lcom/ditchoom/mqtt/TopicFilter;Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -203,6 +243,13 @@ public final class com/ditchoom/mqtt/client/Mqtt5 : com/ditchoom/mqtt/client/Mqt
 }
 
 public abstract interface class com/ditchoom/mqtt/client/Mqtt5Connection : com/ditchoom/mqtt/client/MqttConnection {
+}
+
+public abstract interface annotation class com/ditchoom/mqtt/client/MqttApi : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/mqtt/client/MqttApiKt {
+	public static final fun incomingFrom (Lcom/ditchoom/mqtt/client/MqttSubscription;Lcom/ditchoom/mqtt/client/LevelReader;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/IncomingFrom;
 }
 
 public final class com/ditchoom/mqtt/client/MqttConformance : com/ditchoom/sansio/Conformance {
@@ -241,6 +288,9 @@ public final class com/ditchoom/mqtt/client/MqttConnection$Connected5 : com/ditc
 public final class com/ditchoom/mqtt/client/MqttConnection$NotConnected : com/ditchoom/mqtt/client/Mqtt5Connection {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/MqttConnection$NotConnected;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/ditchoom/mqtt/client/MqttGeneratedApi : java/lang/annotation/Annotation {
 }
 
 public final class com/ditchoom/mqtt/client/MqttMessage {
@@ -409,6 +459,11 @@ public final class com/ditchoom/mqtt/client/PacketAboveServerMaximum : com/ditch
 	public final fun getPayloadRoom ()I
 	public final fun getSize ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/ditchoom/mqtt/client/Publish : java/lang/annotation/Annotation {
+	public abstract fun qos ()Lcom/ditchoom/mqtt/QoS;
+	public abstract fun topic ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/mqtt/client/PublishCompletion {
@@ -628,6 +683,11 @@ public final class com/ditchoom/mqtt/client/ReceiveMaximumExceeded : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface annotation class com/ditchoom/mqtt/client/Request : java/lang/annotation/Annotation {
+	public abstract fun qos ()Lcom/ditchoom/mqtt/QoS;
+	public abstract fun topic ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/mqtt/client/RequestResult {
 	public static final field Companion Lcom/ditchoom/mqtt/client/RequestResult$Companion;
 }
@@ -770,6 +830,11 @@ public final class com/ditchoom/mqtt/client/SharedSubscriptionsNotAvailable : co
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface annotation class com/ditchoom/mqtt/client/Subscribe : java/lang/annotation/Annotation {
+	public abstract fun qos ()Lcom/ditchoom/mqtt/QoS;
+	public abstract fun topic ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/mqtt/client/SubscribeResult {
 	public static final field Companion Lcom/ditchoom/mqtt/client/SubscribeResult$Companion;
 }
@@ -816,6 +881,20 @@ public final class com/ditchoom/mqtt/client/TopicAliasAboveServerMaximum : com/d
 	public final fun getAlias ()I
 	public final fun getMaximum ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/ditchoom/mqtt/client/TopicLevel : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/mqtt/client/TopicLevels {
+	public final fun get (I)Ljava/lang/CharSequence;
+	public final fun getCount ()I
+}
+
+public final class com/ditchoom/mqtt/client/TopicTextsKt {
+	public static final fun apiIsDecimal (Ljava/lang/CharSequence;JJ)Z
+	public static final fun apiIsPartText (Ljava/lang/CharSequence;)Z
+	public static final fun apiParseDecimal (Ljava/lang/CharSequence;)J
 }
 
 public final class com/ditchoom/mqtt/client/UndecodablePayload : com/ditchoom/mqtt/client/MqttRejected {

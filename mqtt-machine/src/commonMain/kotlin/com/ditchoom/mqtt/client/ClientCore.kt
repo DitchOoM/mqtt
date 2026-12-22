@@ -43,6 +43,7 @@ import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
+import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
@@ -392,7 +393,7 @@ internal abstract class ClientCore<C, X>(
         session.close(within, EndCode.None)
         // No link, so no goodbye and nothing to wait for: the dial in progress is abandoned. (A link not yet answered by CONNACK has a
         // machine: it keeps its limit.)
-        if (!machines.hasLink()) dialPendingClose?.invoke()
+        if (!machines.hasLink() && states.state.value is SessionState.Connecting) dialPendingClose?.invoke()
         val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
             op.placed(session, seq)
@@ -1391,12 +1392,16 @@ internal class ClientPublish(
     override fun ended(end: Failure) {
         // The session ended: a message never written is not sent; one written to a link that is gone may have arrived.
         val over: PublishAnswer.Over = if (stage == Stage.Queued) PublishAnswer.NeverLeft(end) else PublishAnswer.MayHaveArrived(end)
-        tracker?.value =
-            if (qos == QoS.ExactlyOnce && stage == Stage.Released) {
-                PublishState.Ended.NotCompleted(pubRec.reason, end)
-            } else {
-                PublishState.Ended.Failed(over.unacked())
-            }
+        // A message taken back keeps the reason it was taken back for: how the session ended does not replace it.
+        val handle = tracker
+        if (handle != null && handle.value !is PublishState.Ended) {
+            handle.value =
+                if (qos == QoS.ExactlyOnce && stage == Stage.Released) {
+                    PublishState.Ended.NotCompleted(pubRec.reason, end)
+                } else {
+                    PublishState.Ended.Failed(over.unacked())
+                }
+        }
         answer(over)
         core.recycle(this)
     }

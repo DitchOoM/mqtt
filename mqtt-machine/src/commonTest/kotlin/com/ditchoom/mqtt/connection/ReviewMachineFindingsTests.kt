@@ -201,4 +201,25 @@ class Mqtt5ReviewMachineLimitsTest {
         val next = r.link.flush()
         assertTrue(next.fold({ false }, { it.raw > r.clock.now().raw }, { false }, { false }), "the next wake is ahead of now, not already past: $next")
     }
+
+    // ── suspicion: an op acked while its resend waits, then reused, must not be written as a resend ────────────
+
+    @Test
+    fun aPooledOpAckedWhileItsResendWaitedAndThenReusedIsNotWrittenAsAResend() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live()
+        val (_, xId) = r.publish(QoS.AtLeastOnce)
+        val (_, zId) = r.publish(QoS.AtLeastOnce)
+        val (y, yId) = r.publish(QoS.AtLeastOnce)
+        r.written()
+        r.link.lose()
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 1)) // x is resent; z and y wait for quota
+        r.written()
+        r.link.feed(ack(PacketType.PubAck, yId.value)) // y is answered before its resend: finished, free to be reused
+        y.reuse(proto.publishBody("t/a", "q", QoS.AtLeastOnce), QoS.AtLeastOnce)
+        r.submit(y)
+        r.link.feed(ack(PacketType.PubAck, xId.value)) // quota is free: z's resend goes, and nothing else
+        assertEquals(pub(Delivery.atLeastOnce(zId).redelivered()).hex(), r.written(), "the reused op waits its turn as a new message")
+    }
 }

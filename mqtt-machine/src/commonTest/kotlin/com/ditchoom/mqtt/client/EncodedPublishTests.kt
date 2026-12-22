@@ -76,6 +76,20 @@ class EncodedPublishTests {
         return r
     }
 
+    /** The queue keeps one message's memory for the next publish (pooled); nothing more, and all of it goes back with the client. */
+    private fun TestScope.assertGivenBackWhenTheClientEnds(
+        r: ClientRig<com.ditchoom.mqtt.v5.DisconnectReason>,
+        audit: AuditedMemory,
+        before: Int,
+    ) {
+        assertTrue(audit.live <= before + 1, "at most the pooled message memory is kept: $audit")
+        r.mqtt.close()
+        r.step()
+        r.link.finish()
+        r.step()
+        assertEquals(0, audit.live, "everything is given back when the client ends: ${audit.describe()}")
+    }
+
     @Test
     fun aValueLargerThanTheGuessIsSentWhole() =
         runTest {
@@ -102,7 +116,7 @@ class EncodedPublishTests {
             assertIs<PacketAboveServerMaximum>(failure)
             assertEquals(100L, failure.maximum)
             assertEquals(emptyList(), r.packets(), "nothing was written")
-            assertEquals(before, audit.live, "the memory it grew into went back: $audit")
+            assertGivenBackWhenTheClientEnds(r, audit, before)
         }
 
     @Test
@@ -115,6 +129,6 @@ class EncodedPublishTests {
             r.step()
             val failure = assertIs<Qos0PublishResult.NotSent>(sent()).why
             assertIs<EncodingFailed>(failure)
-            assertEquals(before, audit.live, "the message's memory went back: $audit")
+            assertGivenBackWhenTheClientEnds(r, audit, before)
         }
 }

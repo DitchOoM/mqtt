@@ -52,6 +52,7 @@ internal fun compile(vararg sources: Pair<String, String>): Compiled {
         KotlinCompilation().apply {
             this.sources = listOf(SourceFile.kotlin("Model.kt", MODEL.trimIndent())) + sources.map { (n, s) -> SourceFile.kotlin(n, s.trimIndent()) }
             inheritClassPath = true
+            jvmTarget = "17"
             messageOutputStream = System.out
             useKsp2()
             configureKsp { symbolProcessorProviders += MqttProcessorProvider() }

@@ -323,7 +323,7 @@ private fun sample(qos: QoS): Delivery =
     }
 
 internal fun bytes(write: (WriteBuffer) -> Unit): ReadBuffer {
-    val b = BufferFactory.managed().allocate((1 shl 12).bytes)
+    val b = BufferFactory.managed().allocate((1 shl 15).bytes)
     write(b)
     b.resetForRead()
     return b

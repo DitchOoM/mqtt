@@ -12,6 +12,7 @@ import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.store.Append
 import com.ditchoom.mqtt.store.EntryKind
+import com.ditchoom.mqtt.store.EntryNotOver
 import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.MqttStoreEngine
@@ -108,6 +109,9 @@ internal class StoreRun private constructor(
         PlaceSettler { place, how ->
             fate.moment()
             settled += place.raw to how
+            // Bytes the engine still holds are of entries it has not settled: a caller may use its memory again from here on.
+            val unsettled = taken.drop(settled.size).count { it is Write.Opens }
+            if (inputs.live > unsettled) fail("place ${place.raw} is settled, and ${inputs.live} entries' bytes are open, not $unsettled")
             onSettled(place.raw, how)
             Settle.Settled
         }
@@ -123,7 +127,14 @@ internal class StoreRun private constructor(
             when (write) {
                 is Write.Opens -> {
                     val bytes = segments(write.text)
-                    val answer = engine.append(write.session, EntryNumber(write.entry), write.kind, bytes, atOf(write.entry), place)
+                    val answer =
+                        try {
+                            engine.append(write.session, EntryNumber(write.entry), write.kind, bytes, atOf(write.entry), place)
+                        } catch (notOver: EntryNotOver) {
+                            taken.removeAt(taken.lastIndex)
+                            bytes.close()
+                            throw notOver
+                        }
                     if (answer !is Append.Taken) bytes.close()
                     answer
                 }

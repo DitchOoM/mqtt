@@ -19,6 +19,7 @@ import com.ditchoom.mqtt.connection.AfterViolation
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.DisconnectOp
 import com.ditchoom.mqtt.connection.Forgetting
+import com.ditchoom.mqtt.connection.HeadedBody
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.LinkLimits
 import com.ditchoom.mqtt.connection.ListBody
@@ -228,6 +229,30 @@ internal abstract class ClientCore<C, X>(
     abstract val plain: X
 
     abstract fun newBody(): PublishBody
+
+    /** The size of the PUBLISH to [topic] at [qos] with no payload; throws for a topic that cannot be sent. */
+    abstract fun emptySize(
+        topic: TopicName,
+        qos: QoS,
+        extras: X,
+    ): Int
+
+    /**
+     * The room to keep before a message in its own memory, so that a store gets the whole packet there ([OwnedBytes.packet]): none
+     * without a store. A topic that cannot be sent needs none: [reset] refuses it next.
+     */
+    private fun before(
+        topic: TopicName,
+        qos: QoS,
+        extras: X,
+    ): Int {
+        if (!machines.keepsMessages || qos == QoS.AtMostOnce) return 0
+        return try {
+            emptySize(topic, qos, extras) + OwnedBytes.LENGTH_GROWTH
+        } catch (_: IllegalArgumentException) {
+            0
+        }
+    }
 
     /** Resets [body] (one [newBody] made) to this publish; throws, changing nothing, for a topic that cannot be sent. */
     abstract fun reset(
@@ -442,7 +467,7 @@ internal abstract class ClientCore<C, X>(
         val op = publishes.take()
         val refused =
             try {
-                prepare(op, topic, op.owned.copyOf(payload), qos, retain, extras)
+                prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras)
             } catch (e: Throwable) {
                 owed.release()
                 throw e
@@ -464,7 +489,7 @@ internal abstract class ClientCore<C, X>(
         extras: X,
     ): PublishAnswer {
         val op = publishes.take()
-        prepare(op, topic, op.owned.copyOf(payload), qos, retain, extras)?.let { return it }
+        prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras)?.let { return it }
         return awaitPlace(op, until)
     }
 
@@ -489,7 +514,7 @@ internal abstract class ClientCore<C, X>(
         val op = publishes.take()
         val refused =
             try {
-                prepare(op, topic, written(op, capacity, write), qos, retain, extras)
+                prepare(op, topic, written(op, capacity, before(topic, qos, extras), write), qos, retain, extras)
             } catch (e: Throwable) {
                 owed.release()
                 throw e
@@ -523,7 +548,7 @@ internal abstract class ClientCore<C, X>(
         val op = publishes.take()
         val refused =
             try {
-                prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)
+                prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras)
             } catch (e: Throwable) {
                 owed.release()
                 throw e
@@ -547,18 +572,19 @@ internal abstract class ClientCore<C, X>(
         extras: X,
     ): PublishAnswer {
         val op = publishes.take()
-        prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)?.let { return it }
+        prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras)?.let { return it }
         return awaitPlace(op, until)
     }
 
     private fun <T> writtenEncoded(
         op: ClientPublish,
         capacity: Int,
+        before: Int,
         value: T,
         codec: Encoder<T>,
     ): ReadBuffer {
         try {
-            encodeInto(codec, value, op.owned.writer(capacity))
+            encodeInto(codec, value, op.owned.writer(capacity, before))
             return op.owned.written()
         } catch (e: Throwable) {
             discard(op)
@@ -576,7 +602,7 @@ internal abstract class ClientCore<C, X>(
         write: (WriteBuffer) -> Unit,
     ): PublishAnswer {
         val op = publishes.take()
-        prepare(op, topic, written(op, capacity, write), qos, retain, extras)?.let { return it }
+        prepare(op, topic, written(op, capacity, before(topic, qos, extras), write), qos, retain, extras)?.let { return it }
         return awaitPlace(op, until)
     }
 
@@ -584,10 +610,11 @@ internal abstract class ClientCore<C, X>(
     private fun written(
         op: ClientPublish,
         capacity: Int,
+        before: Int,
         write: (WriteBuffer) -> Unit,
     ): ReadBuffer {
         try {
-            write(op.owned.writer(capacity))
+            write(op.owned.writer(capacity, before))
             return op.owned.written()
         } catch (e: Throwable) {
             discard(op)
@@ -603,7 +630,7 @@ internal abstract class ClientCore<C, X>(
         extras: X = plain,
     ): PublishHandle {
         val op = publishes.take()
-        prepare(op, topic, op.owned.copyOf(payload), qos, retain, extras)?.let { return refusedHandle(it) }
+        prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras)?.let { return refusedHandle(it) }
         // acquirePlace gives [op] back itself on every way out that is not a place.
         acquirePlace(op)?.let { return refusedHandle(it) }
         val tracker = MutableStateFlow<PublishState>(PublishState.Open.Queued)
@@ -625,7 +652,9 @@ internal abstract class ClientCore<C, X>(
         extras: X = plain,
     ): PublishHandle {
         val op = publishes.take()
-        prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)?.let { return refusedHandle(it) }
+        prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras)?.let {
+            return refusedHandle(it)
+        }
         acquirePlace(op)?.let { return refusedHandle(it) }
         val tracker = MutableStateFlow<PublishState>(PublishState.Open.Queued)
         op.tracker = ShownState(tracker)
@@ -642,7 +671,7 @@ internal abstract class ClientCore<C, X>(
     internal fun draft(payload: ReadBuffer): Drafted {
         val op = publishes.take()
         admit(op, payload.remaining().toLong())?.let { return Drafted.No(it.why) }
-        return Draft(op, op.owned.copyOf(payload))
+        return Draft(op, op.owned.copyOf(payload, 0))
     }
 
     /** As [draft], the message being [value] encoded by [codec] into the queue's own memory ([capacity] bytes of room), as [publishEncoding] does. */
@@ -652,7 +681,7 @@ internal abstract class ClientCore<C, X>(
         codec: Encoder<T>,
     ): Drafted {
         val op = publishes.take()
-        val view = writtenEncoded(op, capacity, value, codec)
+        val view = writtenEncoded(op, capacity, 0, value, codec)
         admit(op, view.remaining().toLong())?.let { return Drafted.No(it.why) }
         return Draft(op, view)
     }
@@ -898,7 +927,7 @@ internal abstract class ClientCore<C, X>(
     ): PublishAnswer {
         if (qos == QoS.AtMostOnce && !machines.online()) return offlineNow
         val op = publishes.take()
-        prepare(op, topic, op.owned.copyOf(payload), qos, Retain.NotRetained, extras)?.let { return it }
+        prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, Retain.NotRetained, extras)?.let { return it }
         acquirePlace(op)?.let { return it }
         return suspendCancellableCoroutine { waiter ->
             op.waiter = waiter
@@ -1675,6 +1704,20 @@ internal class ClientPublish(
         core.letGo(this, generation)
         return Retraction.TakenBack
     }
+
+    override fun packet(memory: BufferFactory): ByteSegments {
+        val body = body
+        // A question's payload was copied before its topic was known, with no room before it.
+        return if (body is HeadedBody &&
+            owned.hasRoomBefore(body)
+        ) {
+            owned.packet(body, delivery(redelivery = false))
+        } else {
+            super.packet(memory)
+        }
+    }
+
+    override fun packetClosed() = owned.packetClosed()
 
     override fun givenUp() = core.retire(this)
 

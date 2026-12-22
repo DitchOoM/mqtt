@@ -44,6 +44,10 @@ class StoreEngineContractRedTest {
         fails(BrokenStoreEngines.leaksTheBytes, "") { theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused() }
 
     @Test
+    fun anEngineThatClosesTheBytesAfterItSettled() =
+        fails(BrokenStoreEngines.closesTooLate, "bytes are open") { everythingTakenIsSettledDoneOnceInAppendOrder() }
+
+    @Test
     fun anEngineThatMixesSessions() =
         fails(BrokenStoreEngines.mixesSessions, "") { recoverReplaysASessionInAppendOrderAndNothingOfAnother() }
 

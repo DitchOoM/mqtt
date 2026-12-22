@@ -668,6 +668,7 @@ internal class MqttMachines<C>(
         val keeping = keeping
         if (op.recording !== Recording.Pending || keeping !is Keeping.InStore) return
         if (how == Settlement.Done) {
+            op.packetClosed()
             op.recording = Recording.Stored
             return
         }

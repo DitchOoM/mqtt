@@ -3,8 +3,11 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.ClientRig.Companion.payload
@@ -13,19 +16,29 @@ import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.STORE_KEY
+import com.ditchoom.mqtt.connection.StoredSession
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.connection.hex
 import com.ditchoom.mqtt.connection.packets
 import com.ditchoom.mqtt.connection.session
 import com.ditchoom.mqtt.store.Append
+import com.ditchoom.mqtt.store.EntryKind
+import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.InMemoryRecords
 import com.ditchoom.mqtt.store.InMemoryStore
 import com.ditchoom.mqtt.store.MqttStoreEngine
+import com.ditchoom.mqtt.store.Noted
 import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.PlaceSettler
+import com.ditchoom.mqtt.store.Recovered
 import com.ditchoom.mqtt.store.StoreBounds
 import com.ditchoom.mqtt.store.StoreOpening
+import com.ditchoom.mqtt.store.StoreRead
+import com.ditchoom.mqtt.store.StoreState
 import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.mqtt.store.StoredRecord
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.PublishProperties
@@ -35,6 +48,7 @@ import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.testkit.LiveBuffers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -267,6 +281,37 @@ abstract class StoredClientTests<C : Any> internal constructor(
             assertIs<PublishResult.StillStored>(answer())
         }
 
+    /** What the storage has not written yet is the message's own memory: the next message, and the caller's own buffer, leave it alone. */
+    @Test
+    fun theStoreReadsTheMessagesOwnMemoryWhichNoOtherMessageTakesMeanwhile() =
+        runTest {
+            val memory = LiveBuffers()
+            val waiting = ArrayDeque<Pair<Place, Settlement>>()
+            val slow = SlowEngine { place, how -> waiting.addLast(place to how).let { Settle.Settled } }
+            val records = Records.In(slow, STORE_KEY, { StoredAt(0) }, Watch.Off, Where.Session("client"), StoredSession.Empty)
+            val rig = ClientRig(proto, this, records = records, memory = memory)
+            rig.live()
+            val before = memory.allocations
+            val sizes = listOf(1, 100, 200, 17_000)
+            for (size in sizes) {
+                val handle = rig.mqtt.publishTracked(topic, payload("x".repeat(size)), Confirmed.AtLeastOnce)
+                rig.step()
+                assertEquals(Retraction.TakenBack, handle.takeBack())
+                rig.step()
+            }
+            assertEquals(sizes.size, memory.allocations - before, "one buffer for each message, and none for its record")
+            slow.write()
+            for ((size, hex) in sizes.zip(slow.written)) {
+                assertEquals("78".repeat(size), hex.takeLast(2 * size))
+                assertEquals(rig.proto.publish(ClientRig.q1(sizes.indexOf(size) + 1), "t", "x".repeat(size)).hex(), hex, "$size bytes")
+            }
+            while (waiting.isNotEmpty()) {
+                val (place, how) = waiting.removeFirst()
+                val _ = records.settle(place, how)
+            }
+            rig.step()
+        }
+
     @Test
     fun aMessageWhoseCallerWasToldAndThatWasSentIsOver() =
         runTest {
@@ -280,6 +325,69 @@ abstract class StoredClientTests<C : Any> internal constructor(
             assertIs<PublishState.Ended.Acked>(handle.state.value)
             assertEquals(emptyList(), s.engine.packets())
         }
+}
+
+/** Keeps what it is given and reads it when the test says so, as a store does that writes on another thread. */
+private class SlowEngine(
+    private val settler: PlaceSettler,
+) : MqttStoreEngine {
+    private val held = ArrayList<Pair<Place, ByteSegments>>()
+    private val notes = ArrayList<Place>()
+    val written = ArrayList<String>()
+    override val state: StoreState get() = StoreState.Working
+
+    override fun append(
+        session: SessionKey,
+        entry: EntryNumber,
+        kind: EntryKind,
+        bytes: ByteSegments,
+        at: StoredAt,
+        done: Place,
+    ): Append {
+        held += done to bytes
+        return Append.Taken
+    }
+
+    override fun note(
+        session: SessionKey,
+        entry: EntryNumber,
+        note: EntryNote,
+        done: Place,
+    ): Noted {
+        notes += done
+        return Noted.Taken
+    }
+
+    override fun forget(
+        session: SessionKey,
+        done: Place,
+    ): Noted = note(session, EntryNumber(0), EntryNote.Over, done)
+
+    override fun endOfPass() = Unit
+
+    fun write() {
+        for ((_, bytes) in held) {
+            bytes.forEachRun { written += it.hex() }
+            bytes.close()
+        }
+        val places = (held.map { it.first } + notes).sortedBy { it.raw ushr 2 }
+        for (place in places) settler.settle(place, Settlement.Done)
+        held.clear()
+        notes.clear()
+    }
+
+    override suspend fun recover(
+        session: SessionKey,
+        each: (StoredRecord) -> Unit,
+    ): Recovered = Recovered.NothingStored
+
+    override suspend fun <R> read(
+        session: SessionKey,
+        entry: EntryNumber,
+        block: (ReadBuffer) -> R,
+    ): StoreRead<R> = StoreRead.Gone
+
+    override suspend fun close() = Unit
 }
 
 class StoredClient311Test : StoredClientTests<Unit>(V311)

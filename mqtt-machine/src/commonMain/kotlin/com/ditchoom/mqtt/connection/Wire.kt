@@ -284,6 +284,18 @@ internal interface PublishBody {
     )
 }
 
+/** A PUBLISH whose header can be written without its payload: what a store gets is written around the payload where it lies. */
+internal interface HeadedBody : PublishBody {
+    /** The size of this PUBLISH with no payload. */
+    val emptySize: Int
+
+    /** Writes this PUBLISH as if it had no payload. */
+    fun writeEmpty(
+        out: WriteBuffer,
+        delivery: Delivery,
+    )
+}
+
 /** What a SUBSCRIBE or UNSUBSCRIBE body writes. */
 internal interface ListBody {
     val type: PacketType

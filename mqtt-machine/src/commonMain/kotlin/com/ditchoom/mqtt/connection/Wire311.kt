@@ -280,7 +280,9 @@ internal class Publish311(
     private var payload: ReadBuffer,
     retain: Retain,
     delivery: Delivery,
-) : PublishBody {
+) : HeadedBody {
+    private var sizedAs = delivery
+
     override var retain: Retain = retain
         private set
 
@@ -289,7 +291,10 @@ internal class Publish311(
 
     override val topicAlias: Int get() = 0
 
-    override val payloadBytes: Int get() = payload.remaining()
+    override var payloadBytes: Int = payload.remaining()
+        private set
+
+    override val emptySize: Int get() = emptySize(topic, sizedAs)
 
     override val lifetime: Lifetime get() = Lifetime.Forever
 
@@ -305,6 +310,8 @@ internal class Publish311(
         size = Mqtt311Publish.wireSize(delivery, topic.toString(), payload.remaining())
         this.topic = topic
         this.payload = payload
+        this.payloadBytes = payload.remaining()
+        this.sizedAs = delivery
         this.retain = retain
     }
 
@@ -312,6 +319,18 @@ internal class Publish311(
         out: WriteBuffer,
         delivery: Delivery,
     ) = Mqtt311Publish.encodeInto(out, delivery, retain, topic.toString(), payload)
+
+    override fun writeEmpty(
+        out: WriteBuffer,
+        delivery: Delivery,
+    ) = Mqtt311Publish.encodeInto(out, delivery, retain, topic.toString(), ReadBuffer.EMPTY_BUFFER)
+
+    companion object {
+        fun emptySize(
+            topic: TopicName,
+            delivery: Delivery,
+        ): Int = Mqtt311Publish.wireSize(delivery, topic.toString(), 0)
+    }
 }
 
 /** A 3.1.1 SUBSCRIBE to send. */

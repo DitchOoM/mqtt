@@ -509,14 +509,19 @@ internal class Publish5(
     retain: Retain,
     properties: PublishSettings,
     delivery: Delivery,
-) : PublishBody {
+) : HeadedBody {
+    private var sizedAs = delivery
+
     private var given = properties
     private var properties = wireProperties(properties)
 
     override var retain: Retain = retain
         private set
 
-    override val payloadBytes: Int get() = payload.remaining()
+    override var payloadBytes: Int = payload.remaining()
+        private set
+
+    override val emptySize: Int get() = Mqtt5Publish.wireSize(sizedAs, topic.toString(), this.properties, 0)
 
     override var topicAlias: Int = properties.topicAlias.fold({ 0 }, { it })
         private set
@@ -548,6 +553,8 @@ internal class Publish5(
         this.left = Lifetime.Forever
         this.topic = topic
         this.payload = payload
+        this.payloadBytes = payload.remaining()
+        this.sizedAs = delivery
         this.retain = retain
     }
 
@@ -555,6 +562,11 @@ internal class Publish5(
         out: WriteBuffer,
         delivery: Delivery,
     ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), carried(), payload)
+
+    override fun writeEmpty(
+        out: WriteBuffer,
+        delivery: Delivery,
+    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), carried(), ReadBuffer.EMPTY_BUFFER)
 
     override fun remaining(seconds: Long) {
         left = Lifetime.seconds(seconds)
@@ -567,8 +579,14 @@ internal class Publish5(
             lifetime.fold({ properties }) { own -> if (own == now) properties else properties.withMessageExpiry(Interval.seconds(now)) }
         }
 
-    private companion object {
-        fun lifetimeOf(p: PublishSettings): Lifetime = p.messageExpiry.fold({ Lifetime.Forever }, { Lifetime.seconds(it) })
+    companion object {
+        fun emptySize(
+            topic: TopicName,
+            properties: PublishSettings,
+            delivery: Delivery,
+        ): Int = Mqtt5Publish.wireSize(delivery, topic.toString(), wireProperties(properties), 0)
+
+        private fun lifetimeOf(p: PublishSettings): Lifetime = p.messageExpiry.fold({ Lifetime.Forever }, { Lifetime.seconds(it) })
     }
 }
 

@@ -248,6 +248,9 @@ internal abstract class PublishOp(
         return byteSegmentsOfChunk(packet)
     }
 
+    /** Lane: the store has closed what [packet] gave it. */
+    internal open fun packetClosed() = Unit
+
     /**
      * Lane: a message no link ran is given up, and its place is free after this. What became of it is told by [left], now or once the
      * store has it.

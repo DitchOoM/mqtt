@@ -503,6 +503,12 @@ internal class Core311(
         extras: Unit,
     ) = (body as Publish311).reset(topic, payload, retain, sizing(qos))
 
+    override fun emptySize(
+        topic: TopicName,
+        qos: QoS,
+        extras: Unit,
+    ): Int = Publish311.emptySize(topic, sizing(qos))
+
     override fun subscribeBody(held: Held) = Subscribe311(listOf(Mqtt311Subscription(held.filter, held.qos)))
 
     override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe311(listOf(filter))
@@ -540,6 +546,12 @@ internal class Core5(
         retain: Retain,
         extras: PublishProperties,
     ) = (body as Publish5).reset(topic, payload, retain, extras, sizing(qos))
+
+    override fun emptySize(
+        topic: TopicName,
+        qos: QoS,
+        extras: PublishProperties,
+    ): Int = Publish5.emptySize(topic, extras, sizing(qos))
 
     private val shown = MutableStateFlow<Mqtt5Connection>(MqttConnection.NotConnected)
     override val connection: StateFlow<Mqtt5Connection> get() = shown

@@ -306,7 +306,8 @@ class EntryNotOver(
  *   [Settlement.Done], for every crash the engine promises to survive. It may have records whose place was not settled, or was
  *   [Settlement.Abandoned].
  * - **Group commit.** One pass is one commit, however many records it has. A pass without records commits nothing.
- * - **Bytes.** What was taken is the engine's, which closes it; what was refused stays the caller's.
+ * - **Bytes.** What was taken is the engine's, which closes it before it settles the place; what was refused stays the caller's. They may
+ *   be the message's own memory, so that nothing is copied: the caller does not touch them until the place is settled.
  */
 @MqttEngineApi
 interface MqttStoreEngine {

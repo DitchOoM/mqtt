@@ -75,6 +75,41 @@ internal object BrokenStoreEngines {
             }
         }
 
+    /** Says "stored" while it still reads the message's own memory. */
+    val closesTooLate: Around
+        get() {
+            val held = ArrayList<ByteSegments>()
+            return Around.engine { engine, _ ->
+                object : MqttStoreEngine by engine {
+                    override fun append(
+                        session: SessionKey,
+                        entry: EntryNumber,
+                        kind: EntryKind,
+                        bytes: ByteSegments,
+                        at: StoredAt,
+                        done: Place,
+                    ): Append {
+                        val reading = bytes.share()
+                        return engine
+                            .append(
+                                session,
+                                entry,
+                                kind,
+                                bytes,
+                                at,
+                                done,
+                            ).also { if (it is Append.Taken) held += reading else reading.close() }
+                    }
+
+                    override fun endOfPass() {
+                        engine.endOfPass()
+                        held.forEach { it.close() }
+                        held.clear()
+                    }
+                }
+            }
+        }
+
     /** Keeps the sessions of every broker and client id as one. */
     val mixesSessions =
         Around.engine { engine, _ ->

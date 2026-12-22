@@ -126,7 +126,6 @@ abstract class StoreEngineContract(
             run.write(publish(2, "second"))
             run.write(note(1, EntryNote.PeerHasIt))
             assertFailsWith<EntryNotOver> { run.tryWrite(publish(1, "too early")) }
-            run.taken.removeAt(run.taken.lastIndex)
             run.write(note(1, EntryNote.Over))
             run.write(publish(1, "again"))
             run.commit()

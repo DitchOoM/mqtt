@@ -101,9 +101,12 @@ internal class OpenRequest<T>(
     /** Its caller waits no more: a response is a stray one from here on. The question, once placed, goes on. */
     fun forget() = letGo()
 
+    /** Whether somebody still waits for its response: false from its end, or its caller's leaving, on. */
+    val isListed: Boolean get() = decoder.load() !is Decoder.Dropped
+
     private fun letGo() {
         decoder.store(Decoder.Dropped)
-        table.remove(this)
+        table.ended(this)
     }
 
     private fun progress(to: RequestState.Open) {
@@ -239,8 +242,9 @@ internal class OpenRequest<T>(
 }
 
 /**
- * The open requests of one client by their number. Lock-free: a fixed row of lists, each an immutable chain replaced by compare-and-set,
- * so a request costs one link and its own leaves nothing behind.
+ * The open requests of one client by their number. Lock-free: a fixed number of rows, each an immutable chain replaced by compare-and-set.
+ * One that ends is marked and skipped from then on; its row is rebuilt when half of it has ended, so each costs a constant share of
+ * that, however many are open. A row of one is emptied at once.
  */
 internal class OpenRequests {
     private sealed interface Chain {
@@ -252,7 +256,14 @@ internal class OpenRequests {
         ) : Chain
     }
 
-    private val rows = Array(ROWS) { AtomicReference<Chain>(Chain.Empty) }
+    /** [ended] of the [size] requests in [chain] have ended, as far as was counted: only when to rebuild depends on it. */
+    private class Row(
+        val chain: Chain,
+        val size: Int,
+        val ended: Int,
+    )
+
+    private val rows = Array(ROWS) { AtomicReference(NOTHING) }
 
     private fun row(number: Long) = rows[(number and (ROWS - 1).toLong()).toInt()]
 
@@ -260,49 +271,57 @@ internal class OpenRequests {
         val row = row(request.number)
         while (true) {
             val now = row.load()
-            if (row.compareAndSet(now, Chain.Link(request, now))) break
+            if (row.compareAndSet(now, Row(Chain.Link(request, now.chain), now.size + 1, now.ended))) break
         }
-        // It ended before it was here to be removed.
-        if (request.isOver) remove(request)
+        // It ended before it was here to be counted.
+        if (!request.isListed) ended(request)
     }
 
-    fun remove(request: OpenRequest<*>) {
+    /** [request] is over or forgotten, and says so itself ([OpenRequest.isListed]). */
+    fun ended(request: OpenRequest<*>) {
         val row = row(request.number)
         while (true) {
             val now = row.load()
-            val without = without(now, request)
-            if (without === now || row.compareAndSet(now, without)) return
+            val ended = now.ended + 1
+            val next = if (ended * 2 >= now.size) kept(now.chain) { it.isListed } else Row(now.chain, now.size, ended)
+            if (row.compareAndSet(now, next)) return
         }
     }
 
-    private fun without(
+    /** Takes [request], which goes on, out of the table again: it was listed too early. */
+    fun unlist(request: OpenRequest<*>) {
+        val row = row(request.number)
+        while (true) {
+            val now = row.load()
+            if (row.compareAndSet(now, kept(now.chain) { it !== request && it.isListed })) return
+        }
+    }
+
+    private inline fun kept(
         chain: Chain,
-        request: OpenRequest<*>,
-    ): Chain {
-        var found = false
+        keep: (OpenRequest<*>) -> Boolean,
+    ): Row {
+        var out: Chain = Chain.Empty
+        var size = 0
         var c = chain
         while (c is Chain.Link) {
-            if (c.request === request) found = true
+            if (keep(c.request)) {
+                out = Chain.Link(c.request, out)
+                size++
+            }
             c = c.next
         }
-        if (!found) return chain
-        var out: Chain = Chain.Empty
-        c = chain
-        while (c is Chain.Link) {
-            if (c.request !== request) out = Chain.Link(c.request, out)
-            c = c.next
-        }
-        return out
+        return if (size == 0) NOTHING else Row(out, size, 0)
     }
 
-    /** Runs [found] with the request numbered [number], or answers false when none is open. */
+    /** Runs [found] with the open request numbered [number], or answers false when there is none. */
     fun find(
         number: Long,
         found: (OpenRequest<*>) -> Boolean,
     ): Boolean {
-        var c = row(number).load()
+        var c = row(number).load().chain
         while (c is Chain.Link) {
-            if (c.request.number == number) return found(c.request)
+            if (c.request.number == number) return c.request.isListed && found(c.request)
             c = c.next
         }
         return false
@@ -310,9 +329,9 @@ internal class OpenRequests {
 
     fun each(block: (OpenRequest<*>) -> Unit) {
         for (row in rows) {
-            var c = row.load()
+            var c = row.load().chain
             while (c is Chain.Link) {
-                block(c.request)
+                if (c.request.isListed) block(c.request)
                 c = c.next
             }
         }
@@ -327,5 +346,6 @@ internal class OpenRequests {
 
     private companion object {
         const val ROWS = 64
+        val NOTHING = Row(Chain.Empty, 0, 0)
     }
 }

@@ -169,7 +169,7 @@ internal class RequestDesk(
         open.add(request)
         // As in [heard]: its loss finds the request, or is seen here. One that it found is over, and so is its question.
         if (!request.isOver && replies.load() !== now) {
-            open.remove(request)
+            open.unlist(request)
             return false
         }
         val placed =
@@ -183,7 +183,7 @@ internal class RequestDesk(
             ClientCore.PlacedNow.Placed -> Unit
             is ClientCore.PlacedNow.Not -> request.moved(PublishState.Ended.Failed(placed.why.unacked()))
             ClientCore.PlacedNow.NoPlaceNow -> {
-                open.remove(request)
+                open.unlist(request)
                 return false
             }
         }
@@ -239,7 +239,7 @@ internal class RequestDesk(
             open.add(request)
             val now = replies.load()
             if (request.isOver || (now is Replies.Subscribed && now.ready === ready)) return ready
-            open.remove(request)
+            open.unlist(request)
         }
     }
 

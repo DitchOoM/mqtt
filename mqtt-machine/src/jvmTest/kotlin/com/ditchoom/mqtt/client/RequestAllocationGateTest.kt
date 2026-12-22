@@ -109,14 +109,31 @@ class RequestAllocationGateTest {
                     RequestRig.questionIn(first)
                 }
             val ack = V5.ack(PacketType.PubAck, question.id, 0)
+            feed(ack)
+            respond(question)
+            assertIs<RequestResult.Response<String>>(assertIs<RequestState.Ended<String>>(handle.state.value).result)
+        }
+
+        private val open = ArrayDeque<Question>()
+
+        /** A question the broker confirms and nobody answers. */
+        fun askOnly() {
+            mqtt.requestTracked(topic, payload, Confirmed.AtLeastOnce, decode)
+            loop.drain()
+            val question = RequestRig.questionIn(written())
+            open.addLast(question)
+            feed(V5.ack(PacketType.PubAck, question.id, 0))
+        }
+
+        fun answerAllOpen() {
+            while (true) respond(open.removeFirstOrNull() ?: return)
+        }
+
+        private fun respond(question: Question) {
             val properties =
                 PublishProperties.None.withCorrelationData(BinaryProperty.Present(RequestRig.fromHex(question.correlation)))
             responseId = responseId % 1000 + 1
-            val response =
-                RequestRig.publishWith(Delivery.atLeastOnce(PacketId.of(responseId)), "clients/gate/replies", "answer", properties)
-            feed(ack)
-            feed(response)
-            assertIs<RequestResult.Response<String>>(assertIs<RequestState.Ended<String>>(handle.state.value).result)
+            feed(RequestRig.publishWith(Delivery.atLeastOnce(PacketId.of(responseId)), "clients/gate/replies", "answer", properties))
             link.discardOutput()
         }
 
@@ -201,9 +218,45 @@ class RequestAllocationGateTest {
         assertTrue(steady.max() <= WAITING_BOUND, "$costs")
     }
 
+    /** Requests the broker confirmed and nobody answered yet: one more, from question to response, costs the same however many of them are open. */
+    @Test
+    fun aRequestCostsTheSameHoweverManyAreOpen() {
+        val warm = Warm()
+        repeat(20_000) { warm.request() }
+
+        fun cost(): Long {
+            warm.meter.bytes = 0
+            repeat(1_024) { warm.request() }
+            return warm.meter.bytes / 1_024
+        }
+        val alone = cost()
+        repeat(1_000) { warm.askOnly() }
+        val among1000 = cost()
+        repeat(3_000) { warm.askOnly() }
+        assertEquals(
+            4_000,
+            warm.mqtt.core.requests
+                .openCount(),
+        )
+        val among4000 = cost()
+        // The others answered oldest first: the way that costs a list the most.
+        warm.meter.bytes = 0
+        warm.answerAllOpen()
+        val each = warm.meter.bytes / 4_000
+        println("ALLOC request with none open: $alone B, 1,000: $among1000 B, 4,000: $among4000 B; response to each of the 4,000: $each B")
+        assertEquals(
+            0,
+            warm.mqtt.core.requests
+                .openCount(),
+        )
+        assertTrue(among4000 - among1000 < 16, "it grows with the number open: 1,000 $among1000 B, 4,000 $among4000 B")
+        assertTrue(among4000 - alone < 96, "alone $alone B, among 4,000 $among4000 B")
+        assertTrue(each <= REQUEST, "ending one of 4,000 costs $each B")
+    }
+
     private companion object {
         /** Exact under C1, for one request with its PUBACK and its response. A tracked publish and its PUBACK are 360 B there. */
-        const val REQUEST = 672L
+        const val REQUEST = 696L
 
         /** A request that waits holds a pooled operation of its own with its payload copy, and a coroutine. */
         const val WAITING_BOUND = 2_500L

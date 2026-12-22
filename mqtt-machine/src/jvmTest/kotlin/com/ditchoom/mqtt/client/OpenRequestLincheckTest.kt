@@ -140,7 +140,55 @@ internal class RefusedReplyTopicModel : OpenRequestModel() {
     }
 }
 
+/** Requests of one row that are listed, end and are looked for at the same moment: one that is open is always found, one that ended never again. */
+internal class OpenRequestsRowModel {
+    private val table = OpenRequests()
+
+    /** All in one row: their numbers differ by the number of rows. */
+    private val requests = List(4) { OpenRequest(1 + 64L * it, QoS.AtLeastOnce, { "response" }, table) }
+
+    init {
+        for (i in 0..2) table.add(requests[i])
+    }
+
+    @Operation(nonParallelGroup = "a", runOnce = true)
+    fun endFirst(): Boolean = requests[0].end(RequestResult.notSent(SessionDiscarded))
+
+    @Operation(nonParallelGroup = "b", runOnce = true)
+    fun forgetSecond() = requests[1].forget()
+
+    @Operation(nonParallelGroup = "c", runOnce = true)
+    fun listFourth() = table.add(requests[3])
+
+    @Operation
+    fun thirdIsFound(): Boolean = table.find(requests[2].number) { true }
+
+    @Validate
+    fun whoIsOpenIsListed() {
+        check(table.find(requests[2].number) { true }) { "an open request is lost" }
+        val listed = ArrayList<Long>()
+        table.each { listed += it.number }
+        check(listed.size == listed.toSet().size) { "listed twice: $listed" }
+        check(requests[0].isListed || requests[0].number !in listed)
+        check(requests[1].isListed || requests[1].number !in listed)
+    }
+}
+
 class OpenRequestLincheckTest {
+    @Test
+    fun anOpenRequestIsFoundWhileOthersOfItsRowComeAndGo() =
+        options()
+            .addCustomScenario {
+                parallel {
+                    thread { actor(OpenRequestsRowModel::endFirst) }
+                    thread { actor(OpenRequestsRowModel::forgetSecond) }
+                    thread {
+                        actor(OpenRequestsRowModel::listFourth)
+                        actor(OpenRequestsRowModel::thirdIsFound)
+                    }
+                }
+            }.check(OpenRequestsRowModel::class.java)
+
     private fun options() =
         ModelCheckingOptions()
             .threads(3)

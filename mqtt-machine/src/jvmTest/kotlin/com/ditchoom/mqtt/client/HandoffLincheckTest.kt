@@ -64,6 +64,7 @@ class NoRecheckHandoffModel {
 class PoolModel {
     private class Item : Pooled {
         override var nextFree: Pooled? = null
+        override val inPool = kotlin.concurrent.atomics.AtomicInt(0)
         val held = AtomicBoolean(false)
     }
 

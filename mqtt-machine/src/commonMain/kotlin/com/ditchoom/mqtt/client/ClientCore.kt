@@ -349,12 +349,8 @@ internal abstract class ClientCore<C, X>(
         if (qos == QoS.AtMostOnce && !machines.online()) return refusedHandle(offlineNow)
         val op = publishes.take()
         prepare(op, topic, op.owned.copyOf(payload), qos, retain, extras)?.let { return refusedHandle(it) }
-        try {
-            acquirePlace(op)?.let { return refusedHandle(it) }
-        } catch (e: Throwable) {
-            discard(op)
-            throw e
-        }
+        // acquirePlace gives [op] back itself on every way out that is not a place.
+        acquirePlace(op)?.let { return refusedHandle(it) }
         val tracker = MutableStateFlow<PublishState>(PublishState.Queued)
         op.tracker = tracker
         op.until = PublishState.Queued
@@ -1033,6 +1029,7 @@ internal class ClientPublish(
     Pooled,
     Retractable {
     override var nextFree: Pooled? = null
+    override val inPool = AtomicInt(0)
     var waiter: CancellableContinuation<CallResult<Published>>? = null
     var until: Milestone = PublishState.Written
     var tracker: MutableStateFlow<PublishState>? = null

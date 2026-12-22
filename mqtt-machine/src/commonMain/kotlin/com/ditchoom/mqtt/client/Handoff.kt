@@ -12,6 +12,9 @@ import kotlin.coroutines.resume
 /** An object a [Pool] keeps: the link to the next free one, meaningful only while it is free. */
 internal interface Pooled {
     var nextFree: Pooled?
+
+    /** 1 while the object is in its pool: giving one back twice then fails at once, instead of letting two takers share it. */
+    val inPool: AtomicInt
 }
 
 /**
@@ -32,6 +35,7 @@ internal class Pool<T : Pooled>(
                     val top = head.load() ?: break
                     if (head.compareAndSet(top, top.nextFree)) {
                         top.nextFree = null
+                        top.inPool.store(0)
                         @Suppress("UNCHECKED_CAST")
                         return top as T
                     }
@@ -49,6 +53,7 @@ internal class Pool<T : Pooled>(
             val top = head.load() ?: return
             if (head.compareAndSet(top, top.nextFree)) {
                 top.nextFree = null
+                top.inPool.store(0)
                 @Suppress("UNCHECKED_CAST")
                 each(top as T)
             }
@@ -56,6 +61,7 @@ internal class Pool<T : Pooled>(
     }
 
     fun give(item: T) {
+        check(item.inPool.compareAndSet(0, 1)) { "$item was given back to its pool twice" }
         while (true) {
             val top = head.load()
             item.nextFree = top

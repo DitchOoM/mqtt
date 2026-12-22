@@ -141,6 +141,7 @@ public class AlreadyReceiving(
  */
 internal class Delivery : Pooled {
     override var nextFree: Pooled? = null
+    override val inPool = AtomicInt(0)
 
     // The raw handle of the kept packet: a value class cannot be lateinit, and a handle holds no sentinel object.
     var kept: Long = 0L

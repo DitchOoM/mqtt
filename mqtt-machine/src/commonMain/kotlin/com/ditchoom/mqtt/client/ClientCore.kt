@@ -203,6 +203,15 @@ internal abstract class ClientCore<C, X>(
         }
 
     /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
+    /** The QoS the server granted the filter [key] now: [asked] while it is not held (the reader left, or the session ended). */
+    internal fun grantedOf(
+        key: String,
+        asked: QoS,
+    ): QoS {
+        val held = book.snapshot().find(key)
+        return if (held === Held.Absent) asked else held.granted
+    }
+
     fun unsettled(): Int = (settings.limits.maxInFlightOps - CONTROL_PLACES - places.availablePermits).coerceAtLeast(0)
 
     fun close(within: Duration = settings.closeWithin) {
@@ -753,7 +762,7 @@ internal abstract class ClientCore<C, X>(
             asking.ask.complete(AskResult.Refused(code))
             return false
         }
-        book.grant(key, asking)
+        book.grant(key, asking, code)
         asking.ask.complete(AskResult.Granted(code))
         return true
     }

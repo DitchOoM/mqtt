@@ -77,6 +77,8 @@ internal class Held(
     val stage: Stage,
     val routes: Array<Route>,
     val prior: Prior,
+    /** The QoS the server granted (its SUBACK); [qos], the one asked for, until the SUBACK is read. Every reader of the filter sees this one. */
+    val granted: QoS = qos,
 ) {
     val key: String = filter.toString()
 
@@ -85,7 +87,8 @@ internal class Held(
         routes: Array<Route> = this.routes,
         qos: QoS = this.qos,
         prior: Prior = this.prior,
-    ): Held = Held(filter, options, id, qos, stage, routes, prior)
+        granted: QoS = this.granted,
+    ): Held = Held(filter, options, id, qos, stage, routes, prior, granted)
 
     fun plus(route: Route): Held = with(routes = routes + route)
 
@@ -370,12 +373,15 @@ internal class FilterBook {
     fun grant(
         key: String,
         asking: Stage.Asking,
+        code: Int,
     ): Boolean {
         while (true) {
             val now = table.load()
             val held = now.find(key)
             if (held.stage !== asking) return false
-            if (table.compareAndSet(now, now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None)))) return true
+            // A SUBACK code that is no QoS (3 to 0x7F) is read as what was asked for.
+            val granted = QoS.entries.getOrNull(code) ?: held.qos
+            if (table.compareAndSet(now, now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None, granted = granted)))) return true
         }
     }
 

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
@@ -112,6 +113,13 @@ public interface MqttSubscription : ReceiveStream<MqttMessage> {
     /** The filter as subscribed. */
     public val filter: TopicFilter
 
+    /**
+     * The QoS the server granted this filter (its SUBACK): at most what was asked for, lower when the server takes the filter at
+     * a lower QoS (3.1.1 §3.9.3; 5.0 §3.9.3). Never silent: the same value for every reader of one filter, and it changes when a
+     * fresh session asks again and the server answers differently. After the filter is gone, what it last was.
+     */
+    public val granted: QoS
+
     /** QoS 0 messages dropped because [MqttSubscribe.atMostOnceQueue] was full. */
     public val dropped: Long
 
@@ -181,6 +189,14 @@ internal class Route(
 
     override val filter: TopicFilter get() = request.filter
     override val dropped: Long get() = droppedCount.load()
+    override val granted: QoS
+        get() {
+            val now = core.grantedOf(key, lastGranted)
+            lastGranted = now
+            return now
+        }
+
+    @Volatile private var lastGranted: QoS = request.qos
     override val state: StateFlow<StreamState> = flow.asStateFlow()
 
     /** Lane: whether this route's filter matches the topic at [at], [length] bytes of [bytes]. */

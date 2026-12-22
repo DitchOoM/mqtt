@@ -290,23 +290,6 @@ class ClientAllocationGateTest {
                         { it.remaining() },
                     ).readEach { level, decoded -> sink += level + decoded }
             }
-        val c1Only = ManagementFactory.getRuntimeMXBean().inputArguments.contains("-XX:TieredStopAtLevel=1")
-        if (c1Only) {
-            // The generated reader hands each message to the caller's `suspend (Levels, T) -> Unit` through an interface: that block is an
-            // object made for each call (one suspend-lambda instance, 48 B) where C2 would take it away. By hand, written inline, there is
-            // none. That object, and nothing more, for each message, at either batch.
-            val messages = (WAKES * BATCH).toLong()
-            val extra = ((generated.second - generated.first) - (byHand.second - byHand.first)) / messages
-            assertTrue(
-                extra <= SUSPEND_BLOCK_BYTES,
-                "${proto.name}: the generated receive costs $extra B for each message over by hand (bound $SUSPEND_BLOCK_BYTES)",
-            )
-            assertTrue(
-                generated.first <= byHand.first + messages * SUSPEND_BLOCK_BYTES,
-                "${proto.name}: generated receive ${generated.first} B per wakes; by hand ${byHand.first} B",
-            )
-            return
-        }
         assertEquals(
             byHand.first,
             generated.first,
@@ -420,7 +403,6 @@ class ClientAllocationGateTest {
             com.ditchoom.buffer.codec.WireSize
                 .exact(64.bytes)
         const val GENERATED_OVERHEAD = 152L
-        const val SUSPEND_BLOCK_BYTES = 48L
         const val ROUNDS = 8
         val ZEROS = ByteArray(16_384)
         const val OPS = 10_000

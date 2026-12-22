@@ -196,18 +196,40 @@ public interface IncomingFrom<out Levels, out T> {
     /** Messages that did not read and that no handler took: counted, never silently dropped. */
     public val unreadable: Long
 
-    /** Reads every message until the subscription ends. */
-    public suspend fun readEach(each: suspend (Levels, T) -> Unit): End
+    /** The small member `readEach { levels, message -> }` is written over (see [Incoming.collect]): every message until the subscription ends. */
+    @MqttGeneratedApi
+    public suspend fun collect(sink: LevelsSink<Levels, T>): End
 
     /** As above, and each unreadable message goes to [unreadable]. */
-    public suspend fun readEach(
-        unreadable: suspend (Unreadable) -> Unit,
-        each: suspend (Levels, T) -> Unit,
+    @MqttGeneratedApi
+    public suspend fun collect(
+        unreadable: UnreadableSink,
+        sink: LevelsSink<Levels, T>,
     ): End
 
     /** The first message that reads, run through [block]. */
     public suspend fun <R> read(block: suspend (Levels, T) -> R): Outcome<R>
 }
+
+/** Where [IncomingFrom.collect] puts each message with the levels of its topic. */
+public fun interface LevelsSink<in Levels, in T> {
+    public suspend fun take(
+        levels: Levels,
+        message: T,
+    )
+}
+
+/** Reads every message until the subscription ends. Inline: the block is not an object made for each message. */
+@OptIn(MqttGeneratedApi::class)
+public suspend inline fun <L, T> IncomingFrom<L, T>.readEach(crossinline each: suspend (L, T) -> Unit): End =
+    collect(LevelsSink { levels, message -> each(levels, message) })
+
+/** As above, and each unreadable message goes to [unreadable]. */
+@OptIn(MqttGeneratedApi::class)
+public suspend inline fun <L, T> IncomingFrom<L, T>.readEach(
+    crossinline unreadable: suspend (Unreadable) -> Unit,
+    crossinline each: suspend (L, T) -> Unit,
+): End = collect(UnreadableSink { unreadable(it) }, LevelsSink { levels, message -> each(levels, message) })
 
 /** What [IncomingFrom] is: [this] subscription read with [levels] and [decode]. Called by generated code. */
 public fun <L : Any, T> MqttSubscription.incomingFrom(
@@ -227,15 +249,15 @@ private class SubscriptionIncomingFrom<L : Any, T>(
     private val topicLevels = TopicLevels()
     private val box = LevelBox<L>()
 
-    override suspend fun readEach(each: suspend (L, T) -> Unit): End = readEach({ subscription.countUnreadable() }, each)
+    override suspend fun collect(sink: LevelsSink<L, T>): End = collect({ subscription.countUnreadable() }, sink)
 
-    override suspend fun readEach(
-        unreadable: suspend (Unreadable) -> Unit,
-        each: suspend (L, T) -> Unit,
+    override suspend fun collect(
+        unreadable: UnreadableSink,
+        sink: LevelsSink<L, T>,
     ): End =
         subscription.readEach { message ->
             if (levels.read(topicLevels.of(message.topic), box) !== LevelRead.Value) {
-                unreadable(Unreadable.of(InvalidTopicLevel("topic"), message.payload))
+                unreadable.take(Unreadable.of(InvalidTopicLevel("topic"), message.payload))
                 return@readEach
             }
             val decoded: T
@@ -244,11 +266,11 @@ private class SubscriptionIncomingFrom<L : Any, T>(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (thrown: Throwable) {
-                unreadable(Unreadable.of(UndecodablePayload(thrown), message.payload))
+                unreadable.take(Unreadable.of(UndecodablePayload(thrown), message.payload))
                 return@readEach
             }
             @Suppress("UNCHECKED_CAST")
-            each(box.value as L, decoded)
+            sink.take(box.value as L, decoded)
         }
 
     override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R> {

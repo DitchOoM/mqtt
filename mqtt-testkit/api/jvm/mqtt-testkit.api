@@ -37,6 +37,7 @@ public abstract class com/ditchoom/mqtt/testkit/contract/StoreEngineContract {
 	public fun <init> (Lcom/ditchoom/mqtt/testkit/contract/StoreMediumFactory;)V
 	public final fun aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled ()V
 	public final fun aCrashWhileOpeningLosesNothing ()V
+	public final fun aDiscardedSessionIsGoneAndNoOther ()V
 	public final fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored ()V
 	public final fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself ()V
 	public final fun aFullStoreTakesTheSmallRecords ()V
@@ -52,6 +53,7 @@ public abstract class com/ditchoom/mqtt/testkit/contract/StoreEngineContract {
 	public final fun onePassIsOneCommitAndAnEmptyPassIsNone ()V
 	public final fun recoverReplaysASessionInAppendOrderAndNothingOfAnother ()V
 	public final fun theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused ()V
+	public final fun theFillSaysWhatIsHeldAgainstTheBounds ()V
 }
 
 public final class com/ditchoom/mqtt/testkit/contract/StoreFate {

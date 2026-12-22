@@ -74,6 +74,9 @@ abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.d
     final fun aCrashWhileOpeningLosesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aCrashWhileOpeningLosesNothing|aCrashWhileOpeningLosesNothing(){}[0]
 
     // Targets: [apple]
+    final fun aDiscardedSessionIsGoneAndNoOther() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aDiscardedSessionIsGoneAndNoOther|aDiscardedSessionIsGoneAndNoOther(){}[0]
+
+    // Targets: [apple]
     final fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored|aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored(){}[0]
 
     // Targets: [apple]
@@ -118,11 +121,17 @@ abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.d
     // Targets: [apple]
     final fun theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused|theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused(){}[0]
 
+    // Targets: [apple]
+    final fun theFillSaysWhatIsHeldAgainstTheBounds() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theFillSaysWhatIsHeldAgainstTheBounds|theFillSaysWhatIsHeldAgainstTheBounds(){}[0]
+
     // Targets: [js, wasmJs]
     final fun aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled|aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aCrashWhileOpeningLosesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aCrashWhileOpeningLosesNothing|aCrashWhileOpeningLosesNothing(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aDiscardedSessionIsGoneAndNoOther(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aDiscardedSessionIsGoneAndNoOther|aDiscardedSessionIsGoneAndNoOther(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored|aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored(){}[0]
@@ -168,6 +177,9 @@ abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.d
 
     // Targets: [js, wasmJs]
     final fun theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused|theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theFillSaysWhatIsHeldAgainstTheBounds(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theFillSaysWhatIsHeldAgainstTheBounds|theFillSaysWhatIsHeldAgainstTheBounds(){}[0]
 }
 
 final class <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/IncomingScript { // com.ditchoom.mqtt.testkit/IncomingScript|null[0]

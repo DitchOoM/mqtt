@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Settlement
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.jvm.JvmInline
@@ -68,6 +69,9 @@ internal value class MqttOutcome(
 
         /** A PUBLISH written on a link that is gone, whose Message Expiry Interval ran out while no link was up. It is still owed. */
         const val EXPIRED_AFTER_WRITE = 14
+
+        /** A PUBLISH never written: the store could not keep it ([PublishOp.recording] says why), and nothing unstored is sent. */
+        const val NOT_STORED = 15
         private val NAMES =
             arrayOf(
                 "?",
@@ -85,6 +89,7 @@ internal value class MqttOutcome(
                 "NotSentExpired",
                 "NotSentTakenBack",
                 "ExpiredAfterWrite",
+                "NotStored",
             )
 
         fun of(
@@ -213,6 +218,14 @@ internal abstract class PublishOp(
 
     internal enum class Expiry { NotTold, Told }
 
+    /** Where its record in the store is. */
+    internal var recording: Recording = Recording.None
+
+    final override fun stored(
+        how: Settlement,
+        now: Nanos,
+    ) = machines.recorded(this, how)
+
     /** While no link is up and none has run it: it is settled now, or asked again when its lifetime is over. */
     final override fun offline(now: Nanos): Due = machines.offline(this, now)
 
@@ -267,6 +280,7 @@ internal abstract class PublishOp(
         sentAt = 0
         link = 0
         expiry = Expiry.NotTold
+        recording = Recording.None
         unplaced()
         claim.renew()
     }

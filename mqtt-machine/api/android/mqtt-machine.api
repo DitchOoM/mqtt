@@ -385,6 +385,13 @@ public final class com/ditchoom/mqtt/client/MqttSettings$Companion {
 	public final fun getDefault ()Lcom/ditchoom/mqtt/client/MqttSettings;
 }
 
+public final class com/ditchoom/mqtt/client/MqttStoreStopped : com/ditchoom/sansio/Fact {
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/mqtt/client/MqttSubscribe {
 	public fun <init> (Lcom/ditchoom/mqtt/TopicFilter;Lcom/ditchoom/mqtt/QoS;)V
 	public final fun getAtMostOnceQueue ()I
@@ -1206,10 +1213,25 @@ public abstract interface annotation class com/ditchoom/mqtt/connection/MqttEngi
 public abstract interface class com/ditchoom/mqtt/store/Append {
 }
 
-public final class com/ditchoom/mqtt/store/Append$Full : com/ditchoom/mqtt/store/Append {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/Append$Full;
+public final class com/ditchoom/mqtt/store/Append$PassFull : com/ditchoom/mqtt/store/Append {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/Append$PassFull;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/Append$Refused : com/ditchoom/mqtt/store/Append {
+}
+
+public final class com/ditchoom/mqtt/store/Append$Stopped : com/ditchoom/mqtt/store/Append$Refused {
+	public fun <init> (Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;)V
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/Append$StoreFull : com/ditchoom/mqtt/store/Append$Refused {
+	public fun <init> (Lcom/ditchoom/mqtt/store/StoreLimit;)V
+	public final fun getLimit ()Lcom/ditchoom/mqtt/store/StoreLimit;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1220,22 +1242,122 @@ public final class com/ditchoom/mqtt/store/Append$Taken : com/ditchoom/mqtt/stor
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/store/InMemoryStoreEngine : com/ditchoom/mqtt/store/MqttStoreEngine {
-	public fun <init> (Lcom/ditchoom/mqtt/store/PlaceSettler;Lcom/ditchoom/buffer/BufferFactory;I)V
-	public synthetic fun <init> (Lcom/ditchoom/mqtt/store/PlaceSettler;Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun append-JqywsqE (Lcom/ditchoom/mqtt/SessionKey;Lcom/ditchoom/mqtt/store/RecordKind;JJ)Lcom/ditchoom/mqtt/store/Append;
-	public fun endOfPass ()V
-	public fun recover (Lcom/ditchoom/mqtt/SessionKey;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public abstract interface class com/ditchoom/mqtt/store/EntryKind {
+}
+
+public final class com/ditchoom/mqtt/store/EntryKind$InboundPublish : com/ditchoom/mqtt/store/EntryKind {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/EntryKind$InboundPublish;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/EntryKind$OutboundPublish : com/ditchoom/mqtt/store/EntryKind {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/EntryKind$OutboundPublish;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/EntryKind$Subscription : com/ditchoom/mqtt/store/EntryKind {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/EntryKind$Subscription;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/EntryNotOver : java/lang/IllegalStateException {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEntry-Mt9LGO0 ()J
+	public fun getMessage ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/EntryNote {
+}
+
+public final class com/ditchoom/mqtt/store/EntryNote$Handled : com/ditchoom/mqtt/store/EntryNote {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/EntryNote$Handled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/EntryNote$Over : com/ditchoom/mqtt/store/EntryNote {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/EntryNote$Over;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/EntryNote$PeerHasIt : com/ditchoom/mqtt/store/EntryNote {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/EntryNote$PeerHasIt;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/EntryNote$Released : com/ditchoom/mqtt/store/EntryNote {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/EntryNote$Released;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/EntryNumber {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/store/EntryNumber;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getRaw ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/mqtt/store/InMemoryStore : com/ditchoom/mqtt/store/MqttStoreEngineFactory {
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/store/StoreBounds;I)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/mqtt/store/StoreBounds;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun open (Lcom/ditchoom/mqtt/store/PlaceSettler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/mqtt/store/MqttStoreEngine {
-	public abstract fun append-JqywsqE (Lcom/ditchoom/mqtt/SessionKey;Lcom/ditchoom/mqtt/store/RecordKind;JJ)Lcom/ditchoom/mqtt/store/Append;
+	public abstract fun append-h3MMaf8 (Lcom/ditchoom/mqtt/SessionKey;JLcom/ditchoom/mqtt/store/EntryKind;JJJ)Lcom/ditchoom/mqtt/store/Append;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun endOfPass ()V
+	public abstract fun forget-m541Y4U (Lcom/ditchoom/mqtt/SessionKey;J)Lcom/ditchoom/mqtt/store/Noted;
+	public abstract fun getState ()Lcom/ditchoom/mqtt/store/StoreState;
+	public abstract fun note-jGr1AFU (Lcom/ditchoom/mqtt/SessionKey;JLcom/ditchoom/mqtt/store/EntryNote;J)Lcom/ditchoom/mqtt/store/Noted;
+	public abstract fun read-VKyCXIA (Lcom/ditchoom/mqtt/SessionKey;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun recover (Lcom/ditchoom/mqtt/SessionKey;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/mqtt/store/MqttStoreEngineFactory {
-	public abstract fun open (Lcom/ditchoom/mqtt/store/PlaceSettler;)Lcom/ditchoom/mqtt/store/MqttStoreEngine;
+	public abstract fun open (Lcom/ditchoom/mqtt/store/PlaceSettler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/Noted {
+}
+
+public final class com/ditchoom/mqtt/store/Noted$PassFull : com/ditchoom/mqtt/store/Noted {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/Noted$PassFull;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/Noted$Stopped : com/ditchoom/mqtt/store/Noted {
+	public fun <init> (Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;)V
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;
+}
+
+public final class com/ditchoom/mqtt/store/Noted$Taken : com/ditchoom/mqtt/store/Noted {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/Noted$Taken;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/store/Place {
@@ -1256,59 +1378,12 @@ public abstract interface class com/ditchoom/mqtt/store/PlaceSettler {
 	public abstract fun settle-U226wsQ (JI)I
 }
 
-public abstract interface class com/ditchoom/mqtt/store/RecordKind {
-}
-
-public final class com/ditchoom/mqtt/store/RecordKind$Acked : com/ditchoom/mqtt/store/RecordKind {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/RecordKind$Acked;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/store/RecordKind$Handled : com/ditchoom/mqtt/store/RecordKind {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/RecordKind$Handled;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/store/RecordKind$InboundPublish : com/ditchoom/mqtt/store/RecordKind {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/RecordKind$InboundPublish;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/store/RecordKind$OutboundPublish : com/ditchoom/mqtt/store/RecordKind {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/RecordKind$OutboundPublish;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/store/RecordKind$Released : com/ditchoom/mqtt/store/RecordKind {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/RecordKind$Released;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/store/RecordKind$Subscription : com/ditchoom/mqtt/store/RecordKind {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/RecordKind$Subscription;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/mqtt/store/RecordKind$Unsubscribed : com/ditchoom/mqtt/store/RecordKind {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/store/RecordKind$Unsubscribed;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/mqtt/store/Recovered {
+}
+
+public final class com/ditchoom/mqtt/store/Recovered$Failed : com/ditchoom/mqtt/store/Recovered {
+	public fun <init> (Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;)V
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;
 }
 
 public final class com/ditchoom/mqtt/store/Recovered$NothingStored : com/ditchoom/mqtt/store/Recovered {
@@ -1320,13 +1395,180 @@ public final class com/ditchoom/mqtt/store/Recovered$NothingStored : com/ditchoo
 
 public final class com/ditchoom/mqtt/store/Recovered$Replayed : com/ditchoom/mqtt/store/Recovered {
 	public fun <init> (I)V
-	public final fun getCount ()I
+	public final fun getRecords ()I
 }
 
-public final class com/ditchoom/mqtt/store/RecoveredRecord {
-	public fun <init> (Lcom/ditchoom/mqtt/store/RecordKind;Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
-	public final fun getKind ()Lcom/ditchoom/mqtt/store/RecordKind;
+public final class com/ditchoom/mqtt/store/StoreBounds {
+	public static final field Companion Lcom/ditchoom/mqtt/store/StoreBounds$Companion;
+	public fun <init> (JJ)V
+	public final fun getBytes ()J
+	public final fun getEntries ()J
+}
+
+public final class com/ditchoom/mqtt/store/StoreBounds$Companion {
+	public final fun getUnbounded ()Lcom/ditchoom/mqtt/store/StoreBounds;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreFailure {
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreFailure$AtOpen : com/ditchoom/mqtt/store/StoreFailure {
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreFailure$AtWork : com/ditchoom/mqtt/store/StoreFailure {
+}
+
+public final class com/ditchoom/mqtt/store/StoreFailure$Closed : com/ditchoom/mqtt/store/StoreFailure$AtWork {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/StoreFailure$Closed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreFailure$Damaged : com/ditchoom/mqtt/store/StoreFailure$AtOpen, com/ditchoom/mqtt/store/StoreFailure$AtWork {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getWhat ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreFailure$InUse : com/ditchoom/mqtt/store/StoreFailure$AtOpen {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/StoreFailure$InUse;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreFailure$NewerFormat : com/ditchoom/mqtt/store/StoreFailure$AtOpen {
+	public fun <init> (II)V
+	public final fun getFound ()I
+	public final fun getKnown ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreFailure$StorageFailed : com/ditchoom/mqtt/store/StoreFailure$AtOpen, com/ditchoom/mqtt/store/StoreFailure$AtWork {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreLimit {
+}
+
+public final class com/ditchoom/mqtt/store/StoreLimit$Bytes : com/ditchoom/mqtt/store/StoreLimit {
+	public fun <init> (JJJ)V
+	public final fun getAllowed ()J
+	public final fun getAsked ()J
+	public final fun getHeld ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreLimit$Device : com/ditchoom/mqtt/store/StoreLimit {
+	public fun <init> (J)V
+	public final fun getAsked ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreLimit$Entries : com/ditchoom/mqtt/store/StoreLimit {
+	public fun <init> (JJ)V
+	public final fun getAllowed ()J
+	public final fun getHeld ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreOpening {
+}
+
+public final class com/ditchoom/mqtt/store/StoreOpening$Opened : com/ditchoom/mqtt/store/StoreOpening {
+	public fun <init> (Lcom/ditchoom/mqtt/store/MqttStoreEngine;Lcom/ditchoom/mqtt/store/StoreTail;)V
+	public final fun getEngine ()Lcom/ditchoom/mqtt/store/MqttStoreEngine;
+	public final fun getTail ()Lcom/ditchoom/mqtt/store/StoreTail;
+}
+
+public final class com/ditchoom/mqtt/store/StoreOpening$Refused : com/ditchoom/mqtt/store/StoreOpening {
+	public fun <init> (Lcom/ditchoom/mqtt/store/StoreFailure$AtOpen;)V
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtOpen;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreRead {
+}
+
+public final class com/ditchoom/mqtt/store/StoreRead$Failed : com/ditchoom/mqtt/store/StoreRead {
+	public fun <init> (Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;)V
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;
+}
+
+public final class com/ditchoom/mqtt/store/StoreRead$Gone : com/ditchoom/mqtt/store/StoreRead {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/StoreRead$Gone;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreRead$Read : com/ditchoom/mqtt/store/StoreRead {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreState {
+}
+
+public final class com/ditchoom/mqtt/store/StoreState$Stopped : com/ditchoom/mqtt/store/StoreState {
+	public fun <init> (Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;)V
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;
+}
+
+public final class com/ditchoom/mqtt/store/StoreState$Working : com/ditchoom/mqtt/store/StoreState {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/StoreState$Working;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoreTail {
+}
+
+public final class com/ditchoom/mqtt/store/StoreTail$Clean : com/ditchoom/mqtt/store/StoreTail {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/store/StoreTail$Clean;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/store/StoreTail$CutOff : com/ditchoom/mqtt/store/StoreTail {
+	public fun <init> (J)V
+	public final fun getBytes ()J
+}
+
+public final class com/ditchoom/mqtt/store/StoredAt {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/mqtt/store/StoredAt;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getEpochMillis ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public abstract interface class com/ditchoom/mqtt/store/StoredRecord {
+	public abstract fun getEntry-Mt9LGO0 ()J
+}
+
+public final class com/ditchoom/mqtt/store/StoredRecord$Noted : com/ditchoom/mqtt/store/StoredRecord {
+	public synthetic fun <init> (JLcom/ditchoom/mqtt/store/EntryNote;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getEntry-Mt9LGO0 ()J
+	public final fun getNote ()Lcom/ditchoom/mqtt/store/EntryNote;
+}
+
+public final class com/ditchoom/mqtt/store/StoredRecord$Opened : com/ditchoom/mqtt/store/StoredRecord {
+	public synthetic fun <init> (JLcom/ditchoom/mqtt/store/EntryKind;JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAt-5gBylqM ()J
+	public fun getEntry-Mt9LGO0 ()J
+	public final fun getKind ()Lcom/ditchoom/mqtt/store/EntryKind;
+	public final fun getSize ()J
 }
 
 public final class com/ditchoom/mqtt/v5/LentPublishProperties {

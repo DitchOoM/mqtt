@@ -7,8 +7,44 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:mqtt-testkit>
+final enum class com.ditchoom.mqtt.testkit.contract/Survives : kotlin/Enum<com.ditchoom.mqtt.testkit.contract/Survives> { // com.ditchoom.mqtt.testkit.contract/Survives|null[0]
+    enum entry ABeginning // com.ditchoom.mqtt.testkit.contract/Survives.ABeginning|null[0]
+    enum entry EverythingSettled // com.ditchoom.mqtt.testkit.contract/Survives.EverythingSettled|null[0]
+
+    final val entries // com.ditchoom.mqtt.testkit.contract/Survives.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.testkit.contract/Survives> // com.ditchoom.mqtt.testkit.contract/Survives.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.mqtt.testkit.contract/Survives // com.ditchoom.mqtt.testkit.contract/Survives.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.mqtt.testkit.contract/Survives> // com.ditchoom.mqtt.testkit.contract/Survives.values|values#static(){}[0]
+}
+
 abstract fun interface com.ditchoom.mqtt.testkit.contract/ClientEngineFactory { // com.ditchoom.mqtt.testkit.contract/ClientEngineFactory|null[0]
     abstract fun machine(com.ditchoom.sansio.testkit/EventLog, kotlin/Int): com.ditchoom.sansio/Machine // com.ditchoom.mqtt.testkit.contract/ClientEngineFactory.machine|machine(com.ditchoom.sansio.testkit.EventLog;kotlin.Int){}[0]
+}
+
+abstract fun interface com.ditchoom.mqtt.testkit.contract/StoreMediumFactory { // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory|null[0]
+    abstract fun fresh(com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room): com.ditchoom.mqtt.testkit.contract/StoreMedium // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.fresh|fresh(com.ditchoom.mqtt.testkit.contract.StoreMediumFactory.Room){}[0]
+
+    final enum class Room : kotlin/Enum<com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room> { // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room|null[0]
+        enum entry Ample // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room.Ample|null[0]
+        enum entry Small // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room.Small|null[0]
+
+        final val entries // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room> // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room> // com.ditchoom.mqtt.testkit.contract/StoreMediumFactory.Room.values|values#static(){}[0]
+    }
+}
+
+abstract interface com.ditchoom.mqtt.testkit.contract/StoreMedium { // com.ditchoom.mqtt.testkit.contract/StoreMedium|null[0]
+    abstract val commits // com.ditchoom.mqtt.testkit.contract/StoreMedium.commits|{}commits[0]
+        abstract fun <get-commits>(): kotlin/Int // com.ditchoom.mqtt.testkit.contract/StoreMedium.commits.<get-commits>|<get-commits>(){}[0]
+    abstract val survives // com.ditchoom.mqtt.testkit.contract/StoreMedium.survives|{}survives[0]
+        abstract fun <get-survives>(): com.ditchoom.mqtt.testkit.contract/Survives // com.ditchoom.mqtt.testkit.contract/StoreMedium.survives.<get-survives>|<get-survives>(){}[0]
+
+    abstract fun restart(com.ditchoom.mqtt.testkit.contract/StoreFate): com.ditchoom.mqtt.store/MqttStoreEngineFactory // com.ditchoom.mqtt.testkit.contract/StoreMedium.restart|restart(com.ditchoom.mqtt.testkit.contract.StoreFate){}[0]
+    abstract suspend fun idle() // com.ditchoom.mqtt.testkit.contract/StoreMedium.idle|idle(){}[0]
 }
 
 abstract class com.ditchoom.mqtt.testkit.contract/ClientContract : com.ditchoom.sansio.testkit/ContractSuite { // com.ditchoom.mqtt.testkit.contract/ClientContract|null[0]
@@ -29,36 +65,119 @@ abstract class com.ditchoom.mqtt.testkit.contract/ClientContract : com.ditchoom.
 }
 
 abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.ditchoom.mqtt.testkit.contract/StoreEngineContract|null[0]
-    constructor <init>(com.ditchoom.mqtt.store/MqttStoreEngineFactory) // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.<init>|<init>(com.ditchoom.mqtt.store.MqttStoreEngineFactory){}[0]
-
-    final fun aPlaceIsSettledExactlyOnce() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aPlaceIsSettledExactlyOnce|aPlaceIsSettledExactlyOnce(){}[0]
-    final fun anEmptyPassSettlesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.anEmptyPassSettlesNothing|anEmptyPassSettlesNothing(){}[0]
-    final fun everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass|everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass(){}[0]
-    final fun fullTakesNothingAndSettlesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.fullTakesNothingAndSettlesNothing|fullTakesNothingAndSettlesNothing(){}[0]
-    final fun theEngineClosesTheBytesItTookOver() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theEngineClosesTheBytesItTookOver|theEngineClosesTheBytesItTookOver(){}[0]
+    constructor <init>(com.ditchoom.mqtt.testkit.contract/StoreMediumFactory) // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.<init>|<init>(com.ditchoom.mqtt.testkit.contract.StoreMediumFactory){}[0]
 
     // Targets: [apple]
-    final fun everyKindRoundTrips() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everyKindRoundTrips|everyKindRoundTrips(){}[0]
+    final fun aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled|aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled(){}[0]
 
     // Targets: [apple]
-    final fun recoverCountsWhatItReplayedAndSaysWhenThereIsNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverCountsWhatItReplayedAndSaysWhenThereIsNothing|recoverCountsWhatItReplayedAndSaysWhenThereIsNothing(){}[0]
+    final fun aCrashWhileOpeningLosesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aCrashWhileOpeningLosesNothing|aCrashWhileOpeningLosesNothing(){}[0]
 
     // Targets: [apple]
-    final fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother|recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(){}[0]
+    final fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored|aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored(){}[0]
+
+    // Targets: [apple]
+    final fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself|aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself(){}[0]
+
+    // Targets: [apple]
+    final fun aNoteForAnEntryThatIsNotStoredChangesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aNoteForAnEntryThatIsNotStoredChangesNothing|aNoteForAnEntryThatIsNotStoredChangesNothing(){}[0]
+
+    // Targets: [apple]
+    final fun aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep|aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep(){}[0]
+
+    // Targets: [apple]
+    final fun aQueueIsLookedAtWhileItIsUsed() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aQueueIsLookedAtWhileItIsUsed|aQueueIsLookedAtWhileItIsUsed(){}[0]
+
+    // Targets: [apple]
+    final fun aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses|aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses(){}[0]
+
+    // Targets: [apple]
+    final fun anEntryThatIsOverIsForgottenAndItsNumberIsFree() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.anEntryThatIsOverIsForgottenAndItsNumberIsFree|anEntryThatIsOverIsForgottenAndItsNumberIsFree(){}[0]
+
+    // Targets: [apple]
+    final fun closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt|closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt(){}[0]
+
+    // Targets: [apple]
+    final fun everythingTakenIsSettledDoneOnceInAppendOrder() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everythingTakenIsSettledDoneOnceInAppendOrder|everythingTakenIsSettledDoneOnceInAppendOrder(){}[0]
+
+    // Targets: [apple]
+    final fun forgetEndsASessionAndNoOther() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.forgetEndsASessionAndNoOther|forgetEndsASessionAndNoOther(){}[0]
+
+    // Targets: [apple]
+    final fun onePassIsOneCommitAndAnEmptyPassIsNone() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.onePassIsOneCommitAndAnEmptyPassIsNone|onePassIsOneCommitAndAnEmptyPassIsNone(){}[0]
+
+    // Targets: [apple]
+    final fun recoverReplaysASessionInAppendOrderAndNothingOfAnother() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverReplaysASessionInAppendOrderAndNothingOfAnother|recoverReplaysASessionInAppendOrderAndNothingOfAnother(){}[0]
+
+    // Targets: [apple]
+    final fun theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused|theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun everyKindRoundTrips(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everyKindRoundTrips|everyKindRoundTrips(){}[0]
+    final fun aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled|aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun recoverCountsWhatItReplayedAndSaysWhenThereIsNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverCountsWhatItReplayedAndSaysWhenThereIsNothing|recoverCountsWhatItReplayedAndSaysWhenThereIsNothing(){}[0]
+    final fun aCrashWhileOpeningLosesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aCrashWhileOpeningLosesNothing|aCrashWhileOpeningLosesNothing(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother|recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(){}[0]
+    final fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored|aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself|aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aNoteForAnEntryThatIsNotStoredChangesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aNoteForAnEntryThatIsNotStoredChangesNothing|aNoteForAnEntryThatIsNotStoredChangesNothing(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep|aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aQueueIsLookedAtWhileItIsUsed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aQueueIsLookedAtWhileItIsUsed|aQueueIsLookedAtWhileItIsUsed(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses|aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun anEntryThatIsOverIsForgottenAndItsNumberIsFree(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.anEntryThatIsOverIsForgottenAndItsNumberIsFree|anEntryThatIsOverIsForgottenAndItsNumberIsFree(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt|closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun everythingTakenIsSettledDoneOnceInAppendOrder(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.everythingTakenIsSettledDoneOnceInAppendOrder|everythingTakenIsSettledDoneOnceInAppendOrder(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun forgetEndsASessionAndNoOther(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.forgetEndsASessionAndNoOther|forgetEndsASessionAndNoOther(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun onePassIsOneCommitAndAnEmptyPassIsNone(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.onePassIsOneCommitAndAnEmptyPassIsNone|onePassIsOneCommitAndAnEmptyPassIsNone(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun recoverReplaysASessionInAppendOrderAndNothingOfAnother(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverReplaysASessionInAppendOrderAndNothingOfAnother|recoverReplaysASessionInAppendOrderAndNothingOfAnother(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused|theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused(){}[0]
 }
 
 final class <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/IncomingScript { // com.ditchoom.mqtt.testkit/IncomingScript|null[0]
     final fun message(#A) // com.ditchoom.mqtt.testkit/IncomingScript.message|message(1:0){}[0]
     final fun unreadable(com.ditchoom.buffer/ReadBuffer, com.ditchoom.outcome/Failure = ...) // com.ditchoom.mqtt.testkit/IncomingScript.unreadable|unreadable(com.ditchoom.buffer.ReadBuffer;com.ditchoom.outcome.Failure){}[0]
+}
+
+final class com.ditchoom.mqtt.testkit.contract/ProcessDied : kotlin/Error // com.ditchoom.mqtt.testkit.contract/ProcessDied|null[0]
+
+final class com.ditchoom.mqtt.testkit.contract/StoreFate { // com.ditchoom.mqtt.testkit.contract/StoreFate|null[0]
+    final fun step(): com.ditchoom.mqtt.testkit.contract/StoreFate.Step // com.ditchoom.mqtt.testkit.contract/StoreFate.step|step(){}[0]
+
+    final enum class Step : kotlin/Enum<com.ditchoom.mqtt.testkit.contract/StoreFate.Step> { // com.ditchoom.mqtt.testkit.contract/StoreFate.Step|null[0]
+        enum entry Do // com.ditchoom.mqtt.testkit.contract/StoreFate.Step.Do|null[0]
+        enum entry Fail // com.ditchoom.mqtt.testkit.contract/StoreFate.Step.Fail|null[0]
+
+        final val entries // com.ditchoom.mqtt.testkit.contract/StoreFate.Step.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.mqtt.testkit.contract/StoreFate.Step> // com.ditchoom.mqtt.testkit.contract/StoreFate.Step.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.mqtt.testkit.contract/StoreFate.Step // com.ditchoom.mqtt.testkit.contract/StoreFate.Step.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.mqtt.testkit.contract/StoreFate.Step> // com.ditchoom.mqtt.testkit.contract/StoreFate.Step.values|values#static(){}[0]
+    }
 }
 
 final fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.mqtt.testkit/incomingFromOf(com.ditchoom.mqtt/QoS = ..., kotlin/Function1<com.ditchoom.mqtt.testkit/IncomingScript<kotlin/Pair<#A, #B>>, kotlin/Unit>): com.ditchoom.mqtt.client/IncomingFrom<#A, #B> // com.ditchoom.mqtt.testkit/incomingFromOf|incomingFromOf(com.ditchoom.mqtt.QoS;kotlin.Function1<com.ditchoom.mqtt.testkit.IncomingScript<kotlin.Pair<0:0,0:1>>,kotlin.Unit>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]

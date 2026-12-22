@@ -142,9 +142,18 @@ files before; the probe's allow-list is now empty and fails on any). The typed 5
 ### Added (third-party engines, M16)
 - `@MqttEngineApi` (`com.ditchoom.mqtt.connection`): a `RequiresOptIn(ERROR)` marker over the engine contracts. Implementing one needs
   `@OptIn(MqttEngineApi::class)`; an application that only connects never meets it.
-- `com.ditchoom.mqtt.store`: `MqttStoreEngine` (append, `endOfPass` group commit, `recover`), `MqttStoreEngineFactory`, `PlaceSettler`, `Place`,
-  `RecordKind`, `Append` (`Taken` / `Full`), `Recovered`, and `InMemoryStoreEngine`. `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
-- New module `mqtt-testkit`: `ClientContract` (over a `ClientEngineFactory`) and `StoreEngineContract` (over a `MqttStoreEngineFactory`).
+- `com.ditchoom.mqtt.store`, the contract of a store for sessions and messages; no store is connected to the client yet:
+  - `MqttStoreEngineFactory.open` suspends and answers `StoreOpening`: `Opened(engine, tail)` or `Refused(why)` (`InUse`, `NewerFormat`,
+    `Damaged`, `StorageFailed`). A store has one owner at a time.
+  - `MqttStoreEngine` keeps entries (`EntryKind`: a message or a subscription) under an `EntryNumber` the session chooses, and notes what
+    happens to them (`EntryNote`: `PeerHasIt`, `Released`, `Handled`, `Over`). `endOfPass` is the group commit. `recover` replays a
+    session without its payloads and `read` gives one payload, so a queue can be looked at without loading it.
+  - Answers: `Append` (`Taken`, `PassFull`, `StoreFull(limit)`, `Stopped(why)`) and `Noted`, which is never "full", so a full store can
+    empty itself. A store that fails stops for good (`StoreState.Stopped`) and nothing falls back to memory.
+  - `InMemoryStore`, with `StoreBounds`. `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
+  - `MqttStoreStopped`: the fact an observer is told once when a session's store stops.
+- New module `mqtt-testkit`: `ClientContract` (over a `ClientEngineFactory`) and `StoreEngineContract` (over a
+  `StoreMediumFactory`: the storage under the store, which the suite fails, fills and cuts off at every step).
   Not yet: `BrokerContract` (it needs the server connection machine and the broker core, plan steps 2 and 4).
 
 ### Breaking (the sans-io client, `mqtt-machine`)

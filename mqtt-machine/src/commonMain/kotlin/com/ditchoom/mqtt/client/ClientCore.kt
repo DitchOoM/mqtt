@@ -28,6 +28,7 @@ import com.ditchoom.mqtt.connection.MqttOutcome
 import com.ditchoom.mqtt.connection.OverLimit
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
+import com.ditchoom.mqtt.connection.Recording
 import com.ditchoom.mqtt.connection.SessionAtBroker
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
@@ -1722,6 +1723,7 @@ internal class ClientPublish(
                 MqttOutcome.NOT_SENT_OFFLINE -> core.offlineNow
                 MqttOutcome.NOT_SENT_EXPIRED -> PublishAnswer.NeverLeft(MessageExpired)
                 MqttOutcome.NOT_SENT_TAKEN_BACK -> PublishAnswer.NeverLeft(PublishTakenBack)
+                MqttOutcome.NOT_STORED -> PublishAnswer.NeverLeft(notStored())
                 else -> PublishAnswer.MayHaveArrived(SessionDiscarded)
             }
         when {
@@ -1747,6 +1749,12 @@ internal class ClientPublish(
         }
         core.recycle(this)
     }
+
+    private fun notStored(): Failure =
+        when (val r = recording) {
+            is Recording.Refused -> NotStored(r)
+            Recording.None, Recording.Pending, Recording.Stored -> throw IllegalStateException("nothing refused this message's record")
+        }
 
     override fun ended(end: Failure) {
         // The session ended: a message never written is not sent; one written to a link that is gone may have arrived.

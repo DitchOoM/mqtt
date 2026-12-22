@@ -86,6 +86,8 @@ internal class MqttMachines<C>(
     internal val rules: PeerRules<MqttViolation> = PeerRules.strict(),
     /** The transport's memory: what the links' machines make their own bytes in (a Topic Alias mapping). */
     internal val memory: BufferFactory,
+    /** Where a QoS 1/2 PUBLISH is stored before it is written. */
+    private val records: Records = Records.None,
 ) : MachineFactory {
     /** The send queue's capacity: a power of two holding every place the session can have. */
     private val places: Int = 1 shl (Int.SIZE_BITS - (limits.maxInFlightOps - 1).countLeadingZeroBits())
@@ -479,6 +481,13 @@ internal class MqttMachines<C>(
             finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
             return false
         }
+        if (op is PublishOp && op.qos != QoS.AtMostOnce) {
+            op.recording = records.record(op, session, memory)
+            if (op.recording is Recording.Refused) {
+                notStored(op)
+                return false
+            }
+        }
         if (op is PublishOp) lookAgainAt(expiryOf(op))
         when (op.turn) {
             Turn.InOrder -> queue[(queueHead + queued) % queue.size] = op
@@ -490,6 +499,23 @@ internal class MqttMachines<C>(
         queued++
         return true
     }
+
+    /** The store answered for [op]'s record, in the lane's next pass: now it may be written, or it never is. Lane only. */
+    internal fun recorded(
+        op: PublishOp,
+        how: Settlement,
+    ) {
+        op.recording = records.recorded(how)
+        if (op.recording !is Recording.Refused) return
+        keepQueued { queued ->
+            if (queued === op) notStored(op)
+            queued !== op
+        }
+    }
+
+    /** [op] is not in the store, so it is not sent: its caller is told, unless it took the message back meanwhile. */
+    private fun notStored(op: PublishOp) =
+        finish(op, MqttOutcome.of(if (op.claimForWrite()) MqttOutcome.NOT_STORED else MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
 
     /**
      * The link ended: a QoS 0 PUBLISH still queued (the lane took it in while a link was Live, and it waits behind a QoS 1/2 the quota
@@ -591,6 +617,7 @@ internal class MqttMachines<C>(
         object : SessionStore {
             override fun endOfPass(now: Nanos): Due {
                 inbound.passEnded()
+                records.endOfPass()
                 if (takenBack.load() != 0 || now.raw >= lookAt) {
                     takenBack.store(0)
                     lookAt = Long.MAX_VALUE

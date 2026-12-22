@@ -13,10 +13,8 @@ class EngineApiOptInTest {
         "package probe\nimport com.ditchoom.mqtt.store.*\nimport com.ditchoom.mqtt.connection.*\n" +
             "import com.ditchoom.buffer.pool.ByteSegments\nimport com.ditchoom.mqtt.SessionKey\n"
     private val engine =
-        "class E : MqttStoreEngine {\n" +
-            "  override fun append(session: SessionKey, record: RecordKind, bytes: ByteSegments, done: Place): Append = Append.Full\n" +
-            "  override fun endOfPass() = Unit\n" +
-            "  override suspend fun recover(session: SessionKey, each: RecoveredRecord.() -> Unit): Recovered = Recovered.NothingStored\n" +
+        "class E(e: MqttStoreEngine) : MqttStoreEngine by e {\n" +
+            "  override fun note(session: SessionKey, entry: EntryNumber, note: EntryNote, done: Place): Noted = Noted.Taken\n" +
             "}\n"
 
     @Test

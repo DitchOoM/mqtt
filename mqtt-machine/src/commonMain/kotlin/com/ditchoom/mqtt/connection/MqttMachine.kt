@@ -601,6 +601,8 @@ internal class MqttMachine<C>(
                 m.dequeue()
                 continue
             }
+            // Its record first: a restarted session must know every packet identifier the server may hold. What is behind it keeps its order.
+            if (op is PublishOp && op.recording === Recording.Pending) break
             if (op is PublishOp && op.qos != QoS.AtMostOnce && unacked >= quota) break
             if (op is PublishOp && op.stage == PublishOp.Stage.Queued) {
                 if (buf.remaining() < op.body.size) return

@@ -104,7 +104,7 @@ abstract fun interface com.ditchoom.mqtt.client/UnreadableSink { // com.ditchoom
 }
 
 abstract fun interface com.ditchoom.mqtt.store/MqttStoreEngineFactory { // com.ditchoom.mqtt.store/MqttStoreEngineFactory|null[0]
-    abstract fun open(com.ditchoom.mqtt.store/PlaceSettler): com.ditchoom.mqtt.store/MqttStoreEngine // com.ditchoom.mqtt.store/MqttStoreEngineFactory.open|open(com.ditchoom.mqtt.store.PlaceSettler){}[0]
+    abstract suspend fun open(com.ditchoom.mqtt.store/PlaceSettler): com.ditchoom.mqtt.store/StoreOpening // com.ditchoom.mqtt.store/MqttStoreEngineFactory.open|open(com.ditchoom.mqtt.store.PlaceSettler){}[0]
 }
 
 abstract fun interface com.ditchoom.mqtt.store/PlaceSettler { // com.ditchoom.mqtt.store/PlaceSettler|null[0]
@@ -149,9 +149,16 @@ abstract interface com.ditchoom.mqtt.client/MqttSubscription : com.ditchoom.sans
 abstract interface com.ditchoom.mqtt.client/MqttTolerable : com.ditchoom.mqtt.client/MqttViolation, com.ditchoom.sansio/Tolerable<com.ditchoom.mqtt.client/MqttViolation> // com.ditchoom.mqtt.client/MqttTolerable|null[0]
 
 abstract interface com.ditchoom.mqtt.store/MqttStoreEngine { // com.ditchoom.mqtt.store/MqttStoreEngine|null[0]
-    abstract fun append(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/RecordKind, com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.mqtt.store/Place): com.ditchoom.mqtt.store/Append // com.ditchoom.mqtt.store/MqttStoreEngine.append|append(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.RecordKind;com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.mqtt.store.Place){}[0]
+    abstract val state // com.ditchoom.mqtt.store/MqttStoreEngine.state|{}state[0]
+        abstract fun <get-state>(): com.ditchoom.mqtt.store/StoreState // com.ditchoom.mqtt.store/MqttStoreEngine.state.<get-state>|<get-state>(){}[0]
+
+    abstract fun append(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/EntryNumber, com.ditchoom.mqtt.store/EntryKind, com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.mqtt.store/StoredAt, com.ditchoom.mqtt.store/Place): com.ditchoom.mqtt.store/Append // com.ditchoom.mqtt.store/MqttStoreEngine.append|append(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.EntryNumber;com.ditchoom.mqtt.store.EntryKind;com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.mqtt.store.StoredAt;com.ditchoom.mqtt.store.Place){}[0]
     abstract fun endOfPass() // com.ditchoom.mqtt.store/MqttStoreEngine.endOfPass|endOfPass(){}[0]
-    abstract suspend fun recover(com.ditchoom.mqtt/SessionKey, kotlin/Function1<com.ditchoom.mqtt.store/RecoveredRecord, kotlin/Unit>): com.ditchoom.mqtt.store/Recovered // com.ditchoom.mqtt.store/MqttStoreEngine.recover|recover(com.ditchoom.mqtt.SessionKey;kotlin.Function1<com.ditchoom.mqtt.store.RecoveredRecord,kotlin.Unit>){}[0]
+    abstract fun forget(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/Place): com.ditchoom.mqtt.store/Noted // com.ditchoom.mqtt.store/MqttStoreEngine.forget|forget(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.Place){}[0]
+    abstract fun note(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/EntryNumber, com.ditchoom.mqtt.store/EntryNote, com.ditchoom.mqtt.store/Place): com.ditchoom.mqtt.store/Noted // com.ditchoom.mqtt.store/MqttStoreEngine.note|note(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.EntryNumber;com.ditchoom.mqtt.store.EntryNote;com.ditchoom.mqtt.store.Place){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> read(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/EntryNumber, kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A1>): com.ditchoom.mqtt.store/StoreRead<#A1> // com.ditchoom.mqtt.store/MqttStoreEngine.read|read(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.EntryNumber;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
+    abstract suspend fun close() // com.ditchoom.mqtt.store/MqttStoreEngine.close|close(){}[0]
+    abstract suspend fun recover(com.ditchoom.mqtt/SessionKey, kotlin/Function1<com.ditchoom.mqtt.store/StoredRecord, kotlin/Unit>): com.ditchoom.mqtt.store/Recovered // com.ditchoom.mqtt.store/MqttStoreEngine.recover|recover(com.ditchoom.mqtt.SessionKey;kotlin.Function1<com.ditchoom.mqtt.store.StoredRecord,kotlin.Unit>){}[0]
 }
 
 sealed interface <#A: out kotlin/Any?> com.ditchoom.mqtt.client/Qos0RequestResult { // com.ditchoom.mqtt.client/Qos0RequestResult|null[0]
@@ -351,6 +358,28 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.mqtt.client/SubscribeResult 
         final fun grantedTooLow(com.ditchoom.mqtt/QoS, com.ditchoom.mqtt/QoS): com.ditchoom.mqtt.client/SubscribeResult<kotlin/Nothing> // com.ditchoom.mqtt.client/SubscribeResult.Companion.grantedTooLow|grantedTooLow(com.ditchoom.mqtt.QoS;com.ditchoom.mqtt.QoS){}[0]
         final fun notSubscribed(com.ditchoom.outcome/Failure): com.ditchoom.mqtt.client/SubscribeResult<kotlin/Nothing> // com.ditchoom.mqtt.client/SubscribeResult.Companion.notSubscribed|notSubscribed(com.ditchoom.outcome.Failure){}[0]
         final fun refused(com.ditchoom.outcome/WireCode): com.ditchoom.mqtt.client/SubscribeResult<kotlin/Nothing> // com.ditchoom.mqtt.client/SubscribeResult.Companion.refused|refused(com.ditchoom.outcome.WireCode){}[0]
+    }
+}
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.mqtt.store/StoreRead { // com.ditchoom.mqtt.store/StoreRead|null[0]
+    final class <#A1: out kotlin/Any?> Read : com.ditchoom.mqtt.store/StoreRead<#A1> { // com.ditchoom.mqtt.store/StoreRead.Read|null[0]
+        constructor <init>(#A1) // com.ditchoom.mqtt.store/StoreRead.Read.<init>|<init>(1:0){}[0]
+
+        final val value // com.ditchoom.mqtt.store/StoreRead.Read.value|{}value[0]
+            final fun <get-value>(): #A1 // com.ditchoom.mqtt.store/StoreRead.Read.value.<get-value>|<get-value>(){}[0]
+    }
+
+    final class Failed : com.ditchoom.mqtt.store/StoreRead<kotlin/Nothing> { // com.ditchoom.mqtt.store/StoreRead.Failed|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/StoreFailure.AtWork) // com.ditchoom.mqtt.store/StoreRead.Failed.<init>|<init>(com.ditchoom.mqtt.store.StoreFailure.AtWork){}[0]
+
+        final val why // com.ditchoom.mqtt.store/StoreRead.Failed.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtWork // com.ditchoom.mqtt.store/StoreRead.Failed.why.<get-why>|<get-why>(){}[0]
+    }
+
+    final object Gone : com.ditchoom.mqtt.store/StoreRead<kotlin/Nothing> { // com.ditchoom.mqtt.store/StoreRead.Gone|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/StoreRead.Gone.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/StoreRead.Gone.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreRead.Gone.toString|toString(){}[0]
     }
 }
 
@@ -822,10 +851,30 @@ sealed interface com.ditchoom.mqtt.client/WhyRemains { // com.ditchoom.mqtt.clie
 }
 
 sealed interface com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/Append|null[0]
-    final object Full : com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/Append.Full|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Append.Full.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Append.Full.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Append.Full.toString|toString(){}[0]
+    sealed interface Refused : com.ditchoom.mqtt.store/Append // com.ditchoom.mqtt.store/Append.Refused|null[0]
+
+    final class Stopped : com.ditchoom.mqtt.store/Append.Refused { // com.ditchoom.mqtt.store/Append.Stopped|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/StoreFailure.AtWork) // com.ditchoom.mqtt.store/Append.Stopped.<init>|<init>(com.ditchoom.mqtt.store.StoreFailure.AtWork){}[0]
+
+        final val why // com.ditchoom.mqtt.store/Append.Stopped.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtWork // com.ditchoom.mqtt.store/Append.Stopped.why.<get-why>|<get-why>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Append.Stopped.toString|toString(){}[0]
+    }
+
+    final class StoreFull : com.ditchoom.mqtt.store/Append.Refused { // com.ditchoom.mqtt.store/Append.StoreFull|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/StoreLimit) // com.ditchoom.mqtt.store/Append.StoreFull.<init>|<init>(com.ditchoom.mqtt.store.StoreLimit){}[0]
+
+        final val limit // com.ditchoom.mqtt.store/Append.StoreFull.limit|{}limit[0]
+            final fun <get-limit>(): com.ditchoom.mqtt.store/StoreLimit // com.ditchoom.mqtt.store/Append.StoreFull.limit.<get-limit>|<get-limit>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Append.StoreFull.toString|toString(){}[0]
+    }
+
+    final object PassFull : com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/Append.PassFull|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Append.PassFull.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Append.PassFull.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Append.PassFull.toString|toString(){}[0]
     }
 
     final object Taken : com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/Append.Taken|null[0]
@@ -835,62 +884,249 @@ sealed interface com.ditchoom.mqtt.store/Append { // com.ditchoom.mqtt.store/App
     }
 }
 
-sealed interface com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind|null[0]
-    final object Acked : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Acked|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Acked.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Acked.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Acked.toString|toString(){}[0]
+sealed interface com.ditchoom.mqtt.store/EntryKind { // com.ditchoom.mqtt.store/EntryKind|null[0]
+    final object InboundPublish : com.ditchoom.mqtt.store/EntryKind { // com.ditchoom.mqtt.store/EntryKind.InboundPublish|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryKind.InboundPublish.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryKind.InboundPublish.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryKind.InboundPublish.toString|toString(){}[0]
     }
 
-    final object Handled : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Handled|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Handled.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Handled.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Handled.toString|toString(){}[0]
+    final object OutboundPublish : com.ditchoom.mqtt.store/EntryKind { // com.ditchoom.mqtt.store/EntryKind.OutboundPublish|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryKind.OutboundPublish.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryKind.OutboundPublish.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryKind.OutboundPublish.toString|toString(){}[0]
     }
 
-    final object InboundPublish : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.InboundPublish|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.InboundPublish.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.InboundPublish.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.InboundPublish.toString|toString(){}[0]
+    final object Subscription : com.ditchoom.mqtt.store/EntryKind { // com.ditchoom.mqtt.store/EntryKind.Subscription|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryKind.Subscription.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryKind.Subscription.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryKind.Subscription.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/EntryNote { // com.ditchoom.mqtt.store/EntryNote|null[0]
+    final object Handled : com.ditchoom.mqtt.store/EntryNote { // com.ditchoom.mqtt.store/EntryNote.Handled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryNote.Handled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryNote.Handled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryNote.Handled.toString|toString(){}[0]
     }
 
-    final object OutboundPublish : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.OutboundPublish|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.OutboundPublish.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.OutboundPublish.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.OutboundPublish.toString|toString(){}[0]
+    final object Over : com.ditchoom.mqtt.store/EntryNote { // com.ditchoom.mqtt.store/EntryNote.Over|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryNote.Over.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryNote.Over.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryNote.Over.toString|toString(){}[0]
     }
 
-    final object Released : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Released|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Released.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Released.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Released.toString|toString(){}[0]
+    final object PeerHasIt : com.ditchoom.mqtt.store/EntryNote { // com.ditchoom.mqtt.store/EntryNote.PeerHasIt|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryNote.PeerHasIt.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryNote.PeerHasIt.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryNote.PeerHasIt.toString|toString(){}[0]
     }
 
-    final object Subscription : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Subscription|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Subscription.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Subscription.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Subscription.toString|toString(){}[0]
+    final object Released : com.ditchoom.mqtt.store/EntryNote { // com.ditchoom.mqtt.store/EntryNote.Released|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryNote.Released.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryNote.Released.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryNote.Released.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/Noted { // com.ditchoom.mqtt.store/Noted|null[0]
+    final class Stopped : com.ditchoom.mqtt.store/Noted { // com.ditchoom.mqtt.store/Noted.Stopped|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/StoreFailure.AtWork) // com.ditchoom.mqtt.store/Noted.Stopped.<init>|<init>(com.ditchoom.mqtt.store.StoreFailure.AtWork){}[0]
+
+        final val why // com.ditchoom.mqtt.store/Noted.Stopped.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtWork // com.ditchoom.mqtt.store/Noted.Stopped.why.<get-why>|<get-why>(){}[0]
     }
 
-    final object Unsubscribed : com.ditchoom.mqtt.store/RecordKind { // com.ditchoom.mqtt.store/RecordKind.Unsubscribed|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/RecordKind.Unsubscribed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/RecordKind.Unsubscribed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/RecordKind.Unsubscribed.toString|toString(){}[0]
+    final object PassFull : com.ditchoom.mqtt.store/Noted { // com.ditchoom.mqtt.store/Noted.PassFull|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Noted.PassFull.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Noted.PassFull.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Noted.PassFull.toString|toString(){}[0]
+    }
+
+    final object Taken : com.ditchoom.mqtt.store/Noted { // com.ditchoom.mqtt.store/Noted.Taken|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Noted.Taken.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Noted.Taken.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Noted.Taken.toString|toString(){}[0]
     }
 }
 
 sealed interface com.ditchoom.mqtt.store/Recovered { // com.ditchoom.mqtt.store/Recovered|null[0]
+    final class Failed : com.ditchoom.mqtt.store/Recovered { // com.ditchoom.mqtt.store/Recovered.Failed|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/StoreFailure.AtWork) // com.ditchoom.mqtt.store/Recovered.Failed.<init>|<init>(com.ditchoom.mqtt.store.StoreFailure.AtWork){}[0]
+
+        final val why // com.ditchoom.mqtt.store/Recovered.Failed.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtWork // com.ditchoom.mqtt.store/Recovered.Failed.why.<get-why>|<get-why>(){}[0]
+    }
+
     final class Replayed : com.ditchoom.mqtt.store/Recovered { // com.ditchoom.mqtt.store/Recovered.Replayed|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.mqtt.store/Recovered.Replayed.<init>|<init>(kotlin.Int){}[0]
 
-        final val count // com.ditchoom.mqtt.store/Recovered.Replayed.count|{}count[0]
-            final fun <get-count>(): kotlin/Int // com.ditchoom.mqtt.store/Recovered.Replayed.count.<get-count>|<get-count>(){}[0]
+        final val records // com.ditchoom.mqtt.store/Recovered.Replayed.records|{}records[0]
+            final fun <get-records>(): kotlin/Int // com.ditchoom.mqtt.store/Recovered.Replayed.records.<get-records>|<get-records>(){}[0]
     }
 
     final object NothingStored : com.ditchoom.mqtt.store/Recovered { // com.ditchoom.mqtt.store/Recovered.NothingStored|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Recovered.NothingStored.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Recovered.NothingStored.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Recovered.NothingStored.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/StoreFailure { // com.ditchoom.mqtt.store/StoreFailure|null[0]
+    sealed interface AtOpen : com.ditchoom.mqtt.store/StoreFailure // com.ditchoom.mqtt.store/StoreFailure.AtOpen|null[0]
+
+    sealed interface AtWork : com.ditchoom.mqtt.store/StoreFailure // com.ditchoom.mqtt.store/StoreFailure.AtWork|null[0]
+
+    final class Damaged : com.ditchoom.mqtt.store/StoreFailure.AtOpen, com.ditchoom.mqtt.store/StoreFailure.AtWork { // com.ditchoom.mqtt.store/StoreFailure.Damaged|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.mqtt.store/StoreFailure.Damaged.<init>|<init>(kotlin.String){}[0]
+
+        final val what // com.ditchoom.mqtt.store/StoreFailure.Damaged.what|{}what[0]
+            final fun <get-what>(): kotlin/String // com.ditchoom.mqtt.store/StoreFailure.Damaged.what.<get-what>|<get-what>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreFailure.Damaged.toString|toString(){}[0]
+    }
+
+    final class NewerFormat : com.ditchoom.mqtt.store/StoreFailure.AtOpen { // com.ditchoom.mqtt.store/StoreFailure.NewerFormat|null[0]
+        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.mqtt.store/StoreFailure.NewerFormat.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+        final val found // com.ditchoom.mqtt.store/StoreFailure.NewerFormat.found|{}found[0]
+            final fun <get-found>(): kotlin/Int // com.ditchoom.mqtt.store/StoreFailure.NewerFormat.found.<get-found>|<get-found>(){}[0]
+        final val known // com.ditchoom.mqtt.store/StoreFailure.NewerFormat.known|{}known[0]
+            final fun <get-known>(): kotlin/Int // com.ditchoom.mqtt.store/StoreFailure.NewerFormat.known.<get-known>|<get-known>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreFailure.NewerFormat.toString|toString(){}[0]
+    }
+
+    final class StorageFailed : com.ditchoom.mqtt.store/StoreFailure.AtOpen, com.ditchoom.mqtt.store/StoreFailure.AtWork { // com.ditchoom.mqtt.store/StoreFailure.StorageFailed|null[0]
+        constructor <init>(kotlin/Throwable) // com.ditchoom.mqtt.store/StoreFailure.StorageFailed.<init>|<init>(kotlin.Throwable){}[0]
+
+        final val cause // com.ditchoom.mqtt.store/StoreFailure.StorageFailed.cause|{}cause[0]
+            final fun <get-cause>(): kotlin/Throwable // com.ditchoom.mqtt.store/StoreFailure.StorageFailed.cause.<get-cause>|<get-cause>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreFailure.StorageFailed.toString|toString(){}[0]
+    }
+
+    final object Closed : com.ditchoom.mqtt.store/StoreFailure.AtWork { // com.ditchoom.mqtt.store/StoreFailure.Closed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/StoreFailure.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/StoreFailure.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreFailure.Closed.toString|toString(){}[0]
+    }
+
+    final object InUse : com.ditchoom.mqtt.store/StoreFailure.AtOpen { // com.ditchoom.mqtt.store/StoreFailure.InUse|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/StoreFailure.InUse.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/StoreFailure.InUse.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreFailure.InUse.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/StoreLimit { // com.ditchoom.mqtt.store/StoreLimit|null[0]
+    final class Bytes : com.ditchoom.mqtt.store/StoreLimit { // com.ditchoom.mqtt.store/StoreLimit.Bytes|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.mqtt.store/StoreLimit.Bytes.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+
+        final val allowed // com.ditchoom.mqtt.store/StoreLimit.Bytes.allowed|{}allowed[0]
+            final fun <get-allowed>(): kotlin/Long // com.ditchoom.mqtt.store/StoreLimit.Bytes.allowed.<get-allowed>|<get-allowed>(){}[0]
+        final val asked // com.ditchoom.mqtt.store/StoreLimit.Bytes.asked|{}asked[0]
+            final fun <get-asked>(): kotlin/Long // com.ditchoom.mqtt.store/StoreLimit.Bytes.asked.<get-asked>|<get-asked>(){}[0]
+        final val held // com.ditchoom.mqtt.store/StoreLimit.Bytes.held|{}held[0]
+            final fun <get-held>(): kotlin/Long // com.ditchoom.mqtt.store/StoreLimit.Bytes.held.<get-held>|<get-held>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreLimit.Bytes.toString|toString(){}[0]
+    }
+
+    final class Device : com.ditchoom.mqtt.store/StoreLimit { // com.ditchoom.mqtt.store/StoreLimit.Device|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.mqtt.store/StoreLimit.Device.<init>|<init>(kotlin.Long){}[0]
+
+        final val asked // com.ditchoom.mqtt.store/StoreLimit.Device.asked|{}asked[0]
+            final fun <get-asked>(): kotlin/Long // com.ditchoom.mqtt.store/StoreLimit.Device.asked.<get-asked>|<get-asked>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreLimit.Device.toString|toString(){}[0]
+    }
+
+    final class Entries : com.ditchoom.mqtt.store/StoreLimit { // com.ditchoom.mqtt.store/StoreLimit.Entries|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.mqtt.store/StoreLimit.Entries.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val allowed // com.ditchoom.mqtt.store/StoreLimit.Entries.allowed|{}allowed[0]
+            final fun <get-allowed>(): kotlin/Long // com.ditchoom.mqtt.store/StoreLimit.Entries.allowed.<get-allowed>|<get-allowed>(){}[0]
+        final val held // com.ditchoom.mqtt.store/StoreLimit.Entries.held|{}held[0]
+            final fun <get-held>(): kotlin/Long // com.ditchoom.mqtt.store/StoreLimit.Entries.held.<get-held>|<get-held>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreLimit.Entries.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/StoreOpening { // com.ditchoom.mqtt.store/StoreOpening|null[0]
+    final class Opened : com.ditchoom.mqtt.store/StoreOpening { // com.ditchoom.mqtt.store/StoreOpening.Opened|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/MqttStoreEngine, com.ditchoom.mqtt.store/StoreTail) // com.ditchoom.mqtt.store/StoreOpening.Opened.<init>|<init>(com.ditchoom.mqtt.store.MqttStoreEngine;com.ditchoom.mqtt.store.StoreTail){}[0]
+
+        final val engine // com.ditchoom.mqtt.store/StoreOpening.Opened.engine|{}engine[0]
+            final fun <get-engine>(): com.ditchoom.mqtt.store/MqttStoreEngine // com.ditchoom.mqtt.store/StoreOpening.Opened.engine.<get-engine>|<get-engine>(){}[0]
+        final val tail // com.ditchoom.mqtt.store/StoreOpening.Opened.tail|{}tail[0]
+            final fun <get-tail>(): com.ditchoom.mqtt.store/StoreTail // com.ditchoom.mqtt.store/StoreOpening.Opened.tail.<get-tail>|<get-tail>(){}[0]
+    }
+
+    final class Refused : com.ditchoom.mqtt.store/StoreOpening { // com.ditchoom.mqtt.store/StoreOpening.Refused|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/StoreFailure.AtOpen) // com.ditchoom.mqtt.store/StoreOpening.Refused.<init>|<init>(com.ditchoom.mqtt.store.StoreFailure.AtOpen){}[0]
+
+        final val why // com.ditchoom.mqtt.store/StoreOpening.Refused.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtOpen // com.ditchoom.mqtt.store/StoreOpening.Refused.why.<get-why>|<get-why>(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/StoreState { // com.ditchoom.mqtt.store/StoreState|null[0]
+    final class Stopped : com.ditchoom.mqtt.store/StoreState { // com.ditchoom.mqtt.store/StoreState.Stopped|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/StoreFailure.AtWork) // com.ditchoom.mqtt.store/StoreState.Stopped.<init>|<init>(com.ditchoom.mqtt.store.StoreFailure.AtWork){}[0]
+
+        final val why // com.ditchoom.mqtt.store/StoreState.Stopped.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtWork // com.ditchoom.mqtt.store/StoreState.Stopped.why.<get-why>|<get-why>(){}[0]
+    }
+
+    final object Working : com.ditchoom.mqtt.store/StoreState { // com.ditchoom.mqtt.store/StoreState.Working|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/StoreState.Working.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/StoreState.Working.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreState.Working.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/StoreTail { // com.ditchoom.mqtt.store/StoreTail|null[0]
+    final class CutOff : com.ditchoom.mqtt.store/StoreTail { // com.ditchoom.mqtt.store/StoreTail.CutOff|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.mqtt.store/StoreTail.CutOff.<init>|<init>(kotlin.Long){}[0]
+
+        final val bytes // com.ditchoom.mqtt.store/StoreTail.CutOff.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Long // com.ditchoom.mqtt.store/StoreTail.CutOff.bytes.<get-bytes>|<get-bytes>(){}[0]
+    }
+
+    final object Clean : com.ditchoom.mqtt.store/StoreTail { // com.ditchoom.mqtt.store/StoreTail.Clean|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/StoreTail.Clean.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/StoreTail.Clean.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoreTail.Clean.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.mqtt.store/StoredRecord { // com.ditchoom.mqtt.store/StoredRecord|null[0]
+    abstract val entry // com.ditchoom.mqtt.store/StoredRecord.entry|{}entry[0]
+        abstract fun <get-entry>(): com.ditchoom.mqtt.store/EntryNumber // com.ditchoom.mqtt.store/StoredRecord.entry.<get-entry>|<get-entry>(){}[0]
+
+    final class Noted : com.ditchoom.mqtt.store/StoredRecord { // com.ditchoom.mqtt.store/StoredRecord.Noted|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/EntryNumber, com.ditchoom.mqtt.store/EntryNote) // com.ditchoom.mqtt.store/StoredRecord.Noted.<init>|<init>(com.ditchoom.mqtt.store.EntryNumber;com.ditchoom.mqtt.store.EntryNote){}[0]
+
+        final val entry // com.ditchoom.mqtt.store/StoredRecord.Noted.entry|{}entry[0]
+            final fun <get-entry>(): com.ditchoom.mqtt.store/EntryNumber // com.ditchoom.mqtt.store/StoredRecord.Noted.entry.<get-entry>|<get-entry>(){}[0]
+        final val note // com.ditchoom.mqtt.store/StoredRecord.Noted.note|{}note[0]
+            final fun <get-note>(): com.ditchoom.mqtt.store/EntryNote // com.ditchoom.mqtt.store/StoredRecord.Noted.note.<get-note>|<get-note>(){}[0]
+    }
+
+    final class Opened : com.ditchoom.mqtt.store/StoredRecord { // com.ditchoom.mqtt.store/StoredRecord.Opened|null[0]
+        constructor <init>(com.ditchoom.mqtt.store/EntryNumber, com.ditchoom.mqtt.store/EntryKind, com.ditchoom.mqtt.store/StoredAt, kotlin/Long) // com.ditchoom.mqtt.store/StoredRecord.Opened.<init>|<init>(com.ditchoom.mqtt.store.EntryNumber;com.ditchoom.mqtt.store.EntryKind;com.ditchoom.mqtt.store.StoredAt;kotlin.Long){}[0]
+
+        final val at // com.ditchoom.mqtt.store/StoredRecord.Opened.at|{}at[0]
+            final fun <get-at>(): com.ditchoom.mqtt.store/StoredAt // com.ditchoom.mqtt.store/StoredRecord.Opened.at.<get-at>|<get-at>(){}[0]
+        final val entry // com.ditchoom.mqtt.store/StoredRecord.Opened.entry|{}entry[0]
+            final fun <get-entry>(): com.ditchoom.mqtt.store/EntryNumber // com.ditchoom.mqtt.store/StoredRecord.Opened.entry.<get-entry>|<get-entry>(){}[0]
+        final val kind // com.ditchoom.mqtt.store/StoredRecord.Opened.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.mqtt.store/EntryKind // com.ditchoom.mqtt.store/StoredRecord.Opened.kind.<get-kind>|<get-kind>(){}[0]
+        final val size // com.ditchoom.mqtt.store/StoredRecord.Opened.size|{}size[0]
+            final fun <get-size>(): kotlin/Long // com.ditchoom.mqtt.store/StoredRecord.Opened.size.<get-size>|<get-size>(){}[0]
     }
 }
 
@@ -1121,6 +1357,17 @@ final class com.ditchoom.mqtt.client/MqttSettings { // com.ditchoom.mqtt.client/
         final val Default // com.ditchoom.mqtt.client/MqttSettings.Companion.Default|{}Default[0]
             final fun <get-Default>(): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
+}
+
+final class com.ditchoom.mqtt.client/MqttStoreStopped : com.ditchoom.sansio/Fact { // com.ditchoom.mqtt.client/MqttStoreStopped|null[0]
+    final val at // com.ditchoom.mqtt.client/MqttStoreStopped.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.mqtt.client/MqttStoreStopped.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.mqtt.client/MqttStoreStopped.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.mqtt.client/MqttStoreStopped.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.mqtt.client/MqttStoreStopped.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtWork // com.ditchoom.mqtt.client/MqttStoreStopped.why.<get-why>|<get-why>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.mqtt.client/MqttStoreStopped.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.mqtt.client/MqttSubscribe { // com.ditchoom.mqtt.client/MqttSubscribe|null[0]
@@ -1394,21 +1641,44 @@ final class com.ditchoom.mqtt.client/Unreadable { // com.ditchoom.mqtt.client/Un
     }
 }
 
-final class com.ditchoom.mqtt.store/InMemoryStoreEngine : com.ditchoom.mqtt.store/MqttStoreEngine { // com.ditchoom.mqtt.store/InMemoryStoreEngine|null[0]
-    constructor <init>(com.ditchoom.mqtt.store/PlaceSettler, com.ditchoom.buffer/BufferFactory, kotlin/Int = ...) // com.ditchoom.mqtt.store/InMemoryStoreEngine.<init>|<init>(com.ditchoom.mqtt.store.PlaceSettler;com.ditchoom.buffer.BufferFactory;kotlin.Int){}[0]
+final class com.ditchoom.mqtt.store/EntryNotOver : kotlin/IllegalStateException { // com.ditchoom.mqtt.store/EntryNotOver|null[0]
+    constructor <init>(com.ditchoom.mqtt.store/EntryNumber) // com.ditchoom.mqtt.store/EntryNotOver.<init>|<init>(com.ditchoom.mqtt.store.EntryNumber){}[0]
 
-    final fun append(com.ditchoom.mqtt/SessionKey, com.ditchoom.mqtt.store/RecordKind, com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.mqtt.store/Place): com.ditchoom.mqtt.store/Append // com.ditchoom.mqtt.store/InMemoryStoreEngine.append|append(com.ditchoom.mqtt.SessionKey;com.ditchoom.mqtt.store.RecordKind;com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.mqtt.store.Place){}[0]
-    final fun endOfPass() // com.ditchoom.mqtt.store/InMemoryStoreEngine.endOfPass|endOfPass(){}[0]
-    final suspend fun recover(com.ditchoom.mqtt/SessionKey, kotlin/Function1<com.ditchoom.mqtt.store/RecoveredRecord, kotlin/Unit>): com.ditchoom.mqtt.store/Recovered // com.ditchoom.mqtt.store/InMemoryStoreEngine.recover|recover(com.ditchoom.mqtt.SessionKey;kotlin.Function1<com.ditchoom.mqtt.store.RecoveredRecord,kotlin.Unit>){}[0]
+    final val entry // com.ditchoom.mqtt.store/EntryNotOver.entry|{}entry[0]
+        final fun <get-entry>(): com.ditchoom.mqtt.store/EntryNumber // com.ditchoom.mqtt.store/EntryNotOver.entry.<get-entry>|<get-entry>(){}[0]
+    final val message // com.ditchoom.mqtt.store/EntryNotOver.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.mqtt.store/EntryNotOver.message.<get-message>|<get-message>(){}[0]
 }
 
-final class com.ditchoom.mqtt.store/RecoveredRecord { // com.ditchoom.mqtt.store/RecoveredRecord|null[0]
-    constructor <init>(com.ditchoom.mqtt.store/RecordKind, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.mqtt.store/RecoveredRecord.<init>|<init>(com.ditchoom.mqtt.store.RecordKind;com.ditchoom.buffer.ReadBuffer){}[0]
+final class com.ditchoom.mqtt.store/InMemoryStore : com.ditchoom.mqtt.store/MqttStoreEngineFactory { // com.ditchoom.mqtt.store/InMemoryStore|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory, com.ditchoom.mqtt.store/StoreBounds = ..., kotlin/Int = ...) // com.ditchoom.mqtt.store/InMemoryStore.<init>|<init>(com.ditchoom.buffer.BufferFactory;com.ditchoom.mqtt.store.StoreBounds;kotlin.Int){}[0]
 
-    final val bytes // com.ditchoom.mqtt.store/RecoveredRecord.bytes|{}bytes[0]
-        final fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.mqtt.store/RecoveredRecord.bytes.<get-bytes>|<get-bytes>(){}[0]
-    final val kind // com.ditchoom.mqtt.store/RecoveredRecord.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.mqtt.store/RecordKind // com.ditchoom.mqtt.store/RecoveredRecord.kind.<get-kind>|<get-kind>(){}[0]
+    final suspend fun open(com.ditchoom.mqtt.store/PlaceSettler): com.ditchoom.mqtt.store/StoreOpening // com.ditchoom.mqtt.store/InMemoryStore.open|open(com.ditchoom.mqtt.store.PlaceSettler){}[0]
+}
+
+final class com.ditchoom.mqtt.store/StoreBounds { // com.ditchoom.mqtt.store/StoreBounds|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.mqtt.store/StoreBounds.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val bytes // com.ditchoom.mqtt.store/StoreBounds.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/Long // com.ditchoom.mqtt.store/StoreBounds.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val entries // com.ditchoom.mqtt.store/StoreBounds.entries|{}entries[0]
+        final fun <get-entries>(): kotlin/Long // com.ditchoom.mqtt.store/StoreBounds.entries.<get-entries>|<get-entries>(){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.store/StoreBounds.Companion|null[0]
+        final val Unbounded // com.ditchoom.mqtt.store/StoreBounds.Companion.Unbounded|{}Unbounded[0]
+            final fun <get-Unbounded>(): com.ditchoom.mqtt.store/StoreBounds // com.ditchoom.mqtt.store/StoreBounds.Companion.Unbounded.<get-Unbounded>|<get-Unbounded>(){}[0]
+    }
+}
+
+final value class com.ditchoom.mqtt.store/EntryNumber { // com.ditchoom.mqtt.store/EntryNumber|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.mqtt.store/EntryNumber.<init>|<init>(kotlin.Long){}[0]
+
+    final val raw // com.ditchoom.mqtt.store/EntryNumber.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Long // com.ditchoom.mqtt.store/EntryNumber.raw.<get-raw>|<get-raw>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryNumber.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryNumber.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryNumber.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.mqtt.store/Place { // com.ditchoom.mqtt.store/Place|null[0]
@@ -1420,6 +1690,17 @@ final value class com.ditchoom.mqtt.store/Place { // com.ditchoom.mqtt.store/Pla
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/Place.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/Place.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.store/Place.toString|toString(){}[0]
+}
+
+final value class com.ditchoom.mqtt.store/StoredAt { // com.ditchoom.mqtt.store/StoredAt|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.mqtt.store/StoredAt.<init>|<init>(kotlin.Long){}[0]
+
+    final val epochMillis // com.ditchoom.mqtt.store/StoredAt.epochMillis|{}epochMillis[0]
+        final fun <get-epochMillis>(): kotlin/Long // com.ditchoom.mqtt.store/StoredAt.epochMillis.<get-epochMillis>|<get-epochMillis>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/StoredAt.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/StoredAt.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.store/StoredAt.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.mqtt.v5/LentPublishProperties { // com.ditchoom.mqtt.v5/LentPublishProperties|null[0]

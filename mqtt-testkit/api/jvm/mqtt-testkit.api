@@ -30,15 +30,64 @@ public abstract interface class com/ditchoom/mqtt/testkit/contract/ClientEngineF
 	public abstract fun machine (Lcom/ditchoom/sansio/testkit/EventLog;I)Lcom/ditchoom/sansio/Machine;
 }
 
+public final class com/ditchoom/mqtt/testkit/contract/ProcessDied : java/lang/Error {
+}
+
 public abstract class com/ditchoom/mqtt/testkit/contract/StoreEngineContract {
-	public fun <init> (Lcom/ditchoom/mqtt/store/MqttStoreEngineFactory;)V
-	public final fun aPlaceIsSettledExactlyOnce ()V
-	public final fun anEmptyPassSettlesNothing ()V
-	public final fun everyKindRoundTrips ()V
-	public final fun everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass ()V
-	public final fun fullTakesNothingAndSettlesNothing ()V
-	public final fun recoverCountsWhatItReplayedAndSaysWhenThereIsNothing ()V
-	public final fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother ()V
-	public final fun theEngineClosesTheBytesItTookOver ()V
+	public fun <init> (Lcom/ditchoom/mqtt/testkit/contract/StoreMediumFactory;)V
+	public final fun aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled ()V
+	public final fun aCrashWhileOpeningLosesNothing ()V
+	public final fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored ()V
+	public final fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself ()V
+	public final fun aNoteForAnEntryThatIsNotStoredChangesNothing ()V
+	public final fun aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep ()V
+	public final fun aQueueIsLookedAtWhileItIsUsed ()V
+	public final fun aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses ()V
+	public final fun anEntryThatIsOverIsForgottenAndItsNumberIsFree ()V
+	public final fun closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt ()V
+	public final fun everythingTakenIsSettledDoneOnceInAppendOrder ()V
+	public final fun forgetEndsASessionAndNoOther ()V
+	public final fun onePassIsOneCommitAndAnEmptyPassIsNone ()V
+	public final fun recoverReplaysASessionInAppendOrderAndNothingOfAnother ()V
+	public final fun theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused ()V
+}
+
+public final class com/ditchoom/mqtt/testkit/contract/StoreFate {
+	public final fun step ()Lcom/ditchoom/mqtt/testkit/contract/StoreFate$Step;
+}
+
+public final class com/ditchoom/mqtt/testkit/contract/StoreFate$Step : java/lang/Enum {
+	public static final field Do Lcom/ditchoom/mqtt/testkit/contract/StoreFate$Step;
+	public static final field Fail Lcom/ditchoom/mqtt/testkit/contract/StoreFate$Step;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/testkit/contract/StoreFate$Step;
+	public static fun values ()[Lcom/ditchoom/mqtt/testkit/contract/StoreFate$Step;
+}
+
+public abstract interface class com/ditchoom/mqtt/testkit/contract/StoreMedium {
+	public abstract fun getCommits ()I
+	public abstract fun getSurvives ()Lcom/ditchoom/mqtt/testkit/contract/Survives;
+	public abstract fun idle (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun restart (Lcom/ditchoom/mqtt/testkit/contract/StoreFate;)Lcom/ditchoom/mqtt/store/MqttStoreEngineFactory;
+}
+
+public abstract interface class com/ditchoom/mqtt/testkit/contract/StoreMediumFactory {
+	public abstract fun fresh (Lcom/ditchoom/mqtt/testkit/contract/StoreMediumFactory$Room;)Lcom/ditchoom/mqtt/testkit/contract/StoreMedium;
+}
+
+public final class com/ditchoom/mqtt/testkit/contract/StoreMediumFactory$Room : java/lang/Enum {
+	public static final field Ample Lcom/ditchoom/mqtt/testkit/contract/StoreMediumFactory$Room;
+	public static final field Small Lcom/ditchoom/mqtt/testkit/contract/StoreMediumFactory$Room;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/testkit/contract/StoreMediumFactory$Room;
+	public static fun values ()[Lcom/ditchoom/mqtt/testkit/contract/StoreMediumFactory$Room;
+}
+
+public final class com/ditchoom/mqtt/testkit/contract/Survives : java/lang/Enum {
+	public static final field ABeginning Lcom/ditchoom/mqtt/testkit/contract/Survives;
+	public static final field EverythingSettled Lcom/ditchoom/mqtt/testkit/contract/Survives;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/testkit/contract/Survives;
+	public static fun values ()[Lcom/ditchoom/mqtt/testkit/contract/Survives;
 }
 

@@ -459,12 +459,22 @@ internal class Rig<C : Any>(
     topicAliasMaximum: Int = 0,
     peer: PeerPolicy<MqttViolation> = PeerPolicy.strict(),
     memory: BufferFactory = BufferFactory.Default,
+    records: Records = Records.None,
 ) {
     val clock = VirtualClock()
     val inbound = RecordingInbound()
     val wire: Wire<C> = proto.wire(keepAlive, start, window, topicAliasMaximum)
     val machines =
-        MqttMachines(wire, limits, inbound, 15.seconds, 5.seconds, peer.rules(Where.Session("rig"), DrainStart { it.drain() }), memory)
+        MqttMachines(
+            wire,
+            limits,
+            inbound,
+            15.seconds,
+            5.seconds,
+            peer.rules(Where.Session("rig"), DrainStart { it.drain() }),
+            memory,
+            records,
+        )
     val session = Session(machines, limits, Reconnect.Never, peer.observer, DrainStart { it.drain() })
     lateinit var link: MachineHarness
         private set

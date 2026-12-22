@@ -1,214 +1,429 @@
-@file:OptIn(MqttEngineApi::class, InternalBufferApi::class)
+@file:OptIn(MqttEngineApi::class)
 
 package com.ditchoom.mqtt.testkit.contract
 
-import com.ditchoom.buffer.InternalBufferApi
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.pool.byteSegmentsOfChunk
-import com.ditchoom.buffer.readText
-import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.store.Append
+import com.ditchoom.mqtt.store.EntryKind
+import com.ditchoom.mqtt.store.EntryNotOver
+import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.MqttStoreEngine
-import com.ditchoom.mqtt.store.MqttStoreEngineFactory
-import com.ditchoom.mqtt.store.Place
-import com.ditchoom.mqtt.store.PlaceSettler
-import com.ditchoom.mqtt.store.RecordKind
 import com.ditchoom.mqtt.store.Recovered
+import com.ditchoom.mqtt.store.StoreFailure
+import com.ditchoom.mqtt.store.StoreOpening
+import com.ditchoom.mqtt.store.StoreRead
+import com.ditchoom.mqtt.store.StoreState
+import com.ditchoom.mqtt.testkit.contract.StoreMediumFactory.Room
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
-import com.ditchoom.sansio.testkit.LiveBuffers
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
- * The executable spec of [MqttStoreEngine]. A third party's engine subclasses it with its [MqttStoreEngineFactory] and
- * inherits one test per rule; the in-memory engine and any durable one must pass the same suite.
+ * The executable spec of [MqttStoreEngine]. A store subclasses it with a [StoreMediumFactory], which makes the storage under its engine
+ * and plays what happens to it, and inherits one test per rule; the in-memory store and every durable one pass the same suite. A store
+ * that promises different things for different crashes (a dead process, a power cut) subclasses it once for each.
+ *
+ * The crash tests are exhaustive, not random: one run counts the steps, then one run for each step dies there.
  */
 @MqttEngineApi
 abstract class StoreEngineContract(
-    private val factory: MqttStoreEngineFactory,
+    private val media: StoreMediumFactory,
 ) {
     private val alice = SessionKey(BrokerEndpoint("broker.test:1883"), ClientId("alice"))
     private val bob = SessionKey(BrokerEndpoint("broker.test:1883"), ClientId("bob"))
 
-    /** What the engine settled, in order, with how. */
-    private class Settled : PlaceSettler {
-        val places = ArrayList<Place>()
-        val how = ArrayList<Settlement>()
+    private fun ample() = media.fresh(Room.Ample)
 
-        override fun settle(
-            place: Place,
-            how: Settlement,
-        ): Settle {
-            places.add(place)
-            this.how.add(how)
-            return Settle.Settled
-        }
-    }
+    private fun publish(
+        entry: Long,
+        text: String = "m$entry",
+        session: SessionKey = alice,
+    ) = Write.Opens(session, entry, EntryKind.OutboundPublish, text)
 
-    private class Rig(
-        factory: MqttStoreEngineFactory,
-    ) {
-        val settled = Settled()
-        val inputs = LiveBuffers()
-        val engine: MqttStoreEngine = factory.open(settled)
+    private fun note(
+        entry: Long,
+        note: EntryNote,
+        session: SessionKey = alice,
+    ) = Write.Notes(session, entry, note)
 
-        fun segments(text: String): ByteSegments {
-            val buffer = inputs.allocate(text.length.bytes)
-            buffer.write(text.toReadBuffer())
-            buffer.resetForRead()
-            return byteSegmentsOfChunk(buffer)
-        }
-
-        /** One append as the lane does it: on [Append.Full] the pass ends (stop reading, group commit), the refused bytes are ours to close, and it goes again. */
-        fun append(
-            session: SessionKey,
-            kind: RecordKind,
-            text: String,
-            place: Long,
-        ) {
-            while (tryAppend(session, kind, text, place) is Append.Full) engine.endOfPass()
-        }
-
-        /** One append, answered as the engine answers; a refused one is closed here, as the lane would. */
-        fun tryAppend(
-            session: SessionKey,
-            kind: RecordKind,
-            text: String,
-            place: Long,
-        ): Append {
-            val bytes = segments(text)
-            val answer = engine.append(session, kind, bytes, Place(place))
-            if (answer is Append.Full) bytes.close()
-            return answer
-        }
-    }
-
-    private fun text(bytes: ReadBuffer): String = bytes.readText(bytes.remaining())
-
-    private suspend fun replayed(
-        engine: MqttStoreEngine,
-        session: SessionKey,
-    ): List<Pair<RecordKind, String>> {
-        val seen = ArrayList<Pair<RecordKind, String>>()
-        engine.recover(session) { seen.add(kind to text(bytes)) }
-        return seen
-    }
+    // ── settling and the group commit ───────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun everyTakenAppendIsSettledDoneOnceInAppendOrderByTheEndOfThePass() {
-        val rig = Rig(factory)
-        for (i in 1L..3L) rig.append(alice, RecordKind.InboundPublish, "m$i", i)
-        rig.engine.endOfPass()
-        assertEquals(listOf(1L, 2L, 3L), rig.settled.places.map { it.raw }, "places settled, in append order")
-        assertTrue(rig.settled.how.all { it == Settlement.Done }, "every place settles Done, never Abandoned")
-    }
-
-    @Test
-    fun aPlaceIsSettledExactlyOnce() {
-        val rig = Rig(factory)
-        rig.append(alice, RecordKind.InboundPublish, "m", 1)
-        rig.engine.endOfPass()
-        rig.engine.endOfPass()
-        rig.engine.endOfPass()
-        assertEquals(listOf(1L), rig.settled.places.map { it.raw }, "later passes settle nothing again")
-    }
-
-    @Test
-    fun anEmptyPassSettlesNothing() {
-        val rig = Rig(factory)
-        rig.engine.endOfPass()
-        assertTrue(rig.settled.places.isEmpty())
-    }
-
-    @Test
-    fun theEngineClosesTheBytesItTookOver() {
-        val rig = Rig(factory)
-        for (i in 1L..4L) rig.append(alice, RecordKind.OutboundPublish, "payload $i", i)
-        rig.engine.endOfPass()
-        rig.inputs.assertNoneLive()
-    }
-
-    @Test
-    fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother() =
+    fun everythingTakenIsSettledDoneOnceInAppendOrder() =
         runTest {
-            val rig = Rig(factory)
-            rig.append(alice, RecordKind.Subscription, "a/#", 1)
-            rig.append(bob, RecordKind.InboundPublish, "for bob", 2)
-            rig.append(alice, RecordKind.InboundPublish, "one", 3)
-            rig.append(alice, RecordKind.Released, "two", 4)
-            rig.engine.endOfPass()
-            assertEquals(
-                listOf(RecordKind.Subscription to "a/#", RecordKind.InboundPublish to "one", RecordKind.Released to "two"),
-                replayed(rig.engine, alice),
-            )
-            assertEquals(listOf(RecordKind.InboundPublish to "for bob"), replayed(rig.engine, bob))
+            val run = StoreRun.open(ample())
+            for (i in 1L..3L) run.write(publish(i))
+            run.write(note(2, EntryNote.PeerHasIt))
+            run.write(note(1, EntryNote.Over))
+            run.write(Write.Forgets(bob))
+            repeat(3) { run.commit() }
+            assertEquals((0L..5L).map { it to Settlement.Done }, run.settled)
         }
 
     @Test
-    fun recoverCountsWhatItReplayedAndSaysWhenThereIsNothing() =
+    fun onePassIsOneCommitAndAnEmptyPassIsNone() =
         runTest {
-            val rig = Rig(factory)
-            val stranger = SessionKey(BrokerEndpoint("other.test:1883"), ClientId("alice"))
-            rig.append(alice, RecordKind.Handled, "x", 1)
-            rig.append(alice, RecordKind.Acked, "y", 2)
-            rig.engine.endOfPass()
-            val replayed = rig.engine.recover(alice) {}
-            assertEquals(2, assertIs<Recovered.Replayed>(replayed).count)
-            assertIs<Recovered.NothingStored>(rig.engine.recover(stranger) {}, "the same client id on another broker is another session")
+            val medium = ample()
+            val run = StoreRun.open(medium)
+            val before = medium.commits
+            run.commit()
+            assertEquals(0, medium.commits - before, "nothing was appended")
+            for (i in 1L..100L) run.write(publish(i))
+            run.commit()
+            assertEquals(run.passes, medium.commits - before, "commits of ${run.passes} passes with 100 records")
+            assertEquals((0L until 100L).toList(), run.settled.map { it.first }, "released in append order")
         }
 
     @Test
-    fun everyKindRoundTrips() =
+    fun theEngineClosesTheBytesItTookAndLeavesTheOnesItRefused() =
         runTest {
-            val rig = Rig(factory)
-            val kinds =
+            val run = StoreRun.open(media.fresh(Room.Small))
+            fill(run)
+            run.commit()
+            run.inputs.assertNoneLive()
+        }
+
+    // ── what is stored ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun recoverReplaysASessionInAppendOrderAndNothingOfAnother() =
+        runTest {
+            val run = StoreRun.open(ample())
+            val writes =
                 listOf(
-                    RecordKind.InboundPublish,
-                    RecordKind.Released,
-                    RecordKind.Handled,
-                    RecordKind.OutboundPublish,
-                    RecordKind.Acked,
-                    RecordKind.Subscription,
-                    RecordKind.Unsubscribed,
+                    Write.Opens(alice, 1, EntryKind.Subscription, "a/#"),
+                    publish(1, "for bob", bob),
+                    Write.Opens(alice, 2, EntryKind.InboundPublish, "two"),
+                    publish(3, "three"),
+                    note(3, EntryNote.PeerHasIt),
+                    note(1, EntryNote.PeerHasIt, bob),
+                    note(2, EntryNote.Released),
+                    note(2, EntryNote.Handled),
                 )
-            kinds.forEachIndexed { i, kind -> rig.append(alice, kind, "k$i", i + 1L) }
-            rig.engine.endOfPass()
-            assertEquals(kinds.mapIndexed { i, kind -> kind to "k$i" }, replayed(rig.engine, alice))
+            writes.forEach(run::write)
+            run.commit()
+            assertEquals(writes.filter { it.session == alice }, run.engine.replayed(alice))
+            assertEquals(writes.filter { it.session == bob }, run.engine.replayed(bob))
+            val stranger = SessionKey(BrokerEndpoint("other.test:1883"), ClientId("alice"))
+            assertIs<Recovered.NothingStored>(run.engine.recover(stranger) { }, "the same client id on another broker is another session")
         }
 
     @Test
-    fun fullTakesNothingAndSettlesNothing() {
-        val rig = Rig(factory)
-        var full = -1L
+    fun anEntryThatIsOverIsForgottenAndItsNumberIsFree() =
+        runTest {
+            val run = StoreRun.open(ample())
+            run.write(publish(1, "first"))
+            run.write(publish(2, "second"))
+            run.write(note(1, EntryNote.PeerHasIt))
+            assertFailsWith<EntryNotOver> { run.tryWrite(publish(1, "too early")) }
+            run.taken.removeAt(run.taken.lastIndex)
+            run.write(note(1, EntryNote.Over))
+            run.write(publish(1, "again"))
+            run.commit()
+            assertEquals(listOf<Write>(publish(2, "second"), publish(1, "again")), run.engine.replayed(alice))
+            run.write(note(1, EntryNote.Over))
+            run.write(note(2, EntryNote.Over))
+            run.commit()
+            assertIs<Recovered.NothingStored>(run.engine.recover(alice) { })
+        }
+
+    @Test
+    fun aNoteForAnEntryThatIsNotStoredChangesNothing() =
+        runTest {
+            val run = StoreRun.open(ample())
+            run.write(note(7, EntryNote.Handled))
+            run.write(note(7, EntryNote.Over))
+            run.write(publish(1, "for bob", bob))
+            run.write(note(1, EntryNote.Over))
+            run.commit()
+            assertEquals(4, run.done, "each is settled")
+            assertIs<Recovered.NothingStored>(run.engine.recover(alice) { })
+            assertEquals(listOf<Write>(publish(1, "for bob", bob)), run.engine.replayed(bob))
+        }
+
+    @Test
+    fun forgetEndsASessionAndNoOther() =
+        runTest {
+            val run = StoreRun.open(ample())
+            run.write(publish(1, "old"))
+            run.write(publish(1, "for bob", bob))
+            run.commit()
+            run.write(publish(2, "old too"))
+            run.write(Write.Forgets(alice))
+            run.write(publish(1, "new"))
+            run.commit()
+            assertEquals(listOf<Write>(publish(1, "new")), run.engine.replayed(alice))
+            assertEquals(listOf<Write>(publish(1, "for bob", bob)), run.engine.replayed(bob))
+        }
+
+    @Test
+    fun aQueueIsLookedAtWhileItIsUsed() =
+        runTest {
+            val run = StoreRun.open(ample())
+            run.write(publish(1, "one"))
+            run.write(publish(2, "two"))
+            run.commit()
+            run.write(note(1, EntryNote.Over))
+            run.write(publish(3, "three"))
+            assertEquals(listOf<Write>(publish(1, "one"), publish(2, "two")), run.engine.replayed(alice), "only what is committed")
+            run.commit()
+            assertEquals(listOf<Write>(publish(2, "two"), publish(3, "three")), run.engine.replayed(alice))
+            repeat(2) { assertEquals("two", run.engine.text(alice, EntryNumber(2)), "reading takes nothing away") }
+            assertIs<StoreRead.Gone>(run.engine.read(alice, EntryNumber(1)) { fail("it is over") })
+            assertIs<StoreRead.Gone>(run.engine.read(bob, EntryNumber(2)) { fail("it is another session's") })
+        }
+
+    // ── one owner ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses() =
+        runTest {
+            val factory = ample().restart(StoreFate.lives())
+            val open = suspend { factory.open { _, _ -> Settle.Settled } }
+            val first = assertIs<StoreOpening.Opened>(open())
+            repeat(2) { assertEquals(StoreFailure.InUse, assertIs<StoreOpening.Refused>(open()).why) }
+            assertIs<StoreState.Working>(first.engine.state, "the first owner keeps it")
+            first.engine.close()
+            assertIs<StoreOpening.Opened>(open()).engine.close()
+        }
+
+    @Test
+    fun closeCommitsWhatWasAppendedAndNothingIsTakenAfterIt() =
+        runTest {
+            val medium = ample()
+            val run = StoreRun.open(medium)
+            run.write(publish(1))
+            run.engine.close()
+            assertEquals(listOf(0L to Settlement.Done), run.settled)
+            assertEquals(StoreFailure.Closed, assertIs<Append.Stopped>(run.tryWrite(publish(2))).why)
+            assertEquals(StoreFailure.Closed, assertIs<Append.Stopped>(run.tryWrite(note(1, EntryNote.Over))).why)
+            run.inputs.assertNoneLive()
+            assertEquals(listOf<Write>(publish(1)), StoreRun.open(medium).engine.replayed(alice))
+        }
+
+    // ── a store that is full ────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Appends until the store is full; answers the entry it refused. */
+    private fun fill(run: StoreRun): Long {
         for (i in 1L..LIMIT) {
-            val answer = rig.tryAppend(alice, RecordKind.InboundPublish, "m", i)
-            if (answer is Append.Full) {
-                full = i
-                break
+            when (val answer = run.tryWrite(publish(i))) {
+                Append.Taken -> Unit
+                is Append.StoreFull -> return i
+                is Append.Stopped -> fail("a full store works on, but it stopped: ${answer.why}")
+                Append.PassFull -> {
+                    run.endOfPass()
+                    when (run.tryWrite(publish(i))) {
+                        Append.Taken -> Unit
+                        is Append.StoreFull -> return i
+                        else -> fail("the first append of a pass was not taken, and the store is not full")
+                    }
+                }
             }
         }
-        rig.engine.endOfPass()
-        if (full < 0) {
-            // An engine that never pushes back settles them all.
-            assertEquals(LIMIT.toInt(), rig.settled.places.size)
+        fail("a small medium was not full after $LIMIT messages")
+    }
+
+    @Test
+    fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself() =
+        runTest {
+            val run = StoreRun.open(media.fresh(Room.Small))
+            val refused = fill(run)
+            assertTrue(refused > 4, "a small medium holds at least 4 messages, not ${refused - 1}")
+            run.commit()
+            assertEquals((1 until refused).map { publish(it) }, run.engine.replayed(alice), "everything taken before is stored")
+            assertIs<StoreState.Working>(run.engine.state)
+            for (i in 1 until refused) run.write(note(i, EntryNote.PeerHasIt))
+            for (i in 1 until refused) run.write(note(i, EntryNote.Over))
+            run.commit()
+            assertIs<Recovered.NothingStored>(run.engine.recover(alice) { })
+            assertEquals(refused, fill(run), "the room is back")
+        }
+
+    // ── crashes ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Every kind of record, several passes, two sessions, numbers used again. */
+    private val script: List<List<Write>> =
+        listOf(
+            listOf(Write.Opens(alice, 1, EntryKind.Subscription, "a/#"), publish(2), publish(1, "for bob", bob)),
+            listOf(note(2, EntryNote.PeerHasIt), Write.Opens(alice, 3, EntryKind.InboundPublish, "three"), note(2, EntryNote.Over)),
+            listOf(publish(2, "two again"), note(3, EntryNote.Handled), note(3, EntryNote.Released), note(3, EntryNote.Over)),
+            listOf(Write.Forgets(bob), publish(1, "bob anew", bob), note(1, EntryNote.Over)),
+        )
+
+    private suspend fun play(run: StoreRun) {
+        for (pass in script) {
+            pass.forEach(run::write)
+            run.commit()
+        }
+        run.engine.close()
+    }
+
+    /** Opens [medium] again: it must hold a beginning of what [before] appended, with everything it was told is stored. */
+    private suspend fun assertABeginning(
+        medium: StoreMedium,
+        before: StoreRun,
+        at: String,
+        survives: Survives,
+    ) {
+        val engine = StoreRun.open(medium).engine
+        val held = engine.replayed(alice) to engine.replayed(bob)
+        val least = if (survives == Survives.EverythingSettled) before.done else 0
+        val beginnings = (least..before.taken.size).map { n -> before.taken.take(n) }
+        if (beginnings.none { replayOf(it, alice) to replayOf(it, bob) == held }) {
+            fail("$at: the store holds $held, which is not what the first $least to ${before.taken.size} of these leave: ${before.taken}")
+        }
+        engine.close()
+    }
+
+    @Test
+    fun aCrashAtAnyStepLeavesABeginningWithEverythingThatWasSettled() =
+        runTest {
+            val alive = StoreFate.lives()
+            play(StoreRun.open(ample(), alive))
+            for (step in 1..alive.steps) {
+                val medium = ample()
+                val run = RunUntilDeath(medium, StoreFate.dies(step))
+                run.play(::play)
+                run.ifOpened { assertABeginning(medium, it, "died at step $step of ${alive.steps}", medium.survives) }
+            }
+        }
+
+    @Test
+    fun aCrashWhileOpeningLosesNothing() =
+        runTest {
+            suspend fun written() =
+                ample().also { medium ->
+                    val run = StoreRun.open(medium)
+                    script.first().forEach(run::write)
+                    run.commit()
+                }
+            val medium = written()
+            val held = StoreRun.open(medium).engine.replayed(alice)
+            val alive = StoreFate.lives()
+            StoreRun.open(medium, alive).engine.replayed(alice)
+            for (step in 1..alive.steps) {
+                val again = written()
+                RunUntilDeath(again, StoreFate.dies(step)).play { it.engine.replayed(alice) }
+                assertEquals(held, StoreRun.open(again).engine.replayed(alice), "died at step $step of opening")
+            }
+        }
+
+    /** See [exchangesSurvive]. For a medium that loses what was settled no store can keep this promise, and none is asked to. */
+    @Test
+    fun aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep() =
+        runTest {
+            if (ample().survives == Survives.ABeginning) return@runTest
+            val alive = StoreFate.lives()
+            exchangesSurvive(ample(), alive, alice, "no crash")
+            for (step in 1..alive.steps) {
+                exchangesSurvive(ample(), StoreFate.dies(step), alice, "died at step $step of ${alive.steps}")
+            }
+        }
+
+    // ── storage that fails ──────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored() =
+        runTest {
+            val works = StoreFate.lives()
+            play(StoreRun.open(ample(), works))
+            assertTrue(works.storageSteps > 0, "the medium never asked StoreFate.step: nothing can fail or be cut")
+            for (step in 1..works.storageSteps) {
+                val medium = ample()
+                val at = "the storage failed from step $step of ${works.storageSteps} on"
+                val run = RunUntilDeath(medium, StoreFate.storageFails(step))
+                run.play(::playUntilStopped)
+                run.ifOpened { failedFor(it, at) }
+                run.ifOpened { assertABeginning(medium, it, at, medium.survives) }
+            }
+        }
+
+    private suspend fun playUntilStopped(run: StoreRun) {
+        for (pass in script) {
+            for (write in pass) {
+                if (run.tryWrite(write) is Append.PassFull) {
+                    run.endOfPass()
+                    val _ = run.tryWrite(write)
+                }
+            }
+            run.commit()
+        }
+    }
+
+    private suspend fun failedFor(
+        run: StoreRun,
+        at: String,
+    ) {
+        if (run.settled.size == run.taken.size && run.settled.all { it.second == Settlement.Done } &&
+            run.engine.state is StoreState.Working
+        ) {
+            // Only closing needed the storage from this step on.
+            run.engine.close()
             return
         }
-        assertTrue(rig.settled.places.none { it.raw >= full }, "a place answered Full is not settled")
-        assertEquals((1 until full).toList(), rig.settled.places.map { it.raw }, "every place taken before Full is settled")
-        rig.inputs.assertNoneLive()
+        val stopped = assertIs<StoreState.Stopped>(run.engine.state, "$at: the store says so")
+        assertIs<StoreFailure.StorageFailed>(stopped.why, at)
+        assertEquals(run.taken.indices.map { it.toLong() }, run.settled.map { it.first }, "$at: every place is settled once, in order")
+        assertTrue(run.settled.drop(run.done).none { it.second == Settlement.Done }, "$at: Done after Abandoned: ${run.settled}")
+        val settled = run.settled.size
+        repeat(2) {
+            assertEquals(stopped.why, assertIs<Append.Stopped>(run.tryWrite(publish(90)), at).why, "$at: one reason, again and again")
+            assertEquals(stopped.why, assertIs<Append.Stopped>(run.tryWrite(note(1, EntryNote.Over)), at).why)
+            run.commit()
+        }
+        assertEquals(settled, run.settled.size, "$at: a stopped store settles nothing more")
+        run.inputs.assertNoneLive()
+        run.engine.close()
     }
 
     private companion object {
         const val LIMIT = 4096L
+    }
+}
+
+/** One process that may die, or be refused by a storage that fails, at any point of its life. */
+private class RunUntilDeath(
+    private val medium: StoreMedium,
+    private val fate: StoreFate,
+) {
+    private sealed interface Life {
+        object NotOpened : Life
+
+        class Opened(
+            val run: StoreRun,
+        ) : Life
+    }
+
+    private var life: Life = Life.NotOpened
+
+    suspend fun play(block: suspend (StoreRun) -> Unit) {
+        try {
+            when (val opening = StoreRun.opening(medium, fate)) {
+                is StoreRun.Opening.Opened -> {
+                    life = Life.Opened(opening.run)
+                    block(opening.run)
+                }
+                is StoreRun.Opening.Refused -> assertIs<StoreFailure.StorageFailed>(opening.why, "an empty store was refused")
+            }
+        } catch (_: ProcessDied) {
+            // What is left of it is on the medium.
+        }
+    }
+
+    suspend fun ifOpened(block: suspend (StoreRun) -> Unit) {
+        when (val now = life) {
+            Life.NotOpened -> Unit
+            is Life.Opened -> block(now.run)
+        }
     }
 }

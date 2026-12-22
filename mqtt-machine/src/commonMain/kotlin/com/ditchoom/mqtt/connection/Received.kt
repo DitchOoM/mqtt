@@ -196,6 +196,7 @@ internal class Received(
         val share = kept.share()
         when (m.inbound.ordered(seq, kept, topic, carries, From.Link)) {
             Reception.Taken -> shares[slot(seq.raw)] = handleOf(share)
+            Reception.TakenForNow -> share.close()
             Reception.Waits -> {
                 share.close()
                 val own = m.memory.allocate(kept.size)
@@ -267,12 +268,8 @@ internal class Received(
     ): Reception {
         val share = w.packet.share()
         val reception = m.handOver(seq, w.packet)
-        if (reception == Reception.Waits) {
-            share.close()
-        } else {
-            shares[slot(seq.raw)] = handleOf(share)
-            unstored--
-        }
+        if (reception == Reception.Taken) shares[slot(seq.raw)] = handleOf(share) else share.close()
+        if (reception != Reception.Waits) unstored--
         return reception
     }
 
@@ -367,7 +364,7 @@ internal class Received(
         val ends = reason >= FAILED && m.wire.version == ProtocolVersion.V5
         val isKnown = ends || entryOf[id] != 0L
         if (!isKnown) {
-            val entry = records.handled(HandledIdentifier.encode(id, m.memory), Then.packet(Then.Action.Ack, id, m.links))
+            val entry = records.handled(IdentifierRecord.encode(id, m.memory), Then.packet(Then.Action.Ack, id, m.links))
             if (entry > 0) entryOf[id] = entry
         }
         pubRecs[(pubRecsHead + pubRecsCount) % pubRecs.size] = id or (reason shl 16) or (if (isKnown) 0 else WAITS)
@@ -443,7 +440,7 @@ internal class Received(
         reason: Int,
     ) {
         if (entryOf[id] != 0L || (reason >= FAILED && m.wire.version == ProtocolVersion.V5)) return
-        val entry = records.handled(HandledIdentifier.encode(id, m.memory))
+        val entry = records.handled(IdentifierRecord.encode(id, m.memory))
         if (entry > 0) entryOf[id] = entry
     }
 

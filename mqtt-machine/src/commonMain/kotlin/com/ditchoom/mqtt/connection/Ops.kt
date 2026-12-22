@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
@@ -11,6 +12,7 @@ import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -243,6 +245,17 @@ internal abstract class PublishOp(
         private set
     internal var stage: Stage = Stage.Queued
 
+    /** What a store keeps of this use. Set before it is placed. */
+    internal var keeps: Keeps = Keeps.Message
+
+    internal enum class Keeps {
+        /** The message, from before it is sent until it is over: a later process sends it if this one does not. */
+        Message,
+
+        /** Nothing but a QoS 2 identifier: whoever waits for what comes of it ends with the process. */
+        Identifier,
+    }
+
     /** When the caller placed it, on the transport's clock: what its Message Expiry Interval counts from. */
     internal var placedAt: Long = 0
 
@@ -255,7 +268,7 @@ internal abstract class PublishOp(
     internal var givenUpAs: Int = MqttOutcome.NOT_SENT_TAKEN_BACK
 
     /** Whether the store has the PUBLISH, or may have it. */
-    internal val isInStore: Boolean get() = entry != 0L
+    internal val isInStore: Boolean get() = entry != 0L && keeps == Keeps.Message
 
     /** The whole PUBLISH as it is first written, for the store, which closes it: encoded in [memory] unless the message already lies there. */
     internal open fun packet(memory: BufferFactory): ByteSegments {
@@ -333,6 +346,7 @@ internal abstract class PublishOp(
         this.body = body
         this.qos = qos
         stage = Stage.Queued
+        keeps = Keeps.Message
         sentAt = 0
         link = 0
         expiry = Expiry.NotTold
@@ -362,14 +376,53 @@ internal abstract class PublishOp(
     internal enum class Stage { Queued, Sent, Released, Held }
 }
 
-/** A message of ours that an earlier process left in the store: nobody waits for it, and it keeps the packet identifier it had. */
+/** What an earlier process left of its own messages: nobody waits for it, and it keeps the packet identifier it had. */
+internal sealed class RestoredOp(
+    machines: MqttMachines<*>,
+    body: PublishBody,
+    qos: QoS,
+) : PublishOp(machines, body, qos)
+
+/** The identifier of a QoS 2 question of an earlier process: PUBREL makes the server let go of it, whether it had the question or not. */
+internal class RestoredIdentifier(
+    machines: MqttMachines<*>,
+) : RestoredOp(machines, NoBody, QoS.ExactlyOnce) {
+    init {
+        stage = Stage.Released
+        keeps = Keeps.Identifier
+    }
+
+    override fun settled(outcome: OpResult) = Unit
+
+    override fun ended(end: Failure) = Unit
+
+    override fun released() = machines.inbound.restoredIsOver()
+
+    /** Never written: only its PUBREL is. */
+    private object NoBody : PublishBody {
+        override val size: Int get() = 0
+        override val payloadBytes: Int get() = 0
+        override val retain: Retain get() = Retain.NotRetained
+        override val topicAlias: Int get() = 0
+        override val lifetime: Lifetime get() = Lifetime.Forever
+
+        override fun remaining(seconds: Long) = Unit
+
+        override fun write(
+            out: WriteBuffer,
+            delivery: Delivery,
+        ) = Unit
+    }
+}
+
+/** A message of ours that an earlier process left in the store. */
 internal class RestoredPublish(
     machines: MqttMachines<*>,
     private val stored: StoredPublish,
     qos: QoS,
     /** How long it was in the store before this process. */
     private val age: Duration,
-) : PublishOp(machines, stored, qos) {
+) : RestoredOp(machines, stored, qos) {
     /** Its Message Expiry Interval went on while no process ran. */
     fun placedBefore(now: Nanos) {
         placedAt = now.raw - age.inWholeNanoseconds

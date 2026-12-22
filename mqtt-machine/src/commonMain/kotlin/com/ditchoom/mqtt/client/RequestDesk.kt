@@ -289,7 +289,7 @@ internal class RequestDesk(
         // A retained message is no response to a question asked now (§3.8.3.1).
         val options = SubscriptionOptions.of(QoS.AtMostOnce).withRetainHandling(RetainHandling.DoNotSend)
         val route =
-            core.subscribe(request, options.raw).fold({ it }, { failure ->
+            core.subscribe(request, options.raw, ClientCore.Lasts.WithTheClient).fold({ it }, { failure ->
                 val why = if (failure is SubscribeRefused) ReplyTopicRefused(failure.code) else failure
                 return answer(starting, Replies.Idle, Readiness.No(why))
             })

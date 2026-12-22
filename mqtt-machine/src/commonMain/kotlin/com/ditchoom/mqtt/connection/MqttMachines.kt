@@ -117,6 +117,9 @@ internal enum class From {
 internal enum class Reception {
     Taken,
 
+    /** Taken by a handler that ends with this process, as whoever asked the question does: never stored, however slow it is. */
+    TakenForNow,
+
     /** Its reader has not come, or has no room, or something before it waits. */
     Waits,
 }
@@ -558,7 +561,14 @@ internal class MqttMachines<C>(
         outbound: List<StoredSession.Message>,
         ledger: Ledger,
     ) {
-        val waiting = HashMap<Int, RestoredPublish>()
+        val waiting = HashMap<Int, RestoredOp>()
+        for (identifier in stored.sent) {
+            val op = RestoredIdentifier(this)
+            op.entry = identifier.entry
+            op.recording = Recording.Stored
+            op.sentAt = stamp()
+            waiting[identifier.id] = op
+        }
         for (message in outbound) {
             val delivery = delivery(message.packet)
             val op = RestoredPublish(this, wire.stored(message.packet), delivery.qos, ledger.age(message))
@@ -574,7 +584,7 @@ internal class MqttMachines<C>(
             session.reserve(op, {
                 throw StoredOverLimit(asked, limits.maxInFlightOps)
             }, { throw StoredOverLimit(asked, limits.maxInFlightOps) }) { seq ->
-                if (op is RestoredPublish) {
+                if (op is RestoredOp) {
                     op.placed(session, seq)
                     session.submit(seq)
                 } else {
@@ -714,7 +724,7 @@ internal class MqttMachines<C>(
         byId[op.packetId] = op
         used.add(op.packetId)
         // It waits for the CONNACK, which says whether the server knows the session it was sent in.
-        if (op is RestoredPublish) return true
+        if (op is RestoredOp) return true
         if (op is PublishOp && op.qos == QoS.AtMostOnce && !online()) {
             finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
             return false
@@ -741,18 +751,19 @@ internal class MqttMachines<C>(
         val keeping = keeping
         if (op.recording !== Recording.Pending || keeping !is Keeping.InStore) return
         if (how == Settlement.Done) {
-            if (op is PublishOp) op.packetClosed()
+            if (op is PublishOp && op.keeps == PublishOp.Keeps.Message) op.packetClosed()
             op.recording = Recording.Stored
             return
         }
         op.recording = Recording.Refused(keeping.ledger.whyStopped())
         // The store stopped after it took the record: the message is not sent now, and may be found again.
+        val mayComeBack = op is PublishOp && op.isInStore
         op.entry = Records.In.NO_ENTRY
         if (op is PublishOp) {
             val _ = op.claimForWrite()
         }
         keepQueued { it !== op }
-        finish(op, if (op is PublishOp) Ledger.STILL_STORED else NOT_STORED)
+        finish(op, if (mayComeBack) Ledger.STILL_STORED else NOT_STORED)
     }
 
     /** As the other: a SUBSCRIBE whose subscription the store did not take is finished. Lane only. */
@@ -788,6 +799,8 @@ internal class MqttMachines<C>(
     private fun isKept(op: PublishOp): Boolean {
         val keeping = keeping
         if (keeping !is Keeping.InStore || op.qos == QoS.AtMostOnce || op.recording !== Recording.None) return true
+        // The server holds no QoS 1 identifier beyond the acknowledgement: there is nothing to remember.
+        if (op.keeps == PublishOp.Keeps.Identifier && op.qos == QoS.AtLeastOnce) return true
         keeping.ledger.publish(op)
         if (op.recording !is Recording.Refused) return true
         finish(op, MqttOutcome.of(if (op.claimForWrite()) MqttOutcome.NOT_STORED else MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
@@ -908,7 +921,7 @@ internal class MqttMachines<C>(
     ): Due {
         when {
             op.qos == QoS.AtMostOnce -> finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
-            op is RestoredPublish -> Unit
+            op is RestoredOp -> Unit
             op.isTakenBack() || isExpired(op, now) -> {
                 if (op.isInStore) {
                     // Its place is free at once, and its caller is told when the store has let go of it ([cancelled]).

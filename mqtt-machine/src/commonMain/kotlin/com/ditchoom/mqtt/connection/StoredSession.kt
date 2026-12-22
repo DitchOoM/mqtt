@@ -24,7 +24,10 @@ internal class StoredSession private constructor(
     val beginning: Beginning,
     val outbound: List<Message>,
     val inbound: List<Message>,
-    val handled: List<HandledId>,
+    /** Of the server's messages that were handled, and that it had not let go of. */
+    val handled: List<Identifier>,
+    /** Of messages of ours that nobody waits for any more, and that the server may hold. */
+    val sent: List<Identifier>,
     val subscriptions: List<Subscribed>,
 ) {
     /** Whether a server ever accepted the session. */
@@ -64,8 +67,8 @@ internal class StoredSession private constructor(
         Released,
     }
 
-    /** The server's QoS 2 message under identifier [id] was handled, and the server had not let go of the identifier. */
-    class HandledId(
+    /** Packet identifier [id] of a QoS 2 message that is not stored itself. */
+    class Identifier(
         val entry: Long,
         val id: Int,
     )
@@ -84,11 +87,11 @@ internal class StoredSession private constructor(
     val exists: Boolean
         get() =
             beginning is Beginning.Accepted || outbound.isNotEmpty() || inbound.isNotEmpty() || handled.isNotEmpty() ||
-                subscriptions.isNotEmpty()
+                sent.isNotEmpty() || subscriptions.isNotEmpty()
 
     companion object {
         /** A session nothing is stored for. */
-        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList(), emptyList())
+        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
 
         /** Reads what [engine] holds for [key]; the packets are copied into [memory]. */
         suspend fun read(
@@ -114,7 +117,8 @@ internal class StoredSession private constructor(
             if (end is Recovered.Failed) return Reading.Failed(end.why)
             val outbound = ArrayList<Message>()
             val inbound = ArrayList<Message>()
-            val handled = ArrayList<HandledId>()
+            val handled = ArrayList<Identifier>()
+            val sent = ArrayList<Identifier>()
             val subscriptions = LinkedHashMap<String, Subscribed>()
             var beginning: Beginning = Beginning.NotYet
             for (record in opened) {
@@ -134,12 +138,17 @@ internal class StoredSession private constructor(
                             continue
                         }
                         EntryKind.HandledIdentifier -> {
-                            engine.reading(key, record.entry, { return Reading.Failed(it) }, { HandledIdentifier.decode(it) }) { id ->
-                                handled += HandledId(record.entry.raw, id)
+                            engine.reading(key, record.entry, { return Reading.Failed(it) }, { IdentifierRecord.decode(it) }) { id ->
+                                handled += Identifier(record.entry.raw, id)
                             }
                             continue
                         }
-                        EntryKind.SentIdentifier -> continue
+                        EntryKind.SentIdentifier -> {
+                            engine.reading(key, record.entry, { return Reading.Failed(it) }, { IdentifierRecord.decode(it) }) { id ->
+                                sent += Identifier(record.entry.raw, id)
+                            }
+                            continue
+                        }
                         EntryKind.Session -> {
                             engine.reading(key, record.entry, { return Reading.Failed(it) }, { SessionRecord.decode(it) }) { read ->
                                 when (read) {
@@ -155,7 +164,7 @@ internal class StoredSession private constructor(
                 }
             }
             val last = opened.maxOfOrNull { it.entry.raw } ?: 0
-            return Reading.Read(StoredSession(last, beginning, outbound, inbound, handled, subscriptions.values.toList()))
+            return Reading.Read(StoredSession(last, beginning, outbound, inbound, handled, sent, subscriptions.values.toList()))
         }
 
         private fun copyOf(

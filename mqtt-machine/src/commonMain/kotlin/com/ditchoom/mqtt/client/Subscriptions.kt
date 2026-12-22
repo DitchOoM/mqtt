@@ -196,6 +196,8 @@ internal class Route(
     internal val request: MqttSubscribe,
     capacity: Int,
     private val matcher: EncodedTopic,
+    /** How long its messages mean something. */
+    val lasts: ClientCore.Lasts = ClientCore.Lasts.WithTheSession,
 ) : MqttSubscription {
     internal val handoff = Handoff<Delivery>(capacity)
     private val message = MqttMessage()

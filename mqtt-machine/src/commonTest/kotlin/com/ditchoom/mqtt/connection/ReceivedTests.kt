@@ -401,6 +401,19 @@ abstract class ReceivedTests<C : Any> internal constructor(
             assertEquals(emptyList(), p.writes)
         }
 
+    /** The answer to a question means nothing after a restart, so it is never written, however slow whoever reads it is. */
+    @Test
+    fun whatEndsWithTheProcessIsNotStoredAway() =
+        runTest {
+            val p = process(window = 4)
+            p.rig.live()
+            p.rig.inbound.reception = Reception.TakenForNow
+            for (i in 1..4) p.feed(pub(q1(i), "m$i"))
+            p.settle()
+            assertEquals(4, p.handed.size)
+            assertEquals(emptyList(), p.writes)
+        }
+
     // ── the store stops, the server forgets ─────────────────────────────────────────────────────────────────────────
 
     /** QoS 1 needs no store. A QoS 2 message could not be noted, so the server keeps it for the next session. */

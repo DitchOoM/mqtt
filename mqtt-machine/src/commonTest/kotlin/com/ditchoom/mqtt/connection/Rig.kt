@@ -384,7 +384,7 @@ internal class RecordingInbound : Inbound {
         topics += topic
         resolvedNames += (topic as? InboundTopic.Resolved)?.name?.text()
         kept.close()
-        return Reception.Taken
+        return reception
     }
 
     /** What the application says to a QoS 1/2 message: whether its subscription is there. */
@@ -400,7 +400,7 @@ internal class RecordingInbound : Inbound {
     override fun isRead(
         kept: ByteSegments,
         carries: CarriedIds,
-    ): Boolean = reception == Reception.Taken
+    ): Boolean = reception != Reception.Waits
 
     var connects = ArrayList<Boolean>()
 

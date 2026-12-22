@@ -54,8 +54,8 @@ internal object SessionRecord {
     }
 }
 
-/** What the store keeps of a handled QoS 2 message: its packet identifier, two bytes. */
-internal object HandledIdentifier {
+/** What the store keeps of a QoS 2 message that is not stored itself: its packet identifier, two bytes. */
+internal object IdentifierRecord {
     fun encode(
         id: Int,
         memory: BufferFactory,

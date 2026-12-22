@@ -142,9 +142,8 @@ internal abstract class ClientCore<C, X>(
 
     init {
         // What an earlier process left has places already.
-        repeat(machines.stored.outbound.size) {
-            if (!places.tryAcquire()) throw StoredOverLimit(machines.stored.outbound.size, settings.limits.maxInFlightOps - CONTROL_PLACES)
-        }
+        val left = machines.stored.outbound.size + machines.stored.sent.size
+        repeat(left) { if (!places.tryAcquire()) throw StoredOverLimit(left, settings.limits.maxInFlightOps - CONTROL_PLACES) }
     }
 
     override fun restoredIsOver() = owed.release()
@@ -305,7 +304,10 @@ internal abstract class ClientCore<C, X>(
             val catchAll =
                 when (unmatched) {
                     Unmatched.AckAndCount -> null
-                    is Unmatched.To -> context(transport.memory) { open(MqttSubscribe(TopicFilter.of("#"), QoS.ExactlyOnce)) }
+                    is Unmatched.To ->
+                        context(
+                            transport.memory,
+                        ) { open(MqttSubscribe(TopicFilter.of("#"), QoS.ExactlyOnce), Lasts.WithTheSession) }
                 }
             this@ClientCore.catchAll = catchAll
             val helper =
@@ -775,6 +777,8 @@ internal abstract class ClientCore<C, X>(
     ): PublishAnswer.Over? {
         op.tracker = tracker
         op.until = Until.Placed
+        // Whoever waits for the response ends with this process.
+        op.keeps = PublishOp.Keeps.Identifier
         if (!claim.placed(op, op.generation())) {
             op.tracker = null
             discard(op)
@@ -1175,18 +1179,22 @@ internal abstract class ClientCore<C, X>(
 
     /** A route for [request]: its filter encoded once, in the memory in scope. */
     context(memory: BufferFactory)
-    private fun open(request: MqttSubscribe): Route =
-        Route(this, request, queueCapacity, EncodedTopic.encode(request.filter.withoutShare()))
+    private fun open(
+        request: MqttSubscribe,
+        lasts: Lasts,
+    ): Route = Route(this, request, queueCapacity, EncodedTopic.encode(request.filter.withoutShare()), lasts)
 
     /**
      * Subscribes as [request] says. [options] are the subscription options as the server holds them (5.0's options byte
-     * without the QoS bits): what a second reader of the filter must ask the same of. 3.1.1 has none, so 0.
+     * without the QoS bits): what a second reader of the filter must ask the same of. 3.1.1 has none, so 0. [lasts] is how long its
+     * messages mean something.
      */
     suspend fun subscribe(
         request: MqttSubscribe,
         options: Int = 0,
+        lasts: Lasts = Lasts.WithTheSession,
     ): CallResult<Route> {
-        val route = context(transport.memory) { open(request) }
+        val route = context(transport.memory) { open(request, lasts) }
         while (true) {
             // A place first: nothing is in the table yet, so leaving here undoes nothing.
             try {
@@ -1306,8 +1314,14 @@ internal abstract class ClientCore<C, X>(
 
     internal fun releasePlace() = owed.release()
 
-    /** What the store keeps of [held]'s SUBSCRIBE: nothing for a filter whose messages end with this process. */
-    internal open fun filesOf(held: Held): Files = Files.Subscription(StoredSubscription(held.filter, held.qos, held.options, held.id))
+    /** How long the messages of a subscription mean something. */
+    internal enum class Lasts {
+        /** As long as the session, which a store keeps beyond the process. */
+        WithTheSession,
+
+        /** As long as this client: the responses to its own questions. */
+        WithTheClient,
+    }
 
     /** A reader is gone: nothing more is routed to [route], and what it holds is acknowledged. Any thread. */
     internal fun callerLeft(route: Route) {
@@ -1531,8 +1545,15 @@ internal abstract class ClientCore<C, X>(
             if (n == 0 && from == From.Waiting) n = catchAllOr(EXPECTED)
             if (n == EXPECTED || !takes(n, from)) return Reception.Waits
         }
+        val reception = if (endsWithTheClient(n)) Reception.TakenForNow else Reception.Taken
         deliver(kept, topic, carries, seq, ordered = true, n)
-        return Reception.Taken
+        return reception
+    }
+
+    /** Whether all [n] matched subscriptions, of which there is one at least, mean nothing beyond this client. */
+    private fun endsWithTheClient(n: Int): Boolean {
+        for (i in 0 until n) if (matched[i]!!.lasts == Lasts.WithTheSession) return false
+        return n > 0
     }
 
     // ── what waits for a reader (a session with a store only) ───────────────────────────────────────────────────────
@@ -1882,15 +1903,19 @@ internal class ClientPublish(
         tracker?.moved(PublishState.Open.Sending)
     }
 
+    /** Whether the store keeps this use's message. */
+    private val mayComeBack: Boolean get() = core.machines.keepsMessages && keeps == Keeps.Message
+
     override fun takeBack(generation: Long): Retraction {
         // Read before deciding: once this use is taken back the session may recycle the op at once.
         val bytes = heldBytes
         val handle = tracker
+        val mayComeBack = mayComeBack
         if (!claimForTakeBack(generation)) return Retraction.TooLate
         core.uncounted(this, generation, bytes)
         core.giveBytes(bytes)
-        // With a store, only the lane knows that the message cannot come back ([left]).
-        if (!core.machines.keepsMessages) handle?.moved(PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack)))
+        // When the store keeps it, only the lane knows that the message cannot come back ([left]).
+        if (!mayComeBack) handle?.moved(PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack)))
         core.letGo(this, generation)
         return Retraction.TakenBack
     }
@@ -1913,7 +1938,7 @@ internal class ClientPublish(
 
     override fun left(outcome: MqttOutcome) {
         // Told by [takeBack] already.
-        if (!core.machines.keepsMessages) tracker = null
+        if (!mayComeBack) tracker = null
         tell(outcome)
         if (isRetired == Retirement.InUse) core.recycle(this)
     }
@@ -2068,7 +2093,11 @@ internal class AwaitedSubscribe(
     private val asking: Stage.Asking,
 ) : Awaited(core, body) {
     private val key: String = held.key
-    override val files: Files = core.filesOf(held)
+    override val files: Files =
+        when (route.lasts) {
+            ClientCore.Lasts.WithTheSession -> Files.Subscription(StoredSubscription(held.filter, held.qos, held.options, held.id))
+            ClientCore.Lasts.WithTheClient -> Files.Nothing
+        }
 
     private enum class Caller { Waits, Left }
 

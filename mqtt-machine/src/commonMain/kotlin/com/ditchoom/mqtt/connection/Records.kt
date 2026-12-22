@@ -334,6 +334,12 @@ internal sealed interface Records {
 
         private fun noRoomInANewPass() = StoreFailure.StorageFailed(StoreBrokeItsContract("a new pass had no room"))
 
+        /** Stores the identifier of [op]'s PUBLISH, in [bytes]. */
+        fun storeIdentifier(
+            op: PublishOp,
+            bytes: ByteSegments,
+        ): Recording = store(op, EntryKind.SentIdentifier, bytes)
+
         /** Whether the observer was told that the store is full: once until it took a message again. */
         private var fullness = Told.NotYet
 

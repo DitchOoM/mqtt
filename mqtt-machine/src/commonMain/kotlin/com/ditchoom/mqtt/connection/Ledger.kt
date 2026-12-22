@@ -46,7 +46,11 @@ internal class Ledger(
     // ── our messages ────────────────────────────────────────────────────────────────────────────────────────────────
 
     fun publish(op: PublishOp) {
-        op.recording = records.store(op, EntryKind.OutboundPublish, op.packet(m.memory))
+        op.recording =
+            when (op.keeps) {
+                PublishOp.Keeps.Message -> records.store(op, EntryKind.OutboundPublish, op.packet(m.memory))
+                PublishOp.Keeps.Identifier -> records.storeIdentifier(op, IdentifierRecord.encode(op.packetId, m.memory))
+            }
     }
 
     // ── the session and its subscriptions ───────────────────────────────────────────────────────────────────────────
@@ -151,7 +155,7 @@ internal class Ledger(
 
     /** [op] is over, however it ended: nobody waits for that to be stored. */
     fun over(op: PublishOp) {
-        if (!op.isInStore) return
+        if (op.entry == Records.In.NO_ENTRY) return
         toRelease.remove(op.packetId)
         records.note(op.entry, EntryNote.Over)
         op.entry = Records.In.NO_ENTRY

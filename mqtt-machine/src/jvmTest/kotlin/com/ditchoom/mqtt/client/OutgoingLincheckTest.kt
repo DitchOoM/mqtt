@@ -73,7 +73,14 @@ internal class OutgoingCountModel {
 }
 
 class OutgoingLincheckTest {
-    private fun options() = ModelCheckingOptions().threads(2).actorsPerThread(1).actorsBefore(0).actorsAfter(0).iterations(4).invocationsPerIteration(1_000)
+    private fun options() =
+        ModelCheckingOptions()
+            .threads(2)
+            .actorsPerThread(1)
+            .actorsBefore(0)
+            .actorsAfter(0)
+            .iterations(4)
+            .invocationsPerIteration(1_000)
 
     @Test
     fun aMessageInItsFirstWriteIsStillListed() =

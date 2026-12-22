@@ -278,7 +278,12 @@ internal class Core311(
     // 3.1.1 cannot lower a session's expiry in DISCONNECT: a short clean connection, once connected, says DISCONNECT, and the
     // broker drops the session that client id held.
     override suspend fun forgetByCleanConnect(remaining: Duration): Boolean {
-        val once = Core311(transport, connect.withSessionStart(SessionStart.Clean).withWill(Mqtt311Will.None), settings.withReconnect(Reconnect.Never))
+        val once =
+            Core311(
+                transport,
+                connect.withSessionStart(SessionStart.Clean).withWill(Mqtt311Will.None),
+                settings.withReconnect(Reconnect.Never),
+            )
         return withTimeoutOrNull(remaining) {
             coroutineScope {
                 val run = launch { once.run() }

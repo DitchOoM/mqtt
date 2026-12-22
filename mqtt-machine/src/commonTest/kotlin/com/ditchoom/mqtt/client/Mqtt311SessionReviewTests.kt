@@ -10,14 +10,13 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v311.Mqtt311Will
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.sansio.Observed
-import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.SessionChanged
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,13 +26,16 @@ import kotlin.test.assertTrue
 /** The wipe of a stale 3.1.1 session and the clean connect at close, as the review of ad9172b found them; each red before its fix. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Mqtt311SessionReviewTests {
-    private val seen = ArrayList<Observed>()
-
     private fun flags(connect: String) = connect.substring(18, 20).toInt(16)
 
     private fun MachineHarness.takeFlags() = flags(writtenHex())
 
-    private fun states(): List<SessionState> = seen.filterIsInstance<SessionChanged>().map { it.state }
+    /** Every state the client enters from here on, as it enters it. */
+    private fun TestScope.statesOf(r: ClientRig<Unit>): List<SessionState> {
+        val states = ArrayList<SessionState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { r.mqtt.state.collect { states += it } }
+        return states
+    }
 
     private fun TestScope.rig(
         reconnect: Reconnect = MqttReconnect.Default,
@@ -41,7 +43,7 @@ class Mqtt311SessionReviewTests {
     ) = ClientRig(
         V311,
         this,
-        MqttSettings.Default.withObserver(Observer { seen += it }).withReconnect(reconnect),
+        MqttSettings.Default.withReconnect(reconnect),
         automatic = true,
         connect311 = connect,
     )
@@ -97,6 +99,7 @@ class Mqtt311SessionReviewTests {
     fun theWipeIsPartOfOneConnectAndWorksWithReconnectNever() =
         runTest {
             val r = rig(Reconnect.Never)
+            val states = statesOf(r)
             r.start()
             r.answer(r.transport.open(), SessionPresent.Present)
             r.answer(r.transport.open(), SessionPresent.Absent)
@@ -104,8 +107,8 @@ class Mqtt311SessionReviewTests {
             assertEquals(0, kept.takeFlags())
             r.answer(kept, SessionPresent.Absent)
             assertEquals(BrokerSession.Fresh, assertIs<MqttConnection.Connected>(r.mqtt.connection.value).session)
-            assertEquals(emptyList(), states().filterIsInstance<SessionState.Waiting>())
-            assertEquals(listOf(1), states().filterIsInstance<SessionState.Connecting>().map { it.attempt })
+            assertEquals(emptyList(), states.filterIsInstance<SessionState.Waiting>())
+            assertEquals(listOf(1), states.filterIsInstance<SessionState.Connecting>().map { it.attempt })
         }
 
     /** A dial of the wipe that fails is what the connect failed with, not the link before it. */

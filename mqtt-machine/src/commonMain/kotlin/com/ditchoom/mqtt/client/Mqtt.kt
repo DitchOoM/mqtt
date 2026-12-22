@@ -69,6 +69,20 @@ public abstract class Mqtt internal constructor() {
      */
     public val connection: StateFlow<MqttConnection> get() = core.connection
 
+    /**
+     * The QoS 1/2 publishes that are not finished, each as it was when read: topic, QoS, payload size, since when it waits (the
+     * client's clock), live state, whether it came from before a restart, a copy of its content in [OutgoingPublish.view] and
+     * [OutgoingPublish.takeBack]. QoS 0 is never in it. A snapshot: safe from any thread while the session runs, with no lock on
+     * its lane; a client nobody asks costs nothing per publish. A use that finished while the list was made is left out.
+     */
+    public fun outgoing(): List<OutgoingPublish> = core.outgoing()
+
+    /** How many publishes [outgoing] would list, readable at any time without building the list. */
+    public val outgoingCount: Int get() = core.outgoingCount()
+
+    /** The bytes (whole PUBLISH packets) of the publishes [outgoing] would list, readable at any time without building the list. */
+    public val outgoingBytes: Long get() = core.outgoingBytes()
+
     /** Handlers that threw or ran past their bound: each such message was acknowledged with a failure, not redelivered. */
     public val handlerFailures: SharedFlow<HandlerFailure> get() = core.failures.asSharedFlow()
 

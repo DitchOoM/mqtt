@@ -33,6 +33,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -60,6 +61,7 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
@@ -104,7 +106,60 @@ internal abstract class ClientCore<C, X>(
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
     internal val answers = PublishAnswers(wire.reasons)
-    private val publishes = Pool { ClientPublish(this) }
+    private val everMade = AtomicReference<List<ClientPublish>>(emptyList())
+    private val publishes =
+        Pool {
+            ClientPublish(this).also { made ->
+                while (true) {
+                    val now = everMade.load()
+                    if (everMade.compareAndSet(now, now + made)) break
+                }
+            }
+        }
+
+    // The QoS 1/2 publishes not finished: how many, and their bytes. Any thread.
+    private val outgoingCounted = AtomicInt(0)
+    private val outgoingHeld = AtomicLong(0)
+
+    internal fun outgoingCount(): Int = outgoingCounted.load()
+
+    internal fun outgoingBytes(): Long = outgoingHeld.load()
+
+    /**
+     * The QoS 1/2 publishes not finished now, each as it was when read: a use that finished or was reused while it was read is left
+     * out. Any thread; the lane takes no lock for it and publishing allocates nothing for it.
+     */
+    internal fun outgoing(): List<OutgoingPublish> {
+        val out = ArrayList<OutgoingPublish>()
+        for (op in everMade.load()) {
+            val word = op.claimWord()
+            val generation = word ushr 2
+            if (op.visibleGeneration != generation || op.claimOver(word)) continue
+            val qos = op.qos
+            if (qos == QoS.AtMostOnce) continue
+            val topic = op.topic
+            val size = op.body.payloadBytes
+            val since = op.placedAt
+            if (op.claimWord() != word || op.visibleGeneration != generation) continue
+            out += OutgoingPublish(topic, qos, size, Nanos(since), Origin.ThisRun, op, generation)
+        }
+        return out
+    }
+
+    /** [op] is a QoS 1/2 publish that is about to be queued: it is counted until it ends. */
+    private fun counted(op: ClientPublish) {
+        if (op.qos == QoS.AtMostOnce || !op.counting.compareAndSet(0, 1)) return
+        op.countedBytes = op.heldBytes
+        outgoingCounted.incrementAndFetch()
+        outgoingHeld.addAndFetch(op.countedBytes)
+    }
+
+    /** [op] ended (whichever of its ends comes first): not counted any more. */
+    internal fun uncounted(op: ClientPublish) {
+        if (!op.counting.compareAndSet(1, 0)) return
+        outgoingCounted.decrementAndFetch()
+        outgoingHeld.addAndFetch(-op.countedBytes)
+    }
 
     // The bytes of every message in the queue, counted against Limits.maxQueuedSendBytes.
     private val heldBytes = AtomicLong(0)
@@ -388,6 +443,7 @@ internal abstract class ClientCore<C, X>(
             throw e
         }
         op.reuse(op.body, qos)
+        op.topic = topic
         val size = op.body.size.toLong()
         val allowed = settings.limits.maxQueuedSendBytes.inWholeBytes
         while (true) {
@@ -514,6 +570,8 @@ internal abstract class ClientCore<C, X>(
             return offlineNow
         }
         op.placedAt = transport.clock.now().raw
+        counted(op)
+        op.visibleGeneration = op.generation()
         val limits = machines.limitsNow()
         val over = limits.overForPublish(op.qos, op.body)
         if (over != OverLimit.None) {
@@ -577,6 +635,7 @@ internal abstract class ClientCore<C, X>(
     }
 
     internal fun recycle(op: ClientPublish) {
+        uncounted(op)
         op.waiter = null
         op.tracker = null
         // A message taken back gave its bytes back when it was taken back: one compare-and-set decides which of the two does.
@@ -1088,6 +1147,51 @@ internal class ClientPublish(
     /** The queue's own bytes of this message: its caller's buffer is not read after the publish was placed. */
     val owned = OwnedBytes(core.memory)
 
+    /** The topic of this use, for the outgoing list. */
+    var topic: TopicName = TopicName.of("-")
+
+    /** The generation of the use that is placed in the queue (set once its fields are final); older until then. */
+    @Volatile var visibleGeneration: Long = -1
+
+    /** 1 while this use is counted in the outgoing totals. */
+    val counting = AtomicInt(0)
+    var countedBytes: Long = 0
+
+    /** Where this use is now, for a handle that names its [generation]: never another use's. */
+    fun outgoingState(generation: Long): OutgoingState {
+        val word = claimWord()
+        if (word ushr 2 != generation || claimOver(word)) return OutgoingState.Over
+        val state: PublishState =
+            when (stage) {
+                Stage.Queued -> if (claimWriting(word)) PublishState.Sending else PublishState.Queued
+                Stage.Sent, Stage.Held -> PublishState.Written
+                Stage.Released -> PublishState.Received
+            }
+        return if (claimWord() == word) OutgoingState.Open(state) else OutgoingState.Over
+    }
+
+    /** [block] over a copy of the payload of use [generation] ([length] bytes), or [gone] when that use is not the one in the memory. */
+    fun <R> viewed(
+        generation: Long,
+        length: Int,
+        gone: () -> R,
+        block: (ReadBuffer) -> R,
+    ): R {
+        owned.pin()
+        try {
+            val before = claimWord()
+            if (before ushr 2 != generation || claimOver(before)) return gone()
+            val copy = owned.copyOut(length)
+            val after = claimWord()
+            if (after ushr 2 != generation || claimOver(after)) return gone()
+            val result = block(copy)
+            val last = claimWord()
+            return if (last ushr 2 == generation && !claimOver(last)) result else gone()
+        } finally {
+            owned.unpin()
+        }
+    }
+
     /** What this message is counted for against the queue's bytes; 0 once given back. */
     @Volatile var heldBytes: Long = 0
 
@@ -1100,6 +1204,7 @@ internal class ClientPublish(
         val bytes = heldBytes
         val handle = tracker
         if (!claimForTakeBack(generation)) return Retraction.TooLate
+        core.uncounted(this)
         core.giveBytes(bytes)
         handle?.value = PublishState.Failed(PublishNotSent(PublishTakenBack))
         core.wake()

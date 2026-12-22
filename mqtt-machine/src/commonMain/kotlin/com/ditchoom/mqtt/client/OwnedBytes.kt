@@ -5,6 +5,11 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
  * The bytes of one queued message, owned by the client's queue, not by the caller: a caller that was cancelled, or whose
@@ -25,7 +30,36 @@ internal class OwnedBytes(
         ) : Held
     }
 
-    private var held: Held = Held.Nothing
+    @kotlin.concurrent.Volatile private var held: Held = Held.Nothing
+
+    // Readers of the bytes from other threads (the outgoing list's views): memory is given back only while none reads.
+    private val readers = AtomicInt(0)
+    private val retired = AtomicReference<List<PlatformBuffer>>(emptyList())
+
+    /** A reader starts looking at the bytes: they are not given back until [unpin]. Any thread. */
+    fun pin() {
+        readers.incrementAndFetch()
+    }
+
+    /** The reader is done; memory that was due to be given back meanwhile goes back now. Any thread. */
+    fun unpin() {
+        if (readers.decrementAndFetch() == 0) for (b in retired.exchange(emptyList())) b.freeNativeMemory()
+    }
+
+    /**
+     * The first [length] bytes, copied into managed memory the caller may keep: read from where the message was written, by absolute
+     * index, so a lane that moves the buffer's position meanwhile changes nothing. Only between [pin] and [unpin]; whether the
+     * message is still the one asked for is the caller's to check afterwards.
+     */
+    fun copyOut(length: Int): ReadBuffer {
+        val from = (held as? Held.Buffer)?.buffer ?: return ReadBuffer.EMPTY_BUFFER
+        val n = minOf(length, from.capacity)
+        val out = BufferFactory.managed().allocate(n.bytes)
+        for (i in 0 until n) out[i] = from[i]
+        out.position(n)
+        out.resetForRead()
+        return out
+    }
 
     /** [source] from its position to its limit, copied; [source] is not moved. The view is valid until the next use or [free]. */
     fun copyOf(source: ReadBuffer): ReadBuffer {
@@ -62,7 +96,18 @@ internal class OwnedBytes(
     fun free() {
         val h = held
         held = Held.Nothing
-        if (h is Held.Buffer) h.buffer.freeNativeMemory()
+        if (h !is Held.Buffer) return
+        if (readers.load() == 0) {
+            h.buffer.freeNativeMemory()
+            return
+        }
+        // A reader may be looking at it: the last one to leave gives it back.
+        while (true) {
+            val now = retired.load()
+            if (retired.compareAndSet(now, now + h.buffer)) break
+        }
+        // The reader may have left between the check and the hand-over: nobody would free it then.
+        if (readers.load() == 0) for (b in retired.exchange(emptyList())) b.freeNativeMemory()
     }
 
     private fun room(size: Int): PlatformBuffer {

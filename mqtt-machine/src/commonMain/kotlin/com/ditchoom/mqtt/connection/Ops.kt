@@ -182,6 +182,13 @@ internal abstract class PublishOp(
 
     internal fun generation(): Long = claim.generation()
 
+    /** The claim's word: generation and state in one read. */
+    internal fun claimWord(): Long = claim.read()
+
+    internal fun claimOver(word: Long): Boolean = claim.isOver(word)
+
+    internal fun claimWriting(word: Long): Boolean = claim.isWriting(word)
+
     /** The writer's side, before the first write: true when this message is the session's to write, false when it was taken back. */
     internal fun claimForWrite(): Boolean = claim.forWrite()
 
@@ -302,6 +309,9 @@ internal class WriteClaim {
 
     fun generation(): Long = word.load() ushr 2
 
+    /** The whole word: generation and state, for a reader that wants both from one read. */
+    fun read(): Long = word.load()
+
     /** The writer's side, before a message's first write: true when it is the writer's, false when it was taken back (or is over). */
     fun forWrite(): Boolean {
         while (true) {
@@ -313,6 +323,12 @@ internal class WriteClaim {
             }
         }
     }
+
+    /** Whether the use [word] (a [read]) is over: finished or taken back. */
+    fun isOver(word: Long): Boolean = (word and 3L).toInt().let { it == TAKEN_BACK || it == DONE }
+
+    /** Whether the use [word] (a [read]) is being written now, its first write begun. */
+    fun isWriting(word: Long): Boolean = (word and 3L).toInt() == WRITING
 
     /** Whether this use was taken back already (a read; nothing is decided). */
     fun isTakenBack(): Boolean = (word.load() and 3L).toInt() == TAKEN_BACK

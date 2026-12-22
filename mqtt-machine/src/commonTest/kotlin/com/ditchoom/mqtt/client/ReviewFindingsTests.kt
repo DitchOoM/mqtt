@@ -92,6 +92,26 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
             val failure = waiting().fold({ error("expected a refusal, got $it") }, { it })
             assertTrue(failure is PublishNotSent && failure.why is PublishQueueFull, "refused like a new caller while offline: $failure")
         }
+
+    // ── suspicion: a resend carries the same payload bytes as the first write ──────────────────────────────────────
+
+    @Test
+    fun aResendCarriesTheSamePayloadAsTheFirstWrite() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.live()
+            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("payload-bytes-xyz"), QOS1, Retain.NotRetained) }
+            r.step()
+            val first = r.packets().single()
+            r.link.lose()
+            r.step()
+            r.clock.advance(60_000_000_000)
+            r.step()
+            r.reconnect(com.ditchoom.mqtt.SessionPresent.Present)
+            val again = r.packets().single()
+            assertEquals(first.substring(2), again.substring(2), "same bytes after the fixed header's first byte")
+            assertEquals(first.substring(0, 2).toInt(16) or 0x08, again.substring(0, 2).toInt(16), "only the DUP flag differs")
+        }
 }
 
 class Mqtt311ReviewFindingsTest : ReviewFindingsTests<Unit>(V311)

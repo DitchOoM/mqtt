@@ -85,7 +85,7 @@ class BrokerEndToEndTest {
                         )
                     assertSame(PublishState.Written, q0.fold({ it.milestone }, { error("$it") }))
                     assertSame(PublishState.Acked, q1.fold({ it.milestone }, { error("$it") }))
-                    assertSame(PublishState.Completed, q2.fold({ it.milestone }, { error("$it") }))
+                    assertSame(PublishState.Received, q2.fold({ it.milestone }, { error("$it") }))
                     assertSame(PublishState.Acked, bad.fold({ it.milestone }, { error("$it") }))
                     while (synchronized(got) { got.size } < 4 || failures.isEmpty()) kotlinx.coroutines.delay(10)
                     assertEquals(

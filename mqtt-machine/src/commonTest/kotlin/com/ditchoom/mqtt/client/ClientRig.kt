@@ -37,6 +37,8 @@ internal class ClientRig<C : Any>(
     private val scope: TestScope,
     settings: MqttSettings = MqttSettings.Default,
     start: SessionStart = SessionStart.Resume,
+    /** Leaves CONNECT as the library's default makes it: no [start] and no Session Expiry are chosen for it. */
+    automatic: Boolean = false,
     topicAliasMaximum: Int = 0,
     memory: BufferFactory = BufferFactory.managed(),
 ) {
@@ -44,7 +46,16 @@ internal class ClientRig<C : Any>(
     val transport = VirtualTransport(clock, memory)
     val mqtt: Mqtt =
         if (proto === V311) {
-            Mqtt(transport, Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(start), settings)
+            val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
+            Mqtt(transport, if (automatic) connect else connect.withSessionStart(start), settings)
+        } else if (automatic) {
+            Mqtt5(
+                transport,
+                Mqtt5Connect("rig")
+                    .withKeepAlive(KeepAlive.seconds(0))
+                    .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
+                settings,
+            )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
             Mqtt5(

@@ -233,7 +233,13 @@ class BrokerSessionTest {
                         socket.getOutputStream().write(bytes { wire.writeConnect(it, SessionStart.Clean) }.toByteArray())
                         assertEquals(0x20, socket.getInputStream().read(), "CONNACK")
                         socket.getOutputStream().write(
-                            bytes { wire.writeDisconnect(it, ReasonCode.DisconnectWithWillMessage) }.toByteArray(),
+                            bytes {
+                                wire.writeDisconnect(
+                                    it,
+                                    ReasonCode.DisconnectWithWillMessage,
+                                    com.ditchoom.mqtt.connection.SessionWord.Plan,
+                                )
+                            }.toByteArray(),
                         )
                         socket.shutdownOutput()
                         while (socket.getInputStream().read() >= 0) Unit

@@ -139,6 +139,9 @@ internal class Wire311(
 
     override val forgetting: Forgetting = if (automatic && lives == StateLives.WithClient) Forgetting.ByCleanConnect else Forgetting.Never
 
+    // 3.1.1 has no expiry to lower: its session ends with a CONNECT of the same client id and Clean Session = 1 (§3.1.2.4, [MQTT-3.1.2-6]).
+    override val endsSessionBy: Forgetting get() = Forgetting.ByCleanConnect
+
     override val afterViolation: AfterViolation get() = AfterViolation.JustClose
 
     override val staleSession: StaleSession =
@@ -229,11 +232,15 @@ internal class Wire311(
 
     override fun writePingRequest(out: WriteBuffer) = Mqtt311EmptyKind.PingReq.encodeInto(out)
 
-    override fun disconnectSize(reason: Unit): Int = Mqtt311EmptyKind.Disconnect.wireSize()
+    override fun disconnectSize(
+        reason: Unit,
+        session: SessionWord,
+    ): Int = Mqtt311EmptyKind.Disconnect.wireSize()
 
     override fun writeDisconnect(
         out: WriteBuffer,
         reason: Unit,
+        session: SessionWord,
     ) = Mqtt311EmptyKind.Disconnect.encodeInto(out)
 
     override val normal: Unit get() = Unit

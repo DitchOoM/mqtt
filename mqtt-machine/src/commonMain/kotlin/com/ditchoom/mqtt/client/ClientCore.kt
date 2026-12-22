@@ -44,6 +44,7 @@ import com.ditchoom.sansio.call.Session
 import com.ditchoom.sansio.call.SessionStates
 import com.ditchoom.sansio.call.rules
 import com.ditchoom.sansio.tell
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -304,12 +305,12 @@ internal abstract class ClientCore<C, X>(
             try {
                 val closed = session.runOn(dialled(this))
                 last = closed.last.asEnd()
-                tell(sessionAfter(closed.last))
+                finished(sessionAfter(closed.last))
                 closed
             } catch (e: Throwable) {
                 // Our own code threw on the lane: the routes end as the session's waiters did, never as a clean end.
                 if (e !is CancellationException) last = End.Threw(e)
-                tell(sessionLeft(if (e is CancellationException) WhyRemains.Cut else WhyRemains.Failed(last)))
+                finished(sessionLeft(if (e is CancellationException) WhyRemains.Cut else WhyRemains.Failed(last)))
                 throw e
             } finally {
                 machines.sessionOver(last)
@@ -336,6 +337,9 @@ internal abstract class ClientCore<C, X>(
                 over(last)
                 helper?.cancel()
                 extra?.cancel()
+                // Whoever waits to hear what became of the session is told, though the lane did not get to say.
+                (closeAsk.load() as? CloseAsk.ForGood)?.over?.complete(AtEnd.Told(ForgetOutcome.MayRemain(WhyRemains.Cut)))
+                laneOver.complete(Unit)
             }
         }
 
@@ -359,25 +363,44 @@ internal abstract class ClientCore<C, X>(
     /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
     fun unsettled(): Int = (settings.limits.maxInFlightOps - CONTROL_PLACES - places.availablePermits).coerceAtLeast(0)
 
-    /** Whether close was asked: when (the transport's clock) and within what limit, as the first one asked. */
-    private sealed interface CloseAsk {
+    /** Whether the client was asked to go: when (the transport's clock) and within what limit, as the first one asked. */
+    internal sealed interface CloseAsk {
         object NotYet : CloseAsk
 
-        class Asked(
+        /** Asked to go. */
+        sealed class Asked(
             at: Nanos,
             val within: Duration,
         ) : CloseAsk {
             val until: Nanos = Nanos(at.raw + within.inWholeNanoseconds.coerceIn(0, Long.MAX_VALUE - at.raw))
         }
+
+        /** [Mqtt.close]: away; the broker keeps the session unless the settings say it does not outlive the client. */
+        class Away(
+            at: Nanos,
+            within: Duration,
+        ) : Asked(at, within)
+
+        /** [Mqtt.endSession]: for good. [result] is what every call of it answers; [over] what became of the session at the broker, once the lane is over. */
+        class ForGood(
+            at: Nanos,
+            within: Duration,
+        ) : Asked(at, within) {
+            val result = CompletableDeferred<SessionEnd>()
+            val over = CompletableDeferred<AtEnd>()
+        }
     }
 
-    private val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
+    internal val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
+
+    /** Completed when the lane is over, whichever way it ended. */
+    internal val laneOver = CompletableDeferred<Unit>()
 
     /** Whether close was not asked yet. */
     private fun isOpen(): Boolean = closeAsk.load() === CloseAsk.NotYet
 
     /** What is known of the session at the broker once this client is over: [None] when the broker can hold none. */
-    private sealed interface AtEnd {
+    internal sealed interface AtEnd {
         object None : AtEnd
 
         class Told(
@@ -393,26 +416,47 @@ internal abstract class ClientCore<C, X>(
     private suspend fun sessionAfter(last: Failure): AtEnd {
         val ask = closeAsk.load()
         if (ask !is CloseAsk.Asked) return sessionLeft(WhyRemains.Failed(last))
-        if (ask.within <= Duration.ZERO) return sessionLeft(WhyRemains.Cut)
+        // The app that leaves for good makes the broker forget by what its version has, whatever the store or the session policy says.
+        val forgetting = if (ask is CloseAsk.ForGood) wire.endsSessionBy else wire.forgetting
+        if (ask.within <= Duration.ZERO) return sessionLeft(WhyRemains.Cut, ask)
         val late = transport.clock.now().raw >= ask.until.raw
         val orderly = last === End.WeFinished && machines.atServer.goodbye == SessionAtServer.Goodbye.Said
-        val again = wire.forgetting == Forgetting.ByCleanConnect && machines.atServer.atBroker == SessionAtServer.AtBroker.MayHold
+        val again = forgetting == Forgetting.ByCleanConnect && machines.atServer.atBroker == SessionAtServer.AtBroker.MayHold
         return when {
             orderly && again && !late -> AtEnd.Told(forgetByCleanConnect(ask.until))
-            orderly || late -> sessionLeft(WhyRemains.NotInTime)
-            last === End.WeFinished -> sessionLeft(WhyRemains.NoLink)
-            else -> sessionLeft(WhyRemains.Failed(last))
+            orderly || late -> sessionLeft(WhyRemains.NotInTime, ask)
+            last === End.WeFinished -> sessionLeft(WhyRemains.NoLink, ask)
+            else -> sessionLeft(WhyRemains.Failed(last), ask)
         }
     }
 
     /** What the broker holds of the session when nothing more is said to it: [why], unless the app asked for a kept one. */
-    private fun sessionLeft(why: WhyRemains): AtEnd =
+    private fun sessionLeft(
+        why: WhyRemains,
+        ask: CloseAsk = closeAsk.load(),
+    ): AtEnd =
         when (machines.atServer.atBroker) {
             SessionAtServer.AtBroker.Nothing -> AtEnd.None
             SessionAtServer.AtBroker.ToldToForget -> AtEnd.Told(ForgetOutcome.Forgotten)
             SessionAtServer.AtBroker.MayHold ->
-                AtEnd.Told(ForgetOutcome.MayRemain(if (machines.atServer.keptAsAsked()) WhyRemains.KeptAsAsked else why))
+                AtEnd.Told(
+                    ForgetOutcome.MayRemain(
+                        if (ask !is CloseAsk.ForGood &&
+                            machines.atServer.keptAsAsked()
+                        ) {
+                            WhyRemains.KeptAsAsked
+                        } else {
+                            why
+                        },
+                    ),
+                )
         }
+
+    /** The session at the broker is known: the observer is told, and so is the app that is waiting to hear it ([Mqtt.endSession]). */
+    private fun finished(end: AtEnd) {
+        tell(end)
+        (closeAsk.load() as? CloseAsk.ForGood)?.over?.complete(end)
+    }
 
     private fun tell(end: AtEnd) {
         when (end) {
@@ -432,12 +476,21 @@ internal abstract class ClientCore<C, X>(
     @Volatile internal var dialPendingClose: (() -> Unit)? = null
 
     fun close(within: Duration = settings.closeWithin) {
-        closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Asked(transport.clock.now(), within))
+        // An app that ends its session for good is leaving already, and says its goodbye itself once the store has forgotten the session.
+        if (closeAsk.load() is CloseAsk.ForGood) return
+        closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Away(transport.clock.now(), within))
+        leave(within, ClientDisconnect(machines))
+    }
+
+    /** The session ends: [op] is the goodbye, said on the link if there is one. */
+    internal fun leave(
+        within: Duration,
+        op: ClientDisconnect,
+    ) {
         session.close(within, EndCode.None)
         // No link, so no goodbye and nothing to wait for: the dial in progress is abandoned. (A link not yet answered by CONNACK has a
         // machine: it keeps its limit.)
         if (!machines.hasLink() && states.state.value is SessionState.Connecting) dialPendingClose?.invoke()
-        val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
             op.placed(session, seq)
             session.submit(seq)

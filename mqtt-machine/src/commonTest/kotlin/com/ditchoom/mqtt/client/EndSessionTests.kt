@@ -1,0 +1,140 @@
+@file:OptIn(MqttEngineApi::class, ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.connection.MqttEngineApi
+import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.connection.stored
+import com.ditchoom.mqtt.v5.DisconnectReason
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** An app that leaves for good: [Mqtt.endSession], with a store, on both versions. */
+abstract class EndSessionTests<C : Any> internal constructor(
+    private val proto: Proto<C>,
+) {
+    /** What the broker reads of the last word: 5.0 says Session Expiry Interval 0, 3.1.1 can only say DISCONNECT. */
+    private fun says(packets: List<String>): Boolean =
+        if (proto === V5) packets.any { it.startsWith("e0") && it.endsWith("1100000000") } else packets.contains("e000")
+
+    /** 3.1.1 has no word for ending a session: a second connection, clean, with the same client id, says DISCONNECT. */
+    private fun finishesWithACleanConnection(rig: ClientRig<C>) {
+        val second = rig.transport.open()
+        val connect = second.writtenHex()
+        assertTrue(connect.startsWith("10"), "CONNECT: $connect")
+        assertTrue(connect.substring(18, 20).toInt(16) and 0b10 != 0, "Clean Session = 1: $connect")
+        second.feed(proto.connAck(com.ditchoom.mqtt.SessionPresent.Absent, 0xFFFF))
+        rig.step()
+        assertEquals("e000", second.writtenHex().replace(Regex("\\|[A-Za-z]+\\|"), ""))
+        second.finish()
+        rig.step()
+    }
+
+    @Test
+    fun theStoreForgetsEverythingBeforeTheBrokerIsToldAndTheSessionIsForgotten() =
+        runTest {
+            val s = StoredClient.open(proto, this, settings = MqttSettings.Default)
+            s.rig.live()
+            backgroundScope.launch { s.rig.mqtt.subscribe(TopicFilter.of("t"), QoS.AtLeastOnce) { awaitCancellation() } }
+            s.answers()
+            val subscribe = s.rig.packets().single { it.startsWith("82") }
+            s.rig.feed(proto.subAck(s.rig.listId(subscribe), QoS.AtLeastOnce))
+            val handle = s.publish("a", Confirmed.AtLeastOnce)
+            s.answers()
+            assertTrue(s.rig.packets().any { it.startsWith("32") }, "the publish left")
+            assertTrue(s.engine.stored().isNotEmpty(), "the session is stored before it ends")
+            val ended = backgroundScope.async { s.rig.mqtt.endSession() }
+            s.rig.step()
+            s.answers()
+            // The store is empty by the time the broker is told: nothing is stored, and the last word is out.
+            assertEquals(emptyList(), s.engine.stored())
+            assertTrue(says(s.rig.packets()), "the last word on the running link")
+            s.rig.link.finish()
+            s.rig.step()
+            if (proto === V311) finishesWithACleanConnection(s.rig)
+            val end = ended.await()
+            val result = assertIs<SessionEnd.Ended>(end)
+            assertEquals(ForgetOutcome.Forgotten, result.broker)
+            assertEquals(1, result.left.unfinishedPublishes)
+            assertEquals(1, result.left.subscriptions)
+            val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
+            assertIs<PublishResult.SentNoAck>(failed.result)
+            assertEquals(SessionEnded, (failed.result as PublishResult.SentNoAck).why)
+        }
+
+    @Test
+    fun withoutALinkTheStoreIsEmptiedAndTheBrokerMayStillHoldTheSession() =
+        runTest {
+            val s = StoredClient.open(proto, this)
+            s.rig.start()
+            val ended = backgroundScope.async { s.rig.mqtt.endSession() }
+            s.rig.step()
+            s.answers()
+            val end = assertIs<SessionEnd.Ended>(ended.await())
+            assertEquals(emptyList(), s.engine.stored())
+            // No link was ever up: this run never asked the broker to hold anything.
+            assertEquals(ForgetOutcome.Forgotten, end.broker)
+        }
+
+    @Test
+    fun aSecondCallAnswersWhatTheFirstDidAndCloseAfterItChangesNothing() =
+        runTest {
+            val s = StoredClient.open(proto, this)
+            s.rig.live()
+            val first = backgroundScope.async { s.rig.mqtt.endSession() }
+            val second = backgroundScope.async { s.rig.mqtt.endSession() }
+            s.rig.step()
+            s.answers()
+            s.rig.mqtt.close()
+            s.rig.step()
+            s.rig.link.finish()
+            s.rig.step()
+            if (proto === V311) finishesWithACleanConnection(s.rig)
+            val a = first.await()
+            val b = second.await()
+            assertTrue(a === b, "the same answer")
+            assertIs<SessionEnd.Ended>(a)
+        }
+
+    @Test
+    fun endSessionAfterCloseChangesNothing() =
+        runTest {
+            val s = StoredClient.open(proto, this)
+            s.rig.live()
+            s.rig.mqtt.close()
+            s.rig.step()
+            assertEquals(SessionEnd.AlreadyClosed, s.rig.mqtt.endSession())
+        }
+
+    @Test
+    fun aPublishAfterEndSessionBeganIsNotSent() =
+        runTest {
+            val s = StoredClient.open(proto, this)
+            s.rig.live()
+            val ended = backgroundScope.async { s.rig.mqtt.endSession() }
+            s.rig.step()
+            val late = s.publish("b", Confirmed.AtLeastOnce)
+            val failed = assertIs<PublishState.Ended.Failed>(late.state.value)
+            assertEquals(SessionEnded, (failed.result as PublishResult.NotSent).why)
+            s.answers()
+            s.rig.link.finish()
+            s.rig.step()
+            if (proto === V311) finishesWithACleanConnection(s.rig)
+            ended.await()
+        }
+}
+
+class EndSession311Test : EndSessionTests<Unit>(V311)
+
+class EndSession5Test : EndSessionTests<DisconnectReason>(V5)

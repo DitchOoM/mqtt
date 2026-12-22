@@ -43,6 +43,12 @@ internal class Ledger(
 
     fun whyStopped() = records.whyStopped()
 
+    /** Whether the session was forgotten: nothing is stored any more. */
+    val isForgotten: Boolean get() = records.isForgotten
+
+    /** Received messages that no handler took yet. */
+    fun unreadCount(): Int = received.unreadCount()
+
     fun endOfPass() = records.endOfPass()
 
     // ── our messages ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -215,7 +221,13 @@ internal class Ledger(
 
     /** The session is over and nothing is answered any more. */
     fun sessionOver() {
-        records.answered({ if (it.action == Then.Action.Left) left(it.entry) }, { })
+        records.answered({
+            when (it.action) {
+                Then.Action.Left -> left(it.entry)
+                Then.Action.Forgot -> m.ending.forgotten(SessionEnding.Forgot.Done)
+                else -> Unit
+            }
+        }, { if (it.action == Then.Action.Forgot) m.ending.forgotten(SessionEnding.Forgot.Stopped(records.whyStopped().why)) })
         for (entry in leaving.keys.toList()) left(entry, STILL_STORED)
         received.sessionOver()
     }
@@ -224,6 +236,14 @@ internal class Ledger(
         val outcome = (leaving[entry]?.recording as? Recording.Leaving)?.outcome ?: return
         left(entry, outcome)
     }
+
+    // ── the end of the session ──────────────────────────────────────────────────────────────────────────────────────────
+
+    /** How many subscriptions the session holds. */
+    val subscriptionCount: Int get() = subscriptions.size
+
+    /** Forgets the whole session in the store; [SessionEnding.forgotten] hears how that ended. */
+    fun forgetSession(): Records.In.Forgetting = records.forget()
 
     // ── each pass ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -237,6 +257,7 @@ internal class Ledger(
                 Then.Action.PubRel -> released(then.id, link)
                 Then.Action.Left -> left(then.entry)
                 Then.Action.Leaves -> mayLeave(then.id, Settlement.Done)
+                Then.Action.Forgot -> m.ending.forgotten(SessionEnding.Forgot.Done)
             }
         }, { then ->
             when (then.action) {
@@ -244,6 +265,7 @@ internal class Ledger(
                 Then.Action.PubRel -> refused(then.id)
                 Then.Action.Left -> left(then.entry, STILL_STORED)
                 Then.Action.Leaves -> mayLeave(then.id, Settlement.Abandoned)
+                Then.Action.Forgot -> m.ending.forgotten(SessionEnding.Forgot.Stopped(records.whyStopped().why))
                 Then.Action.Ack, Then.Action.PubComp -> Unit
             }
         })

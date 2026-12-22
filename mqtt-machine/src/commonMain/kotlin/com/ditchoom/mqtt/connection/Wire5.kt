@@ -188,6 +188,9 @@ internal class Wire5(
             Forgetting.Never
         }
 
+    // §3.14.2.2.2: lowering the expiry to 0 is allowed at DISCONNECT whatever CONNECT asked for (it is only a non-zero one that CONNECT's 0 forbids).
+    override val endsSessionBy: Forgetting get() = Forgetting.InDisconnect
+
     override val afterViolation: AfterViolation get() = AfterViolation.SayWhy
 
     override val staleSession: StaleSession get() = StaleSession.Refused
@@ -327,12 +330,16 @@ internal class Wire5(
 
     override fun writePingRequest(out: WriteBuffer) = Mqtt5PingKind.PingReq.encodeInto(out)
 
-    override fun disconnectSize(reason: DisconnectReason): Int = disconnectOf(reason).wireSize()
+    override fun disconnectSize(
+        reason: DisconnectReason,
+        session: SessionWord,
+    ): Int = disconnectOf(reason, session).wireSize()
 
     override fun writeDisconnect(
         out: WriteBuffer,
         reason: DisconnectReason,
-    ) = disconnectOf(reason).encodeInto(out)
+        session: SessionWord,
+    ) = disconnectOf(reason, session).encodeInto(out)
 
     override val normal: DisconnectReason get() = ReasonCode.NormalDisconnection
 
@@ -498,10 +505,13 @@ internal class Wire5(
         return limits.withMaximumPacketSize(p.maximumPacketSize.fold({ 0L }, { it }))
     }
 
-    private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
+    private fun disconnectOf(
+        reason: DisconnectReason,
+        session: SessionWord,
+    ): Mqtt5Disconnect =
         when {
             // §3.14.2.2.2: lowering the expiry to 0 is allowed at DISCONNECT, and makes the server forget the session now.
-            reason == ReasonCode.NormalDisconnection && forgetting == Forgetting.InDisconnect ->
+            reason == ReasonCode.NormalDisconnection && (session == SessionWord.Ends || forgetting == Forgetting.InDisconnect) ->
                 Mqtt5Disconnect(reason, DisconnectProperties.None.withSessionExpiry(Interval.seconds(0)))
             reason == ReasonCode.NormalDisconnection -> Mqtt5Disconnect.Normal
             else -> Mqtt5Disconnect(reason, DisconnectProperties.None)

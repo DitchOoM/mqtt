@@ -393,10 +393,10 @@ internal class MqttMachine<C>(
         while (!resending && m.sends.queued > 0) {
             val op = m.sends.peekQueued()
             if (op is DisconnectOp) {
-                if (!word.say(buf, out)) return
+                if (!(if (op.session == SessionWord.Ends) word.endingTheSession() else word).say(buf, out)) return
                 phase = Phase.Finished
                 m.sends.dequeue()
-                m.atServer.saidGoodbye()
+                m.atServer.saidGoodbye(op.session)
                 m.record(End.WeFinished)
                 m.sends.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 return

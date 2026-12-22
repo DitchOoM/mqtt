@@ -92,6 +92,9 @@ internal class MqttMachines<C>(
     /** What the broker may hold of this client. */
     internal val atServer = SessionAtServer(this)
 
+    /** The app that ends its session for good. */
+    internal val ending = SessionEnding(this)
+
     internal val keepsMessages: Boolean get() = keeping is Keeping.InStore
 
     /** The messages of ours among them, oldest first. Filled before anything runs. */

@@ -104,7 +104,8 @@ public sealed interface Mqtt5Connection : MqttConnection
 public sealed interface ForgetOutcome {
     /**
      * The broker was made to drop it: on 5.0 our DISCONNECT with Session Expiry Interval 0 was written on the accepted link; on 3.1.1
-     * a short clean connection was accepted and ended with our DISCONNECT.
+     * a short clean connection was accepted and ended with our DISCONNECT. Also what it is when the broker can hold none (the session ended with
+     * its connection). Neither version answers a DISCONNECT: this is "told", not "confirmed".
      */
     public object Forgotten : ForgetOutcome {
         override fun toString(): String = "ForgetOutcome.Forgotten"

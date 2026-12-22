@@ -21,14 +21,18 @@ internal class LastWord<C>(
     private val wire: Wire<C>,
     private val reason: C,
     private val by: Long,
+    private val session: SessionWord = SessionWord.Plan,
 ) {
+    /** The same last word, saying that the session ends too. */
+    fun endingTheSession(): LastWord<C> = LastWord(wire, reason, by, SessionWord.Ends)
+
     /** Writes it and finishes our stream; false while there is no room for it. Once. */
     fun say(
         buf: WriteBuffer,
         out: Outlet,
     ): Boolean {
-        if (buf.remaining() < wire.disconnectSize(reason)) return false
-        wire.writeDisconnect(buf, reason)
+        if (buf.remaining() < wire.disconnectSize(reason, session)) return false
+        wire.writeDisconnect(buf, reason, session)
         out.cut(Mark.Finished)
         return true
     }

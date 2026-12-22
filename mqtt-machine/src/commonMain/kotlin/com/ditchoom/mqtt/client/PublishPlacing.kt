@@ -125,6 +125,11 @@ internal fun <C, X> ClientCore<C, X>.admit(
     op: ClientPublish,
     size: Long,
 ): PublishAnswer.NeverLeft? {
+    // The app ended its session: nothing is queued for a session that is gone.
+    if (closeAsk.load() is ClientCore.CloseAsk.ForGood) {
+        discard(op)
+        return PublishAnswer.NeverLeft(SessionEnded)
+    }
     val allowed = settings.limits.maxQueuedSendBytes.inWholeBytes
     while (true) {
         val held = heldBytes.load()

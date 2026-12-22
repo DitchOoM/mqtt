@@ -108,9 +108,11 @@ internal class SessionAtServer(
     }
 
     /** Our orderly DISCONNECT is written on a link that was accepted. */
-    internal fun saidGoodbye() {
+    internal fun saidGoodbye(session: SessionWord = SessionWord.Plan) {
         goodbye = Goodbye.Said
-        if (atBroker == AtBroker.MayHold && wire.forgetting == Forgetting.InDisconnect) atBroker = AtBroker.ToldToForget
+        val forgets =
+            wire.forgetting == Forgetting.InDisconnect || (session == SessionWord.Ends && wire.endsSessionBy == Forgetting.InDisconnect)
+        if (atBroker == AtBroker.MayHold && forgets) atBroker = AtBroker.ToldToForget
     }
 
     /** Whether the broker may hold a session because this client asked, by its own choice, for one that is kept. */

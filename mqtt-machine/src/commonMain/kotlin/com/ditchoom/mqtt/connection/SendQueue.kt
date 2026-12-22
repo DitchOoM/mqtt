@@ -148,6 +148,29 @@ internal class SendQueue(
         if (op.isInStore && keeping is Keeping.InStore) keeping.ledger.leave(op, outcome) else finish(op, outcome)
     }
 
+    /**
+     * The app ends its session: every QoS 1 and 2 publish that is not over ends, a message never written as not sent and one written as
+     * possibly arrived, both [SessionEnded] to the caller. How many. The store forgets all of them next. Lane only.
+     */
+    internal fun endForGood(): Int {
+        var ended = 0
+        keepQueued { op ->
+            if (op !is PublishOp || op.stage != PublishOp.Stage.Queued) return@keepQueued true
+            if (op.qos != QoS.AtMostOnce) ended++
+            val _ = op.claimForWrite()
+            finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_SESSION_ENDED, 0))
+            false
+        }
+        for (i in byId.indices) {
+            val op = byId[i]
+            if (op !is PublishOp || op.qos == QoS.AtMostOnce) continue
+            ended++
+            val outcome = if (op.stage == PublishOp.Stage.Queued) MqttOutcome.NOT_SENT_SESSION_ENDED else MqttOutcome.SENT_SESSION_ENDED
+            finish(op, MqttOutcome.of(outcome, 0))
+        }
+        return ended
+    }
+
     /** [op], which no link ran, was given up. Lane only, while its place is still its own. */
     internal fun cancelled(op: PublishOp) {
         val outcome = MqttOutcome.of(op.givenUpAs, 0)
@@ -287,6 +310,7 @@ internal class SendQueue(
         object : SessionStore {
             override fun endOfPass(now: Nanos): Due {
                 inbound.passEnded()
+                m.ending.pass()
                 if (takenBack.load() != 0 || now.raw >= lookAt) {
                     takenBack.store(0)
                     lookAt = Long.MAX_VALUE

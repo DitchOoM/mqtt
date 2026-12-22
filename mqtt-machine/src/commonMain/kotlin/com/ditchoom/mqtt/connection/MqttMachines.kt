@@ -80,6 +80,8 @@ internal class MqttMachines<C>(
     internal val limits: com.ditchoom.sansio.Limits,
     internal val inbound: Inbound,
     internal val connAckWithin: Duration,
+    /** How long a link we left may take to end: the settings' limit for a close. */
+    internal val closeWithin: Duration,
     /** What the app lets the server get away with, and who is told; strict, telling nobody, by default. */
     internal val rules: PeerRules<MqttViolation> = PeerRules.strict(),
     /** The transport's memory: what the links' machines make their own bytes in (a Topic Alias mapping). */
@@ -192,6 +194,9 @@ internal class MqttMachines<C>(
     /** What becomes of the link that is up, or was up last: [Link.Replaced] once its machine said so. */
     internal var link: Link = Link.Final
         private set
+
+    /** What the session has left to do with the link that is up ([LeavableLink]). Lane only. */
+    internal var leaving: Leaving = Leaving.No
 
     /** The link that is up ends here, and the next one of the same connect takes its place ([OneConnect]). */
     internal fun replaceLink() {
@@ -420,6 +425,7 @@ internal class MqttMachines<C>(
         verdict = Verdict.Unset
         this.link = Link.Final
         goodbye = Goodbye.NotSaid
+        leaving = Leaving.No
         return MqttMachine(this)
     }
 

@@ -1,16 +1,22 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPolicy
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.connection.Wire5
+import com.ditchoom.mqtt.connection.bytes
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v311.Mqtt311Will
 import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.mqtt.v5.Mqtt5Will
 import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.mqtt.v5.WillProperties
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Observer
@@ -26,7 +32,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.net.Socket
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
@@ -40,11 +48,9 @@ class BrokerSessionTest {
         runBlocking(Dispatchers.Default) { block("$name-${System.nanoTime()}") }
     }
 
-    private fun transport() =
-        TcpConnection.transport(
-            Dial(BrokerAddress.required("BrokerSessionTest").first, BrokerAddress.required("BrokerSessionTest").second),
-            TransportConfig.Default,
-        )
+    private val broker: Pair<String, Int> get() = BrokerAddress.required("BrokerSessionTest")
+
+    private fun transport(to: Pair<String, Int> = broker) = TcpConnection.transport(Dial(to.first, to.second), TransportConfig.Default)
 
     /** One client on an owner of its own; what the observer was told of its session. */
     private inner class Client(
@@ -154,4 +160,93 @@ class BrokerSessionTest {
                 assertEquals(ReasonCode.SessionTakenOver, assertIs<End.PeerClosed>(last).code)
             }
         }
+
+    /** The Will of [id], waited for by a reader that subscribed before [ending] ended the client that left it. */
+    private suspend fun willAfter(
+        id: String,
+        ending: suspend () -> Unit,
+    ): String {
+        var will = ""
+        v311("$id-reader").session(graceful) { reader ->
+            val got =
+                reader.subscribe(TopicFilter.of("$id/gone"), QoS.AtLeastOnce) {
+                    ending()
+                    read { it.topic.toString() }.fold({ it }, { error("$it") })
+                }
+            will = (got as SubscribeResult.Acked).value
+        }
+        return will
+    }
+
+    /**
+     * 5.0 section 4.13: the reason of a broken rule reaches the broker, and our stream ends after it in order. The Will is not looked at:
+     * mosquitto drops it for every reason but 0x04, where the specification asks that only for 0x00 ([MQTT-3.14.4-3]).
+     */
+    @Test
+    fun theReasonOfAViolationReachesTheBrokerOn5() =
+        against("breach5") { id ->
+            BreachingProxy(broker, MALFORMED).use { proxy ->
+                connectionScope {
+                    val mqtt = connectMqtt5(transport("127.0.0.1" to proxy.port), Mqtt5Connect(id), NEVER).fold({ it }, { error("$it") })
+                    val closed = mqtt.state.first { it is SessionState.Closed } as SessionState.Closed
+                    assertIs<MalformedPacket>(closed.last)
+                }
+                assertContentEquals(byteArrayOf(0xE0.toByte(), 1, 0x81.toByte()), proxy.finishedWith())
+            }
+        }
+
+    /** 3.1.1 [MQTT-4.8.0-1] and [MQTT-3.1.2-8]: the link is closed without a clean goodbye, so the Will is published. */
+    @Test
+    fun aViolationOn311PublishesTheWill() =
+        against("breach311") { id ->
+            BreachingProxy(broker, MALFORMED).use { proxy ->
+                val will = Mqtt311Will.Message(TopicName.of("$id/gone"), "w".toReadBuffer(), QoS.AtLeastOnce, Retain.NotRetained)
+                val ends =
+                    willAfter(id) {
+                        connectionScope {
+                            val mqtt =
+                                connectMqtt(transport("127.0.0.1" to proxy.port), Mqtt311Connect(id).withWill(will), NEVER)
+                                    .fold({ it }, { error("$it") })
+                            mqtt.state.first { it is SessionState.Closed }
+                        }
+                    }
+                assertEquals("$id/gone", ends)
+            }
+        }
+
+    /** 5.0 section 3.14.2.1: DISCONNECT 0x04 asks for the Will. No client call sends it: the packets are written here by the codec alone. */
+    @Test
+    fun aDisconnectWithWillMessagePublishesTheWill() =
+        against("four") { id ->
+            val will =
+                Mqtt5Will.Message(
+                    TopicName.of("$id/gone"),
+                    "w".toReadBuffer(),
+                    QoS.AtLeastOnce,
+                    Retain.NotRetained,
+                    WillProperties.Default,
+                )
+            val wire = Wire5(Mqtt5Connect(id).withWill(will))
+            val ends =
+                willAfter(id) {
+                    Socket(broker.first, broker.second).use { socket ->
+                        socket.getOutputStream().write(bytes { wire.writeConnect(it, SessionStart.Clean) }.toByteArray())
+                        assertEquals(0x20, socket.getInputStream().read(), "CONNACK")
+                        socket.getOutputStream().write(
+                            bytes { wire.writeDisconnect(it, ReasonCode.DisconnectWithWillMessage) }.toByteArray(),
+                        )
+                        socket.shutdownOutput()
+                        while (socket.getInputStream().read() >= 0) Unit
+                    }
+                }
+            assertEquals("$id/gone", ends)
+        }
+
+    private fun ReadBuffer.toByteArray() = ByteArray(remaining()) { get(position() + it) }
+
+    private companion object {
+        /** A packet of the reserved type 0. */
+        val MALFORMED = byteArrayOf(0, 0)
+        val NEVER = MqttSettings.Default.withReconnect(Reconnect.Never)
+    }
 }

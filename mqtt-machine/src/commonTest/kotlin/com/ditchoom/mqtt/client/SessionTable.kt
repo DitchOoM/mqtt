@@ -208,7 +208,11 @@ private class Player<C : Any>(
             Story.PresentThenClose -> {
                 answer(SessionPresent.Present)
                 if (ask.closesWithASecondConnection) {
+                    rig.link.finish()
+                    rig.step()
                     answer(SessionPresent.Absent)
+                    rig.link.finish()
+                    rig.step()
                     answer(SessionPresent.Absent)
                 }
                 if (rig.closed == null) closeWhileUp()
@@ -217,7 +221,8 @@ private class Player<C : Any>(
                 rig.link = rig.transport.open()
                 rig.mqtt.close()
                 rig.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
-                rig.closeIfSaidGoodbye(rig.link)
+                rig.link.finish()
+                rig.step()
                 answerSecond()
             }
             Story.FreshThenClose, Story.SecondRefused, Story.SecondLost, Story.SecondNotReached, Story.SecondSilent -> {
@@ -242,7 +247,6 @@ private class Player<C : Any>(
     private fun answer(connAck: com.ditchoom.buffer.ReadBuffer) {
         rig.link = rig.transport.open()
         rig.feed(connAck)
-        if (rig.mqtt.connection.value === MqttConnection.NotConnected) rig.closeIfSaidGoodbye(rig.link)
     }
 
     private fun answer(present: SessionPresent) = answer(proto.connAck(present, 0xFFFF))
@@ -280,7 +284,10 @@ private class Player<C : Any>(
                 rig.link = rig.transport.open()
                 rig.clock.advance(MqttSettings.Default.closeWithin.inWholeNanoseconds)
             }
-            else -> answer(SessionPresent.Absent)
+            else -> {
+                answer(SessionPresent.Absent)
+                rig.link.finish()
+            }
         }
         rig.step()
     }

@@ -17,6 +17,68 @@ internal interface Pooled {
     val inPool: AtomicInt
 }
 
+/** Whether a [Listed] object is still used. */
+internal enum class Retirement { InUse, Retired }
+
+/** An object in a [Made]: the link to the one made before it. */
+internal interface Listed {
+    var olderMade: Listed?
+    var isRetired: Retirement
+}
+
+/**
+ * Every object made, newest first: a chain through the objects themselves, so adding one costs the same however many there are. [add]
+ * from any thread; [retire] on the lane only; [each] from any thread, and it may still show one that was retired meanwhile.
+ */
+internal class Made<T : Listed> {
+    private val newest = AtomicReference<Listed?>(null)
+
+    // Retired and still in the chain, and how many are in it: lane only, but [size] counts every add.
+    private var retired = 0
+    private val size = AtomicInt(0)
+
+    fun add(one: T) {
+        while (true) {
+            val now = newest.load()
+            one.olderMade = now
+            if (newest.compareAndSet(now, one)) break
+        }
+        size.addAndFetch(1)
+    }
+
+    /** [one] is not used again. The chain is cleared of retired ones when they are half of it, so each costs a constant share of that. */
+    fun retire(one: T) {
+        one.isRetired = Retirement.Retired
+        if (++retired * 2 >= size.load()) clear()
+    }
+
+    private fun clear() {
+        var kept = newest.load() ?: return
+        // The newest one stays whatever it is: only adding changes that link, and it is cleared once it is not the newest.
+        var gone = 0
+        while (true) {
+            val older = kept.olderMade ?: break
+            if (older.isRetired == Retirement.Retired) {
+                kept.olderMade = older.olderMade
+                gone++
+            } else {
+                kept = older
+            }
+        }
+        retired -= gone
+        size.addAndFetch(-gone)
+    }
+
+    fun each(block: (T) -> Unit) {
+        var at = newest.load()
+        while (at != null) {
+            @Suppress("UNCHECKED_CAST")
+            if (at.isRetired == Retirement.InUse) block(at as T)
+            at = at.olderMade
+        }
+    }
+}
+
 /**
  * Free objects, reused so steady state allocates nothing. Lock-free: [give] from any thread; [take] from any thread, one
  * taker at a time through a token (a pop then never meets a node popped and pushed back under it); a taker that finds

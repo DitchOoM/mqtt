@@ -147,6 +147,11 @@ build_one() {
         if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] && ! command -v aarch64-linux-gnu-gcc > /dev/null; then
           sudo apt-get update -q && sudo apt-get install -yq gcc-aarch64-linux-gnu
         fi
+        # The arm64 Linux job runs the JVM and JS tests only, and Google ships no NDK for that host: the Android variant is published
+        # there without its native library, which nothing on that machine loads.
+        if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = aarch64 ]; then
+          for abi in Arm64v8a Armeabiv7a X86_64; do gradle+=(-x ":udp-natives:buildAndroidQnet$abi"); done
+        fi
         # What mqtt resolves from the 5.0 a10 line (ConnectionScope in `transport`, the sans-io contract, the TCP transport and
         # the test kits), and what those pull in.
         "${gradle[@]}" :publishToMavenLocal :outcome:publishToMavenLocal :address:publishToMavenLocal :io:publishToMavenLocal \

@@ -15,6 +15,7 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.connection.AfterViolation
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.DisconnectOp
 import com.ditchoom.mqtt.connection.Forgetting
@@ -116,6 +117,7 @@ internal abstract class ClientCore<C, X>(
             settings.limits,
             this,
             settings.connAckWithin,
+            settings.closeWithin,
             settings.peer.rules(where),
             transport.memory,
         )
@@ -125,19 +127,11 @@ internal abstract class ClientCore<C, X>(
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
     internal val answers = PublishAnswers(wire.reasons)
-    private val everMade = AtomicReference<List<ClientPublish>>(emptyList())
-    private val publishes =
-        Pool {
-            ClientPublish(this).also { made ->
-                while (true) {
-                    val now = everMade.load()
-                    if (everMade.compareAndSet(now, now + made)) break
-                }
-            }
-        }
+    private val made = Made<ClientPublish>()
+    private val publishes = Pool { ClientPublish(this).also { made.add(it) } }
 
     /** Every publish operation this client made; the pool gives each one use after another. */
-    internal fun everMade(): List<ClientPublish> = everMade.load()
+    internal fun everMade(): List<ClientPublish> = ArrayList<ClientPublish>().also { all -> made.each { all += it } }
 
     // The QoS 1/2 publishes not finished: how many, and their bytes. Any thread.
     private val outgoingCounted = AtomicInt(0)
@@ -153,16 +147,16 @@ internal abstract class ClientCore<C, X>(
      */
     internal fun outgoing(): List<OutgoingPublish> {
         val out = ArrayList<OutgoingPublish>()
-        for (op in everMade.load()) {
+        made.each { op ->
             val generation = op.visibleGeneration
-            if (!op.isUnfinished(generation)) continue
+            if (!op.isUnfinished(generation)) return@each
             val qos = op.qos
-            if (qos == QoS.AtMostOnce) continue
+            if (qos == QoS.AtMostOnce) return@each
             val topic = op.topic
             val size = op.body.payloadBytes
             val since = op.placedAt
             // Still that use, whatever became of it meanwhile (its first write included): what was read is its own.
-            if (!op.isUnfinished(generation)) continue
+            if (!op.isUnfinished(generation)) return@each
             out += OutgoingPublish(topic, qos, size, Nanos(since), Origin.ThisRun, op, generation)
         }
         return out
@@ -276,16 +270,7 @@ internal abstract class ClientCore<C, X>(
             var last: End = End.WeFinished
             val extra = beside(this)
             try {
-                val closed =
-                    session.runOn(
-                        if (wire.staleSession ==
-                            StaleSession.Wiped
-                        ) {
-                            OneConnect(transport, machines, ::isOpen)
-                        } else {
-                            transport
-                        },
-                    )
+                val closed = session.runOn(dialled(this))
                 last = closed.last.asEnd()
                 tell(sessionAfter(closed.last))
                 closed
@@ -319,6 +304,14 @@ internal abstract class ClientCore<C, X>(
                 helper?.cancel()
                 extra?.cancel()
             }
+        }
+
+    /** The transport as the session dials it: what one dial of the session is, beyond one link of [transport]. */
+    private fun dialled(links: CoroutineScope): Transport =
+        when {
+            wire.afterViolation == AfterViolation.SayWhy -> LeavingTransport(transport, machines, links)
+            wire.staleSession == StaleSession.Wiped -> OneConnect(transport, machines, ::isOpen)
+            else -> transport
         }
 
     /** The QoS the server granted the filter [key] now: [asked] while it is not held (the reader left, or the session ended). */
@@ -661,15 +654,66 @@ internal abstract class ClientCore<C, X>(
         qos: QoS,
         extras: X,
         tracker: PublishTracker,
-        claim: (Retractable, Long) -> Boolean,
+        claim: PlacementClaim,
     ): PublishAnswer.Over? {
         val op = draft.op
         releaseHeld(op)
         prepare(op, topic, draft.view, qos, Retain.NotRetained, extras)?.let { return it }
         acquirePlace(op)?.let { return it }
+        return placeQuestion(op, tracker, claim)
+    }
+
+    /**
+     * As [placeQuestion], for a question that need not wait: [NoPlaceNow] when no caller's place is free, and [draft] is then still the
+     * caller's. No coroutine.
+     */
+    internal fun placeQuestionNow(
+        draft: Draft,
+        topic: TopicName,
+        qos: QoS,
+        extras: X,
+        tracker: PublishTracker,
+        claim: PlacementClaim,
+    ): PlacedNow {
+        if (!places.tryAcquire()) return PlacedNow.NoPlaceNow
+        val op = draft.op
+        releaseHeld(op)
+        val refused =
+            try {
+                prepare(op, topic, draft.view, qos, Retain.NotRetained, extras)
+            } catch (e: Throwable) {
+                owed.release()
+                throw e
+            }
+        if (refused != null) {
+            owed.release()
+            return PlacedNow.Not(refused)
+        }
+        val failed = placeQuestion(op, tracker, claim) ?: return PlacedNow.Placed
+        return PlacedNow.Not(failed)
+    }
+
+    /** What [placeQuestionNow] did. */
+    internal sealed interface PlacedNow {
+        /** In the queue, or given up by its caller meanwhile. */
+        object Placed : PlacedNow
+
+        object NoPlaceNow : PlacedNow
+
+        class Not(
+            val why: PublishAnswer.Over,
+        ) : PlacedNow
+    }
+
+    /** [op] holds a caller's place. */
+    private fun placeQuestion(
+        op: ClientPublish,
+        tracker: PublishTracker,
+        claim: PlacementClaim,
+    ): PublishAnswer.Over? {
         op.tracker = tracker
         op.until = Until.Placed
-        if (!claim(op, op.generation())) {
+        if (!claim.placed(op, op.generation())) {
             op.tracker = null
             discard(op)
             owed.release()
@@ -855,10 +899,7 @@ internal abstract class ClientCore<C, X>(
     internal fun retire(op: ClientPublish) {
         val _ = op.claimDone()
         op.owned.free()
-        while (true) {
-            val now = everMade.load()
-            if (everMade.compareAndSet(now, now.filter { it !== op })) break
-        }
+        made.retire(op)
         givenUp++
     }
 
@@ -1444,8 +1485,15 @@ internal class ClientPublish(
     private val core: ClientCore<*, *>,
 ) : PublishOp(core.machines, core.newBody(), QoS.AtMostOnce),
     Pooled,
+    Listed,
     Retractable {
     override var nextFree: Pooled? = null
+
+    @Volatile override var olderMade: Listed? = null
+    override var isRetired: Retirement = Retirement.InUse
+
+    /** What a question's PUBLISH carries, made once for each operation and used again by its next question ([RequestDesk]). */
+    val question = QuestionProperties()
     override val inPool = AtomicInt(0)
     var waiter: CancellableContinuation<PublishAnswer>? = null
     var until: Until = Until.Written

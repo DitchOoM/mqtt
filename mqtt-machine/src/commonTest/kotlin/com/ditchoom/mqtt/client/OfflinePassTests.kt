@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicName
@@ -215,6 +216,42 @@ class Mqtt5OfflineExpiryTests {
             assertEquals(0, r.mqtt.outgoingCount)
         }
 
+    /** While the link is up the broker has it, or is about to say so: its lifetime is the broker's to count. */
+    @Test
+    fun aWrittenMessageOnALinkThatIsUpIsNotTold() =
+        runTest {
+            val r = ClientRig(V5, this)
+            r.live()
+            val answer = backgroundScope.launchAnswer { r.expiring(10) }
+            r.step()
+            val id = r.publishId(r.packets().single(), "off/t")
+            r.clock.advance(20_000_000_000)
+            r.link.advance(0)
+            r.step()
+            r.feed(V5.ack(PacketType.PubAck, id, 0))
+            assertIs<PublishResult.Acked>(answer())
+        }
+
+    /** Another message's end on the link does not make the client forget the time of one that is written. */
+    @Test
+    fun aWrittenMessageIsToldAtItsTimeAlsoWhenAnotherExpiredOnTheLinkBefore() =
+        runTest {
+            val r = ClientRig(V5, this)
+            r.live(connAck = V5.connAck(SessionPresent.Absent, 1))
+            val written = backgroundScope.launchAnswer { r.expiring(30) }
+            r.step()
+            val behind = backgroundScope.launchAnswer { r.expiring(10) }
+            r.step()
+            r.clock.advance(10_000_000_000)
+            r.link.advance(0)
+            r.step()
+            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(behind()).why)
+            r.link.lose()
+            r.step()
+            r.pass(20)
+            assertSame(MessageExpired, assertIs<PublishResult.SentNoAck>(written()).why)
+        }
+
     @Test
     fun aResentMessageCarriesWhatIsLeftOfItsLifetime() =
         runTest {
@@ -235,17 +272,20 @@ class Mqtt5OfflineExpiryTests {
         runTest {
             val r = ClientRig(V5, this)
             r.live()
-            val answer = backgroundScope.launchAnswer { r.expiring(10, Confirmed.ExactlyOnce) }
+            val handle =
+                (r.mqtt as Mqtt5).core.publishTracked(topic, payload("m"), QoS.ExactlyOnce, Retain.NotRetained, properties(10))
             r.step()
             val id = r.publishId(r.packets().single(), "off/t")
             r.feed(V5.ack(PacketType.PubRec, id, 0))
-            assertIs<PublishResult.Acked>(answer())
             r.packets()
             r.link.lose()
             r.step()
             r.pass(60)
+            assertIs<PublishState.Open.Acked>(handle.state.value)
             assertEquals(1, r.mqtt.outgoingCount)
             r.reconnect(SessionPresent.Present)
             assertEquals("62", r.packets().single().take(2), "PUBREL")
+            r.feed(V5.ack(PacketType.PubComp, id, 0))
+            assertIs<PublishState.Ended.Completed>(handle.state.value)
         }
 }

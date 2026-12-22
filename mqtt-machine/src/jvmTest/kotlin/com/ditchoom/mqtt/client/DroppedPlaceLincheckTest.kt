@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal open class DroppedPlaceModel {
     protected val machines =
-        MqttMachines(V311.wire(0, SessionStart.Resume, 4), Limits.Default, Nowhere, 15.seconds, memory = BufferFactory.managed())
+        MqttMachines(V311.wire(0, SessionStart.Resume, 4), Limits.Default, Nowhere, 15.seconds, 5.seconds, memory = BufferFactory.managed())
     private val first: Seq
     private var settled = false
 

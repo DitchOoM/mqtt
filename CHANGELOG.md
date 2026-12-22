@@ -44,9 +44,18 @@ Describe your messages as an interface and the build writes the calls; see the g
 - `requestOf(message)` is the answering side: `ReceivedRequest.Answerable.respond(...)`, once.
 - `MqttMessage.properties5`: the properties a received message was published with, lent, and `copied()`.
 
-### Fixed (3.1.1: the Will while a stale session is wiped)
-- The link that found an old session said DISCONNECT and was then reset. The reset could overtake the DISCONNECT, and the server then published the
-  client's Will (§3.1.2.5). The link now ends in order and is reset only when the server does not close it within `connAckWithin`.
+### Changed (queued messages while no link is up)
+- **Everything happens when it happens, not when the next link comes.** A message taken back while offline frees its place at once (before, only its
+  bytes). A message whose Message Expiry Interval ends while it waits is `NotSent(MessageExpired)` at that time, offline or behind a full window.
+- **Written, not acknowledged, and then offline:** when its interval ends the caller is told `SentNoAck(MessageExpired)`. The session still sends the
+  packet again when the broker kept the session ([MQTT-4.4.0-1]).
+- **A packet sent again carries what is left of its interval** (§3.3.2.3.3), 0 when it is over. Before, it carried the value of its first write.
+
+### Fixed (our last word reaches the server)
+- Every DISCONNECT we write is followed by an orderly end, and the server closes the link ([MQTT-3.14.4-1]); one that does not is cut at `closeWithin`.
+  Before, the link was reset right behind it, which could overtake it: on 3.1.1 the server then published the client's Will while a stale session
+  was wiped ([MQTT-3.1.2-8]), and on 5.0 the reason of a violation was lost (§4.13).
+- After a server broke a rule, a 3.1.1 link closes without DISCONNECT, so the Will is published ([MQTT-4.8.0-1], [MQTT-3.1.2-10]).
 
 ### Changed (the publish queue, owner decisions 2026-12-21)
 - **QoS 0 offline fails at once.** A QoS 0 publish while no link is Live (before the first CONNACK, while CONNECT is out and not answered,

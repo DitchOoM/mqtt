@@ -423,7 +423,7 @@ class Mqtt5MachineTest : MachineFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>
         r.link.feed(V5.publish(Delivery.atLeastOnce(PacketId.of(1)), "t/a", "1"))
         r.link.feed(V5.publish(Delivery.atLeastOnce(PacketId.of(2)), "t/a", "2"))
         assertEquals(V5.disconnect(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded).hex(), r.written())
-        assertTrue(r.link.isEnded)
+        assertTrue(r.link.hasRefused)
         val end = assertIs<ReceiveMaximumExceeded>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded.wire, end.code.wire)
         r.inbound.ordered.forEach { r.machines.settle(it.first, Settlement.Done) }

@@ -49,9 +49,12 @@ private class Life(
         return moments < endsAt
     }
 
+    val isArmed: Boolean get() = armed
+
     val isOver: Boolean get() = armed && moments >= endsAt
 }
 
+/** Once the end began, a pass is on the disk only when the test says that the storage has written ([writes]): a packet of the same pass may be faster. */
 private class Disk(
     private val life: Life,
     private val engine: MqttStoreEngine,
@@ -77,13 +80,24 @@ private class Disk(
         done: Place,
     ): Noted = if (life.moment()) engine.forget(session, done) else Noted.Taken
 
+    private var unwritten = 0
+
     override fun endOfPass() {
+        if (!life.isArmed) return engine.endOfPass()
+        unwritten++
+    }
+
+    /** The storage writes what it was given. */
+    fun writes() {
+        if (unwritten == 0) return
+        unwritten = 0
         if (life.moment()) engine.endOfPass()
     }
 }
 
 /**
- * An app that ends its session, its process ended at every moment of it (before each call of the store, and before the broker is told).
+ * An app that ends its session, its process ended at every moment of it (before each call of the store, before what a pass gave it is on
+ * the disk, and before the broker is told).
  * Whatever the moment: the disk holds the whole session or none of it, and when the broker was told to forget, the disk holds none.
  */
 abstract class EndSessionCrashTests<C : Any> internal constructor(
@@ -99,7 +113,8 @@ abstract class EndSessionCrashTests<C : Any> internal constructor(
         endsAt: Int,
     ): Outcome {
         val life = Life(endsAt)
-        val s = StoredClient.open(proto, this, disk, around = { Disk(life, it) })
+        lateinit var storage: Disk
+        val s = StoredClient.open(proto, this, disk, around = { Disk(life, it).also { d -> storage = d } })
         s.rig.live()
         backgroundScope.launch { s.rig.mqtt.subscribe(TopicFilter.of("t"), QoS.AtLeastOnce) { awaitCancellation() } }
         s.answers()
@@ -117,8 +132,6 @@ abstract class EndSessionCrashTests<C : Any> internal constructor(
         var told = false
         repeat(30) {
             s.rig.step()
-            s.settle { life.moment() }
-            if (life.isOver) return Outcome(life.moments - start, told)
             val sent = s.rig.packets()
             if (sent.any { it.startsWith("e0") }) {
                 if (!life.moment()) return Outcome(life.moments - start, told)
@@ -137,6 +150,10 @@ abstract class EndSessionCrashTests<C : Any> internal constructor(
                     }
                 }
             }
+            // The broker is faster than the storage: whatever it was told is told before the pass is on the disk.
+            storage.writes()
+            s.settle { life.moment() }
+            if (life.isOver) return Outcome(life.moments - start, told)
         }
         ended.cancel()
         return Outcome(life.moments - start, told)

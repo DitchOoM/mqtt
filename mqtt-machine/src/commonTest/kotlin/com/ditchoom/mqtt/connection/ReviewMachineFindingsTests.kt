@@ -77,6 +77,41 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
         assertTrue(r.link.isEnded, "a clean start never has a session present")
     }
+
+    // ── 6: a QoS 2 message whose link ended mid-handler runs its handler once [QoS 2 owner decision] ──────────────
+
+    private fun q2(id: Int) = Delivery.exactlyOnce(PacketId.of(id))
+
+    @Test
+    fun aQos2RedeliveryOfAMessageStillInItsHandlerDoesNotRunTheHandlerAgainAndIsAcknowledgedWhenItFinishes() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live()
+        r.link.feed(pub(q2(5)))
+        val first = r.inbound.ordered[0].first
+        r.link.lose()
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+        r.link.feed(pub(q2(5).redelivered()))
+        assertEquals(1, r.inbound.ordered.size, "the handler does not run a second time")
+        assertEquals("", r.written(), "not acknowledged while it is handled")
+        r.settle(first)
+        assertEquals(ack(PacketType.PubRec, 5).hex(), r.written(), "the late settle answers the redelivery")
+    }
+
+    @Test
+    fun aQos2HandlerThatFinishesBeforeTheRedeliveryComesIsAcknowledgedFromItsRecord() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live()
+        r.link.feed(pub(q2(5)))
+        val first = r.inbound.ordered[0].first
+        r.link.lose()
+        r.machines.settle(first, com.ditchoom.sansio.Settlement.Done)
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+        r.link.feed(pub(q2(5).redelivered()))
+        assertEquals(1, r.inbound.ordered.size, "the handler does not run a second time")
+        assertEquals(ack(PacketType.PubRec, 5).hex(), r.written())
+    }
 }
 
 class Mqtt311ReviewMachineFindingsTest : ReviewMachineFindingsTests<Unit>(V311)

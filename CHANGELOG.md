@@ -47,7 +47,9 @@ Describe your messages as an interface and the build writes the calls; see the g
   dialled. There is no fallback: to go on without the session, connect again without a store.
 - `MqttStore.Kept.discardSession(clientId)` gives up a session that is refused, without reading it: `Discarded`, `InUse` or `StorageFailed(why)`.
   Only the application does that. `MqttStore.inMemory` answers a `Kept`.
-- `Mqtt.endSession()` leaves for good: the store forgets the session, then the broker is told.
+- `Mqtt.endSession()` leaves for good: the store forgets the session in one record, then the broker is told. If the store could not, no
+  publish ends as `SessionEnded`: the next run sends them.
+- 3.1.1 with `AlwaysResume` and a store that has nothing for the client id: the broker's old session is wiped before a new one begins.
 - A received message goes to its handler first and is acknowledged after it. It is stored only when nobody has subscribed yet in this run, or when
   more than three quarters of the window are unacknowledged. QoS 1 writes nothing otherwise; QoS 2 writes its packet identifier.
 - `close()` with a store hands over no further message and gives the handlers at work half of `closeWithin` before DISCONNECT, so that a later run
@@ -56,9 +58,13 @@ Describe your messages as an interface and the build writes the calls; see the g
 - `Mqtt.kept`: what the store keeps, readable at any time. `subscriptions()` says for each its filter, whether this run reads it, and what waits
   for it (messages, bytes, age of the oldest); `fill` is the store against its bounds; `onChange` is called when something changed.
 - `Mqtt.kept.drop(filter)` ends a subscription that no run reads any more: UNSUBSCRIBE is sent (offline: owed, also across a restart), its record
-  and the unread messages only it is for are deleted. It answers with how many. The client never drops one on its own.
-- `MqttStoreNearlyFull(fill, most)` warns before a store is full, at three quarters of either bound (`warnAt = WarnAt.ThreeQuarters`), and names the
-  subscription that holds the most, as `MqttStoreFull` does: from then on nothing that has to be stored is acknowledged, on any topic.
+  and the unread messages only it is for are deleted. It answers with how many; several callers may drop one filter at once and hear the same. A broker that
+  refuses UNSUBSCRIBE is asked again by the next run. The client never drops one on its own.
+- `Mqtt.kept.unclaimed` are the messages no kept subscription is for any more, and `deleteUnclaimed()` deletes exactly those.
+- `MqttStoreNearlyFull(fill, most)` warns before a store is full, at three quarters of either bound (`warnAt = WarnAt.ThreeQuarters`), and names who
+  holds the most, as `MqttStoreFull` does: a subscription (`MostUnread.Filter`) or messages without one (`MostUnread.Unclaimed`, with the oldest
+  topic). From then on no message that has to be stored is acknowledged, on any topic. A full store still takes subscriptions, so subscribing
+  and reading empties it.
 - Store facts also reach what the transport's config observes (a flight recorder), and say all they hold when they are written.
 - `StoreIsFull(limit)` and `StoreIsStopped(why)`: why a publish or a subscribe was not taken.
 - Facts for the observer: `MqttMessagesUnread`, `MqttSessionLost`, `MqttStoredPublishFailed`, `MqttStoreFull`, `MqttStoreStopped`, `MqttStoreRepaired`.
@@ -186,8 +192,11 @@ files before; the probe's allow-list is now empty and fails on any). The typed 5
     happens to them (`EntryNote`: `PeerHasIt`, `Released`, `Handled`, `Over`). `endOfPass` is the group commit. `recover` replays a
     session without its payloads and `read` gives one payload, so a queue can be looked at without loading it.
   - Answers: `Append` (`Taken`, `PassFull`, `StoreFull(limit)`, `Stopped(why)`) and `Noted`, which is never "full", so a full store can
-    empty itself. A store that fails stops for good (`StoreState.Stopped`) and nothing falls back to memory.
-  - `InMemoryStore`, with `StoreBounds`. `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
+    empty itself. It also takes every `EntryKind.Small`: identifiers, the session and subscriptions, which count in no bound. A store that fails stops for good (`StoreState.Stopped`) and nothing falls back to memory.
+  - `open`, `discard`, `recover`, `read` and `close` may be called on any thread: the engine moves blocking work off it itself.
+  - Constructing what only an engine says (`StoreFill.Of`, the cases of `StoreLimit`, `StoreFailure.Damaged`, `NewerFormat`, `StorageFailed`)
+    needs the opt-in; reading them does not.
+  - `InMemoryStore`, with `StoreBounds` (64 MiB of messages by default, as `MqttStore.inMemory`). `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
   - `MqttStoreStopped`: the fact an observer is told once when a session's store stops.
   - `PublishResult.StillStored(why)`: this session did not send the message, and the store has it or may have it. Do not publish it again;
     open the session again and it goes out. Every `when` over `PublishResult` has one more case (a client without a store never answers it).

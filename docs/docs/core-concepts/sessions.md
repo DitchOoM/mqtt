@@ -36,7 +36,7 @@ Give every running instance its own client id.
 ## Choosing yourself
 
 - `withSessionPolicy(SessionPolicy.AlwaysClean)` sends Clean on every CONNECT.
-- `withSessionPolicy(SessionPolicy.AlwaysResume)` (3.1.1 only) sends Clean Session = 0 on every CONNECT and takes over the session an earlier process left, with the messages the broker queued for it. Clients that keep no state of their own work this way. A message that arrives before you subscribed goes to `MqttSettings.unmatched`.
+- `withSessionPolicy(SessionPolicy.AlwaysResume)` (3.1.1 only) sends Clean Session = 0 on every CONNECT and takes over the session an earlier process left, with the messages the broker queued for it. Clients that keep no state of their own work this way. A message that arrives before you subscribed goes to `MqttSettings.unmatched`. With a store the client resumes what the store has; if the store has nothing for the client id, the broker's old session is wiped by one clean connect first, because its unfinished QoS 2 identifiers would swallow new messages.
 - 5.0 does not offer `AlwaysResume` without a store: a client that has no session state must close the connection when the broker still has a session ([MQTT-3.2.2-4]).
 - On 5.0, a Session Expiry Interval you set in the CONNECT properties is sent as you set it, and `close()` leaves the session as it is.
 - `withSessionPolicy(SessionPolicy.Automatic)` goes back to the default.

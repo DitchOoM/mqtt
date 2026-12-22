@@ -256,6 +256,28 @@ internal class MqttMachines<C>(
         return true
     }
 
+    /**
+     * The link ended: a QoS 0 PUBLISH still queued (the lane took it in while a link was Live, and it waits behind a QoS 1/2 the quota
+     * or the room holds back) is settled [MqttOutcome.NOT_SENT_OFFLINE], as one taken in offline is: QoS 0 is never kept through an
+     * outage. The rest of the queue keeps its order. Lane only.
+     */
+    internal fun dropQueuedAtMostOnce() {
+        var kept = 0
+        val count = queued
+        for (i in 0 until count) {
+            val at = (queueHead + i) % queue.size
+            val op = queue[at]!!
+            queue[at] = null
+            if (op is PublishOp && op.qos == QoS.AtMostOnce) {
+                finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
+            } else {
+                queue[(queueHead + kept) % queue.size] = op
+                kept++
+            }
+        }
+        queued = kept
+    }
+
     /** The op holding [id], or null for a free identifier or one past the table (a peer may name any 16-bit value). */
     internal fun opFor(id: Int): MqttOp? = if (id < byId.size) byId[id] else null
 

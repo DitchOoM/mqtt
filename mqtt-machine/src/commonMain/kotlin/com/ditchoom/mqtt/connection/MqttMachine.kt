@@ -722,6 +722,7 @@ internal class MqttMachine<C>(
         m.linkLimits(LinkLimits.None)
         aliases.release()
         m.inbound.linkEnded()
+        m.dropQueuedAtMostOnce()
         // Unretired places are dropped: a handled one is recorded (its redelivery is acknowledged from the record), an
         // open one is forgotten (its redelivery runs the handler again). Late settles answer Superseded.
         m.ring.reset { payload, was ->

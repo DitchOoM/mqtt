@@ -49,7 +49,8 @@ internal class MqttMachine<C>(
     private val m: MqttMachines<C>,
 ) : Machine,
     Probe,
-    StoreAnswers {
+    StoreAnswers,
+    Breaks<C> {
     private val keeping = m.keeping
     private val wire = m.wire
     private val maxPacketBytes =
@@ -57,7 +58,8 @@ internal class MqttMachine<C>(
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
 
-    private val carried = CarriedIds(CarriedIds.MAX)
+    private val inbox = LinkInbox(m, this)
+    private val outbox = LinkOutbox(m, this)
     private var phase = Phase.OweConnect
         set(value) {
             field = value
@@ -85,34 +87,8 @@ internal class MqttMachine<C>(
     private var pingAnswerBy = 0L
     private var pingOwed = false
 
-    // The server's Receive Maximum and how many of our QoS 1/2 PUBLISHes written on THIS link it holds (§4.9: a link's own
-    // send quota; one resumed from an earlier link starts full again and is spent by the resends).
-    private var quota = 0xFFFF
-    private var unacked = 0
-    private val linkNumber = m.nextLink()
-
-    // What the server of this link limits us to (its CONNACK); none until it is read.
-    private var limits = LinkLimits.None
-
-    // Acknowledgements owed for retired inbound places, in order: id | qos << 16 | reason << 18.
-    private val acks = IntArray(wire.inboundWindow)
-
-    // The server's Topic Alias mappings; per link, so none carries over to the next connection.
-    private val aliases = InboundAliases(wire.topicAliasMaximum)
-    private var acksHead = 0
-    private var acksCount = 0
-    private val pubComps = IdSet()
-    private val pubRels = IdQueue()
     private var resend: List<MqttOp> = emptyList()
     private var resendAt = 0
-
-    // 3.1.1: messages past the window wait here, in arrival order, within the held-messages and held-bytes bounds.
-    // Raw handles of the held packets: an array of the value class would box each one.
-    private val held =
-        LongArray(if (wire.pastWindow == PastWindow.Held) m.limits.maxHeldMessages else 0)
-    private var heldHead = 0
-    private var heldCount = 0
-    private var heldBytes = 0L
 
     // ── bytes in ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -170,10 +146,14 @@ internal class MqttMachine<C>(
                 abort()
             }
             !live -> return unexpected(bytes, type, size)
-            type == PacketType.Publish -> return publish(input, size, now)
-            type == PacketType.PubAck || type == PacketType.PubRec || type == PacketType.PubComp -> acknowledged(type, wire.ack(bytes))
+            type == PacketType.Publish -> return inbox.publish(input, size, now)
+            type == PacketType.PubAck || type == PacketType.PubRec || type == PacketType.PubComp ->
+                outbox.acknowledged(
+                    type,
+                    wire.ack(bytes),
+                )
             type == PacketType.PubRel -> released(wire.ack(bytes).id)
-            type == PacketType.SubAck || type == PacketType.UnsubAck -> answered(type, wire.listAck(bytes))
+            type == PacketType.SubAck || type == PacketType.UnsubAck -> outbox.answered(type, wire.listAck(bytes))
             else -> return unexpected(bytes, type, size)
         }
         bytes.position(bytes.position() + size)
@@ -231,12 +211,10 @@ internal class MqttMachine<C>(
         phase = Phase.Live
         keepAlive = ack.keepAlive(wire.keepAliveSeconds) * NANOS_PER_SECOND
         lastWrite = now.raw
-        quota = ack.receiveMaximum
-        unacked = 0
+        outbox.opened(ack.receiveMaximum)
         broker = if (ack.sessionPresent) SessionAtBroker.Kept else SessionAtBroker.Lost
         acceptedAt = m.sends.stamp()
-        limits = wire.serverLimits
-        m.linkLimits(limits)
+        m.linkLimits(wire.serverLimits)
         m.linkLive(true)
         val waiting = ArrayList<MqttOp>()
         for (op in m.sends.byId) {
@@ -289,174 +267,9 @@ internal class MqttMachine<C>(
      */
     private fun brokerFor(op: MqttOp): SessionAtBroker = if (op.ranAt < acceptedAt) broker else SessionAtBroker.Kept
 
-    private fun acknowledged(
-        type: PacketType,
-        ack: AckView,
-    ) {
-        val op = m.sends.opFor(ack.id) ?: return unmatched(type, ack.id)
-        if (op !is PublishOp) return
-        val failed = ack.reason >= 0x80
-        when (type) {
-            PacketType.PubAck ->
-                if (op.qos == QoS.AtLeastOnce && op.stage == PublishOp.Stage.Sent) {
-                    release(op)
-                    m.sends.finish(op, MqttOutcome.of(if (failed) MqttOutcome.REFUSED else MqttOutcome.ACKED, ack.reason))
-                }
-            PacketType.PubRec ->
-                if (op.qos == QoS.ExactlyOnce && op.stage == PublishOp.Stage.Sent) {
-                    if (failed) {
-                        release(op)
-                        m.sends.finish(op, MqttOutcome.of(MqttOutcome.REFUSED, ack.reason))
-                    } else {
-                        op.stage = PublishOp.Stage.Released
-                        m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.RECEIVED, ack.reason).outcome())
-                        // A restarted session says PUBREL for an identifier alone in any case.
-                        val waits = keeping is Keeping.InStore && op.keeps == PublishOp.Keeps.Message
-                        if (keeping is Keeping.InStore && waits) keeping.ledger.serverHas(op) else pubRels.add(ack.id)
-                    }
-                }
-            else ->
-                if (op.stage == PublishOp.Stage.Released) {
-                    release(op)
-                    pubRels.remove(ack.id)
-                    m.sends.finish(op, MqttOutcome.of(MqttOutcome.COMPLETED, ack.reason))
-                }
-        }
-    }
-
-    /** [op] is acknowledged: the server no longer holds its place in the quota, if this link gave it one. */
-    private fun release(op: PublishOp) {
-        if (op.link == linkNumber) unacked--
-    }
-
-    /**
-     * An acknowledgement for an identifier no operation holds. One this session never used is refused; one that
-     * already finished is a late duplicate, refused unless the app tolerates it (then dropped, and told to the observer).
-     */
-    private fun unmatched(
-        type: PacketType,
-        id: Int,
-    ) {
-        if (!m.sends.used.contains(id)) return violate(wire.protocolError, UnknownPacketId(type, id))
-        if (!m.rules.tolerated(LateDuplicateAck) { Shown("$type id $id") }) violate(wire.protocolError, LateDuplicateAck)
-    }
-
     private fun released(id: Int) {
         m.places.released(id)
-        if (keeping !is Keeping.InStore || keeping.ledger.received.serverLetGo(id)) pubComps.add(id)
-    }
-
-    private fun answered(
-        type: PacketType,
-        ack: ListAckView,
-    ) {
-        val op = m.sends.opFor(ack.id) ?: return unmatched(type, ack.id)
-        if (op !is ListOp || !op.sent) return
-        for (code in ack.codes) {
-            if (!wire.definedListCode(type, code)) return violate(wire.protocolError, ReservedAckCode(type, code))
-        }
-        op.codes = ack.codes
-        m.sends.finish(op, MqttOutcome.of(MqttOutcome.ANSWERED, 0))
-    }
-
-    private fun publish(
-        input: Inlet,
-        size: Int,
-        now: Nanos,
-    ) {
-        val delivery = wire.publishDelivery(input.bytes)
-        val view = wire.inbound(input.bytes)
-        // The one walk of the property block: a Subscription Identifier of 0, or one longer than four bytes, closes the link
-        // (§3.3.2.3.8, thrown); the identifiers it found go on with the message, for the routing.
-        carried.count = wire.subscriptionIds(input.bytes, view, carried.values)
-        val topic =
-            try {
-                val alias = wire.topicAlias(input.bytes)
-                // Only a PUBLISH that uses a Topic Alias makes memory (a mapping, once); the rest is the common path.
-                if (alias == 0) {
-                    InboundTopic.InFrame
-                } else {
-                    context(m.memory) { aliases.topicOf(input.bytes, input.bytes.position() + view.topicOffset, view.topicLength, alias) }
-                }
-            } catch (refused: TopicAliasRefused) {
-                // Closed for it: the packet is dropped.
-                input.bytes.position(input.bytes.position() + size)
-                violate(if (refused.violation is InvalidTopicAlias) wire.topicAliasInvalid else wire.protocolError, refused.violation)
-                return
-            }
-        val kept = input.keep(size)
-        if (delivery.qos == QoS.AtMostOnce) {
-            m.inbound.atMostOnce(kept, topic, carried)
-            return
-        }
-        if (heldCount == 0 && admit(kept, topic, carried, now)) return
-        if (wire.pastWindow == PastWindow.Violation) {
-            kept.close()
-            violate(wire.windowExceeded, ReceiveMaximumExceeded(wire.inboundWindow))
-            return
-        }
-        val bytes = size.toLong()
-        if (heldCount == held.size || heldBytes + bytes > m.limits.maxHeldBytes.inWholeBytes) {
-            kept.close()
-            val which = if (heldCount == held.size) Limit.HeldMessages else Limit.HeldBytes
-            m.record(End.Overrun(which, if (which == Limit.HeldMessages) held.size.toLong() else m.limits.maxHeldBytes.inWholeBytes))
-            abort()
-            return
-        }
-        held[(heldHead + heldCount) % held.size] = handleOf(kept)
-        heldCount++
-        heldBytes += bytes
-    }
-
-    /** Gives a QoS 1/2 PUBLISH its place, or answers false when the window is full. */
-    private fun admit(
-        kept: ByteSegments,
-        topic: InboundTopic,
-        carries: CarriedIds,
-        now: Nanos,
-    ): Boolean {
-        val msg = kept.onlyRun()
-        wire.peek(msg, Int.MAX_VALUE) // the header its decode reads
-        val delivery = wire.publishDelivery(msg)
-        val id = delivery.fold({ 0 }, { packetId, _ -> packetId.value })
-        val qos = delivery.qos.level
-        if (keeping is Keeping.InStore && keeping.ledger.received.leavesToServer(kept, qos, carries)) {
-            // Neither handed over nor acknowledged: the server still has it.
-            kept.close()
-            return true
-        }
-        when (m.places.handled[id]) {
-            HandledRecord.IN_PROGRESS -> {
-                // The server sent it again while it is still being handled. Its acknowledgement is already owed, unless the link the
-                // handler started on is gone: then the handler's settle answers this redelivery (see [Orphan]).
-                val orphan = m.places.orphan(id)
-                val answered = orphan == null || m.places.adopt(orphan, payload(id, qos), now)
-                if (answered) kept.close()
-                return answered
-            }
-            HandledRecord.DONE, HandledRecord.ABANDONED -> {
-                if (delivery.duplicate) {
-                    // Handled before the link died: acknowledge from the record, in order, without running it again.
-                    val how = if (m.places.handled[id] == HandledRecord.DONE) Settlement.Done else Settlement.Abandoned
-                    return m.places.reserve(payload(id, qos), now, { false }) { seq ->
-                        kept.close()
-                        m.places.ring.settle(seq, how)
-                        true
-                    }
-                }
-                m.places.handled[id] = HandledRecord.NONE
-                if (keeping is Keeping.InStore && qos == QoS.ExactlyOnce.level) keeping.ledger.received.namesNewMessage(id)
-            }
-        }
-        return m.places.reserve(payload(id, qos), now, { false }) { seq ->
-            m.places.handled[id] = HandledRecord.IN_PROGRESS
-            if (keeping is Keeping.InStore) {
-                keeping.ledger.received.arrived(seq, id, qos, kept, topic, carries)
-            } else {
-                m.inbound.ordered(seq, kept, topic, carries, From.Link)
-            }
-            true
-        }
+        if (keeping !is Keeping.InStore || keeping.ledger.received.serverLetGo(id)) inbox.complete(id)
     }
 
     /** The stream finished [bytes] into a packet that needed [need]: counts only, the partial bytes are dropped. */
@@ -468,7 +281,7 @@ internal class MqttMachine<C>(
         bytes.position(bytes.limit())
     }
 
-    private fun violate(
+    override fun violate(
         code: C,
         violation: MqttViolation,
     ) {
@@ -482,7 +295,7 @@ internal class MqttMachine<C>(
         }
     }
 
-    private fun abort() {
+    override fun abort() {
         phase = Phase.Aborting
     }
 
@@ -538,30 +351,9 @@ internal class MqttMachine<C>(
             connectOwed = false
         }
         if (keeping is Keeping.InStore) keeping.ledger.pass(this)
-        retire(now)
+        inbox.retire(now)
         if (keeping is Keeping.InStore) keeping.ledger.received.answer(this)
-        while (acksCount > 0) {
-            val entry = acks[acksHead]
-            val reason = entry ushr 18
-            if (buf.remaining() < wire.ackSize(reason)) return
-            val type = if ((entry ushr 16) and 3 == QoS.AtLeastOnce.level) PacketType.PubAck else PacketType.PubRec
-            wire.writeAck(buf, type, entry and 0xFFFF, reason)
-            // A PUBACK ends the exchange: the id is free, and a later message under it is new, not a redelivery of this one.
-            // A PUBREC keeps its record until PUBREL, unless it said no: that ends the exchange too ([MQTT-4.3.3-9]; 3.1.1 cannot say it).
-            if (type == PacketType.PubAck || (reason >= UNSPECIFIED_ERROR && wire.version == ProtocolVersion.V5)) {
-                m.places.handled[entry and 0xFFFF] = HandledRecord.NONE
-            }
-            acksHead = (acksHead + 1) % acks.size
-            acksCount--
-            lastWrite = now.raw
-        }
-        while (pubComps.size > 0) {
-            if (buf.remaining() < wire.ackSize(0)) return
-            val id = pubComps.first()
-            wire.writeAck(buf, PacketType.PubComp, id, 0)
-            pubComps.remove(id)
-            lastWrite = now.raw
-        }
+        if (!inbox.write(buf) { lastWrite = now.raw }) return
         while (resendAt < resend.size) {
             val op = resend[resendAt]
             // Finished since the CONNACK (the server answered it before we sent it again): nothing to send.
@@ -581,27 +373,21 @@ internal class MqttMachine<C>(
                 resendAt++
                 continue
             }
-            if (refused(op)) {
+            if (outbox.refused(op)) {
                 resendAt++
                 continue
             }
             // §4.9.0-2: the link's quota bounds the PUBLISHes of earlier links too, which wait for acknowledgements.
             if (op is PublishOp && op.stage == PublishOp.Stage.Sent) {
-                if (unacked >= quota) break
+                if (outbox.isFull) break
                 m.sends.tellRemaining(op, now)
             }
-            if (!write(buf, op, redelivery = true)) return
+            if (!outbox.write(buf, op, redelivery = true)) return
             resendAt++
             lastWrite = now.raw
         }
         // The PUBRELs of this link's PUBRECs go even while a resend waits for quota: they are what frees it.
-        while (pubRels.size > 0) {
-            if (buf.remaining() < wire.ackSize(0)) return
-            val id = pubRels.first()
-            wire.writeAck(buf, PacketType.PubRel, id, 0)
-            pubRels.remove(id)
-            lastWrite = now.raw
-        }
+        if (!outbox.writePubRels(buf) { lastWrite = now.raw }) return
         // Operations queued after the resends wait for them (§4.4.0-1: original order), the keep alive does not.
         val resending = resendAt < resend.size
         while (!resending && m.sends.queued > 0) {
@@ -625,7 +411,7 @@ internal class MqttMachine<C>(
                 m.sends.unsent(op, MqttOutcome.of(MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
                 continue
             }
-            if (refused(op)) {
+            if (outbox.refused(op)) {
                 m.sends.dequeue()
                 continue
             }
@@ -637,7 +423,7 @@ internal class MqttMachine<C>(
                 if (op.leaves == Leaves.Later) break
                 continue
             }
-            if (op is PublishOp && op.qos != QoS.AtMostOnce && unacked >= quota) break
+            if (op is PublishOp && op.qos != QoS.AtMostOnce && outbox.isFull) break
             if (op is PublishOp && op.stage == PublishOp.Stage.Queued) {
                 if (buf.remaining() < op.body.size) return
                 // The claim is the last step before the write: until then the caller can still take the message back.
@@ -647,7 +433,7 @@ internal class MqttMachine<C>(
                 }
                 m.sends.tellRemaining(op, now)
             }
-            if (!write(buf, op, redelivery = false)) return
+            if (!outbox.write(buf, op, redelivery = false)) return
             m.sends.dequeue()
             lastWrite = now.raw
         }
@@ -661,127 +447,14 @@ internal class MqttMachine<C>(
         }
     }
 
-    /**
-     * Whether [op] is over what this link's server limits us to (§3.2.2.3: Maximum QoS, Retain Available, Topic Alias
-     * Maximum, Maximum Packet Size, Wildcard and Shared Subscription Available). If so it is finished with the limit it is
-     * over and nothing is written for it. Never changes the call: a QoS is not lowered nor a retain flag dropped. A PUBREL
-     * is not a PUBLISH and no limit applies to it. A PUBLISH written on an earlier link (a resend) says so.
-     */
-    private fun refused(op: MqttOp): Boolean {
-        val over =
-            when (op) {
-                is PublishOp -> if (op.stage == PublishOp.Stage.Released) OverLimit.None else limits.overForPublish(op.qos, op.body)
-                is ListOp -> limits.overForList(op.body)
-                is DisconnectOp -> OverLimit.None
-            }
-        if (over == OverLimit.None) return false
-        val resend = op is PublishOp && op.stage == PublishOp.Stage.Sent
-        val kind = if (resend) MqttOutcome.RESEND_OVER_LIMIT else MqttOutcome.OVER_LIMIT
-        val outcome = MqttOutcome.over(kind, over, limits.valueOf(over))
-        if (resend && op is PublishOp && op.qos == QoS.ExactlyOnce) {
-            // The broker may hold this identifier (it may have the message, PUBREC lost): the op is told but keeps it, so no later
-            // message is numbered with it. A CONNACK without Session Present, which clears what the broker holds, finishes it.
-            op.stage = PublishOp.Stage.Held
-            m.session.reach(op.seq, outcome.outcome())
-            return true
-        }
-        if (op is PublishOp && op.stage == PublishOp.Stage.Queued) m.sends.unsent(op, outcome) else m.sends.finish(op, outcome)
-        return true
-    }
-
-    /** Writes [op]'s packet if it fits. A first write marks it sent; a redelivery of a released QoS 2 is its PUBREL. */
-    private fun write(
-        buf: WriteBuffer,
-        op: MqttOp,
-        redelivery: Boolean,
-    ): Boolean {
-        when (op) {
-            is PublishOp -> {
-                if (op.stage == PublishOp.Stage.Released) {
-                    if (buf.remaining() < wire.ackSize(0)) return false
-                    wire.writeAck(buf, PacketType.PubRel, op.packetId, 0)
-                    pubRels.remove(op.packetId) // a PUBREC read before this resend already owed it: once is enough
-                    take(op)
-                    return true
-                }
-                if (buf.remaining() < op.body.size) return false
-                op.body.write(buf, op.delivery(redelivery))
-                if (op.qos == QoS.AtMostOnce) {
-                    m.sends.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
-                } else {
-                    take(op)
-                    if (op.stage == PublishOp.Stage.Queued) {
-                        op.stage = PublishOp.Stage.Sent
-                        op.sentAt = m.sends.stamp()
-                        m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.WRITTEN, 0).outcome())
-                    }
-                }
-            }
-            is ListOp -> {
-                if (buf.remaining() < op.body.size) return false
-                op.body.write(buf, op.packetId)
-                if (!op.sent) {
-                    op.sent = true
-                    op.sentAt = m.sends.stamp()
-                }
-            }
-            is DisconnectOp -> throw IllegalStateException()
-        }
-        return true
-    }
-
-    /** [op] holds one of this link's quota now: it was written here. */
-    private fun take(op: PublishOp) {
-        op.link = linkNumber
-        unacked++
-    }
-
-    /** Moves the settled run at the ring's head to the acknowledgements owed, then admits held messages. */
-    private fun retire(now: Nanos) {
-        if (keeping !is Keeping.InStore || keeping.ledger.received.canRetire()) {
-            m.places.ring.retire { payload, how ->
-                val id = (payload and 0xFFFF).toInt()
-                val abandoned = how == Settlement.Abandoned
-                if (keeping is Keeping.InStore) keeping.ledger.received.retired(m.places.headSeq)
-                m.places.retired(id, how)
-                val reason = if (abandoned) UNSPECIFIED_ERROR else 0
-                if (keeping is Keeping.InStore && payload.toInt() ushr 16 == QoS.ExactlyOnce.level) {
-                    keeping.ledger.received.received(id, reason)
-                } else {
-                    owe(payload.toInt(), reason)
-                }
-            }
-        }
-        if (keeping is Keeping.InStore) keeping.ledger.received.relieve()
-        while (heldCount > 0) {
-            val kept = byteSegmentsOf(held[heldHead])
-            val size = kept.size.inWholeBytes
-            if (!admit(kept, InboundTopic.InFrame, CarriedIds.NONE, now)) break
-            held[heldHead] = 0L
-            heldHead = (heldHead + 1) % held.size
-            heldCount--
-            heldBytes -= size
-        }
-        m.places.publishLag(now)
-    }
-
-    /** An acknowledgement of the message [payload] names (identifier, then QoS from bit 16) is owed. */
-    private fun owe(
-        payload: Int,
-        reason: Int,
-    ) {
-        acks[(acksHead + acksCount) % acks.size] = payload or (reason shl 18)
-        acksCount++
-    }
-
     override fun receivedBy(
         id: Int,
         reason: Int,
-    ) = owe(payload(id, QoS.ExactlyOnce.level), reason)
+    ) = inbox.receivedBy(id, reason)
 
-    override fun complete(id: Int) = pubComps.add(id)
+    override fun complete(id: Int) = inbox.complete(id)
 
-    override fun release(id: Int) = pubRels.add(id)
+    override fun release(id: Int) = outbox.release(id)
 
     private fun next(now: Nanos): Next =
         when (phase) {
@@ -819,20 +492,14 @@ internal class MqttMachine<C>(
         phase = Phase.Finished
         m.linkEnded()
         m.linkLimits(LinkLimits.None)
-        aliases.release()
+        inbox.dropAliases()
         m.inbound.linkEnded()
         m.sends.dropQueuedAtMostOnce()
         m.sends.unlinked()
         if (keeping is Keeping.InStore) keeping.ledger.received.linkEnding()
         m.places.dropPlaces { id, qos, was -> m.places.dropped(id, qos, was) }
         if (keeping is Keeping.InStore) keeping.ledger.received.linkEnded()
-        while (heldCount > 0) {
-            byteSegmentsOf(held[heldHead]).close()
-            held[heldHead] = 0L
-            heldHead = (heldHead + 1) % held.size
-            heldCount--
-        }
-        heldBytes = 0
+        inbox.dropHeld()
         m.places.publishLag(now)
     }
 
@@ -854,8 +521,3 @@ internal class MqttMachine<C>(
         const val UNSPECIFIED_ERROR = 0x80
     }
 }
-
-private fun payload(
-    id: Int,
-    qos: Int,
-): Int = id or (qos shl 16)

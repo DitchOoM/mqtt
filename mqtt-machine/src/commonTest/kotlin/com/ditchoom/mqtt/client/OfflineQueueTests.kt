@@ -202,10 +202,8 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             // Written before the link went, or settled as never sent: never queued for the next link.
             val state = handle.state.value
             val written = r.packets().isNotEmpty()
-            assertTrue(
-                state is PublishState.Written && !written || state is PublishState.Failed && !written,
-                "state $state, written again: $written",
-            )
+            val settled = state is PublishState.Written || state is PublishState.Failed
+            assertTrue(settled && !written, "state $state, written again: $written")
             assertEquals(0, r.mqtt.core.unsettled())
         }
 

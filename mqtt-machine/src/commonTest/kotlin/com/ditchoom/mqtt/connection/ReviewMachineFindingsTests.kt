@@ -77,6 +77,22 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
         assertTrue(r.link.isEnded, "a clean start never has a session present")
     }
+}
+
+class Mqtt311ReviewMachineFindingsTest : ReviewMachineFindingsTests<Unit>(V311)
+
+class Mqtt5ReviewMachineFindingsTest : ReviewMachineFindingsTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5)
+
+/** The findings that need 5.0's Receive Maximum (3.1.1 has no such limit). */
+class Mqtt5ReviewMachineLimitsTest {
+    private val proto = V5
+
+    private fun pub(delivery: Delivery) = proto.publish(delivery, "t/a", "p")
+
+    private fun ack(
+        type: PacketType,
+        id: Int,
+    ) = proto.ack(type, id, 0)
 
     // ── 4: a resend stalled on Receive Maximum still sends the PUBREL that frees the quota ─────────────────────────
 
@@ -95,7 +111,3 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         assertEquals(ack(PacketType.PubRel, first.value).hex(), r.written(), "its PUBREL is not held back by the stalled resend")
     }
 }
-
-class Mqtt311ReviewMachineFindingsTest : ReviewMachineFindingsTests<Unit>(V311)
-
-class Mqtt5ReviewMachineFindingsTest : ReviewMachineFindingsTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5)

@@ -380,12 +380,18 @@ internal class RecordingInbound : Inbound {
     ): Reception {
         if (reception == Reception.Waits) return reception
         record(carries)
+        packets[seq] = PacketCopy.of(kept, BufferFactory.managed())
         ordered += seq to kept.onlyRun().hex()
         topics += topic
         resolvedNames += (topic as? InboundTopic.Resolved)?.name?.text()
         kept.close()
         return reception
     }
+
+    // What each handler still has, until it is asked for: the test's handlers never let go of a packet.
+    private val packets = HashMap<Seq, PacketCopy.Of>()
+
+    override fun packetOf(seq: Seq): PacketCopy = packets.remove(seq) ?: PacketCopy.Gone
 
     /** What the application says to a QoS 1/2 message: whether its subscription is there. */
     var reception = Reception.Taken

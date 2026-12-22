@@ -29,6 +29,7 @@ import com.ditchoom.mqtt.connection.ListOp
 import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
 import com.ditchoom.mqtt.connection.OverLimit
+import com.ditchoom.mqtt.connection.PacketCopy
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.Reception
@@ -1585,6 +1586,17 @@ internal abstract class ClientCore<C, X>(
         return n > 0
     }
 
+    // The delivery of each place by its slot, for [packetOf]; it may have ended, and be another message's by now. Lane only.
+    private val handedAt = arrayOfNulls<Delivery>(if (machines.keepsMessages) wire.inboundWindow else 0)
+
+    override fun packetOf(seq: Seq): PacketCopy {
+        val d = handedAt[seq.raw.rem(handedAt.size).toInt()] ?: return PacketCopy.Gone
+        return d.kept.borrow({ byteSegmentsOf(it).close() }, { PacketCopy.Gone }) { handle ->
+            // A delivery is given its next message on this lane, so it does not change here.
+            if (d.seq == seq) PacketCopy.of(byteSegmentsOf(handle), memory) else PacketCopy.Gone
+        }
+    }
+
     // ── what waits for a reader (a session with a store only) ───────────────────────────────────────────────────────
 
     // Set when a subscription began to read, or made room that something waits for; read by the lane before it offers what waits.
@@ -1743,7 +1755,8 @@ internal abstract class ClientCore<C, X>(
             }
         }
         val d = deliveries.take()
-        d.kept = handleOf(kept)
+        d.kept.put(handleOf(kept))
+        if (ordered && seq.raw >= 0 && machines.keepsMessages) handedAt[seq.raw.rem(handedAt.size).toInt()] = d
         d.seq = seq
         d.ordered = ordered
         d.layout = layout
@@ -1822,14 +1835,12 @@ internal abstract class ClientCore<C, X>(
         val seq = p.seq
         val ordered = p.ordered
         val how = if (p.abandoned.load() != 0) Settlement.Abandoned else Settlement.Done
-        val kept = byteSegmentsOf(p.kept)
-        p.kept = 0L
         p.bytes = ReadBuffer.EMPTY_BUFFER
         val resolved = p.topic
         p.topic = InboundTopic.InFrame
         if (resolved is InboundTopic.Resolved) resolved.release()
+        p.kept.end { byteSegmentsOf(it).close() }
         deliveries.give(p)
-        kept.close()
         if (ordered) machines.places.settle(seq, how)
         if (roomWanted.load() != 0) readerCame()
     }

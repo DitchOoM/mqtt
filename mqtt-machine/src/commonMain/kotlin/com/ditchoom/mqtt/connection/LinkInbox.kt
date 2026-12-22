@@ -218,7 +218,6 @@ internal class LinkInbox<C>(
             m.places.ring.retire { payload, how ->
                 val id = (payload and 0xFFFF).toInt()
                 val abandoned = how == Settlement.Abandoned
-                if (keeping is Keeping.InStore) keeping.ledger.received.retired(m.places.headSeq)
                 m.places.retired(id, how)
                 val reason = if (abandoned) UNSPECIFIED_ERROR else 0
                 if (keeping is Keeping.InStore && payload.toInt() ushr 16 == QoS.ExactlyOnce.level) {

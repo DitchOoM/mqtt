@@ -174,8 +174,8 @@ internal class Process<C : Any> private constructor(
     }
 }
 
-internal suspend fun MqttStoreEngine.session(): StoredSession =
-    assertIs<StoredSession.Reading.Read>(StoredSession.read(this, STORE_KEY, BufferFactory.managed())).session
+internal suspend fun MqttStoreEngine.session(memory: BufferFactory = BufferFactory.managed()): StoredSession =
+    assertIs<StoredSession.Reading.Read>(StoredSession.read(this, STORE_KEY, memory)).session
 
 /** The messages stored, in order. */
 internal suspend fun MqttStoreEngine.packets(): List<String> = stored { it is EntryKind.OutboundPublish || it == EntryKind.InboundPublish }

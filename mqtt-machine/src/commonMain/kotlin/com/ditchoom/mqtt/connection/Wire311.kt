@@ -233,6 +233,8 @@ internal class Publish311(
 
     override val topicAlias: Int get() = 0
 
+    override val payloadBytes: Int get() = payload.remaining()
+
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
         topic: TopicName,

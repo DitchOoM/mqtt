@@ -415,6 +415,8 @@ internal class Publish5(
     override var retain: Retain = retain
         private set
 
+    override val payloadBytes: Int get() = payload.remaining()
+
     override var topicAlias: Int = properties.topicAlias.fold({ 0 }, { it })
         private set
 

@@ -235,8 +235,9 @@ public final class com/ditchoom/mqtt/client/MqttViolation$DefaultImpls {
 }
 
 public final class com/ditchoom/mqtt/client/PacketAboveServerMaximum : com/ditchoom/mqtt/client/MqttRejected {
-	public fun <init> (IJ)V
+	public fun <init> (IJI)V
 	public final fun getMaximum ()J
+	public final fun getPayloadRoom ()I
 	public final fun getSize ()I
 	public fun toString ()Ljava/lang/String;
 }

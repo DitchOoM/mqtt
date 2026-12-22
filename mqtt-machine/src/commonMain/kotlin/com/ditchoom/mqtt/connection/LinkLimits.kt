@@ -117,6 +117,41 @@ internal value class LinkLimits(
     }
 
     companion object {
+        /**
+         * How many payload bytes the PUBLISH of [size] bytes with [payloadBytes] of payload could carry within [maximum] bytes, the
+         * same topic, QoS and properties: 0 or more. The limit counts the whole packet and Remaining Length's own width grows with
+         * the size (1 byte to 127, 2 to 16383, 3 to 2097151, 4 after), so this tries each width. Only for a refusal: it is not on the hot path.
+         */
+        fun payloadRoom(
+            size: Int,
+            payloadBytes: Int,
+            maximum: Long,
+        ): Int {
+            var remaining = -1L
+            for (width in 1..4) {
+                val candidate = size - 1L - width
+                if (candidate >= 0 && vbiBytes(candidate) == width) remaining = candidate
+            }
+            if (remaining < 0) return 0
+            val fixed = remaining - payloadBytes
+            var room = 0L
+            for (width in 1..4) {
+                val most = minOf(maximum - 1 - width, VBI_MAX[width - 1])
+                if (most >= VBI_MIN[width - 1] && most - fixed > room) room = most - fixed
+            }
+            return room.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+
+        private fun vbiBytes(value: Long): Int =
+            when {
+                value < 128 -> 1
+                value < 16_384 -> 2
+                value < 2_097_152 -> 3
+                else -> 4
+            }
+
+        private val VBI_MIN = longArrayOf(0, 128, 16_384, 2_097_152)
+        private val VBI_MAX = longArrayOf(127, 16_383, 2_097_151, 268_435_455)
         private val QOS = QoS.entries.toTypedArray()
         private const val NO_RETAIN = 1L shl 2
         private const val NO_WILDCARD = 1L shl 3

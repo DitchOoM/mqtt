@@ -197,6 +197,9 @@ internal interface PublishBody {
     /** Bytes the PUBLISH takes; refusals (a bad topic, too large) are thrown when the body is built. */
     val size: Int
 
+    /** Bytes of application payload it carries. */
+    val payloadBytes: Int
+
     /** Whether the PUBLISH asks the server to retain it. */
     val retain: Retain
 

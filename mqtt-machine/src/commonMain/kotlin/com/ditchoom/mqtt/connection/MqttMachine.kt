@@ -313,8 +313,7 @@ internal class MqttMachine<C>(
     }
 
     private fun released(id: Int) {
-        m.handled[id] = HandledRecord.NONE
-        m.forgetOrphan(id)
+        m.released(id)
         pubComps.add(id)
     }
 
@@ -397,11 +396,9 @@ internal class MqttMachine<C>(
                 // The server sent it again while it is still being handled. Its acknowledgement is already owed, unless the link the
                 // handler started on is gone: then the handler's settle answers this redelivery (see [Orphan]).
                 val orphan = m.orphan(id)
-                if (orphan == null) {
-                    kept.close()
-                    return true
-                }
-                return adopt(orphan, kept, payload(id, qos), now)
+                val answered = orphan == null || m.adopt(orphan, payload(id, qos), now)
+                if (answered) kept.close()
+                return answered
             }
             HandledRecord.DONE, HandledRecord.ABANDONED -> {
                 if (delivery.duplicate) {
@@ -419,30 +416,6 @@ internal class MqttMachine<C>(
         return m.reserve(payload(id, qos), now, { false }) { seq ->
             m.handled[id] = HandledRecord.IN_PROGRESS
             m.inbound.ordered(seq, kept, topic, carries)
-            true
-        }
-    }
-
-    /**
-     * A redelivery of QoS 2 message [orphan]: its handler started on an earlier link and has not finished (or finished since).
-     * The handler does not run again. A place is reserved for the redelivery, which the handler's settle answers; when it has
-     * settled already, the redelivery is acknowledged from that.
-     */
-    private fun adopt(
-        orphan: Orphan,
-        kept: ByteSegments,
-        payload: Long,
-        now: Nanos,
-    ): Boolean {
-        if (Orphan.isLinked(orphan.state.load())) {
-            // This link's redelivery already waits for it.
-            kept.close()
-            return true
-        }
-        return m.reserve(payload, now, { false }) { seq ->
-            kept.close()
-            // The handler finished first: answer from what it said.
-            orphan.adopt(seq.raw) { how -> m.ring.settle(seq, how) }
             true
         }
     }
@@ -725,9 +698,7 @@ internal class MqttMachine<C>(
         m.ring.retire { payload, how ->
             val id = (payload and 0xFFFF).toInt()
             val abandoned = how == Settlement.Abandoned
-            m.headSeq++
-            m.forgetOrphan(id)
-            m.handled[id] = if (abandoned) HandledRecord.ABANDONED else HandledRecord.DONE
+            m.retired(id, how)
             val reason = if (abandoned) UNSPECIFIED_ERROR else 0
             acks[(acksHead + acksCount) % acks.size] = payload.toInt() or (reason shl 18)
             acksCount++
@@ -814,4 +785,4 @@ internal class MqttMachine<C>(
 private fun payload(
     id: Int,
     qos: Int,
-): Long = (id or (qos shl 16)).toLong()
+): Int = id or (qos shl 16)

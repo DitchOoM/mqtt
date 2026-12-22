@@ -45,10 +45,10 @@ class OrphanModel {
     }
 
     @Operation(nonParallelGroup = "handler")
-    fun settleDone(): Int = orphan.settle(Settlement.Done, { true }) { ringSettle(it, Settlement.Done) }.raw
+    fun settleDone(): Int = orphan.settle(Settlement.Done) { ringSettle(it, Settlement.Done) }.raw
 
     @Operation(nonParallelGroup = "handler")
-    fun settleAbandoned(): Int = orphan.settle(Settlement.Abandoned, { true }) { ringSettle(it, Settlement.Abandoned) }.raw
+    fun settleAbandoned(): Int = orphan.settle(Settlement.Abandoned) { ringSettle(it, Settlement.Abandoned) }.raw
 
     @Operation(nonParallelGroup = "lane")
     fun adopt(): Int {
@@ -61,9 +61,9 @@ class OrphanModel {
 
     @Operation(nonParallelGroup = "lane")
     fun linkEnds() {
-        // The ring drops its unanswered places first; the orphan is put back to open next (as the lane does, place by place).
-        for (i in 0 until PLACES) cells[i].compareAndSet(LIVE, DROPPED)
+        // As the lane does: the orphan is put back to open first, the ring drops its unanswered places next.
         orphan.linkEnded()
+        for (i in 0 until PLACES) cells[i].compareAndSet(LIVE, DROPPED)
     }
 
     /** After every run: no place was answered twice, a dropped place never, and a settled orphan leaves no live place unanswered. */

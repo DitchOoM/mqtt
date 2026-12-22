@@ -183,54 +183,93 @@ internal class MqttMachines<C>(
         return null
     }
 
-    /** Lane: [id]'s QoS 2 place [old] was dropped with its link while its handler still ran. */
-    internal fun orphaned(
-        id: Int,
-        old: Long,
-    ) {
-        orphans = orphans + Orphan(id, old)
+    /**
+     * Lane: a redelivery of [orphan]'s message, whose handler started on an earlier link and has not finished (or finished since).
+     * The handler does not run again. A place is reserved for the redelivery, which the handler's settle answers; when it has
+     * settled already, the redelivery is acknowledged from that. False when the window is full.
+     */
+    internal fun adopt(
+        orphan: Orphan,
+        payload: Int,
+        now: Nanos,
+    ): Boolean {
+        // This link's redelivery already waits for it.
+        if (Orphan.isLinked(orphan.state.load())) return true
+        return reserve(payload, now, { false }) { seq ->
+            // The handler finished first: answer from what it said.
+            orphan.adopt(seq.raw) { how -> ring.settle(seq, how) }
+            true
+        }
     }
 
     /** Lane: nothing is owed for [id] any more. */
     internal fun forgetOrphan(id: Int) {
-        val at = orphans.indexOfFirst { it.id == id }
-        if (at >= 0) orphans = Array(orphans.size - 1) { i -> orphans[if (i < at) i else i + 1] }
+        if (orphans.any { it.id == id }) orphans = orphans.filter { it.id != id }.toTypedArray()
+    }
+
+    /** Lane: the server let go of [id] (PUBREL). An orphan a place of this link waits on stays: its handler's settle is that place's. */
+    internal fun released(id: Int) {
+        handled[id] = HandledRecord.NONE
+        if (orphans.any { it.id == id && !Orphan.isLinked(it.state.load()) }) forgetOrphan(id)
     }
 
     internal fun forgetOrphans() {
         orphans = NO_ORPHANS
     }
 
+    // The payload of each unretired place, by its number, and the number the ring gives the next one: which places a link leaves open. Lane only.
+    private val placed = IntArray(wire.inboundWindow)
+    private var nextSeq = 0L
+
     /** Lane: reserves the ring's next place for the message [payload] names (identifier, then QoS from bit 16). */
     internal inline fun <R> reserve(
-        payload: Long,
+        payload: Int,
         now: Nanos,
         full: () -> R,
         reserved: (Seq) -> R,
-    ): R = ring.reserve(payload, now, full, reserved)
+    ): R =
+        ring.reserve(payload.toLong(), now, full) { seq ->
+            placed[(seq.raw % placed.size).toInt()] = payload
+            nextSeq = seq.raw + 1
+            reserved(seq)
+        }
 
-    /** Lane: the link ended: drops every unretired place, oldest first; [each] runs right after a place was dropped. */
+    /** Lane: the ring's oldest place, of message [id], was settled [how] and is retired: its record says so, and nothing else is owed. */
+    internal fun retired(
+        id: Int,
+        how: Settlement,
+    ) {
+        headSeq++
+        forgetOrphan(id)
+        handled[id] = if (how == Settlement.Abandoned) HandledRecord.ABANDONED else HandledRecord.DONE
+    }
+
+    /**
+     * Lane: the link ended: drops every unretired place, oldest first; [each] runs right after a place was dropped. Every open QoS 2
+     * place has its [Orphan] listed, and waiting, before the first place is dropped: a handler that settles during the drop is either
+     * in time for its place or finds the orphan, never neither.
+     */
     internal inline fun dropPlaces(each: (id: Int, qos: Int, was: Unretired) -> Unit) {
+        ownPlaces()
         ring.reset { payload, was ->
+            headSeq++
             val id = (payload and 0xFFFF).toInt()
-            val qos = ((payload ushr 16) and 3).toInt()
-            each(id, qos, was)
-            own(id, qos, was, headSeq++)
+            if (was != Unretired.Open) forgetOrphan(id)
+            each(id, ((payload ushr 16) and 3).toInt(), was)
         }
     }
 
-    internal fun own(
-        id: Int,
-        qos: Int,
-        was: Unretired,
-        seq: Long,
-    ) {
-        val orphan = orphan(id)
-        if (was == Unretired.Done || was == Unretired.Abandoned) {
-            if (orphan != null) forgetOrphan(id)
-        } else if (qos == QoS.ExactlyOnce.level) {
-            if (orphan == null) orphaned(id, seq) else orphan.linkEnded()
+    /** Lane: gives every unretired QoS 2 place an open [Orphan]: the one it was reserved for, or a new one. */
+    internal fun ownPlaces() {
+        val before = orphans
+        val made = ArrayList<Orphan>()
+        for (seq in headSeq until nextSeq) {
+            val payload = placed[(seq % placed.size).toInt()]
+            if ((payload ushr 16) and 3 != QoS.ExactlyOnce.level) continue
+            if (before.none { it.answers(seq) }) made += Orphan(payload and 0xFFFF, seq)
         }
+        if (made.isNotEmpty()) orphans = before + made
+        for (o in before) o.linkEnded()
     }
 
     /**
@@ -257,7 +296,7 @@ internal class MqttMachines<C>(
         how: Settlement,
     ): Settle {
         val o = orphans.firstOrNull { it.old == old } ?: return Settle.Superseded
-        return o.settle(how, { orphans.any { it === o } }) { place -> ring.settle(Seq(place), how) }
+        return o.settle(how) { place -> ring.settle(Seq(place), how) }
     }
 
     /**

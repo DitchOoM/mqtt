@@ -381,9 +381,18 @@ internal abstract class ClientCore<C, X>(
     /** Dials once more, clean, and says DISCONNECT, until [until] at the latest: what came of it. Only 3.1.1 has it. */
     internal open suspend fun forgetByCleanConnect(until: Nanos): ForgetOutcome = ForgetOutcome.MayRemain(WhyRemains.NoLink)
 
+    /**
+     * What the owner runs when a close is asked while no link exists (a dial is pending): the session finishes a dial it started, and
+     * a dial may never answer, while there is nobody to say goodbye to. Set by the owner that runs the pump.
+     */
+    @Volatile internal var dialPendingClose: (() -> Unit)? = null
+
     fun close(within: Duration = settings.closeWithin) {
         closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Asked(transport.clock.now(), within))
         session.close(within, EndCode.None)
+        // No link, so no goodbye and nothing to wait for: the dial in progress is abandoned. (A link not yet answered by CONNACK has a
+        // machine: it keeps its limit.)
+        if (!machines.hasLink()) dialPendingClose?.invoke()
         val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
             op.placed(session, seq)

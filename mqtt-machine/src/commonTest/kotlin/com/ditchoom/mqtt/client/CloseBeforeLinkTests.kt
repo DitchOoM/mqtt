@@ -72,7 +72,13 @@ abstract class CloseBeforeLinkTests<C : Any> internal constructor(
         val ended =
             when (ending) {
                 Ending.GracefulClose -> backgroundScope.launchAnswer { r.owned.endGracefully(ScopeEnd.BlockReturned, 5.seconds) }
-                Ending.ImmediateEnd -> backgroundScope.launchAnswer { r.owned.endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate) }
+                Ending.ImmediateEnd ->
+                    backgroundScope.launchAnswer {
+                        r.owned.endImmediately(
+                            ScopeEnd.ShutdownCalled,
+                            UnfinishedWhy.Immediate,
+                        )
+                    }
                 Ending.OwnerCancelled ->
                     backgroundScope.launchAnswer {
                         r.owned.askClose()

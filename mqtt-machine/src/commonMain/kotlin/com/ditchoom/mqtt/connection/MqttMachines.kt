@@ -114,6 +114,12 @@ internal class MqttMachines<C>(
     /** Whether a link is Live now: CONNACK accepted and the link not ending. Before the first CONNACK, between links and while a link is being replaced it is false. Any thread. */
     internal fun online(): Boolean = linkUp.load() == 1
 
+    // 1 from the moment a link's machine is made until that link ends; 0 while a dial has not produced a link. Any thread.
+    private val linkOpen = AtomicInt(0)
+
+    /** Whether a link exists (a dial answered and its machine runs), Live or not yet. False while a dial is pending or the plan waits. Any thread. */
+    internal fun hasLink(): Boolean = linkOpen.load() == 1
+
     /** The link is Live (its CONNACK was accepted) or is not (it is ending or ended). Lane only. */
     internal fun linkLive(live: Boolean) = linkUp.store(if (live) 1 else 0)
 
@@ -412,6 +418,7 @@ internal class MqttMachines<C>(
             this.session = session
             ring = OrderedRing(wire.inboundWindow, session.laneWake)
         }
+        linkOpen.store(1)
         verdict = Verdict.Unset
         this.link = Link.Final
         goodbye = Goodbye.NotSaid
@@ -431,6 +438,9 @@ internal class MqttMachines<C>(
             is End.ByPeer, is End.Violated -> End.Lost(LossKind.Other)
             else -> end
         }
+
+    /** The link's machine has ended. Lane only. */
+    internal fun linkEnded() = linkOpen.store(0)
 
     /** The machine's own account of how its link ended; the first one stands. Lane only. */
     internal fun record(end: Failure) {

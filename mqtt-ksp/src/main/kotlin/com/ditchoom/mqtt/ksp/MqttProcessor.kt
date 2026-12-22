@@ -417,7 +417,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val implName = flat + "Mqtt"
         val file = FileSpec.builder(api.packageName.asString(), implName)
         file.addAnnotation(
-            AnnotationSpec.builder(OptIn::class).addMember("%T::class", ClassName(CLIENT, "MqttGeneratedApi")).useSiteTarget(AnnotationSpec.UseSiteTarget.FILE).build(),
+            AnnotationSpec.builder(ClassName("kotlin", "OptIn")).addMember("%T::class", ClassName(CLIENT, "MqttGeneratedApi")).useSiteTarget(AnnotationSpec.UseSiteTarget.FILE).build(),
         )
         // The text helpers are the runtime's, once (mqtt-machine's TopicTexts), not copied into every file.
         val code = PartCode(runtime = PartRuntime(MemberName(CLIENT, "apiIsDecimal"), MemberName(CLIENT, "apiParseDecimal"), MemberName(CLIENT, "apiIsPartText")))

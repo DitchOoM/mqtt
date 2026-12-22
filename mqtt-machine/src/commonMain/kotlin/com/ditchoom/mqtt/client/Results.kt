@@ -119,8 +119,8 @@ public sealed interface PublishCompletion {
     }
 
     /**
-     * PUBREC was read and PUBCOMP did not come: the broker started a fresh session ([com.ditchoom.mqtt.client.SessionDiscarded]) or
-     * the client ended first. The broker had the message when it answered PUBREC; whether it was delivered once is not known.
+     * PUBREC was read and PUBCOMP did not come: the broker started a fresh session ([com.ditchoom.mqtt.client.SessionDiscarded]),
+     * the client ended first, or its store stopped before it had noted the PUBREC ([StoreIsStopped]: the next run finishes the exchange). The broker had the message when it answered PUBREC; whether it was delivered once is not known.
      */
     public class NotCompleted internal constructor(
         public val why: Failure,

@@ -132,8 +132,12 @@ internal class SendQueue(
         val keeping = keeping
         if (keeping !is Keeping.InStore || op.qos == QoS.AtMostOnce || op.recording !== Recording.None) return true
         // The server holds no QoS 1 identifier beyond the acknowledgement: there is nothing to remember.
-        if (op.keeps == PublishOp.Keeps.Identifier && op.qos == QoS.AtLeastOnce) return true
-        keeping.ledger.publish(op)
+        val needsNoRecord = op.keeps == PublishOp.Keeps.Identifier && op.qos == QoS.AtLeastOnce
+        if (!needsNoRecord) {
+            keeping.ledger.publish(op)
+        } else if (keeping.ledger.isUnreleased(op.packetId)) {
+            op.recording = Recording.Refused(keeping.ledger.whyStopped())
+        }
         if (op.recording !is Recording.Refused) return true
         finish(op, MqttOutcome.of(if (op.claimForWrite()) MqttOutcome.NOT_STORED else MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
         return false

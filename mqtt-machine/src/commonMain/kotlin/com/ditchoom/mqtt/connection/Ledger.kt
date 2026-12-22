@@ -169,6 +169,7 @@ internal class Ledger(
 
     /** The server forgot the session, and [again] go out as new messages. */
     fun lostSession(again: List<RestoredPublish>) {
+        unreleased.clear()
         for (op in again) if (op.stage == PublishOp.Stage.Released) storeAnew(op)
         if (again.isNotEmpty() || loss == Loss.OfAnEarlierRun) records.tell(MqttSessionLost(again.size, records.at))
     }
@@ -297,11 +298,23 @@ internal class Ledger(
         }
     }
 
-    // PUBREL without its record could deliver the message twice after a restart: it is never sent, and the server keeps waiting.
+    /**
+     * PUBREL without its record could deliver the message twice after a restart: it is not sent, and the server keeps waiting, for the next
+     * run. In this one nothing more can come of the message, so it ends here.
+     */
     private fun refused(id: Int) {
         val op = m.sends.opFor(id)
-        if (op is PublishOp && op.stage == PublishOp.Stage.Released) op.recording = Recording.Refused(records.whyStopped())
+        if (op !is PublishOp || op.stage != PublishOp.Stage.Released || op.recording !== Recording.Pending) return
+        op.recording = Recording.Refused(records.whyStopped())
+        unreleased.add(id)
+        m.sends.finish(op, STILL_STORED)
     }
+
+    // Identifiers of messages that ended so: the server holds them, whatever else this run numbers.
+    private val unreleased = IdSet()
+
+    /** Whether a PUBLISH under [id] would be one the server takes for a message it waits for PUBREL of. */
+    fun isUnreleased(id: Int): Boolean = id in unreleased
 
     companion object {
         val STILL_STORED = MqttOutcome.of(MqttOutcome.STILL_STORED, 0)

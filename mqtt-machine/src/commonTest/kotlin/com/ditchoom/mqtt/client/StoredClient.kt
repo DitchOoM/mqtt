@@ -63,6 +63,15 @@ internal class StoredClient<C : Any> private constructor(
         rig.step()
     }
 
+    /** The storage settles [place] itself, as [how]: it is answered with the others. */
+    fun settle(
+        place: Place,
+        how: Settlement,
+    ): Settle {
+        waiting.addLast(place to how)
+        return Settle.Settled
+    }
+
     suspend fun publish(
         text: String,
         qos: Confirmed = Confirmed.ExactlyOnce,

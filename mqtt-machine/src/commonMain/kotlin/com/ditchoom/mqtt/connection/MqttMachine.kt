@@ -376,12 +376,8 @@ internal class MqttMachine<C>(
                 resendAt++
                 continue
             }
-            // Its PUBREL waits for the store; if the store stopped, it is never sent.
+            // Its PUBREL waits for the store.
             if (op is PublishOp && op.recording === Recording.Pending) break
-            if (op is PublishOp && op.recording is Recording.Refused) {
-                resendAt++
-                continue
-            }
             if (outbox.refused(op)) {
                 resendAt++
                 continue

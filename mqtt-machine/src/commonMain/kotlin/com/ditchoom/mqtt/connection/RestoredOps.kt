@@ -97,8 +97,9 @@ internal class RestoredPublish(
 
     override fun settled(outcome: OpResult) {
         val how = MqttOutcome.of(outcome)
-        // Taken back by the application, which knows.
-        if (stage != Stage.Held && how.kind != MqttOutcome.NOT_SENT_TAKEN_BACK) machines.inbound.restoredEnded(this, how)
+        // Taken back by the application, which knows; or the server has it, and a later run finishes it.
+        val isNews = how.kind != MqttOutcome.NOT_SENT_TAKEN_BACK && !(how.kind == MqttOutcome.STILL_STORED && stage == Stage.Released)
+        if (stage != Stage.Held && isNews) machines.inbound.restoredEnded(this, how)
         val _ = claimDone()
         machines.inbound.restoredIsOver()
     }

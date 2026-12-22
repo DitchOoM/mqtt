@@ -299,6 +299,12 @@ internal class MqttMachines<C>(
         return if (settled == Settle.Superseded) settleOrphan(seq.raw, how) else settled
     }
 
+    /**
+     * Whether a message whose link ended before its handler began is handed over again when the server sends it again: a QoS 1 one is. A
+     * second copy of a QoS 2 message is answered from the record ([Orphan]), so the first copy is the one to handle. Any thread.
+     */
+    fun comesAgain(message: InboundView): Boolean = (message.flags ushr 1) and 3 != QoS.ExactlyOnce.level
+
     // ── QoS 2 handlers that outlived their link ─────────────────────────────────────────────────────────────────────
 
     /** Written on the lane only (copy on write), read from any thread. */

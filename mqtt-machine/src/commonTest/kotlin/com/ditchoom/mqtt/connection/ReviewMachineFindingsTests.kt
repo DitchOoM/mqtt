@@ -77,6 +77,23 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
         assertTrue(r.link.isEnded, "a clean start never has a session present")
     }
+
+    // ── 4: a resend stalled on Receive Maximum still sends the PUBREL that frees the quota ─────────────────────────
+
+    @Test
+    fun aResendStalledOnReceiveMaximumStillWritesThePubRelOfTheOneThatWasAnswered() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live()
+        val (_, first) = r.publish(QoS.ExactlyOnce)
+        r.publish(QoS.ExactlyOnce)
+        r.written()
+        r.link.lose()
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 1))
+        assertEquals(pub(Delivery.exactlyOnce(first).redelivered()).hex(), r.written(), "the first is resent, the second waits for quota")
+        r.link.feed(ack(PacketType.PubRec, first.value))
+        assertEquals(ack(PacketType.PubRel, first.value).hex(), r.written(), "its PUBREL is not held back by the stalled resend")
+    }
 }
 
 class Mqtt311ReviewMachineFindingsTest : ReviewMachineFindingsTests<Unit>(V311)

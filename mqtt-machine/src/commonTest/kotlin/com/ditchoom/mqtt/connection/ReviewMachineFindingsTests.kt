@@ -112,6 +112,26 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         assertEquals(1, r.inbound.ordered.size, "the handler does not run a second time")
         assertEquals(ack(PacketType.PubRec, 5).hex(), r.written())
     }
+
+    // ── suspicion: a PUBREC read before the resend reaches its op must not make two PUBRELs ─────────────────────
+
+    @Test
+    fun aPubRecReadWithTheConnAckOfAResumedLinkIsAnsweredByOnePubRel() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live()
+        val (_, id) = r.publish(QoS.ExactlyOnce)
+        r.written()
+        r.link.lose()
+        r.open()
+        // CONNACK and PUBREC arrive in one read: the PUBREC is handled before the resend loop reaches the message.
+        r.link.feed(
+            bytes {
+                it.write(proto.connAck(SessionPresent.Present, 0xFFFF))
+                it.write(ack(PacketType.PubRec, id.value))
+            },
+        )
+        assertEquals(ack(PacketType.PubRel, id.value).hex(), r.written(), "one PUBREL, not one from the resend and one from the PUBREC")
+    }
 }
 
 class Mqtt311ReviewMachineFindingsTest : ReviewMachineFindingsTests<Unit>(V311)

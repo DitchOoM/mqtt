@@ -1,5 +1,7 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
@@ -10,10 +12,12 @@ import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.sansio.Limits
+import com.ditchoom.testkit.strictNoManagedCopies
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** One test per traced finding of the review of c8a0f5b (mqtt-review-c8a0f5b-2026-12-21.md), each red before its fix. */
@@ -52,6 +56,24 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
             r.step()
             val next = r.packets().single()
             assertTrue(next.contains(hexOf("BBBB")), "the next message is B, as it was published: $next")
+        }
+
+    // ── 10: queue memory is not kept by a publish made after the client ended ───────────────────────────────────────
+
+    @Test
+    fun aPublishMadeAfterTheClientEndedKeepsNoQueueMemory() =
+        runTest {
+            val audit = AuditedMemory(BufferFactory.Default)
+            val r = ClientRig(proto, this, memory = audit.strictNoManagedCopies())
+            r.live()
+            r.mqtt.close()
+            r.step()
+            r.link.finish()
+            r.step()
+            assertEquals(0, audit.live, "everything is given back when the client ends")
+            r.mqtt.publish(topic, payload("after the end"), QOS1)
+            r.step()
+            assertEquals(0, audit.live, "a publish that never got a place keeps no bytes: $audit")
         }
 }
 

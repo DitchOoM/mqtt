@@ -52,6 +52,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
@@ -116,6 +117,9 @@ internal abstract class ClientCore<C, X>(
     // UNSUBSCRIBEs for filters nobody reads, waiting for a caller's place to be free.
     private val owed = Owed<TakeBack>(places) { startTakeBack(it) }
     private val epoch = AtomicInt(0)
+
+    /** The count of links that ended, as a flow: a caller waiting for a place leaves when it moves. */
+    private val linkEnds = MutableStateFlow(0)
     private val queueCapacity = wire.inboundWindow
     private var matched = arrayOfNulls<Route>(4)
 
@@ -402,19 +406,53 @@ internal abstract class ClientCore<C, X>(
      */
     private suspend fun acquirePlace(op: ClientPublish): Failure? {
         if (places.tryAcquire()) return null
-        if (!machines.online()) {
-            val allowed = (settings.limits.maxInFlightOps - CONTROL_PLACES).toLong()
-            discard(op)
-            return PublishNotSent(PublishQueueFull(Limit.InFlightOps, allowed, unsettled().toLong(), 1))
-        }
+        // Read before the link is looked at: a link that ends after this is seen as an end, never missed.
+        val linkAt = linkEnds.value
+        if (!machines.online()) return queueFull(op)
         try {
-            places.acquire()
+            if (!acquireWhileLinkStays(linkAt)) return queueFull(op)
         } catch (e: Throwable) {
             discard(op)
             throw e
         }
         return null
     }
+
+    /** [op] is refused for want of a place while no link is up: it is given back, and its caller told how full the queue is. */
+    private fun queueFull(op: ClientPublish): Failure {
+        val allowed = (settings.limits.maxInFlightOps - CONTROL_PLACES).toLong()
+        discard(op)
+        return PublishNotSent(PublishQueueFull(Limit.InFlightOps, allowed, unsettled().toLong(), 1))
+    }
+
+    /**
+     * Waits for a caller's place. False when the link that was up ended first ([linkAt]: the count of ended links when the caller
+     * looked): from then on a new caller is refused at once, so one already waiting is too, not held until the next link frees places.
+     */
+    private suspend fun acquireWhileLinkStays(linkAt: Int): Boolean {
+        var held = false
+        try {
+            coroutineScope {
+                val watcher =
+                    launch {
+                        linkEnds.first { it != linkAt }
+                        throw LinkDropped()
+                    }
+                places.acquire()
+                held = true
+                watcher.cancel()
+            }
+            return true
+        } catch (_: LinkDropped) {
+            if (held) places.release()
+            return false
+        } catch (e: CancellationException) {
+            if (held) places.release()
+            throw e
+        }
+    }
+
+    private class LinkDropped : RuntimeException()
 
     private suspend fun awaitPlace(
         op: ClientPublish,
@@ -885,7 +923,7 @@ internal abstract class ClientCore<C, X>(
     }
 
     override fun linkEnded() {
-        epoch.addAndFetch(1)
+        linkEnds.value = epoch.addAndFetch(1)
     }
 
     internal fun epochNow(): Int = epoch.load()

@@ -14,6 +14,7 @@ repositories {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions.freeCompilerArgs.add("-opt-in=com.ditchoom.sansio.ExperimentalSansIoApi")
 }
 
 dependencies {

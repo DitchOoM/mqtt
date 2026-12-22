@@ -157,6 +157,14 @@ internal interface PublishTracker {
     fun moved(to: PublishState)
 }
 
+/** Asked once, just before a question is placed as use [generation] of [from]: false when it was given up, and it is not placed. */
+internal fun interface PlacementClaim {
+    fun placed(
+        from: Retractable,
+        generation: Long,
+    ): Boolean
+}
+
 /** The tracker of a [PublishHandle]: shows the state. */
 internal class ShownState(
     private val shown: MutableStateFlow<PublishState>,

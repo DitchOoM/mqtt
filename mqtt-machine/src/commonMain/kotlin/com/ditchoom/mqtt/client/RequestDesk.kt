@@ -3,6 +3,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -120,7 +121,7 @@ internal class RequestDesk(
                 is ClientCore.Draft -> made
             }
         try {
-            place(request, draft, topic)
+            if (!placeNow(request, draft, topic)) place(request, draft, topic)
             return request.await()
         } finally {
             request.forget()
@@ -136,10 +137,11 @@ internal class RequestDesk(
         val request = OpenRequest(numbers.incrementAndFetch(), qos, decode, open)
         when (val made = core.draft(payload)) {
             is ClientCore.Drafted.No -> request.end(RequestResult.notSent(made.why))
-            is ClientCore.Draft -> {
-                val place = Work.Place(request, made, topic)
-                if (work.trySend(place).isFailure) drop(place)
-            }
+            is ClientCore.Draft ->
+                if (!placeNow(request, made, topic)) {
+                    val place = Work.Place(request, made, topic)
+                    if (work.trySend(place).isFailure) drop(place)
+                }
         }
         return RequestHandle(request)
     }
@@ -151,6 +153,48 @@ internal class RequestDesk(
     }
 
     private fun overWith(): End = (replies.load() as? Replies.Over)?.last ?: End.WeFinished
+
+    /**
+     * Places [request]'s question if nothing has to be waited for: the reply topic is subscribed and a caller's place is free. False when
+     * something has, and [draft] is then still the caller's. No coroutine: a request on a client that asked before costs little more than a
+     * publish.
+     */
+    private fun placeNow(
+        request: OpenRequest<*>,
+        draft: ClientCore.Draft,
+        topic: TopicName,
+    ): Boolean {
+        val now = replies.load()
+        if (now !is Replies.Subscribed) return false
+        open.add(request)
+        // As in [heard]: its loss finds the request, or is seen here. One that it found is over, and so is its question.
+        if (!request.isOver && replies.load() !== now) {
+            open.remove(request)
+            return false
+        }
+        val placed =
+            try {
+                core.placeQuestionNow(draft, topic, request.qos, propertiesOf(draft, now.ready.topic, request), request, request)
+            } catch (thrown: Throwable) {
+                request.end(RequestResult.notSent(End.Threw(thrown)))
+                return true
+            }
+        when (placed) {
+            ClientCore.PlacedNow.Placed -> Unit
+            is ClientCore.PlacedNow.Not -> request.moved(PublishState.Ended.Failed(placed.why.unacked()))
+            ClientCore.PlacedNow.NoPlaceNow -> {
+                open.remove(request)
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun propertiesOf(
+        draft: ClientCore.Draft,
+        replyTopic: TopicName,
+        request: OpenRequest<*>,
+    ): PublishProperties = draft.op.question.of(replyTopic, prefix, request.number)
 
     /** Sends [request]'s question once a response to it can come. Owns [draft]. Ends [request] when the question cannot be sent. */
     private suspend fun place(
@@ -170,13 +214,10 @@ internal class RequestDesk(
             request.end(RequestResult.notSent(ready.why))
             return
         }
-        val properties =
-            PublishProperties.None
-                .withResponseTopic(TextProperty.Present((ready as Readiness.Ready).topic.toString()))
-                .withCorrelationData(BinaryProperty.Present(correlation(request.number)))
+        val properties = propertiesOf(draft, (ready as Readiness.Ready).topic, request)
         val failed =
             try {
-                core.placeQuestion(draft, topic, request.qos, properties, request, request::placed)
+                core.placeQuestion(draft, topic, request.qos, properties, request, request)
             } catch (left: CancellationException) {
                 throw left
             } catch (thrown: Throwable) {
@@ -200,13 +241,6 @@ internal class RequestDesk(
             if (request.isOver || (now is Replies.Subscribed && now.ready === ready)) return ready
             open.remove(request)
         }
-    }
-
-    private fun correlation(number: Long): ReadBuffer {
-        val out = BufferFactory.managed().allocate(CORRELATION_BYTES.bytes)
-        for (word in longArrayOf(prefix, number)) for (shift in 56 downTo 0 step 8) out.writeByte((word ushr shift).toByte())
-        out.resetForRead()
-        return out
     }
 
     // ── the reply topic ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -305,7 +339,7 @@ internal class RequestDesk(
 
     /** The request number in [data], or [NOT_OURS]. */
     private fun numberIn(data: ReadBuffer): Long {
-        if (data.remaining() != CORRELATION_BYTES) return NOT_OURS
+        if (data.remaining() != QuestionProperties.CORRELATION_BYTES) return NOT_OURS
         val at = data.position()
         return if (long(data, at) == prefix) long(data, at + Long.SIZE_BYTES) else NOT_OURS
     }
@@ -365,13 +399,64 @@ internal class RequestDesk(
         if (end is End.PeerReset) (end.code as? WireCode)?.let { ReplyTopicRefused(it) } ?: end else end
 
     private companion object {
-        const val CORRELATION_BYTES = 2 * Long.SIZE_BYTES
-
         /** No request has it: they are numbered from 1. */
         const val NOT_OURS = 0L
 
         /** Responses sent at QoS 0 that may wait for the reader before the client drops them, as MQTT lets it. */
         const val QOS0_RESPONSES = 4096
+    }
+}
+
+/**
+ * What one pooled operation's questions carry: the reply topic, and the Correlation Data in 16 bytes that each question writes anew. The
+ * operation is one question's until the session is done with it, so nobody reads the bytes of another.
+ */
+internal class QuestionProperties {
+    private sealed interface Block {
+        object NotMade : Block
+
+        class Made(
+            val replyTopic: TopicName,
+            val correlation: PlatformBuffer,
+            val properties: PublishProperties,
+        ) : Block
+    }
+
+    private var block: Block = Block.NotMade
+
+    fun of(
+        replyTopic: TopicName,
+        prefix: Long,
+        number: Long,
+    ): PublishProperties {
+        val made = block.let { if (it is Block.Made && it.replyTopic === replyTopic) it else make(replyTopic) }
+        put(made.correlation, 0, prefix)
+        put(made.correlation, Long.SIZE_BYTES, number)
+        return made.properties
+    }
+
+    private fun make(replyTopic: TopicName): Block.Made {
+        val correlation = BufferFactory.managed().allocate(CORRELATION_BYTES.bytes)
+        repeat(CORRELATION_BYTES) { correlation.writeByte(0) }
+        correlation.resetForRead()
+        val properties =
+            PublishProperties.None
+                .withResponseTopic(TextProperty.Present(replyTopic.toString()))
+                .withCorrelationData(BinaryProperty.Present(correlation))
+        return Block.Made(replyTopic, correlation, properties).also { block = it }
+    }
+
+    private fun put(
+        into: PlatformBuffer,
+        at: Int,
+        word: Long,
+    ) {
+        for (i in 0 until Long.SIZE_BYTES) into[at + i] = (word ushr (56 - 8 * i)).toByte()
+    }
+
+    companion object {
+        /** Correlation Data (§3.3.2.3.6): 8 bytes that are this client's, 8 that are the request's. */
+        const val CORRELATION_BYTES = 2 * Long.SIZE_BYTES
     }
 }
 

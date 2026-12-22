@@ -20,7 +20,8 @@ internal class OpenRequest<T>(
     val qos: QoS,
     decode: (ReadBuffer) -> T,
     private val table: OpenRequests,
-) : PublishTracker {
+) : PublishTracker,
+    PlacementClaim {
     private val shown = MutableStateFlow<RequestState<T>>(RequestState.Open.Queued)
     val state: StateFlow<RequestState<T>> get() = shown
 
@@ -80,7 +81,7 @@ internal class OpenRequest<T>(
     }
 
     /** The question is about to be placed as use [generation] of [from]: false when it was given up before. */
-    fun placed(
+    override fun placed(
         from: Retractable,
         generation: Long,
     ): Boolean = question.compareAndSet(Question.Unplaced, Question.Placed(from, generation))

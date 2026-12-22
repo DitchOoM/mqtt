@@ -476,6 +476,7 @@ internal class Publish5(
     properties: PublishSettings,
     delivery: Delivery,
 ) : PublishBody {
+    private var given = properties
     private var properties = wireProperties(properties)
 
     override var retain: Retain = retain
@@ -503,8 +504,10 @@ internal class Publish5(
         properties: PublishSettings,
         delivery: Delivery,
     ) {
-        val wire = wireProperties(properties)
+        // The same block again (a question's, made once for each pooled operation): what it holds may have changed, its shape has not.
+        val wire = if (properties === given) this.properties else wireProperties(properties)
         size = Mqtt5Publish.wireSize(delivery, topic.toString(), wire, payload.remaining())
+        this.given = properties
         this.properties = wire
         this.topicAlias = properties.topicAlias.fold({ 0 }, { it })
         this.lifetime = lifetimeOf(properties)
@@ -639,15 +642,17 @@ private fun wireProperties(p: PublishSettings): WirePublishProperties =
     if (p === PublishSettings.None) {
         WirePublishProperties.None
     } else {
-        WirePublishProperties.None
-            .withPayloadFormat(p.payloadFormat)
-            .withMessageExpiry(p.messageExpiry)
-            .withTopicAlias(p.topicAlias)
-            .withResponseTopic(p.responseTopic)
-            .withCorrelationData(p.correlationData)
-            .withUserProperties(p.userProperties)
-            .withSubscriptionIdentifiers(p.subscriptionIdentifiers)
-            .withContentType(p.contentType)
+        // Each call copies the block: only for what is set.
+        var w = WirePublishProperties.None
+        if (p.payloadFormat != w.payloadFormat) w = w.withPayloadFormat(p.payloadFormat)
+        if (p.messageExpiry != w.messageExpiry) w = w.withMessageExpiry(p.messageExpiry)
+        if (p.topicAlias != w.topicAlias) w = w.withTopicAlias(p.topicAlias)
+        if (p.responseTopic !== w.responseTopic) w = w.withResponseTopic(p.responseTopic)
+        if (p.correlationData !== w.correlationData) w = w.withCorrelationData(p.correlationData)
+        if (p.userProperties !== w.userProperties) w = w.withUserProperties(p.userProperties)
+        if (p.subscriptionIdentifiers !== w.subscriptionIdentifiers) w = w.withSubscriptionIdentifiers(p.subscriptionIdentifiers)
+        if (p.contentType !== w.contentType) w = w.withContentType(p.contentType)
+        w
     }
 
 /** 5.0's names for reason bytes: the typed views of §2.4 for each packet. */

@@ -77,6 +77,10 @@ kotlin {
         androidMain.dependencies {
             compileOnly(kotlin("test-junit"))
         }
+        // This module's own Android unit tests need the JUnit 4 variant at run time too.
+        androidUnitTest.dependencies {
+            implementation(kotlin("test-junit"))
+        }
         jvmTest.dependencies {
             implementation(libs.junit.platform.launcher)
             // The compiler itself, to prove that using an engine contract without the opt-in does not compile.

@@ -72,10 +72,22 @@ internal class AwaitedSubscribe(
     private val asking: Stage.Asking,
 ) : Awaited(core, body) {
     private val key: String = held.key
-    override val files: Files =
+    private val filed: Files =
         when (route.lasts) {
             ClientCore.Lasts.WithTheSession -> Files.Subscription(StoredSubscription(held.filter, held.qos, held.options, held.id))
             ClientCore.Lasts.WithTheClient -> Files.Nothing
+        }
+
+    /** Nothing once the application dropped the filter: this is never written then. */
+    override val files: Files get() =
+        if (core.book
+                .snapshot()
+                .find(key)
+                .stage === asking
+        ) {
+            filed
+        } else {
+            Files.Nothing
         }
 
     private enum class Caller { Waits, Left }

@@ -236,6 +236,12 @@ sealed interface EntryNote {
     /** The application is done with the peer's message, which was stored. */
     data object Handled : EntryNote
 
+    /**
+     * The application dropped the subscription, for good, whether the server knows it yet or not: UNSUBSCRIBE is owed until it is answered.
+     * Stored before UNSUBSCRIBE is sent.
+     */
+    data object Dropped : EntryNote
+
     /** Nothing is owed any more: the entry is forgotten, with every record of it, and its room is free. */
     data object Over : EntryNote
 }
@@ -394,6 +400,9 @@ class EntryNotOver(
 interface MqttStoreEngine {
     /** Any thread. */
     val state: StoreState
+
+    /** What the store holds now against what it may: everything that [Append.StoreFull] counts, of every session. Any thread, and cheap: it is read in every pass. */
+    val fill: StoreFill.Of
 
     /**
      * Stores a new [entry] of [session] with its [bytes].

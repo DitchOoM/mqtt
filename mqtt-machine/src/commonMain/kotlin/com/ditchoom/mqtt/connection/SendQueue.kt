@@ -302,6 +302,7 @@ internal class SendQueue(
                     if (!m.hasLink()) keeping.ledger.pass(StoreAnswers.NoLink)
                     // Last: everything this pass has for the store is in one commit.
                     keeping.ledger.endOfPass()
+                    inbound.committed()
                 }
                 return dueAt(lookAt, now)
             }

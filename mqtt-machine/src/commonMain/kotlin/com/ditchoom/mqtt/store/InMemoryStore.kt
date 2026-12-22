@@ -12,6 +12,7 @@ import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Settlement
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 
 /** How much a store in memory may hold: messages and subscriptions, and their bytes. */
 class StoreBounds(
@@ -23,6 +24,8 @@ class StoreBounds(
 
         /** As many bytes as a client may hold of received messages by default ([Limits.maxHeldBytes]: 64 MiB), however many entries. */
         val Default: StoreBounds = StoreBounds(Long.MAX_VALUE, Limits.Default.maxHeldBytes.inWholeBytes)
+
+        internal fun text(bound: Long): String = if (bound == Long.MAX_VALUE) "any number of" else "$bound"
     }
 }
 
@@ -161,23 +164,27 @@ private class InMemoryEngine(
     // The entries that are not over once this pass is committed.
     private val open = HashSet<Key>()
 
-    // What takes room: an entry gives it back when its end is committed.
-    private var entries = 0L
-    private var bytes = 0L
+    // What takes room: an entry gives it back when its end is committed. Written on the lane, read from any thread.
+    private val entries = AtomicLong(0)
+    private val bytes = AtomicLong(0)
     private val freed: (InMemoryRecords.Entry) -> Unit = {
-        if (it.kind !is EntryKind.Small) {
-            entries--
-            bytes -= it.size
-        }
+        if (it.kind !is EntryKind.Small) takes(-1, -it.size)
     }
+
+    private fun takes(
+        entries: Long,
+        bytes: Long,
+    ) {
+        this.entries.store(this.entries.load() + entries)
+        this.bytes.store(this.bytes.load() + bytes)
+    }
+
+    override val fill: StoreFill.Of get() = StoreFill.Of(entries.load(), bytes.load(), bounds)
 
     init {
         records.forEachEntry { session, number, entry ->
             open += Key(session, number)
-            if (entry.kind !is EntryKind.Small) {
-                entries++
-                bytes += entry.size
-            }
+            if (entry.kind !is EntryKind.Small) takes(1, entry.size)
         }
     }
 
@@ -197,8 +204,10 @@ private class InMemoryEngine(
         if (pending.size >= maxPerPass) return Append.PassFull
         val size = bytes.size.inWholeBytes
         val takesRoom = kind !is EntryKind.Small
+        val entries = entries.load()
+        val held = this.bytes.load()
         if (takesRoom && entries >= bounds.entries) return Append.StoreFull(StoreLimit.Entries(bounds.entries, entries))
-        if (takesRoom && size > bounds.bytes - this.bytes) return Append.StoreFull(StoreLimit.Bytes(bounds.bytes, this.bytes, size))
+        if (takesRoom && size > bounds.bytes - held) return Append.StoreFull(StoreLimit.Bytes(bounds.bytes, held, size))
         val copy =
             try {
                 copyOf(bytes)
@@ -210,10 +219,7 @@ private class InMemoryEngine(
         bytes.close()
         pending.addLast(Pending.Opens(session, done, StoredRecord.Opened(entry, kind, at, size), copy))
         open += Key(session, entry)
-        if (takesRoom) {
-            entries++
-            this.bytes += size
-        }
+        if (takesRoom) takes(1, size)
         return Append.Taken
     }
 

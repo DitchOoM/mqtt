@@ -26,6 +26,7 @@ import com.ditchoom.mqtt.store.StoreLimit
 import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoreTail
 import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.mqtt.store.WarnAt
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
@@ -60,7 +61,8 @@ import kotlin.concurrent.Volatile
  *   it is not written (at QoS 2 its packet identifier is, for as long as the broker may repeat it). One that cannot be handled now is
  *   stored and then acknowledged: with a store, acknowledged means "this side has it safely and answers for it".
  * - The application has not subscribed yet: the message waits, in order, until it does, in this run or a later one, and holds up no other
- *   topic. The observer hears of it ([MqttMessagesUnread]), and it counts against the store's limit.
+ *   topic. The observer hears of it ([MqttMessagesUnread]), and it counts against the store's limit. A subscription that no run reads any more
+ *   fills the store in the end, and then every topic stops: [Mqtt.kept] shows it, [MqttStoreNearlyFull] warns, [KeptSession.drop] ends it.
  * - Its handler is behind: once more than three quarters of the window are unacknowledged, the oldest unhandled messages are stored, so
  *   that one slow handler does not stop every topic (acknowledgements must leave in order). The window is `maxHeldMessages` of
  *   [MqttSettings.limits], on 5.0 at most the Receive Maximum of CONNECT. A small window is reached soon, and then messages are written
@@ -85,6 +87,8 @@ public sealed interface MqttStore {
             /** The broker as the application names it: with the client id, it names the session. */
             public val broker: BrokerEndpoint,
             internal val engine: MqttStoreEngineFactory,
+            /** How full it may get before the observer hears of it ([MqttStoreNearlyFull]). */
+            public val warnAt: WarnAt = WarnAt.ThreeQuarters,
         ) : MqttStore {
             override fun toString(): String = "MqttStore.Kept(${broker.value})"
         }
@@ -92,14 +96,15 @@ public sealed interface MqttStore {
     public companion object {
         /**
          * A store in memory: it outlives the client, not the process. Hold it as long as the session is to live, and give it to one client
-         * after the other. [bounds] limit what it holds.
+         * after the other. [bounds] limit what it holds, and [warnAt] is how much of them it may hold before the observer is warned.
          */
         @OptIn(MqttEngineApi::class)
         public fun inMemory(
             broker: BrokerEndpoint,
             bounds: StoreBounds = StoreBounds.Default,
+            warnAt: WarnAt = WarnAt.ThreeQuarters,
             memory: BufferFactory = BufferFactory.managed(),
-        ): MqttStore = Kept(broker, InMemoryStore(memory, bounds))
+        ): MqttStore = Kept(broker, InMemoryStore(memory, bounds), warnAt)
     }
 }
 
@@ -185,10 +190,12 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
         val watch = Watch.of(settings.peer.observer, ObserverDrains)
         val wall = config.clocks.wall
         val records =
-            Records.In(opened.engine, key, { StoredAt(wall.now().toEpochMilliseconds()) }, watch, SessionNumbers.next(), session)
+            Records.In(opened.engine, key, {
+                StoredAt(wall.now().toEpochMilliseconds())
+            }, watch, SessionNumbers.next(), session, store.warnAt, transport.watch())
         settler.records = records
         val tail = opened.tail
-        if (tail is StoreTail.CutOff) watch.tell { MqttStoreRepaired(tail.bytes, records.at) }
+        if (tail is StoreTail.CutOff) records.tell { MqttStoreRepaired(tail.bytes, records.at) }
         val mqtt =
             try {
                 make(records)

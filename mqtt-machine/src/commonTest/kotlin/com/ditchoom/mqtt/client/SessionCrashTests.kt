@@ -342,6 +342,112 @@ abstract class SessionCrashTests<C : Any> internal constructor(
             }
         }
 
+    /**
+     * A subscription with three unread messages is dropped, and the process ends at every moment of that; the store commits each record by
+     * itself. The next run either has it as it was, with all of them, or finishes the drop: nothing of it is left, and the server is told.
+     */
+    @Test
+    fun aDropIsWholeOrNotBegunWheneverTheProcessEnds() =
+        runTest {
+            for (qos in listOf(QoS.AtLeastOnce, QoS.ExactlyOnce)) {
+                var moments = 0
+                var endsAt = 0
+                var at = Int.MAX_VALUE
+                val ends = HashSet<Boolean>()
+                while (endsAt <= moments) {
+                    val life = Lifetime(at)
+                    ends += dropped(qos, life, "$qos, ended at moment $at of $moments")
+                    if (at == Int.MAX_VALUE) moments = life.moments
+                    at = ++endsAt
+                }
+                assertEquals(setOf(true, false), ends, "both were seen")
+            }
+        }
+
+    private fun delivery(
+        qos: QoS,
+        id: Int,
+    ) = if (qos == QoS.ExactlyOnce) Delivery.exactlyOnce(PacketId.of(id)) else Delivery.atLeastOnce(PacketId.of(id))
+
+    private suspend fun TestScope.dropped(
+        qos: QoS,
+        life: Lifetime,
+        at: String,
+    ): Boolean {
+        val disk = InMemoryRecords()
+        val first = StoredClient.open(proto, this, disk)
+        first.rig.live()
+        for (filter in listOf("old", "t")) {
+            backgroundScope.launch { first.rig.mqtt.subscribe(TopicFilter.of(filter), qos) { readEach { } } }
+            first.answers()
+            for (p in first.rig.packets()) first.rig.feed(proto.subAck(first.rig.listId(p), qos))
+            first.answers()
+        }
+        first.rig.mqtt.close()
+        first.answers()
+        first.rig.link.finish()
+        first.answers()
+
+        var toldTheServer = false
+
+        suspend fun run(life: Lifetime): StoredClient<C> {
+            val s = StoredClient.open(proto, this, disk, around = { DiskOf(life, it) }, maxPerPass = 1)
+            s.rig.live(SessionPresent.Present)
+            s.answers()
+            return s
+        }
+
+        fun StoredClient<C>.goesOn(life: Lifetime) {
+            repeat(12) {
+                rig.step()
+                settle { life.moment() }
+                for (packet in rig.packets()) {
+                    if (!life.moment()) return
+                    if (!packet.startsWith("a2")) continue
+                    toldTheServer = true
+                    rig.feed(proto.unsubAck(rig.listId(packet)))
+                }
+            }
+        }
+        val before = run(Lifetime(Int.MAX_VALUE))
+        for (i in 1..3) before.rig.publishIn(delivery(qos, i), "old", "$i").also { before.answers() }
+        before.rig.publishIn(delivery(qos, 4), "t", "4").also { before.answers() }
+
+        val mortal = run(life)
+        mortal.goesOn(life)
+        var answer: DropResult? = null
+        backgroundScope.launch {
+            val result =
+                mortal.rig.mqtt.kept
+                    .drop(TopicFilter.of("old"))
+            if (!life.isOver) answer = result
+        }
+        mortal.goesOn(life)
+
+        val next = run(Lifetime(Int.MAX_VALUE))
+        next.goesOn(Lifetime(Int.MAX_VALUE))
+        val old =
+            next.rig.mqtt.kept
+                .subscriptions()
+                .singleOrNull { it.filter.toString() == "old" }
+        if (old != null) {
+            assertEquals(3, (old.unread as UnreadMessages.Of).messages, at)
+            assertEquals(false, toldTheServer, at)
+            assertEquals(null, answer, "$at: it was not said to be dropped")
+        } else {
+            assertEquals(listOf("4"), next.texts(), at)
+            assertEquals(true, toldTheServer, at)
+            assertEquals(
+                1,
+                next.rig.mqtt.kept
+                    .subscriptions()
+                    .size,
+                at,
+            )
+        }
+        return old == null
+    }
+
     @Test
     fun nothingIsLostAtQos1() = runs(QoS.AtLeastOnce, secondSubscribesAt = 0)
 

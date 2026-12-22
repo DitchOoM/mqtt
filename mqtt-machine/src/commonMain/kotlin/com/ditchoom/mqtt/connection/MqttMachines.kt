@@ -293,6 +293,12 @@ internal class MqttMachines<C>(
         if (keeping is Keeping.InStore) keeping.ledger.sessionOver()
     }
 
+    /** The session's owner is ready to be asked: what an earlier process left is counted, and of it what [which] names is deleted. */
+    internal fun opened(which: (Unread) -> Boolean) {
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.opened(which)
+    }
+
     /** The session is over, and handlers that outlived its lane may be done since: that is stored, so that no later run repeats them. Nobody else uses the lane any more. */
     internal fun handledAfterTheEnd() {
         val keeping = keeping

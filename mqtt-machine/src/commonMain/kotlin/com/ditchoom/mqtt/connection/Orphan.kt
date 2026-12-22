@@ -16,6 +16,8 @@ internal class Orphan(
     val old: Long,
     /** Its entry in the session's store, 0 when the store does not have it. */
     val entry: Long = 0,
+    /** How it counts until its handler is done. */
+    val unread: Unread = Unread.NotCounted,
 ) {
     /** Lane: the store was told that the handler is done with it. */
     var isNoted = false

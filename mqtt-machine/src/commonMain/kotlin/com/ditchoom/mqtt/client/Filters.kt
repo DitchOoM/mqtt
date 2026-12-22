@@ -264,6 +264,21 @@ internal sealed interface Claim {
     ) : Claim
 }
 
+/** What the application's drop of a kept filter found. */
+internal sealed interface DropClaim {
+    /** No filter of that name is held, or it is being given up already. */
+    object NotHeld : DropClaim
+
+    /** Somebody reads it. */
+    object BeingRead : DropClaim
+
+    /** [held] is leaving, and the caller owes the UNSUBSCRIBE that [leaving] waits on. */
+    class Won(
+        val held: Held,
+        val leaving: Stage.Leaving,
+    ) : DropClaim
+}
+
 /** What the broker can have heard of a SUBSCRIBE the lane is about to write (again). */
 internal sealed interface Heard {
     /** It was never written. */
@@ -278,8 +293,11 @@ internal sealed interface Heard {
 
 /** What dropping a SUBSCRIBE nobody reads any more did to its filter. */
 internal sealed interface Withdrawal {
-    /** Somebody reads the filter (or the filter no longer waits on this SUBSCRIBE): write it. */
+    /** Somebody reads the filter: write it. */
     object StillRead : Withdrawal
+
+    /** The filter does not wait on this SUBSCRIBE any more: it was dropped ([FilterBook.drop]), and whoever did that undoes what the broker holds. */
+    object Dropped : Withdrawal
 
     /** The filter is out of the table, and the broker holds nothing for it: nothing to undo. */
     object Gone : Withdrawal
@@ -324,7 +342,17 @@ internal class FilterBook {
     fun snapshot(): FilterTable = table.load()
 
     /** Before the first reader: what an earlier process left subscribed, each filter granted and its reader expected. */
-    fun restore(subscriptions: List<StoredSubscription>) {
+    fun restore(
+        subscriptions: List<StoredSubscription>,
+        /** What that process dropped, and the server may still hold. */
+        dropped: List<StoredSubscription>,
+    ) {
+        for (s in dropped) {
+            val leaving = Stage.Leaving(CompletableDeferred())
+            val held = Held(s.filter, s.options, s.id, s.qos, leaving, emptyArray(), Prior.None)
+            table.store(table.load().swap(Held.Absent, held))
+            if (nextId.load() < s.id) nextId.store(s.id)
+        }
         for (s in subscriptions) {
             val matcher = context(BufferFactory.managed()) { EncodedTopic.encode(s.filter.withoutShare()) }
             val held =
@@ -426,6 +454,35 @@ internal class FilterBook {
         }
     }
 
+    /**
+     * The application drops [key]'s filter, which nobody reads. A SUBSCRIBE that is out for it was written before the UNSUBSCRIBE that is
+     * owed now; one that is not written never will be ([withdrawAsk]). So the server ends without it.
+     */
+    fun drop(key: String): DropClaim {
+        while (true) {
+            val now = table.load()
+            val held = now.find(key)
+            if (held === Held.Absent || held.stage is Stage.Leaving) return DropClaim.NotHeld
+            if (held.routes.isNotEmpty()) return DropClaim.BeingRead
+            // Its only reader left before the server ever answered: that SUBSCRIBE takes care of itself.
+            if (held.stage is Stage.Asking && held.prior === Prior.None && held.reader === Reader.Came) return DropClaim.NotHeld
+            val leaving = Stage.Leaving(CompletableDeferred())
+            val next = Held(held.filter, held.options, held.id, held.qos, leaving, emptyArray(), Prior.None, held.granted)
+            if (table.compareAndSet(now, now.swap(held, next))) return DropClaim.Won(held, leaving)
+        }
+    }
+
+    /** [claim] could not be stored: the filter is held as before, and whoever waits may ask. */
+    fun notDropped(claim: DropClaim.Won) {
+        while (true) {
+            val now = table.load()
+            val held = now.find(claim.held.key)
+            if (held.stage !== claim.leaving) break
+            if (table.compareAndSet(now, now.swap(held, claim.held))) break
+        }
+        claim.leaving.done.complete(Unit)
+    }
+
     /** The UNSUBSCRIBE for [leaving] is over (answered, or the session ended): the filter is gone, and whoever waits may ask again. */
     fun left(
         key: String,
@@ -519,7 +576,9 @@ internal class FilterBook {
         while (true) {
             val now = table.load()
             val held = now.find(key)
-            if (held.stage !== asking || held.routes.isNotEmpty()) return Withdrawal.StillRead
+            // The application dropped the filter meanwhile. Its UNSUBSCRIBE may be on the wire already, and nothing may come after it.
+            if (held.stage !== asking) return Withdrawal.Dropped
+            if (held.routes.isNotEmpty()) return Withdrawal.StillRead
             // The server is to hold it for a reader who has not come; only a SUBSCRIBE that was never written is dropped.
             if (held.reader is Reader.Expected && (heard !== Heard.Never || held.prior === Prior.None)) return Withdrawal.StillRead
             val before = held.prior

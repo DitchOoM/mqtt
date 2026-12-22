@@ -114,6 +114,7 @@ abstract class StoreEngineContract(
                     note(1, EntryNote.PeerHasIt, bob),
                     note(2, EntryNote.Released),
                     note(2, EntryNote.Handled),
+                    note(1, EntryNote.Dropped),
                 )
             writes.forEach(run::write)
             run.commit()
@@ -271,6 +272,29 @@ abstract class StoreEngineContract(
             run.commit()
             assertIs<Recovered.NothingStored>(run.engine.recover(alice) { })
             assertEquals(refused, fill(run), "the room is back")
+        }
+
+    /** What a client warns by before the store is full: messages and subscriptions of every session, not the small records; and it falls once an end is committed. */
+    @Test
+    fun theFillSaysWhatIsHeldAgainstTheBounds() =
+        runTest {
+            val medium = media.fresh(Room.Small)
+            val run = StoreRun.open(medium)
+
+            fun fill() = run.engine.fill
+            assertEquals(0L to 0L, fill().entries to fill().bytes, "an empty store")
+            val refused = fill(run)
+            run.commit()
+            val full = fill()
+            assertEquals(refused - 1, full.entries, "entries held")
+            assertTrue(full.bytes > 0, "bytes held")
+            assertTrue(full.entries <= full.bounds.entries && full.bytes <= full.bounds.bytes, "within its bounds: $full")
+            run.write(Write.Opens(bob, 1, EntryKind.HandledIdentifier, "id"))
+            run.commit()
+            assertEquals(full.entries, fill().entries, "a small record is not counted")
+            for (i in 1 until refused) run.write(note(i, EntryNote.Over))
+            run.commit()
+            assertEquals(0L to 0L, fill().entries to fill().bytes, "everything is over")
         }
 
     /** They let a full store be emptied: without them nothing received could be acknowledged any more. */

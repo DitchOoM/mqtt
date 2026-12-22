@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, MqttEngineApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -16,6 +16,7 @@ import com.ditchoom.mqtt.connection.Forgetting
 import com.ditchoom.mqtt.connection.From
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.ListBody
+import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
 import com.ditchoom.mqtt.connection.PacketCopy
@@ -26,12 +27,15 @@ import com.ditchoom.mqtt.connection.RestoredPublish
 import com.ditchoom.mqtt.connection.SessionAtServer
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Turn
+import com.ditchoom.mqtt.connection.Unread
 import com.ditchoom.mqtt.connection.Wire
 import com.ditchoom.mqtt.connection.after
+import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -207,7 +211,17 @@ internal abstract class ClientCore<C, X>(
     internal val offlineNow: PublishAnswer.Over = PublishAnswer.NeverLeft(OfflineNow)
     internal val memory: BufferFactory get() = transport.memory
     internal val deliveries = Pool { Delivery() }
-    internal val book = FilterBook().also { it.restore(machines.stored.subscriptions.map { s -> s.what }) }
+    internal val book =
+        FilterBook().also {
+            it.restore(
+                machines.stored.subscriptions.map { s ->
+                    s.what
+                },
+                machines.stored.dropped.map { s -> s.what },
+            )
+        }
+    internal val kept = KeptBook(this)
+    internal val keptSession = KeptSession(kept)
 
     // UNSUBSCRIBEs for filters nobody reads, waiting for a caller's place to be free.
     internal val owed = Owed<TakeBack>(places) { startTakeBack(it) }
@@ -310,6 +324,7 @@ internal abstract class ClientCore<C, X>(
             var last: End = End.WeFinished
             var forHandlers = Duration.ZERO
             val extra = beside(this)
+            kept.oweAgain()
             try {
                 val closed = session.runOn(dialled(this))
                 last = closed.last.asEnd()
@@ -346,6 +361,7 @@ internal abstract class ClientCore<C, X>(
                 for (op in owed.takeAll()) book.left(op.key, op.leaving)
                 sweep()
                 over(last)
+                kept.over(last)
                 // After a throw of our own on the lane nothing more is asked of it.
                 if (last !is End.Threw) withContext(NonCancellable) { lastHandlers() }
                 helper?.cancel()
@@ -466,11 +482,17 @@ internal abstract class ClientCore<C, X>(
                 AtEnd.Told(ForgetOutcome.MayRemain(if (machines.atServer.keptAsAsked()) WhyRemains.KeptAsAsked else why))
         }
 
+    /** The settings' observer, and what the transport's own config observes, a flight recorder for one, are told a fact of MQTT's. */
+    private inline fun tellOf(make: () -> Fact) {
+        Watch.of(settings.peer.observer, drains).tell { make() }
+        transport.watch().tell { make() }
+    }
+
     private fun tell(end: AtEnd) {
         when (end) {
             AtEnd.None -> Unit
             // The observer's contract: facts reach it on its own delivery job, never on this coroutine's thread.
-            is AtEnd.Told -> Watch.of(settings.peer.observer, drains).tell { MqttSessionLeft(end.outcome, where) }
+            is AtEnd.Told -> tellOf { MqttSessionLeft(end.outcome, where) }
         }
     }
 
@@ -533,6 +555,7 @@ internal abstract class ClientCore<C, X>(
     // The session frees the slot of a message it gave up after telling it so, and a caller let in before that would find no slot free.
     override fun passEnded() {
         giveUpUnread()
+        kept.pass()
         while (givenUp > 0) {
             givenUp--
             owed.release()
@@ -544,7 +567,7 @@ internal abstract class ClientCore<C, X>(
         outcome: MqttOutcome,
     ) {
         val over = overOf(op, outcome) ?: return
-        Watch.of(settings.peer.observer, drains).tell { MqttStoredPublishFailed(op.topic, over.unacked(), where) }
+        tellOf { MqttStoredPublishFailed(op.topic, over.unacked(), where) }
     }
 
     /** How long the messages of a subscription mean something. */
@@ -630,6 +653,26 @@ internal abstract class ClientCore<C, X>(
         for (i in 0 until n) matched[i] = null
         // One that nobody asked for is not kept for anybody.
         return n != EXPECTED
+    }
+
+    // ── what waits, counted ─────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun waits(
+        packet: ByteSegments,
+        at: StoredAt,
+    ): Unread = kept.waits(packet, at)
+
+    override fun mostUnread(): MostUnread = kept.most()
+
+    override fun dropStored(entry: Long) = kept.stored(entry)
+
+    override fun dropLost(entry: Long) = kept.lost(entry)
+
+    override fun committed() = kept.committed()
+
+    init {
+        // Last: everything the count of what an earlier process left asks is there.
+        if (machines.keepsMessages) kept.opened()
     }
 
     /** [connection] says that a link was accepted, with the broker's word on the session. */

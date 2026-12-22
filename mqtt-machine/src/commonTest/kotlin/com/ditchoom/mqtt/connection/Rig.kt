@@ -506,6 +506,7 @@ internal class Rig<C : Any>(
 
     init {
         machines.serve(session)
+        machines.opened { false }
     }
 
     /** Opens a link: the first flush writes CONNECT, which is taken and checked. */

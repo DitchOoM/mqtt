@@ -34,6 +34,7 @@ import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.PlaceSettler
 import com.ditchoom.mqtt.store.Recovered
 import com.ditchoom.mqtt.store.StoreBounds
+import com.ditchoom.mqtt.store.StoreFill
 import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoreRead
 import com.ditchoom.mqtt.store.StoreState
@@ -330,6 +331,7 @@ private class SlowEngine(
     private val notes = ArrayList<Place>()
     val written = ArrayList<String>()
     override val state: StoreState get() = StoreState.Working
+    override val fill: StoreFill.Of get() = StoreFill.Of(held.size.toLong(), 0, StoreBounds.Unbounded)
 
     override fun append(
         session: SessionKey,

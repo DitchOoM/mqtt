@@ -6,6 +6,8 @@ import com.ditchoom.mqtt.client.MqttSessionLost
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.mqtt.store.Leaves
+import com.ditchoom.mqtt.store.StoreFill
+import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settlement
 
@@ -41,6 +43,9 @@ internal class Ledger(
     fun attach(session: Session) = records.attach(session, 4 * m.wire.inboundWindow + 2 * m.sends.byId.size)
 
     val isStopped: Boolean get() = records.isStopped
+
+    /** How long ago [at] was. Any thread. */
+    fun ageOf(at: StoredAt) = records.age(at)
 
     fun age(message: StoredSession.Message) = records.age(message.at)
 
@@ -78,7 +83,7 @@ internal class Ledger(
     fun restore(session: StoredSession) {
         if (session.beginning is StoredSession.Beginning.Accepted) beginning = Beginning.Stored
         loss = Loss.OfAnEarlierRun
-        for (s in session.subscriptions) subscriptions[s.what.filter.toString()] = Filed(s.entry, Records.In.NO_ENTRY)
+        for (s in session.subscriptions + session.dropped) subscriptions[s.what.filter.toString()] = Filed(s.entry, Records.In.NO_ENTRY)
         received.restore(session)
     }
 
@@ -116,6 +121,68 @@ internal class Ledger(
         val filed = subscriptions.remove(key) ?: return
         records.note(filed.asked, EntryNote.Over)
         records.note(filed.held, EntryNote.Over)
+    }
+
+    // ── a subscription the application drops ────────────────────────────────────────────────────────────────────────
+
+    /** How a [drop] began: what it deleted, and which entry's end says that it is stored ([Inbound.dropStored]). */
+    class Dropping(
+        val messages: Int,
+        val bytes: Long,
+        val until: Until,
+    )
+
+    sealed interface Until {
+        /** Nothing of it was in the store. */
+        object Now : Until
+
+        class Stored(
+            val entry: Long,
+        ) : Until
+    }
+
+    /**
+     * The application drops the filter [key], and every message [which] names goes with it. The subscription's note comes first: a process
+     * that ends in between finds it, and deletes the rest ([opened]). Only with [hasRoom].
+     */
+    fun drop(
+        key: String,
+        which: (Unread) -> Boolean,
+    ): Dropping {
+        val filed = subscriptions[key]
+        if (filed != null && filed.asked != Records.In.NO_ENTRY) {
+            // Asked for again by a reader that left before the answer: one entry stands for the filter from here on.
+            records.note(filed.held, EntryNote.Over)
+            filed.held = filed.asked
+            filed.asked = Records.In.NO_ENTRY
+        }
+        val held = filed?.held ?: Records.In.NO_ENTRY
+        if (held != Records.In.NO_ENTRY) records.note(held, EntryNote.Dropped, Then.dropped(held))
+        val gone = received.delete(which)
+        val last = if (held == Records.In.NO_ENTRY) gone.entries.lastOrNull()?.entry ?: held else held
+        for (one in gone.entries) {
+            received.over(one) { entry ->
+                if (entry == last) records.note(entry, EntryNote.Over, Then.dropped(entry)) else records.note(entry, EntryNote.Over)
+            }
+        }
+        return Dropping(gone.messages, gone.bytes, if (last == Records.In.NO_ENTRY) Until.Now else Until.Stored(last))
+    }
+
+    /** Whether an answer of the store can be waited for. */
+    val hasRoom: Boolean get() = records.hasRoomFor(1)
+
+    /** Lane: as the last pass that used the store left it. */
+    val fill: StoreFill.Of get() = records.fill
+
+    /** Any thread. */
+    val fillNow: StoreFill.Of get() = records.fillNow
+
+    /** The session's owner counts what waits: what an earlier process left is, and what [which] names is deleted. */
+    fun opened(which: (Unread) -> Boolean) {
+        records.most = m.inbound::mostUnread
+        received.countRestored()
+        for (one in received.delete(which).entries) received.over(one) { records.note(it, EntryNote.Over) }
+        received.tellRestored()
     }
 
     // ── our messages, once stored ───────────────────────────────────────────────────────────────────────────────────
@@ -171,7 +238,7 @@ internal class Ledger(
     fun lostSession(again: List<RestoredPublish>) {
         unreleased.clear()
         for (op in again) if (op.stage == PublishOp.Stage.Released) storeAnew(op)
-        if (again.isNotEmpty() || loss == Loss.OfAnEarlierRun) records.tell(MqttSessionLost(again.size, records.at))
+        if (again.isNotEmpty() || loss == Loss.OfAnEarlierRun) records.tell { MqttSessionLost(again.size, records.at) }
     }
 
     /**
@@ -232,7 +299,13 @@ internal class Ledger(
 
     /** The session is over and nothing is answered any more. */
     fun sessionOver() {
-        records.answered({ if (it.action == Then.Action.Left) left(it.entry) }, { })
+        records.answered({
+            when (it.action) {
+                Then.Action.Left -> left(it.entry)
+                Then.Action.Dropped -> m.inbound.dropStored(it.entry)
+                else -> Unit
+            }
+        }, { })
         for (entry in leaving.keys.toList()) left(entry, STILL_STORED)
         received.sessionOver()
     }
@@ -260,6 +333,7 @@ internal class Ledger(
                 Then.Action.PubRel -> released(then.id)
                 Then.Action.Left -> left(then.entry)
                 Then.Action.Leaves -> mayLeave(then.id, Settlement.Done)
+                Then.Action.Dropped -> m.inbound.dropStored(then.entry)
             }
         }, { then ->
             when (then.action) {
@@ -267,6 +341,7 @@ internal class Ledger(
                 Then.Action.PubRel -> refused(then.id)
                 Then.Action.Left -> left(then.entry, STILL_STORED)
                 Then.Action.Leaves -> mayLeave(then.id, Settlement.Abandoned)
+                Then.Action.Dropped -> m.inbound.dropLost(then.entry)
                 Then.Action.Ack, Then.Action.PubComp -> Unit
             }
         })

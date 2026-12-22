@@ -13,9 +13,11 @@ import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.MostUnread
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.onlyRun
 import com.ditchoom.mqtt.store.Leaves
+import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -108,11 +110,44 @@ internal interface Inbound {
     /** As [restoredIsOver], of one that was given up before a link ran it: its place is free when this pass has ended. */
     fun restoredIsGivenUp() = Unit
 
+    /** The received message in [packet], which came at [at], waits from now on: it counts for the subscriptions it is for. [packet] stays the caller's. */
+    fun waits(
+        packet: ByteSegments,
+        at: StoredAt,
+    ): Unread = Unread.NotCounted
+
+    /** The store has noted that the subscription of entry [entry] is dropped, or that what was deleted last with it is. */
+    fun dropStored(entry: Long) = Unit
+
+    /** The store stopped before that. */
+    fun dropLost(entry: Long) = Unit
+
+    /** What this pass had for the store is in its commit. */
+    fun committed() = Unit
+
+    /** Who holds most of what waits, for what the observer is told of a store that fills up. */
+    fun mostUnread(): MostUnread = MostUnread.Nobody
+
     /** The session closes, and the last handler that was at work is done. Any thread. */
     fun handlersQuiet() = Unit
 
     /** A pass of the lane is over, on a link or without one. */
     fun passEnded() = Unit
+}
+
+/** A received message as it is counted while nobody has handled it ([Inbound.waits]). Lane only. */
+internal interface Unread {
+    /** A handler has it now: its packet is not looked at any more. */
+    fun handed()
+
+    /** It is handled, deleted, or left to the server. */
+    fun over()
+
+    object NotCounted : Unread {
+        override fun handed() = Unit
+
+        override fun over() = Unit
+    }
 }
 
 /** A received packet copied into memory of its own, to be stored. */

@@ -31,6 +31,8 @@ internal class StoredSession private constructor(
     /** Of messages of ours that nobody waits for any more, and that the server may hold. */
     val sent: List<Identifier>,
     val subscriptions: List<Subscribed>,
+    /** Subscriptions the application dropped, and that the server may still hold: UNSUBSCRIBE is owed. */
+    val dropped: List<Subscribed>,
 ) {
     /** Whether a server ever accepted the session. */
     sealed interface Beginning {
@@ -100,11 +102,11 @@ internal class StoredSession private constructor(
     val exists: Boolean
         get() =
             beginning is Beginning.Accepted || outbound.isNotEmpty() || inbound.isNotEmpty() || handled.isNotEmpty() ||
-                sent.isNotEmpty() || subscriptions.isNotEmpty()
+                sent.isNotEmpty() || subscriptions.isNotEmpty() || dropped.isNotEmpty()
 
     companion object {
         /** A session nothing is stored for. */
-        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
 
         /** Reads what [engine] holds for [key]; the packets are copied into [memory]. */
         suspend fun read(
@@ -114,6 +116,7 @@ internal class StoredSession private constructor(
         ): Reading {
             val opened = ArrayList<StoredRecord.Opened>()
             val noted = HashMap<Long, Progress>()
+            val droppedEntries = HashSet<Long>()
             val end =
                 engine.recover(key) { record ->
                     when (record) {
@@ -124,6 +127,7 @@ internal class StoredSession private constructor(
                                 EntryNote.PeerHasIt -> noted[record.entry.raw] = Progress.ServerHasIt
                                 EntryNote.Handled -> noted[record.entry.raw] = Progress.Handled
                                 EntryNote.Released -> noted[record.entry.raw] = Progress.Released
+                                EntryNote.Dropped -> droppedEntries += record.entry.raw
                                 EntryNote.Over -> Unit
                             }
                     }
@@ -184,7 +188,8 @@ internal class StoredSession private constructor(
                 }
             }
             val last = opened.maxOfOrNull { it.entry.raw } ?: 0
-            return Reading.Read(StoredSession(last, beginning, outbound, inbound, handled, sent, subscriptions.values.toList()))
+            val (dropped, kept) = subscriptions.values.partition { it.entry in droppedEntries }
+            return Reading.Read(StoredSession(last, beginning, outbound, inbound, handled, sent, kept, dropped))
         }
 
         private fun copyOf(

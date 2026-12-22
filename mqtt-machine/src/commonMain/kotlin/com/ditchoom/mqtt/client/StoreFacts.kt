@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.store.StoreFailure
+import com.ditchoom.mqtt.store.StoreFill
 import com.ditchoom.mqtt.store.StoreLimit
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -23,16 +24,47 @@ public class MqttStoreStopped internal constructor(
 }
 
 /**
+ * The session's store is filling up: it holds [fill], which is past the mark the store was given ([com.ditchoom.mqtt.store.WarnAt], three
+ * quarters of either bound by default). [most] is the subscription that holds most of it. Once it is full, nothing more that has to be stored
+ * is acknowledged ([MqttStoreFull]). Told once, and again only after the store fell below two thirds of the mark. What helps: subscribe and
+ * read, or [KeptSession.drop].
+ */
+public class MqttStoreNearlyFull internal constructor(
+    public val fill: StoreFill.Of,
+    public val most: MostUnread,
+    override val at: Where,
+) : Fact() {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("fill", Shown(fill.toString()))
+        out.put("most", most)
+    }
+}
+
+private fun FactWriter.put(
+    name: String,
+    most: MostUnread,
+) = put(name, Shown(most.toString()))
+
+/**
  * The session's store has no room for a received message, for [limit]. Told once until it takes one again. Nothing is lost: the message
- * is not acknowledged, and the server keeps it; but the server sends at most its window of such messages, for every topic together.
+ * is not acknowledged, and the server keeps it. **But acknowledgements now stop:** they leave in the order of arrival, and the server
+ * sends at most its window of unacknowledged messages, for every topic together. [most] is the subscription that holds most of the store:
+ * subscribe and read it, or drop it ([KeptSession.drop]), and everything goes on.
  */
 public class MqttStoreFull internal constructor(
     public val limit: StoreLimit,
+    public val most: MostUnread,
     override val at: Where,
 ) : Fact() {
     override val level: Level get() = Level.Problem
 
-    override fun write(out: FactWriter) = out.put("limit", Shown(limit.toString()))
+    override fun write(out: FactWriter) {
+        out.put("limit", Shown(limit.toString()))
+        out.put("acknowledgements", Shown("stop"))
+        out.put("most", most)
+    }
 }
 
 /** When messages without a subscriber were counted. */
@@ -65,6 +97,7 @@ public class MqttMessagesUnread internal constructor(
     override fun write(out: FactWriter) {
         out.put("messages", messages.toLong())
         out.put("bytes", bytes)
+        out.put("oldest", Shown(oldest.toString()))
         out.put("moment", Shown(moment.name))
     }
 }
@@ -94,7 +127,10 @@ public class MqttStoredPublishFailed internal constructor(
 ) : Fact() {
     override val level: Level get() = Level.Problem
 
-    override fun write(out: FactWriter) = out.put("result", Shown(result.toString()))
+    override fun write(out: FactWriter) {
+        out.put("topic", Shown(topic.toString()))
+        out.put("result", Shown(result.toString()))
+    }
 }
 
 /** A crash had left the store with an unfinished end of [bytes] bytes, never reported as stored, and it was cut off when the client opened. */

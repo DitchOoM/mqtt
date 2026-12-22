@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.client.MqttMessagesUnread
 import com.ditchoom.mqtt.client.UnreadWhen
 import com.ditchoom.mqtt.client.onlyRun
 import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
@@ -102,6 +103,7 @@ internal class Received(
         val seq: Seq,
         val id: Int,
         val qos: Int,
+        val unread: Unread,
     )
 
     private val moving = HashMap<Long, Moving>()
@@ -132,6 +134,9 @@ internal class Received(
         val id: Int,
         val qos: Int,
         var where: Where,
+        /** When it came. */
+        val at: StoredAt,
+        var unread: Unread = Unread.NotCounted,
     ) {
         /** What follows once the store has it: [Offer.Now] when somebody reads it already. */
         var then = Offer.WhenReadersChange
@@ -149,6 +154,9 @@ internal class Received(
 
         /** Offers them: one that has readers was held back only until the store had it. */
         Now,
+
+        /** Nothing any more: it was deleted while it was being stored. */
+        Never,
     }
 
     private var offer = Offer.WhenReadersChange
@@ -204,7 +212,8 @@ internal class Received(
             Reception.Waits -> {
                 val own = PacketCopy.of(kept, m.memory)
                 kept.close()
-                val w = Waiting(own.packet, id, qos, Where.AtPlace(seq))
+                val now = records.now()
+                val w = Waiting(own.packet, id, qos, Where.AtPlace(seq), now, m.inbound.waits(own.packet, now))
                 waiting += w
                 unstored++
                 val _ = store(w, seq)
@@ -270,7 +279,11 @@ internal class Received(
     ): Reception {
         val reception = m.handOver(seq, w.packet)
         if (reception == Reception.Taken) handed[slot(seq.raw)] = seq.raw + 1
-        if (reception != Reception.Waits) unstored--
+        if (reception != Reception.Waits) {
+            unstored--
+            // Not in the store: from now on it is a message like any other.
+            w.unread.over()
+        }
         return reception
     }
 
@@ -279,10 +292,15 @@ internal class Received(
         w: Waiting,
     ): Reception {
         // Listed first: its handler may be done before this returns.
-        val handled = Orphan(w.id, -entry, entry)
+        val handled = Orphan(w.id, -entry, entry, w.unread)
         withHandler = withHandler + handled
         val reception = m.handOver(Seq(-entry), w.packet)
-        if (reception == Reception.Waits) withHandler = withHandler - handled else unread--
+        if (reception == Reception.Waits) {
+            withHandler = withHandler - handled
+        } else {
+            unread--
+            w.unread.handed()
+        }
         return reception
     }
 
@@ -301,11 +319,12 @@ internal class Received(
             if (!records.hasRoomFor(1)) return
             val copy = m.inbound.packetOf(Seq(seq))
             if (copy !is PacketCopy.Of) continue
+            val counted = m.inbound.waits(copy.packet, records.now()).also { it.handed() }
             val entry = records.arrived(copy.packet)
-            if (entry < 0) return
+            if (entry < 0) return counted.over()
             handed[at] = 0L
             val payload = m.places.placeOf(seq)
-            moving[entry] = Moving(Seq(seq), payload and 0xFFFF, (payload ushr 16) and 3)
+            moving[entry] = Moving(Seq(seq), payload and 0xFFFF, (payload ushr 16) and 3, counted)
         }
     }
 
@@ -317,6 +336,12 @@ internal class Received(
         if (moved != null) return tookOver(moved, entry)
         val w = beingStored.remove(entry) ?: return
         val seq = (w.where as Where.BeingStored).seq
+        if (w.then == Offer.Never) {
+            // Acknowledged as one that was handled at once: the identifier is noted when its place is retired.
+            records.note(entry, EntryNote.Over)
+            val _ = m.places.ring.settle(seq, Settlement.Done)
+            return
+        }
         w.where = Where.Stored(entry)
         if (w.then == Offer.Now) offer = Offer.Now
         unread++
@@ -327,10 +352,16 @@ internal class Received(
 
     /** The store stopped before received message [entry] was stored: the server still answers for it. */
     fun isNotStored(entry: Long) {
-        if (moving.remove(entry) != null) return
+        val moved = moving.remove(entry)
+        if (moved != null) return moved.unread.over()
         val w = beingStored.remove(entry) ?: return
+        val seq = (w.where as Where.BeingStored).seq
+        if (w.then == Offer.Never) {
+            val _ = m.places.ring.settle(seq, Settlement.Done)
+            return
+        }
         unstored++
-        w.where = Where.AtPlace((w.where as Where.BeingStored).seq)
+        w.where = Where.AtPlace(seq)
     }
 
     private fun tookOver(
@@ -338,7 +369,7 @@ internal class Received(
         entry: Long,
     ) {
         // Listed before the place is settled: from then on its handler finds the place settled, and this.
-        val handled = Orphan(moved.id, moved.seq.raw, entry)
+        val handled = Orphan(moved.id, moved.seq.raw, entry, moved.unread)
         withHandler = withHandler + handled
         if (m.places.ring.settle(moved.seq, Settlement.Done) == Settle.Settled) {
             if (moved.qos == QoS.ExactlyOnce.level) entryOf[moved.id] = -entry
@@ -346,6 +377,7 @@ internal class Received(
         }
         // The handler was faster: the message is handled, and acknowledged as one that never was in the store.
         withHandler = withHandler - handled
+        moved.unread.over()
         records.note(entry, EntryNote.Over)
     }
 
@@ -427,6 +459,7 @@ internal class Received(
         if (withHandler.none { it.isDone }) return
         for (o in withHandler) {
             if (!o.isDone) continue
+            o.unread.over()
             if (entryOf[o.id] == -o.entry) {
                 // The server may still send it again.
                 records.note(o.entry, EntryNote.Handled)
@@ -470,12 +503,22 @@ internal class Received(
                     }
                 }
             unhanded += seq.raw
+            w.unread.over()
             w.packet.close()
         }
         waiting = left
+        for ((entry, w) in beingStored) {
+            if (w.then != Offer.Never) continue
+            // Deleted, and not acknowledged: the server sends it again, and it is let go of then.
+            records.note(entry, EntryNote.Over)
+            unhanded += (w.where as Where.BeingStored).seq.raw
+        }
         beingStored.clear()
         unstored = 0
-        for (entry in moving.keys) records.note(entry, EntryNote.Over)
+        for ((entry, moved) in moving) {
+            moved.unread.over()
+            records.note(entry, EntryNote.Over)
+        }
         moving.clear()
     }
 
@@ -517,10 +560,81 @@ internal class Received(
                 continue
             }
             if (isNamed) names(id, -message.entry)
-            waiting += Waiting(byteSegmentsOfChunk(message.packet), id, delivery.qos.level, Where.Stored(message.entry))
+            waiting += Waiting(byteSegmentsOfChunk(message.packet), id, delivery.qos.level, Where.Stored(message.entry), at = message.at)
             unread++
         }
-        tellUnread(UnreadWhen.Opened)
+    }
+
+    /** What was restored is counted, once there is somebody to count it. */
+    fun countRestored() {
+        for (w in waiting) w.unread = m.inbound.waits(w.packet, w.at)
+    }
+
+    /** Tells the observer what an earlier run left. */
+    fun tellRestored() = tellUnread(UnreadWhen.Opened)
+
+    // ── deleting what waits ─────────────────────────────────────────────────────────────────────────────────────────
+
+    /** What a [delete] took out: how much, and the entries that are still to be put over ([over]). */
+    class Deleted(
+        val messages: Int,
+        val bytes: Long,
+        val entries: List<Entry>,
+    ) {
+        /** A stored one, of the server's message [id]. */
+        class Entry(
+            val entry: Long,
+            val id: Int,
+        )
+    }
+
+    /**
+     * Every waiting message [which] names is not handled by anybody any more. The server is told as if it had been: one it still answers for
+     * is acknowledged in its turn.
+     */
+    fun delete(which: (Unread) -> Boolean): Deleted {
+        val left = ArrayList<Waiting>()
+        val entries = ArrayList<Deleted.Entry>()
+        var messages = 0
+        var bytes = 0L
+        for (w in waiting) {
+            if (!which(w.unread)) {
+                left += w
+                continue
+            }
+            messages++
+            bytes += w.packet.size.inWholeBytes
+            w.unread.over()
+            when (val at = w.where) {
+                is Where.AtPlace -> {
+                    unstored--
+                    val _ = m.places.ring.settle(at.seq, Settlement.Done)
+                }
+                is Where.BeingStored -> w.then = Offer.Never
+                is Where.Stored -> {
+                    unread--
+                    entries += Deleted.Entry(at.entry, w.id)
+                }
+            }
+            w.packet.close()
+        }
+        waiting = left
+        return Deleted(messages, bytes, entries)
+    }
+
+    /**
+     * Deleted message [gone] is over in the store. When the server may still name its identifier, that alone is stored first, so that a
+     * repetition is answered and the message's bytes are given back now.
+     */
+    fun over(
+        gone: Deleted.Entry,
+        note: (Long) -> Unit,
+    ) {
+        if (entryOf[gone.id] == -gone.entry) {
+            val entry = records.handled(IdentifierRecord.encode(gone.id, m.memory))
+            if (entry > 0) entryOf[gone.id] = entry
+        }
+        note(gone.entry)
     }
 
     /** The server may send the message under [id] again, whose entry is [entry]: it is answered from the record. */
@@ -548,7 +662,8 @@ internal class Received(
     private fun tellUnread(moment: UnreadWhen) {
         val oldest = waiting.firstOrNull { it.where is Where.Stored } ?: return
         val bytes = waiting.sumOf { if (it.where is Where.Stored) it.packet.size.inWholeBytes else 0L }
-        records.tell(MqttMessagesUnread(unread, bytes, m.topicOf(oldest.packet), moment, records.at))
+        val topic = m.topicOf(oldest.packet)
+        records.tell { MqttMessagesUnread(unread, bytes, topic, moment, records.at) }
     }
 
     /** The session is over: what the store has stays there for the next one. */

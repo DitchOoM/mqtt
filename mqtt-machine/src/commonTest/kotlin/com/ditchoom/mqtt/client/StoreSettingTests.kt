@@ -3,6 +3,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
@@ -13,6 +14,7 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.ClientRig.Companion.payload
 import com.ditchoom.mqtt.connection.MqttEngineApi
@@ -22,6 +24,7 @@ import com.ditchoom.mqtt.store.InMemoryStore
 import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.MqttStoreEngineFactory
 import com.ditchoom.mqtt.store.Recovered
+import com.ditchoom.mqtt.store.StoreBounds
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoreTail
@@ -31,9 +34,17 @@ import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.encodeFacts
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -67,6 +78,9 @@ class StoreSettingTests {
 
         /** The network of the client opened last: a dial that an earlier one gave up stays with its own. */
         var transport = VirtualTransport(clock)
+
+        /** What the transport's config observes. */
+        var watching: Watch = Watch.Off
         val owner = TestOwner(test, clock)
         var calendar = Instant.fromEpochMilliseconds(1_000_000)
         val repaired = CompletableDeferred<Long>()
@@ -83,7 +97,7 @@ class StoreSettingTests {
             connect: Mqtt5Connect = this@StoreSettingTests.connect,
             limits: Limits = Limits.Default,
         ): Outcome<Mqtt5> {
-            transport = VirtualTransport(clock)
+            transport = VirtualTransport(clock).also { it.watching = watching }
             return scope
                 .connectMqtt5(
                     LeavableDials(transport),
@@ -291,6 +305,60 @@ class StoreSettingTests {
             assertEquals(70 to 64, why.needed to why.allowed)
             val enough = Limits.Default.withMaxInFlightOps(why.needed)
             assertEquals(1, app.open(store, limits = enough).fold({ it.core.unsettled() }, { error("$it") }))
+        }
+
+    /** The flight recorder of the transport's config has the store's facts, and they say everything after a write and a read. */
+    @Test
+    fun theRecordersRingHasTheStoresFactsAndTheyOutliveAFile() =
+        runTest {
+            val app = App(this)
+            val recorder = Recorder(1_000_000.bytes, WhenFull.DropOldest)
+            app.watching = Watch.of(listOf(Observation.Kept(AllLayers.Info, recorder)), InlineDrains, app.clock)
+            val store = MqttStore.inMemory(broker, StoreBounds(entries = 4, bytes = Long.MAX_VALUE))
+            val first = app.opened(store)
+            var link = app.link(SessionPresent.Absent)
+            launch { first.subscribe(TopicFilter.of("old/+"), QoS.AtLeastOnce) { awaitCancellation() } }.also {
+                app.step()
+                link.feed(V5.subAck(link.writtenHex().substring(4, 8).toInt(16), QoS.AtLeastOnce))
+                app.step()
+                first.close()
+                app.step()
+                link.finish()
+                app.step()
+                it.cancel()
+            }
+            val second = app.opened(store)
+            link = app.link(SessionPresent.Present)
+            for (i in 1..4) {
+                link.feed(V5.publish(ClientRig.q1(i), "old/$i", "m"))
+                app.step()
+            }
+            assertEquals(
+                ReadBy.Nobody,
+                second.kept
+                    .subscriptions()
+                    .single()
+                    .readBy,
+            )
+            second.close()
+            app.step()
+            val file = recorder.recording().encodeFacts(BufferFactory.managed())
+            val lines = assertIs<ReadBack.ForReading>(RecordingFile.read(file, BufferFactory.managed())).lines
+
+            fun line(fact: String) = lines.filter { "$fact(" in it }.also { assertTrue(it.isNotEmpty(), "$fact in $lines") }.first()
+            line("MqttStoreNearlyFull").let {
+                assertTrue("3 of 4 entries" in it, it)
+                assertTrue("most=MostUnread(old/+, UnreadMessages(2," in it, it)
+            }
+            line("MqttStoreFull").let {
+                assertTrue("StoreLimit.Entries(allowed=4, held=4)" in it, it)
+                assertTrue("acknowledgements=stop" in it, it)
+                assertTrue("most=MostUnread(old/+" in it, it)
+            }
+            line("MqttMessagesUnread").let {
+                assertTrue("messages=1" in it && "oldest=old/1" in it && "moment=Arrived" in it, it)
+            }
+            recorder.release()
         }
 
     @Test

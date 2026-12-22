@@ -42,6 +42,10 @@ private fun <C, X> ClientCore<C, X>.withdrawIfUnread(
 ): Standing =
     when (val withdrawal = book.withdrawAsk(key, asking, heard)) {
         Withdrawal.StillRead -> Standing.Wanted
+        Withdrawal.Dropped -> {
+            machines.notSubscribed(key)
+            Standing.Unwanted
+        }
         Withdrawal.Gone -> {
             machines.unsubscribed(key)
             Standing.Unwanted

@@ -203,6 +203,15 @@ internal object BrokenStoreEngines {
             }
         }
 
+    /** Counts what it was given and never what is over. */
+    val fillNeverFalls =
+        Around.engine { engine, _ ->
+            object : MqttStoreEngine by engine {
+                private var most = engine.fill
+                override val fill: StoreFill.Of get() = engine.fill.let { if (it.entries > most.entries) it.also { most = it } else most }
+            }
+        }
+
     /** Lets everybody in: no lock. */
     val opensForEverybody =
         Around { settler, store ->

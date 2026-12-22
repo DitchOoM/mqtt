@@ -64,6 +64,10 @@ class StoreEngineContractRedTest {
         fails(BrokenStoreEngines.refusesSmallRecordsWhenFull, "in a full store") { aFullStoreTakesTheSmallRecords() }
 
     @Test
+    fun anEngineWhoseFillNeverFalls() =
+        fails(BrokenStoreEngines.fillNeverFalls, "everything is over") { theFillSaysWhatIsHeldAgainstTheBounds() }
+
+    @Test
     fun anEngineThatOpensForEverybody() =
         fails(BrokenStoreEngines.opensForEverybody, "") { aSecondOwnerIsRefusedAtOnceUntilTheFirstOneCloses() }
 

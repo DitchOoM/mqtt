@@ -5,7 +5,9 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.client.MostUnread
 import com.ditchoom.mqtt.client.MqttStoreFull
+import com.ditchoom.mqtt.client.MqttStoreNearlyFull
 import com.ditchoom.mqtt.client.MqttStoreStopped
 import com.ditchoom.mqtt.client.StoreIsFull
 import com.ditchoom.mqtt.client.StoreIsStopped
@@ -17,8 +19,10 @@ import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.Noted
 import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.StoreFailure
+import com.ditchoom.mqtt.store.StoreFill
 import com.ditchoom.mqtt.store.StoreState
 import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.mqtt.store.WarnAt
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Nanos
@@ -73,13 +77,13 @@ internal fun interface WallClock {
 
 /**
  * What the lane does once a note or a received message is stored, in one Long: the [action] in bits 0-2, then for a packet the
- * identifier (3-18) and the number of the link it belongs to (19-52), or for [Action.Left] and [Action.Stored] the entry (3-62).
+ * identifier (3-18) and the number of the link it belongs to (19-52), or for [Action.Left], [Action.Dropped] and [Action.Stored] the entry (3-62).
  */
 @JvmInline
 internal value class Then(
     val raw: Long,
 ) {
-    enum class Action { Stored, Ack, PubComp, PubRel, Left, Leaves }
+    enum class Action { Stored, Ack, PubComp, PubRel, Left, Leaves, Dropped }
 
     val action: Action get() = Action.entries[(raw and 7L).toInt()]
     val id: Int get() = ((raw ushr 3) and 0xFFFF).toInt()
@@ -94,6 +98,8 @@ internal value class Then(
         ): Then = Then(action.ordinal.toLong() or (id.toLong() shl 3) or (link.toLong() shl 19))
 
         fun left(entry: Long): Then = Then(Action.Left.ordinal.toLong() or (entry shl 3))
+
+        fun dropped(entry: Long): Then = Then(Action.Dropped.ordinal.toLong() or (entry shl 3))
 
         fun stored(entry: Long): Then = Then(Action.Stored.ordinal.toLong() or (entry shl 3))
     }
@@ -117,11 +123,14 @@ internal sealed interface Records {
         private val engine: MqttStoreEngine,
         private val key: SessionKey,
         private val clock: WallClock,
-        private val watch: Watch,
+        internal val watch: Watch,
         /** What its facts name the session by. */
         val at: Where.Session,
         /** What the store held for [key] when it was opened. */
         val stored: StoredSession,
+        warnAt: WarnAt = WarnAt.ThreeQuarters,
+        /** What the transport's own config observes, a flight recorder for one: it is told the same. */
+        internal val config: Watch = Watch.Off,
     ) : Records {
         override val lives: StateLives get() = StateLives.InStore
 
@@ -171,6 +180,8 @@ internal sealed interface Records {
                 else -> Settle.Settled
             }
         }
+
+        fun now(): StoredAt = clock.now()
 
         /** How long ago [at] was, on the wall clock; a clock that went back since makes it now. */
         fun age(at: StoredAt): Duration = (clock.now().epochMillis - at.epochMillis).coerceAtLeast(0).milliseconds
@@ -283,6 +294,7 @@ internal sealed interface Records {
             packet: ByteSegments,
             place: Place,
         ): Append {
+            use = Use.Used
             val at = clock.now()
             var answer = engine.append(key, EntryNumber(entry), kind, packet, at, place)
             if (answer is Append.PassFull) {
@@ -298,6 +310,7 @@ internal sealed interface Records {
             note: EntryNote,
             place: Place,
         ): Boolean {
+            use = Use.Used
             var answer = engine.note(key, EntryNumber(entry), note, place)
             if (answer is Noted.PassFull) {
                 engine.endOfPass()
@@ -318,6 +331,7 @@ internal sealed interface Records {
         ) {
             link().answers.retire { payload, how ->
                 waiting--
+                use = Use.Used
                 if (how == Settlement.Done) {
                     done(Then(payload))
                 } else {
@@ -337,7 +351,7 @@ internal sealed interface Records {
         private fun stopped(why: StoreFailure.AtWork): Append.Stopped {
             if (stop == Told.NotYet) {
                 stop = Told.Once
-                watch.tell { MqttStoreStopped(why, at) }
+                tell { MqttStoreStopped(why, at) }
             }
             return Append.Stopped(why)
         }
@@ -356,13 +370,56 @@ internal sealed interface Records {
         private fun full(why: Append.StoreFull) {
             if (fullness == Told.Once) return
             fullness = Told.Once
-            watch.tell { MqttStoreFull(why.limit, at) }
+            tell { MqttStoreFull(why.limit, most(), at) }
         }
 
-        /** Tells the observer. */
-        fun tell(fact: Fact) = watch.tell { fact }
+        /** Who holds most of the messages that wait. */
+        var most: () -> MostUnread = { MostUnread.Nobody }
 
-        fun endOfPass() = engine.endOfPass()
+        /** Any thread. */
+        val fillNow: StoreFill.Of get() = engine.fill
+
+        /** Lane: how full the store was at the end of the last pass that had to do with it; the same object until the next such pass. */
+        var fill: StoreFill.Of = engine.fill
+            private set
+
+        // Whether the store was given something, or answered, since [fill] was read: a pass that has nothing to do with it costs nothing.
+        internal enum class Use { Idle, Used }
+
+        internal var use = Use.Used
+
+        // How full is too full; and whether the observer was told, since the store was last clearly below that.
+        private val warnEntries = warnAt.of(engine.fill.bounds.entries)
+        private val warnBytes = warnAt.of(engine.fill.bounds.bytes)
+        private var nearlyFull = Told.NotYet
+
+        private fun warn() {
+            val now = fill
+            when (nearlyFull) {
+                Told.NotYet ->
+                    if (now.entries >= warnEntries || now.bytes >= warnBytes) {
+                        nearlyFull = Told.Once
+                        tell { MqttStoreNearlyFull(now, most(), at) }
+                    }
+                Told.Once -> if (now.entries < clearlyBelow(warnEntries) && now.bytes < clearlyBelow(warnBytes)) nearlyFull = Told.NotYet
+            }
+        }
+
+        private fun clearlyBelow(mark: Long): Long = (mark - mark / 3).coerceAtLeast(1)
+
+        /** Tells the observer. */
+        inline fun tell(make: () -> Fact) {
+            watch.tell { make() }
+            config.tell { make() }
+        }
+
+        fun endOfPass() {
+            engine.endOfPass()
+            if (use == Use.Idle) return
+            use = Use.Idle
+            fill = engine.fill
+            warn()
+        }
 
         companion object {
             const val NO_ENTRY = 0L

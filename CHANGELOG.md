@@ -49,6 +49,13 @@ Describe your messages as an interface and the build writes the calls; see the g
 - `close()` with a store hands over no further message and gives the handlers at work half of `closeWithin` before DISCONNECT, so that a later run
   does not repeat what they handled. A QoS 2 message is handled twice only when the process ends, or the limit passes, while its handler runs.
 - Questions (`Mqtt5.request`) are not kept. A 5.0 client with a store accepts no Topic Aliases.
+- `Mqtt.kept`: what the store keeps, readable at any time. `subscriptions()` says for each its filter, whether this run reads it, and what waits
+  for it (messages, bytes, age of the oldest); `fill` is the store against its bounds; `onChange` is called when something changed.
+- `Mqtt.kept.drop(filter)` ends a subscription that no run reads any more: UNSUBSCRIBE is sent (offline: owed, also across a restart), its record
+  and the unread messages only it is for are deleted. It answers with how many. The client never drops one on its own.
+- `MqttStoreNearlyFull(fill, most)` warns before a store is full, at three quarters of either bound (`warnAt = WarnAt.ThreeQuarters`), and names the
+  subscription that holds the most, as `MqttStoreFull` does: from then on nothing that has to be stored is acknowledged, on any topic.
+- Store facts also reach what the transport's config observes (a flight recorder), and say all they hold when they are written.
 - `StoreIsFull(limit)` and `StoreIsStopped(why)`: why a publish or a subscribe was not taken.
 - Facts for the observer: `MqttMessagesUnread`, `MqttSessionLost`, `MqttStoredPublishFailed`, `MqttStoreFull`, `MqttStoreStopped`, `MqttStoreRepaired`.
 

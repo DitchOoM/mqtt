@@ -166,7 +166,12 @@ abstract class StoreReviewFindingsTests<C : Any> internal constructor(
                 s.answers()
                 val end = assertIs<PublishState.Ended.NotCompleted>(handle.state.value, "$how: ${handle.state.value}")
                 assertIs<StoreIsStopped>(end.why, "$how")
-                assertEquals(0, s.rig.mqtt.core.unsettled(), "$how")
+                assertEquals(
+                    0,
+                    s.rig.mqtt.core
+                        .unsettled(),
+                    "$how",
+                )
                 assertEquals(emptyList(), s.rig.packets(), "$how: PUBREL without its note could deliver the message twice")
                 val sent = backgroundScope.launchAnswer { s.rig.mqtt.publishAtMostOnce(TopicName.of("t"), payload("q0")) }
                 s.rig.step()

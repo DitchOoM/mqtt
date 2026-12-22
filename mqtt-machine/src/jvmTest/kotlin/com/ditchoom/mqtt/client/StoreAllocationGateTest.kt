@@ -33,6 +33,8 @@ import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.Noted
 import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.Recovered
+import com.ditchoom.mqtt.store.StoreBounds
+import com.ditchoom.mqtt.store.StoreFill
 import com.ditchoom.mqtt.store.StoreRead
 import com.ditchoom.mqtt.store.StoreState
 import com.ditchoom.mqtt.store.StoredAt
@@ -72,6 +74,8 @@ class StoreAllocationGateTest {
         private var count = 0
         var read = 0L
         override val state: StoreState get() = StoreState.Working
+        override val fill: StoreFill.Of get() = nothing
+        private val nothing = StoreFill.Of(0, 0, StoreBounds.Unbounded)
 
         override fun append(
             session: SessionKey,

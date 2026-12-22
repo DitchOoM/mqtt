@@ -20,6 +20,7 @@ import com.ditchoom.mqtt.store.PlaceSettler
 import com.ditchoom.mqtt.store.StoreBounds
 import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.mqtt.store.WarnAt
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.SessionObserved
@@ -97,6 +98,10 @@ internal class StoredClient<C : Any> private constructor(
             settings: MqttSettings = MqttSettings.Default,
             around: (MqttStoreEngine) -> MqttStoreEngine = { it },
             clientMemory: BufferFactory = BufferFactory.managed(),
+            /** The wall clock, in milliseconds. */
+            wall: () -> Long = { 0 },
+            warnAt: WarnAt = WarnAt.ThreeQuarters,
+            maxPerPass: Int = Int.MAX_VALUE,
         ): StoredClient<C> {
             val waiting = ArrayDeque<Pair<Place, Settlement>>()
             val settler =
@@ -104,12 +109,13 @@ internal class StoredClient<C : Any> private constructor(
                     waiting.addLast(place to how)
                     Settle.Settled
                 }
-            val engine = around(assertIs<StoreOpening.Opened>(InMemoryStore(memory, bounds, Int.MAX_VALUE, disk).open(settler)).engine)
+            val engine = around(assertIs<StoreOpening.Opened>(InMemoryStore(memory, bounds, maxPerPass, disk).open(settler)).engine)
             val facts = ArrayList<Fact>()
             // What the session itself tells (its state) comes from a thread of its own; everything of MQTT's is told on the test's.
             val observer = Observer { if (it is Fact && it !is SessionObserved) facts += it }
             val watch = Watch.of(observer, InlineDrains)
-            val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, watch, Where.Session("client"), engine.session(clientMemory))
+            val records =
+                Records.In(engine, STORE_KEY, { StoredAt(wall()) }, watch, Where.Session("client"), engine.session(clientMemory), warnAt)
             val rig = ClientRig(proto, scope, settings.withObserver(observer), automatic = true, memory = clientMemory, records = records)
             return StoredClient(rig, records, engine, waiting, facts)
         }

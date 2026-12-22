@@ -114,6 +114,9 @@ public abstract class Mqtt internal constructor() {
     /** The bytes (whole PUBLISH packets) of the publishes [outgoing] would list, readable at any time without building the list. */
     public val outgoingBytes: Long get() = core.outgoingBytes()
 
+    /** What the store keeps of the session, to look at and to drop: subscriptions, unread messages, how full it is. Empty without a store. */
+    public val kept: KeptSession get() = core.keptSession
+
     /** Handlers that threw or ran past their bound: each such message was acknowledged with a failure, not redelivered. */
     public val handlerFailures: SharedFlow<HandlerFailure> get() = core.failures.asSharedFlow()
 

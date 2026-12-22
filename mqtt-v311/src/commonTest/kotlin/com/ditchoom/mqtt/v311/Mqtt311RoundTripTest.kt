@@ -6,8 +6,8 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
-import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionPolicy
+import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName

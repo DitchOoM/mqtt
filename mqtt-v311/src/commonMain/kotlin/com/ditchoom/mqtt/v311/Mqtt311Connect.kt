@@ -60,7 +60,9 @@ class Mqtt311Connect private constructor(
     val will: Mqtt311Will,
     val credentials: Mqtt311Credentials,
 ) {
-    constructor(clientId: String) : this(clientId, KeepAlive.seconds(60), SessionPolicy.Automatic, Mqtt311Will.None, Mqtt311Credentials.None)
+    constructor(
+        clientId: String,
+    ) : this(clientId, KeepAlive.seconds(60), SessionPolicy.Automatic, Mqtt311Will.None, Mqtt311Credentials.None)
 
     fun withKeepAlive(keepAlive: KeepAlive): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionPolicy, will, credentials)
 

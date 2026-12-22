@@ -390,6 +390,21 @@ abstract class ReceivedTests<C : Any> internal constructor(
             assertEquals(emptyList(), p.engine.packets())
         }
 
+    /** As the KDoc of [com.ditchoom.mqtt.client.MqttStore] says: more than three quarters, and never at one or two. */
+    @Test
+    fun everyWindowFromThreeOnIsRelieved() =
+        runTest {
+            for (window in 1..9) {
+                val p = process(window = window)
+                p.rig.live()
+                for (i in 1..window) p.feed(pub(q1(i), "m$i"))
+                p.settle()
+                val stored = if (window <= 2) 0 else window - 3 * window / 4
+                assertEquals((1..stored).joinToString("") { ack(PacketType.PubAck, it) }, p.rig.written(), "a window of $window")
+                assertEquals(List(stored) { "InboundPublish" }, p.writes, "a window of $window")
+            }
+        }
+
     @Test
     fun aWindowOfOneIsOneMessageAtATimeAndNeverStored() =
         runTest {

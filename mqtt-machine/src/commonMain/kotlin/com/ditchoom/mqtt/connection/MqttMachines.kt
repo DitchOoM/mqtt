@@ -45,12 +45,12 @@ internal class InFlightOverIds(
     override val message: String get() = "at most ${MqttMachines.MAX_IN_FLIGHT} operations in flight, not $asked"
 }
 
-/** The store holds [asked] unfinished messages of ours under identifiers that [allowed] operations in flight do not reach. */
+/** What the store holds of our unfinished messages needs [needed] operations in flight, for their number or their packet identifiers; the limits allow [allowed]. */
 internal class StoredOverLimit(
-    val asked: Int,
+    val needed: Int,
     val allowed: Int,
 ) : IllegalArgumentException() {
-    override val message: String get() = "$asked stored messages need their packet identifiers, and the limits allow $allowed in flight"
+    override val message: String get() = "stored messages need $needed operations in flight, and the limits allow $allowed"
 }
 
 /**
@@ -71,6 +71,8 @@ internal class MqttMachines<C>(
     internal val memory: BufferFactory,
     /** What the session keeps beyond the process. */
     records: Records = Records.None,
+    /** How many of the operations in flight the session's owner keeps for its own. */
+    private val ownPlaces: Int = 0,
 ) : MachineFactory {
     init {
         if (limits.maxInFlightOps > MAX_IN_FLIGHT) throw InFlightOverIds(limits.maxInFlightOps)
@@ -212,12 +214,15 @@ internal class MqttMachines<C>(
             op.sentAt = sends.stamp()
             waiting[delivery.fold({ 0 }, { id, _ -> id.value })] = op
         }
-        val asked = waiting.size
+        // An identifier is a slot's number: as many operations in flight as the highest one has such a slot.
+        val highest = waiting.keys.maxOrNull() ?: 0
+        val needed = maxOf(waiting.size + ownPlaces, if (highest > session.slots) highest else 0)
+        if (needed > limits.maxInFlightOps) throw StoredOverLimit(needed, limits.maxInFlightOps)
         repeat(session.slots) { slot ->
             val op: Op = waiting.remove(slot + 1) ?: Unneeded
             session.reserve(op, {
-                throw StoredOverLimit(asked, limits.maxInFlightOps)
-            }, { throw StoredOverLimit(asked, limits.maxInFlightOps) }) { seq ->
+                throw StoredOverLimit(needed, limits.maxInFlightOps)
+            }, { throw StoredOverLimit(needed, limits.maxInFlightOps) }) { seq ->
                 if (op is RestoredOp) {
                     op.placed(session, seq)
                     session.submit(seq)
@@ -226,7 +231,6 @@ internal class MqttMachines<C>(
                 }
             }
         }
-        if (waiting.isNotEmpty()) throw StoredOverLimit(asked, limits.maxInFlightOps)
     }
 
     private object Unneeded : Op() {

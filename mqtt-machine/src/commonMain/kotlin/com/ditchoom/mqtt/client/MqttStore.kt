@@ -194,7 +194,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
                 make(records)
             } catch (over: StoredOverLimit) {
                 session.free()
-                return refused(StoreFailure.OverLimits(over.asked, over.allowed))
+                return refused(StoreFailure.OverLimits(over.needed, over.allowed))
             } catch (bad: MqttDecodeException) {
                 session.free()
                 return refused(StoreFailure.Damaged("a stored message: ${bad.failure}"))

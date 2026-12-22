@@ -25,7 +25,6 @@ import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.RestoredPublish
 import com.ditchoom.mqtt.connection.SessionAtServer
 import com.ditchoom.mqtt.connection.StaleSession
-import com.ditchoom.mqtt.connection.StoredOverLimit
 import com.ditchoom.mqtt.connection.Turn
 import com.ditchoom.mqtt.connection.Wire
 import com.ditchoom.mqtt.connection.after
@@ -112,6 +111,7 @@ internal abstract class ClientCore<C, X>(
             settings.peer.rules(where),
             transport.memory,
             records,
+            CONTROL_PLACES,
         )
     internal val session: Session =
         Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer).also { machines.serve(it) }
@@ -124,7 +124,7 @@ internal abstract class ClientCore<C, X>(
         for (op in machines.restored) op.placedBefore(now)
         // What an earlier process left has places already.
         val left = machines.stored.outbound.size + machines.stored.sent.size
-        repeat(left) { if (!places.tryAcquire()) throw StoredOverLimit(left, settings.limits.maxInFlightOps - CONTROL_PLACES) }
+        repeat(left) { check(places.tryAcquire()) { "the machines let $left stored messages in" } }
     }
 
     override fun restoredIsOver() = owed.release()

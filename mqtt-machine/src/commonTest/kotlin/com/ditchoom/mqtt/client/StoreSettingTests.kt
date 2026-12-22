@@ -269,8 +269,28 @@ class StoreSettingTests {
             first.close()
             app.step()
             val why = assertIs<StoreFailure.OverLimits>(app.refused(store, limits = Limits.Default.withMaxInFlightOps(4)))
-            assertEquals(5, why.stored)
-            assertEquals(5, app.opened(store).core.unsettled())
+            assertEquals(5 + ClientCore.CONTROL_PLACES to 4, why.needed to why.allowed)
+            val enough = Limits.Default.withMaxInFlightOps(why.needed)
+            assertEquals(5, app.open(store, limits = enough).fold({ it.core.unsettled() }, { error("$it") }))
+        }
+
+    /** A message keeps its packet identifier, and that has to fit too: the refusal names a number that is enough. */
+    @Test
+    fun oneMessageWithAHighIdentifierSaysHowManyOperationsItNeeds() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            val first = app.opened(store)
+            val handles = List(70) { first.publishTracked(topic, payload("m"), Confirmed.AtLeastOnce) }
+            app.step()
+            for (h in handles.dropLast(1)) assertEquals(Retraction.TakenBack, h.takeBack())
+            app.step()
+            first.close()
+            app.step()
+            val why = assertIs<StoreFailure.OverLimits>(app.refused(store, limits = Limits.Default.withMaxInFlightOps(64)))
+            assertEquals(70 to 64, why.needed to why.allowed)
+            val enough = Limits.Default.withMaxInFlightOps(why.needed)
+            assertEquals(1, app.open(store, limits = enough).fold({ it.core.unsettled() }, { error("$it") }))
         }
 
     @Test

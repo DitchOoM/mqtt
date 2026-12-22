@@ -76,8 +76,8 @@ internal class Received(
 ) {
     private val window = m.wire.inboundWindow
 
-    /** Three quarters of the window, rounded up: as many messages may be unacknowledged before unhandled ones go into the store. A window of 1 or 2 is never relieved. */
-    private val unacknowledged = window - window / 4
+    /** Three quarters of the window: once more messages are unacknowledged, unhandled ones go into the store. A window of 1 or 2 is never relieved. */
+    private val unacknowledged = if (window <= 2) window else (3L * window / 4).toInt()
 
     // ── what the server may still name ──────────────────────────────────────────────────────────────────────────────
 

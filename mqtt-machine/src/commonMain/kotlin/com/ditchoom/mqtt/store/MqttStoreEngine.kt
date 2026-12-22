@@ -127,12 +127,15 @@ sealed interface StoreFailure {
     /** CONNECT names no client id: a session that is to be found again needs one. */
     data object NoClientId : OfSession
 
-    /** [stored] unfinished publishes are stored, and the client's limits allow [allowed] in flight. Open it with a higher `maxInFlightOps`. */
+    /**
+     * The unfinished publishes in the store need [needed] operations in flight, because of their number or of the packet identifiers they
+     * must keep, and the client's limits allow [allowed]. Open it with a `maxInFlightOps` of at least [needed].
+     */
     class OverLimits(
-        val stored: Int,
+        val needed: Int,
         val allowed: Int,
     ) : OfSession {
-        override fun toString(): String = "StoreFailure.OverLimits(stored=$stored, allowed=$allowed)"
+        override fun toString(): String = "StoreFailure.OverLimits(needed=$needed, allowed=$allowed)"
     }
 }
 

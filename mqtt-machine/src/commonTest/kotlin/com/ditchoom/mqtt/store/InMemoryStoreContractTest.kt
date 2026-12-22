@@ -8,6 +8,7 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.client.MqttStore
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.testkit.contract.StoreEngineContract
 import com.ditchoom.sansio.Settle
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 
 class InMemoryStoreContractTest : StoreEngineContract(InMemoryMedium.of())
 
@@ -28,6 +30,16 @@ class InMemoryStoreThatSettlesLaterContractTest : StoreEngineContract(InMemoryMe
 
 class InMemoryStoreMemoryTest {
     private val key = SessionKey(BrokerEndpoint("broker.test:1883"), ClientId("rig"))
+
+    @Test
+    fun bothWaysToMakeOneGiveItTheSameBounds() =
+        runTest {
+            val stores = listOf(InMemoryStore(LiveBuffers()), MqttStore.inMemory(key.broker).engine)
+            for (store in stores) {
+                val fill = assertIs<StoreOpening.Opened>(store.open { _, _ -> Settle.Settled }).engine.fill
+                assertSame(StoreBounds.Default, fill.bounds)
+            }
+        }
 
     @Test
     fun anEntryThatIsOverOrForgottenGivesItsMemoryBack() =

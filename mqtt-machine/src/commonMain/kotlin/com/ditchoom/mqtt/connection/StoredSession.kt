@@ -33,6 +33,8 @@ internal class StoredSession private constructor(
     val subscriptions: List<Subscribed>,
     /** Subscriptions the application dropped, and that the server may still hold: UNSUBSCRIBE is owed. */
     val dropped: List<Subscribed>,
+    /** Entries of subscriptions that a later one for the same filter took the place of, and that the process did not live to put over. */
+    val superseded: List<Long>,
 ) {
     /** Whether a server ever accepted the session. */
     sealed interface Beginning {
@@ -57,7 +59,21 @@ internal class StoredSession private constructor(
         val progress: Progress,
         /** Ours: what the application named it. */
         val key: PublishKey = PublishKey.None,
-    )
+    ) {
+        private enum class Owner { Session, Client }
+
+        private var owner = Owner.Session
+
+        /** A client has the packet, and gives it back. */
+        fun taken() {
+            owner = Owner.Client
+        }
+
+        /** Gives the packet back, unless a client has it. */
+        fun free() {
+            if (owner == Owner.Session) packet.freeNativeMemory()
+        }
+    }
 
     enum class Progress {
         /** Nothing but the message is stored. Ours may have left. */
@@ -84,8 +100,8 @@ internal class StoredSession private constructor(
 
     /** Gives back the packets nobody will restore. */
     fun free() {
-        for (message in outbound) message.packet.freeNativeMemory()
-        for (message in inbound) message.packet.freeNativeMemory()
+        for (message in outbound) message.free()
+        for (message in inbound) message.free()
     }
 
     sealed interface Reading {
@@ -106,13 +122,33 @@ internal class StoredSession private constructor(
 
     companion object {
         /** A session nothing is stored for. */
-        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        val Empty =
+            StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
 
         /** Reads what [engine] holds for [key]; the packets are copied into [memory]. */
         suspend fun read(
             engine: MqttStoreEngine,
             key: SessionKey,
             memory: BufferFactory,
+        ): Reading {
+            val outbound = ArrayList<Message>()
+            val inbound = ArrayList<Message>()
+            var reading: Reading = Reading.Failed(StoreFailure.Closed)
+            try {
+                reading = read(engine, key, memory, outbound, inbound)
+                return reading
+            } finally {
+                // Not to its end, for whatever reason, a caller that left among them: what was copied by then belongs to nobody.
+                if (reading !is Reading.Read) for (message in outbound + inbound) message.free()
+            }
+        }
+
+        private suspend fun read(
+            engine: MqttStoreEngine,
+            key: SessionKey,
+            memory: BufferFactory,
+            outbound: MutableList<Message>,
+            inbound: MutableList<Message>,
         ): Reading {
             val opened = ArrayList<StoredRecord.Opened>()
             val noted = HashMap<Long, Progress>()
@@ -133,11 +169,10 @@ internal class StoredSession private constructor(
                     }
                 }
             if (end is Recovered.Failed) return Reading.Failed(end.why)
-            val outbound = ArrayList<Message>()
-            val inbound = ArrayList<Message>()
             val handled = ArrayList<Identifier>()
             val sent = ArrayList<Identifier>()
             val subscriptions = LinkedHashMap<String, Subscribed>()
+            val superseded = ArrayList<Long>()
             var beginning: Beginning = Beginning.NotYet
             for (record in opened) {
                 val into =
@@ -155,8 +190,10 @@ internal class StoredSession private constructor(
                                 when (read) {
                                     is StoredSubscription.Decoded.Unreadable -> return Reading.Failed(read.why)
                                     // The last one of a filter is what the server was asked for last.
-                                    is StoredSubscription.Decoded.Of ->
-                                        subscriptions[read.subscription.filter.toString()] = Subscribed(record.entry.raw, read.subscription)
+                                    is StoredSubscription.Decoded.Of -> {
+                                        val last = Subscribed(record.entry.raw, read.subscription)
+                                        subscriptions.put(read.subscription.filter.toString(), last)?.let { superseded += it.entry }
+                                    }
                                 }
                             }
                             continue
@@ -189,7 +226,7 @@ internal class StoredSession private constructor(
             }
             val last = opened.maxOfOrNull { it.entry.raw } ?: 0
             val (dropped, kept) = subscriptions.values.partition { it.entry in droppedEntries }
-            return Reading.Read(StoredSession(last, beginning, outbound, inbound, handled, sent, kept, dropped))
+            return Reading.Read(StoredSession(last, beginning, outbound, inbound, handled, sent, kept, dropped, superseded))
         }
 
         private fun copyOf(
@@ -197,7 +234,12 @@ internal class StoredSession private constructor(
             memory: BufferFactory,
         ): PlatformBuffer {
             val copy = memory.allocate(bytes.remaining().bytes)
-            copy.write(bytes)
+            try {
+                copy.write(bytes)
+            } catch (e: Throwable) {
+                copy.freeNativeMemory()
+                throw e
+            }
             copy.resetForRead()
             return copy
         }

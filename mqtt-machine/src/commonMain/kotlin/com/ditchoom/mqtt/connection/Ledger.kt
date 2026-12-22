@@ -29,18 +29,44 @@ internal class Ledger(
     // PUBRECs read on this link whose PUBREL is not owed yet, in the order they came: PUBRELs leave in it ([MQTT-4.6.0-4]).
     private val releasing = IdQueue()
 
-    // Messages given up before they were written, by entry, until "over" is stored.
-    private val leaving = LinkedHashMap<Long, PublishOp>()
+    // Messages given up before they were written, until "over" is stored.
+    private val leaving = EntryWaiters<PublishOp>()
 
-    /** The entries of one filter: the one the server holds, and the one a SUBSCRIBE that is not answered asks for; 0 for none. */
+    /** One subscription as the store has it. */
+    private sealed interface Filing {
+        object None : Filing
+
+        /** [entry] says [what]. */
+        class Of(
+            val entry: Long,
+            val what: StoredSubscription,
+        ) : Filing
+
+        /** The application dropped the one of [entry], and that is noted: the server owes its answer to UNSUBSCRIBE. */
+        class Dropped(
+            val entry: Long,
+        ) : Filing
+    }
+
+    /** The entries of one filter: the one the server holds, and the one a SUBSCRIBE that is not answered asks for. */
     private class Filed(
-        var held: Long,
-        var asked: Long,
+        var held: Filing = Filing.None,
+        var asked: Filing = Filing.None,
     )
+
+    private fun over(filing: Filing) =
+        when (filing) {
+            Filing.None -> Unit
+            is Filing.Of -> records.note(filing.entry, EntryNote.Over)
+            is Filing.Dropped -> records.note(filing.entry, EntryNote.Over)
+        }
 
     private val subscriptions = HashMap<String, Filed>()
 
     fun attach(session: Session) = records.attach(session, 4 * m.wire.inboundWindow + 2 * m.sends.byId.size)
+
+    /** [letGo] gives back what was taken over of the stored session, if no client comes of it. */
+    fun heldBy(letGo: () -> Unit) = records.heldBy(letGo)
 
     val isStopped: Boolean get() = records.isStopped
 
@@ -89,49 +115,62 @@ internal class Ledger(
     fun restore(session: StoredSession) {
         if (session.beginning is StoredSession.Beginning.Accepted) beginning = Beginning.Stored
         loss = Loss.OfAnEarlierRun
-        for (s in session.subscriptions + session.dropped) subscriptions[s.what.filter.toString()] = Filed(s.entry, Records.In.NO_ENTRY)
+        for (s in session.subscriptions) subscriptions[s.what.filter.toString()] = Filed(Filing.Of(s.entry, s.what))
+        for (s in session.dropped) subscriptions[s.what.filter.toString()] = Filed(Filing.Dropped(s.entry))
         received.restore(session)
     }
 
-    /** [op] asks for a subscription: it is stored before it is written. What the server held of the filter stays stored until it answered. */
+    /**
+     * [op] asks for a subscription: it is stored before it is written. What the server held of the filter stays stored until it answered.
+     * One that is held as it is asked for has its record already.
+     */
     fun subscribing(
         op: ListOp,
         what: Files.Subscription,
     ) {
+        val before = subscriptions[what.key]
+        if (before != null && before.asked === Filing.None && before.held.says(what.subscription)) return
         op.recording = records.store(op, EntryKind.Subscription, what.subscription.encode(m.memory))
         if (op.entry == Records.In.NO_ENTRY) return
-        val filed = subscriptions.getOrPut(what.key) { Filed(Records.In.NO_ENTRY, Records.In.NO_ENTRY) }
-        records.note(filed.asked, EntryNote.Over)
-        filed.asked = op.entry
+        val filed = subscriptions.getOrPut(what.key) { Filed() }
+        over(filed.asked)
+        filed.asked = Filing.Of(op.entry, what.subscription)
+    }
+
+    private fun Filing.says(subscription: StoredSubscription): Boolean = this is Filing.Of && what.isSameAs(subscription)
+
+    /** Says for each entry of [entries] that it is over: a later one for the same filter took its place before the earlier process ended. */
+    private fun superseded(entries: List<Long>) {
+        for (entry in entries) records.note(entry, EntryNote.Over)
     }
 
     /** The server granted the filter [key] as it was asked for last. */
     fun subscribed(key: String) {
         val filed = subscriptions[key] ?: return
-        if (filed.asked == Records.In.NO_ENTRY) return
-        records.note(filed.held, EntryNote.Over)
+        if (filed.asked === Filing.None) return
+        over(filed.held)
         filed.held = filed.asked
-        filed.asked = Records.In.NO_ENTRY
+        filed.asked = Filing.None
     }
 
     /** What was asked for last of the filter [key] will not be: it is held as it was before, or not at all. */
     fun notSubscribed(key: String) {
         val filed = subscriptions[key] ?: return
-        records.note(filed.asked, EntryNote.Over)
-        filed.asked = Records.In.NO_ENTRY
-        if (filed.held == Records.In.NO_ENTRY) subscriptions.remove(key)
+        over(filed.asked)
+        filed.asked = Filing.None
+        if (filed.held === Filing.None) subscriptions.remove(key)
     }
 
     /** The server holds nothing of the filter [key] any more. */
     fun unsubscribed(key: String) {
         val filed = subscriptions.remove(key) ?: return
-        records.note(filed.asked, EntryNote.Over)
-        records.note(filed.held, EntryNote.Over)
+        over(filed.asked)
+        over(filed.held)
     }
 
     // ── a subscription the application drops ────────────────────────────────────────────────────────────────────────
 
-    /** How a [drop] began: what it deleted, and which entry's end says that it is stored ([Inbound.dropStored]). */
+    /** How a [drop] or [delete] began: what it deleted, and which entry's note says that all of it is stored ([Inbound.dropStored]). */
     class Dropping(
         val messages: Int,
         val bytes: Long,
@@ -155,23 +194,33 @@ internal class Ledger(
         key: String,
         which: (Unread) -> Boolean,
     ): Dropping {
-        val filed = subscriptions[key]
-        if (filed != null && filed.asked != Records.In.NO_ENTRY) {
+        val filed = subscriptions[key] ?: return delete(which)
+        if (filed.asked !== Filing.None) {
             // Asked for again by a reader that left before the answer: one entry stands for the filter from here on.
-            records.note(filed.held, EntryNote.Over)
+            over(filed.held)
             filed.held = filed.asked
-            filed.asked = Records.In.NO_ENTRY
+            filed.asked = Filing.None
         }
-        val held = filed?.held ?: Records.In.NO_ENTRY
-        if (held != Records.In.NO_ENTRY) records.note(held, EntryNote.Dropped, Then.dropped(held))
+        val held = filed.held
+        // Dropped before: that is noted, and what may be left to delete is all there is to do.
+        if (held !is Filing.Of) return delete(which)
+        records.note(held.entry, EntryNote.Dropped, Then.dropped(held.entry))
+        filed.held = Filing.Dropped(held.entry)
         val gone = received.delete(which)
-        val last = if (held == Records.In.NO_ENTRY) gone.entries.lastOrNull()?.entry ?: held else held
+        for (one in gone.entries) received.over(one) { records.note(it, EntryNote.Over) }
+        return Dropping(gone.messages, gone.bytes, Until.Stored(held.entry))
+    }
+
+    /** Every message that waits and that [which] names is deleted. It is stored once the end of the last one is: only with [hasRoom]. */
+    fun delete(which: (Unread) -> Boolean): Dropping {
+        val gone = received.delete(which)
+        val last = gone.entries.lastOrNull() ?: return Dropping(gone.messages, gone.bytes, Until.Now)
         for (one in gone.entries) {
             received.over(one) { entry ->
-                if (entry == last) records.note(entry, EntryNote.Over, Then.dropped(entry)) else records.note(entry, EntryNote.Over)
+                if (one === last) records.note(entry, EntryNote.Over, Then.dropped(entry)) else records.note(entry, EntryNote.Over)
             }
         }
-        return Dropping(gone.messages, gone.bytes, if (last == Records.In.NO_ENTRY) Until.Now else Until.Stored(last))
+        return Dropping(gone.messages, gone.bytes, Until.Stored(last.entry))
     }
 
     /** Whether an answer of the store can be waited for. */
@@ -187,6 +236,7 @@ internal class Ledger(
     fun opened(which: (Unread) -> Boolean) {
         records.most = m.inbound::mostUnread
         received.countRestored()
+        superseded(m.stored.superseded)
         for (one in received.delete(which).entries) received.over(one) { records.note(it, EntryNote.Over) }
         received.tellRestored()
     }
@@ -195,6 +245,8 @@ internal class Ledger(
 
     /** Those of [ops] that were stored while no link was up may be written next: a later process must know that before. */
     fun leaving(ops: List<PublishOp>) {
+        // The store is forgetting the session: what never left does not leave now, whether that comes true or the store stops first.
+        if (isForgotten && !isStopped) return
         for (op in ops) {
             if (op.leaves == Leaves.AtOnce || op.recording !== Recording.Stored) continue
             if (!records.hasRoomFor(1)) return
@@ -243,28 +295,20 @@ internal class Ledger(
     /** The server forgot the session, and [again] go out as new messages. */
     fun lostSession(again: List<RestoredPublish>) {
         unreleased.clear()
-        for (op in again) if (op.stage == PublishOp.Stage.Released) storeAnew(op)
+        for (op in again) if (op.stage == PublishOp.Stage.Released) leavesAnew(op)
         if (again.isNotEmpty() || loss == Loss.OfAnEarlierRun) records.tell { MqttSessionLost(again.size, records.at) }
     }
 
     /**
      * The store has noted that the server has [op]'s message, which is not so any more: a process that ends now would only say PUBREL to
-     * a server that knows of no message. It is stored again without that note, and the first entry is over behind it.
+     * a server that knows of no message. That it leaves is noted anew before it does ([leaving]). A note, not a second entry: a full
+     * store takes it too.
      */
-    private fun storeAnew(op: RestoredPublish) {
+    private fun leavesAnew(op: RestoredPublish) {
         toRelease.remove(op.packetId)
         releasing.remove(op.packetId)
-        val before = op.entry
-        op.entry = Records.In.NO_ENTRY
-        val answer = records.store(op, EntryKind.OutboundPublish.of(op.key, Leaves.AtOnce), op.packet(m.memory))
-        if (answer === Recording.Pending) {
-            op.recording = answer
-            records.note(before, EntryNote.Over)
-        } else {
-            // No room to say it better: it is sent all the same.
-            op.entry = before
-            op.recording = Recording.Stored
-        }
+        op.leaves = Leaves.Later
+        op.recording = Recording.Stored
     }
 
     /** [op] is over, however it ended: nobody waits for that to be stored. */
@@ -283,7 +327,7 @@ internal class Ledger(
     ) {
         val entry = op.entry
         op.recording = Recording.Leaving(outcome)
-        leaving[entry] = op
+        leaving.add(entry, op) { }
         if (records.hasRoomFor(1)) {
             records.note(entry, EntryNote.Over, Then.left(entry))
         } else {
@@ -298,7 +342,13 @@ internal class Ledger(
         entry: Long,
         how: MqttOutcome,
     ) {
-        val op = leaving.remove(entry) ?: return
+        leaving.take(entry, { }) { left(it, how) }
+    }
+
+    private fun left(
+        op: PublishOp,
+        how: MqttOutcome,
+    ) {
         op.entry = Records.In.NO_ENTRY
         m.sends.left(op, how)
     }
@@ -309,11 +359,11 @@ internal class Ledger(
             when (it.action) {
                 Then.Action.Left -> left(it.entry)
                 Then.Action.Dropped -> m.inbound.dropStored(it.entry)
-                Then.Action.Forgot -> m.ending.forgotten(SessionEnding.Forgot.Done)
+                Then.Action.Forgot -> m.ending.forgottenAfterTheEnd(SessionEnding.Forgot.Done)
                 else -> Unit
             }
-        }, { if (it.action == Then.Action.Forgot) m.ending.forgotten(SessionEnding.Forgot.Stopped(records.whyStopped().why)) })
-        for (entry in leaving.keys.toList()) left(entry, STILL_STORED)
+        }, { if (it.action == Then.Action.Forgot) m.ending.forgottenAfterTheEnd(SessionEnding.Forgot.Stopped(records.whyStopped().why)) })
+        leaving.takeAll { left(it, STILL_STORED) }
         received.sessionOver()
     }
 
@@ -324,8 +374,10 @@ internal class Ledger(
     }
 
     private fun left(entry: Long) {
-        val outcome = (leaving[entry]?.recording as? Recording.Leaving)?.outcome ?: return
-        left(entry, outcome)
+        leaving.take(entry, { }) { op ->
+            val recording = op.recording
+            if (recording is Recording.Leaving) left(op, recording.outcome)
+        }
     }
 
     // ── the end of the session ──────────────────────────────────────────────────────────────────────────────────────────

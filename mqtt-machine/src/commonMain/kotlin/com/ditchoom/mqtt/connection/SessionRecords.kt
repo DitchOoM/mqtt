@@ -80,6 +80,10 @@ internal class StoredSubscription(
     val options: Int,
     val id: Int,
 ) {
+    /** Whether [other] asks the server for the same. */
+    fun isSameAs(other: StoredSubscription): Boolean =
+        filter == other.filter && qos == other.qos && options == other.options && id == other.id
+
     fun encode(memory: BufferFactory): ByteSegments {
         val out = memory.allocate((HEADER + filter.utf8Length).bytes)
         out.writeByte((options or qos.level).toByte())

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.LentTopicName
 import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
@@ -43,6 +44,13 @@ internal class InFlightOverIds(
     val asked: Int,
 ) : IllegalArgumentException() {
     override val message: String get() = "at most ${MqttMachines.MAX_IN_FLIGHT} operations in flight, not $asked"
+}
+
+/** What the store gave for a message of ours or the peer's is no whole QoS 1 or 2 PUBLISH, and nothing else. */
+internal class StoredNoPublish(
+    val bytes: Int,
+) : IllegalArgumentException() {
+    override val message: String get() = "$bytes bytes that are no QoS 1 or 2 PUBLISH"
 }
 
 /** What the store holds of our unfinished messages needs [needed] operations in flight, for their number or their packet identifiers; the limits allow [allowed]. */
@@ -179,6 +187,7 @@ internal class MqttMachines<C>(
         if (!stored.exists) return
         // The session of the earlier process is this client's own: it is asked for as on any later link, and the server may say it is present.
         atServer.resumesAnEarlierRun()
+        keeping.ledger.heldBy(::letGo)
         keeping.ledger.restore(stored)
         restore(session, stored.outbound, keeping.ledger)
     }
@@ -201,7 +210,7 @@ internal class MqttMachines<C>(
             waiting[identifier.id] = op
         }
         for (message in outbound) {
-            val delivery = delivery(message.packet)
+            val delivery = storedDelivery(message.packet)
             val op = RestoredPublish(this, wire.stored(message.packet), delivery.qos, ledger.age(message))
             op.entry = message.entry
             op.key = message.key
@@ -214,6 +223,7 @@ internal class MqttMachines<C>(
                 op.stage = if (message.progress == StoredSession.Progress.ServerHasIt) PublishOp.Stage.Released else PublishOp.Stage.Sent
             }
             restored += op
+            message.taken()
             op.sentAt = sends.stamp()
             waiting[delivery.fold({ 0 }, { id, _ -> id.value })] = op
         }
@@ -236,6 +246,13 @@ internal class MqttMachines<C>(
         }
     }
 
+    /** No client came of these machines: what they took over of the stored session is given back. */
+    private fun letGo() {
+        for (op in restored) op.letGo()
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.received.letGo()
+    }
+
     private object Unneeded : Op() {
         override fun run(now: Nanos) = Unit
 
@@ -246,10 +263,17 @@ internal class MqttMachines<C>(
         override fun save(into: CallBuilder) = Unit
     }
 
-    /** The delivery of the whole PUBLISH at [packet]'s position. */
-    internal fun delivery(packet: ReadBuffer): Delivery {
-        wire.peek(packet, Int.MAX_VALUE)
-        return wire.publishDelivery(packet)
+    /**
+     * The delivery of a stored PUBLISH, which is all of [packet].
+     *
+     * @throws StoredNoPublish when it is not that.
+     * @throws com.ditchoom.mqtt.MqttDecodeException when its bytes are no MQTT.
+     */
+    internal fun storedDelivery(packet: ReadBuffer): Delivery {
+        val size = packet.remaining()
+        val isWhole = wire.peek(packet, Int.MAX_VALUE).fold({ type, total -> type == PacketType.Publish && total == size }, { false })
+        if (!isWhole) throw StoredNoPublish(size)
+        return wire.publishDelivery(packet).also { if (it.qos == QoS.AtMostOnce) throw StoredNoPublish(size) }
     }
 
     private val carried = CarriedIds(CarriedIds.MAX)

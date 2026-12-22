@@ -147,7 +147,9 @@ internal class Wire311(
     override val staleSession: StaleSession =
         when (policy) {
             SessionPolicy.Automatic -> StaleSession.Wiped
-            SessionPolicy.AlwaysResume -> StaleSession.TakenOver
+            // With a store this client keeps its half of the session, and an empty one holds none: the identifiers the server still
+            // holds would swallow new messages ([MQTT-4.1.0-1]: both sides store the session as long as it lasts).
+            SessionPolicy.AlwaysResume -> if (lives == StateLives.InStore) StaleSession.Wiped else StaleSession.TakenOver
             SessionPolicy.AlwaysClean -> StaleSession.Refused
         }
 

@@ -35,12 +35,18 @@ fun interface PlaceSettler {
     ): Settle
 }
 
-/** Opens a store. What the contract suite takes, from a `StoreMedium` in mqtt-testkit. */
+/**
+ * Opens a store. What the contract suite takes, from a `StoreMedium` in mqtt-testkit.
+ *
+ * **Main-safe.** [open] and [discard] may be called on any thread, an application's main thread among them, and so may [MqttStoreEngine.recover],
+ * [MqttStoreEngine.read] and [MqttStoreEngine.close]. The engine moves whatever blocks (files, a database, a lock) off its caller's thread
+ * itself, with a dispatcher or a thread of its own: none of them ever blocks the thread it is called on, and nobody moves it for the engine.
+ */
 @MqttEngineApi
 fun interface MqttStoreEngineFactory {
     /**
-     * Opens the store for one owner and repairs what a crash left. Runs off the connection's lane, before the first link: it may read
-     * files and suspend, on whichever thread its caller is. From the moment it answers [StoreOpening.Opened], [settler] may be
+     * Opens the store for one owner and repairs what a crash left, before the first link. It suspends while it reads files, and never blocks
+     * the thread of its caller. From the moment it answers [StoreOpening.Opened], [settler] may be
      * called from any thread, the engine's own included; the engine itself is called on its owner's lane only.
      *
      * A store that is open already answers [StoreFailure.InUse] at once: it neither waits nor takes the store over.
@@ -49,7 +55,8 @@ fun interface MqttStoreEngineFactory {
 
     /**
      * Destroys what the store holds of [session], for good, without reading it, while nobody has the store open. The application's way out
-     * when the session cannot be opened ([com.ditchoom.mqtt.client.MqttStore.Kept.discardSession]), so it must work then:
+     * when the session cannot be opened ([com.ditchoom.mqtt.client.MqttStore.Kept.discardSession]), so it must work then. As [open], it
+     * never blocks the thread of its caller.
      *
      * This implementation opens the store, forgets the session and closes it. That is enough for an engine that opens whatever the session's
      * own records say. **An engine that refuses to open what is damaged or of a newer format overrides it** and deletes the storage itself;
@@ -140,34 +147,40 @@ sealed interface StoreFailure {
     data object InUse : AtOpen
 
     /** A newer version of the library wrote it, in format [found]; this one reads up to [known]. The store is untouched. */
-    class NewerFormat(
-        val found: Int,
-        val known: Int,
-    ) : AtOpen {
-        override fun toString(): String = "StoreFailure.NewerFormat(found=$found, known=$known)"
-    }
+    class NewerFormat
+        @MqttEngineApi
+        constructor(
+            val found: Int,
+            val known: Int,
+        ) : AtOpen {
+            override fun toString(): String = "StoreFailure.NewerFormat(found=$found, known=$known)"
+        }
 
     /** What is stored cannot be read where no crash can have damaged it: [what] says where. Never cut off silently. */
-    class Damaged(
-        val what: String,
-    ) : AtOpen,
-        AtWork {
-        override fun toString(): String = "StoreFailure.Damaged($what)"
-    }
+    class Damaged
+        @MqttEngineApi
+        constructor(
+            val what: String,
+        ) : AtOpen,
+            AtWork {
+            override fun toString(): String = "StoreFailure.Damaged($what)"
+        }
 
     /** The storage under the store failed with [cause]. */
-    class StorageFailed(
-        val cause: Throwable,
-    ) : AtOpen,
-        AtWork {
-        override fun toString(): String = "StoreFailure.StorageFailed($cause)"
-    }
+    class StorageFailed
+        @MqttEngineApi
+        constructor(
+            val cause: Throwable,
+        ) : AtOpen,
+            AtWork {
+            override fun toString(): String = "StoreFailure.StorageFailed($cause)"
+        }
 
     /** Its owner closed it. */
     data object Closed : AtWork
 
     /** The session was begun as MQTT [stored], and the client speaks [asked]: its messages are packets of the other version. */
-    class OtherVersion(
+    class OtherVersion internal constructor(
         val stored: ProtocolVersion,
         val asked: ProtocolVersion,
     ) : OfSession {
@@ -187,7 +200,7 @@ sealed interface StoreFailure {
      * The unfinished publishes in the store need [needed] operations in flight, because of their number or of the packet identifiers they
      * must keep, and the client's limits allow [allowed]. Open it with a `maxInFlightOps` of at least [needed].
      */
-    class OverLimits(
+    class OverLimits internal constructor(
         val needed: Int,
         val allowed: Int,
     ) : OfSession {
@@ -248,11 +261,17 @@ sealed interface EntryKind {
     /** A QoS 1/2 PUBLISH of the peer that cannot be handled now. It is stored before it is acknowledged; one that is handled first never is. */
     data object InboundPublish : EntryKind
 
-    /** A subscription the session holds. It is stored before it is asked for. */
-    data object Subscription : EntryKind
-
-    /** A few bytes that let the session acknowledge and go on. Taken by a full store too: never answered [Append.StoreFull], and in no [StoreLimit]. */
+    /**
+     * What a full store takes too, so that the session can acknowledge, go on and empty it: never answered [Append.StoreFull], in no
+     * [StoreLimit] and not in [MqttStoreEngine.fill]. How much there can be is bounded without a limit, for each session: one [Session]; one
+     * identifier for each packet identifier of either direction, 65,535 at most; and for each topic filter the application itself subscribes
+     * to, two [Subscription]s at most, the one the server holds and the one it is asked for, each as long as its filter (65,535 bytes at
+     * most). Nothing a peer sends adds to that, and no message is one.
+     */
     sealed interface Small : EntryKind
+
+    /** A subscription the session holds. It is stored before it is asked for, also when the store is full: only its reader empties it. */
+    data object Subscription : Small
 
     /** The session itself, once a server accepted it: it exists, also when it owes nothing and holds nothing else. */
     data object Session : Small
@@ -280,10 +299,13 @@ enum class Leaves {
 /** What happened to an entry since it was stored. Holds no bytes. */
 @MqttEngineApi
 sealed interface EntryNote {
-    /** Our PUBLISH that was to leave [Leaves.Later] is about to. Stored before it is sent. */
+    /**
+     * Our PUBLISH that was to leave [Leaves.Later] is about to, or one that the peer had ([PeerHasIt]) and forgot is about to leave as a new
+     * message. Of this and [PeerHasIt] the later one counts. Stored before it is sent.
+     */
     data object Leaving : EntryNote
 
-    /** The peer has our QoS 2 PUBLISH (PUBREC seen): from now on PUBREL is sent again, never the PUBLISH. Stored before PUBREL is sent. */
+    /** The peer has our QoS 2 PUBLISH (PUBREC seen): from now on PUBREL is sent again, not the PUBLISH. Stored before PUBREL is sent. */
     data object PeerHasIt : EntryNote
 
     /** The peer let go of the packet identifier of its QoS 2 PUBLISH (PUBREL seen). Stored before PUBCOMP is sent. */
@@ -311,27 +333,33 @@ value class StoredAt(
 
 /** Which bound of a store is reached. */
 sealed interface StoreLimit {
-    class Entries(
-        val allowed: Long,
-        val held: Long,
-    ) : StoreLimit {
-        override fun toString(): String = "StoreLimit.Entries(allowed=$allowed, held=$held)"
-    }
+    class Entries
+        @MqttEngineApi
+        constructor(
+            val allowed: Long,
+            val held: Long,
+        ) : StoreLimit {
+            override fun toString(): String = "StoreLimit.Entries(allowed=$allowed, held=$held)"
+        }
 
-    class Bytes(
-        val allowed: Long,
-        val held: Long,
-        val asked: Long,
-    ) : StoreLimit {
-        override fun toString(): String = "StoreLimit.Bytes(allowed=$allowed, held=$held, asked=$asked)"
-    }
+    class Bytes
+        @MqttEngineApi
+        constructor(
+            val allowed: Long,
+            val held: Long,
+            val asked: Long,
+        ) : StoreLimit {
+            override fun toString(): String = "StoreLimit.Bytes(allowed=$allowed, held=$held, asked=$asked)"
+        }
 
     /** The device has no room for [asked] bytes more. */
-    class Device(
-        val asked: Long,
-    ) : StoreLimit {
-        override fun toString(): String = "StoreLimit.Device(asked=$asked)"
-    }
+    class Device
+        @MqttEngineApi
+        constructor(
+            val asked: Long,
+        ) : StoreLimit {
+            override fun toString(): String = "StoreLimit.Device(asked=$asked)"
+        }
 }
 
 /** The answer of [MqttStoreEngine.append]. */
@@ -435,9 +463,9 @@ class EntryNotOver(
 }
 
 /**
- * Where the state of MQTT sessions lives. All members are called on the owner's lane, one at a time. [append], [note], [forget] and
- * [endOfPass] neither suspend nor block; [recover], [read] and [close] suspend, and the engine moves their work off the lane itself.
- * Places are settled from any thread.
+ * Where the state of MQTT sessions lives. All members are called one at a time. [append], [note], [forget] and [endOfPass] are called on the
+ * owner's lane and neither suspend nor block; [recover], [read] and [close] suspend and may be called on any thread (before the lane runs
+ * it is the application's, which may be its main thread), and the engine moves their work off it itself. Places are settled from any thread.
  *
  * Contract, checked by `StoreEngineContract` in mqtt-testkit:
  * - **Settling.** The place of everything taken is settled exactly once, in append order: [Settlement.Done] after its pass ended,
@@ -457,7 +485,10 @@ interface MqttStoreEngine {
     /** Any thread. */
     val state: StoreState
 
-    /** What the store holds now against what it may: everything that [Append.StoreFull] counts, of every session. Any thread, and cheap: it is read in every pass. */
+    /**
+     * What the store holds now against what it may: everything that [Append.StoreFull] counts (messages, no [EntryKind.Small]), of every
+     * session. Any thread, and cheap: it is read in every pass.
+     */
     val fill: StoreFill.Of
 
     /**

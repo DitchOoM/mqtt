@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.mqtt.store.StoreFill
 import com.ditchoom.outcome.Failure
@@ -43,7 +44,7 @@ public class KeptSubscription internal constructor(
 
 /** Who holds most of the messages that wait in a store, by bytes. */
 public sealed interface MostUnread {
-    /** None waits: what fills the store are the application's own publishes and its subscriptions. */
+    /** None waits: what fills the store are the application's own publishes. */
     public object Nobody : MostUnread {
         override fun toString(): String = "MostUnread.Nobody"
     }
@@ -55,6 +56,33 @@ public sealed interface MostUnread {
     ) : MostUnread {
         override fun toString(): String = "MostUnread($filter, $unread)"
     }
+
+    /**
+     * Those that no kept subscription is for any more: their reader left before it read them. The one that waits longest was published to
+     * [oldest]. Subscribe to a filter that matches them and read them, or delete them with [KeptSession.deleteUnclaimed].
+     */
+    public class Unclaimed internal constructor(
+        public val oldest: TopicName,
+        public val unread: UnreadMessages.Of,
+    ) : MostUnread {
+        override fun toString(): String = "MostUnread.Unclaimed(oldest from $oldest, $unread)"
+    }
+}
+
+/** How [KeptSession.deleteUnclaimed] ended. */
+public sealed interface UnclaimedResult {
+    /** [messages] messages, [bytes] together, are deleted, and that is stored. */
+    public class Deleted internal constructor(
+        public val messages: Int,
+        public val bytes: Long,
+    ) : UnclaimedResult {
+        override fun toString(): String = "UnclaimedResult.Deleted($messages messages, $bytes B)"
+    }
+
+    /** Every message that waits is for a subscription the session keeps, or none waits. Nothing was changed. */
+    public object NoneWaited : UnclaimedResult {
+        override fun toString(): String = "UnclaimedResult.NoneWaited"
+    }
 }
 
 /** How [KeptSession.drop] ended. */
@@ -65,7 +93,10 @@ public sealed interface DropResult {
         public val bytes: Long
     }
 
-    /** A link is up, and UNSUBSCRIBE goes out on it. What the server sends until it answers is acknowledged and not kept ([Mqtt.unmatched]). */
+    /**
+     * A link is up, and UNSUBSCRIBE goes out on it. What the server sends until it answers is acknowledged and not kept ([Mqtt.unmatched]).
+     * If the server refuses (5.0 has codes for that), it is asked again by the next run.
+     */
     public class Dropped internal constructor(
         override val messages: Int,
         override val bytes: Long,
@@ -84,7 +115,7 @@ public sealed interface DropResult {
         override fun toString(): String = "DropResult.DroppedOffline($messages messages, $bytes B)"
     }
 
-    /** The session keeps no subscription under exactly this filter, and no message that only it is for. Nothing was changed. */
+    /** The session keeps no subscription under exactly this filter (any more), and no message that only it is for. Nothing was changed. */
     public object NotKept : DropResult {
         override fun toString(): String = "DropResult.NotKept"
     }
@@ -94,17 +125,19 @@ public sealed interface DropResult {
         override fun toString(): String = "DropResult.BeingRead"
     }
 
-    /** The store stopped, for [why], before it had this: the next run finds the subscription and its messages. */
+    /** The store stopped, for [why], before it had this: the next run finds what was to be deleted. */
     public class StoreStopped internal constructor(
         public val why: StoreFailure.AtWork,
-    ) : DropResult {
+    ) : DropResult,
+        UnclaimedResult {
         override fun toString(): String = "DropResult.StoreStopped($why)"
     }
 
-    /** The client ended, for [why], before the store said that it has this. The next run may find the subscription dropped or not: look, and drop it again. */
+    /** The client ended, for [why], before the store said that it has this. The next run may find it done or not: look, and ask again. */
     public class ClientEnded internal constructor(
         public val why: Failure,
-    ) : DropResult {
+    ) : DropResult,
+        UnclaimedResult {
         override fun toString(): String = "DropResult.ClientEnded($why)"
     }
 }
@@ -152,8 +185,11 @@ public class KeptSession internal constructor(
     /** The subscriptions the store keeps, those this run reads included, in no particular order. One that was dropped is not among them. */
     public fun subscriptions(): List<KeptSubscription> = book.subscriptions()
 
-    /** Everything that waits, each message once, also what no kept subscription is for any more. */
+    /** Everything that waits, each message once, [unclaimed] included. */
     public val unread: UnreadMessages get() = book.unread()
+
+    /** Of [unread], what no kept subscription is for any more: its reader left before it read them. [deleteUnclaimed] deletes exactly these. */
+    public val unclaimed: UnreadMessages get() = book.unclaimed()
 
     /** How full the store is. */
     public val fill: StoreFill get() = book.fill()
@@ -170,12 +206,15 @@ public class KeptSession internal constructor(
     /**
      * Drops the subscription kept under exactly [filter]: UNSUBSCRIBE is sent, now or on the next link, its record goes, and so do the unread
      * messages that no other kept subscription is for. They were acknowledged: nobody sends them again. A message that a handler has
-     * already is finished. Answers once the store has it, so a restart does not bring the subscription back.
+     * already is finished. Answers once the store has it, so a restart does not bring the subscription back. Several callers may drop one
+     * filter at once: all of them hear the same answer.
      *
-     * Of a filter that is not kept, but that unread messages match which no kept subscription is for (its reader left before it read them),
-     * those are deleted.
+     * Of a filter that is not kept, but that some of [unclaimed] match, those are deleted.
      */
     public suspend fun drop(filter: TopicFilter): DropResult = book.drop(filter)
+
+    /** Deletes what is [unclaimed], whatever its topics are, and nothing else. Answers once the store has it, so a restart brings none back. */
+    public suspend fun deleteUnclaimed(): UnclaimedResult = book.deleteUnclaimed()
 
     override fun toString(): String = "KeptSession($fill, $unread)"
 }

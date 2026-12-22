@@ -16,6 +16,10 @@ class AuditedMemory(
     private val sizes = ArrayList<Int>()
     private val outstanding = ArrayList<Audited>()
 
+    /** How often a buffer was given back that was not out any more. */
+    var freedTwice = 0
+        private set
+
     /** Buffers made so far. */
     val made: Int get() = sizes.size
 
@@ -42,7 +46,7 @@ class AuditedMemory(
         val size: Int,
     ) : PlatformBuffer by buffer {
         override fun freeNativeMemory() {
-            outstanding.remove(this)
+            if (!outstanding.remove(this)) freedTwice++
             buffer.freeNativeMemory()
         }
     }

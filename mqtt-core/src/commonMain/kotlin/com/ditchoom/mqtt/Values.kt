@@ -229,6 +229,10 @@ sealed interface SessionPolicy {
     /**
      * Resume on every CONNECT, the first one of a new process included: whatever session the server holds under this client id is
      * taken over with what it queued. MQTT 3.1.1 only: it has no rule against it, and clients without state use it that way.
+     *
+     * With a store the client keeps its own half of the session, and resumes what the store has. If the store has nothing (the session was
+     * discarded, or the store is new), the server's session is wiped by one clean connect before a new one begins: its unfinished QoS 2
+     * identifiers would swallow new messages.
      */
     object AlwaysResume : SessionPolicy {
         override fun toString(): String = "SessionPolicy.AlwaysResume"

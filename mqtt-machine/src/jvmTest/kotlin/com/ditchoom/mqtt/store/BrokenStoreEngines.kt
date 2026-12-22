@@ -203,6 +203,40 @@ internal object BrokenStoreEngines {
             }
         }
 
+    /** Takes the identifiers when it is full, and refuses the subscription that would empty it. */
+    val refusesSubscriptionsWhenFull =
+        Around.engine { engine, _ ->
+            var full: Append = Append.Taken
+            object : MqttStoreEngine by engine {
+                override fun append(
+                    session: SessionKey,
+                    entry: EntryNumber,
+                    kind: EntryKind,
+                    bytes: ByteSegments,
+                    at: StoredAt,
+                    done: Place,
+                ): Append {
+                    val before = full
+                    if (kind == EntryKind.Subscription && before is Append.StoreFull) return before
+                    return engine.append(session, entry, kind, bytes, at, done).also { if (it is Append.StoreFull) full = it }
+                }
+            }
+        }
+
+    /** Keeps the first note of each entry only. */
+    val replaysOnlyTheFirstNote =
+        Around.engine { engine, _ ->
+            object : MqttStoreEngine by engine {
+                override suspend fun recover(
+                    session: SessionKey,
+                    each: (StoredRecord) -> Unit,
+                ): Recovered {
+                    val noted = HashSet<EntryNumber>()
+                    return engine.recover(session) { if (it !is StoredRecord.Noted || noted.add(it.entry)) each(it) }
+                }
+            }
+        }
+
     /** Counts what it was given and never what is over. */
     val fillNeverFalls =
         Around.engine { engine, _ ->

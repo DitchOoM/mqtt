@@ -14,7 +14,7 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 
-/** How much a store in memory may hold: messages and subscriptions, and their bytes. */
+/** How much a store in memory may hold: messages, sent and received, and their bytes. */
 class StoreBounds(
     val entries: Long,
     val bytes: Long,
@@ -42,7 +42,7 @@ class InMemoryStore internal constructor(
 ) : MqttStoreEngineFactory {
     constructor(
         memory: BufferFactory,
-        bounds: StoreBounds = StoreBounds.Unbounded,
+        bounds: StoreBounds = StoreBounds.Default,
         maxPerPass: Int = Int.MAX_VALUE,
     ) : this(memory, bounds, maxPerPass, InMemoryRecords())
 

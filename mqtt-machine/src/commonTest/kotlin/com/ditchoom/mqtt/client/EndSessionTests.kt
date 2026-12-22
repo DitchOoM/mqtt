@@ -3,15 +3,26 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.connection.stored
+import com.ditchoom.mqtt.store.EntryNote
+import com.ditchoom.mqtt.store.EntryNumber
+import com.ditchoom.mqtt.store.InMemoryRecords
+import com.ditchoom.mqtt.store.MqttStoreEngine
+import com.ditchoom.mqtt.store.Noted
+import com.ditchoom.mqtt.store.Place
+import com.ditchoom.mqtt.store.StoreFailure
+import com.ditchoom.mqtt.store.StoreState
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Settlement
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +33,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** An app that leaves for good: [Mqtt.endSession], with a store, on both versions. */
@@ -136,6 +148,80 @@ abstract class EndSessionTests<C : Any> internal constructor(
             s.rig.step()
             if (proto === V311) finishesWithACleanConnection(s.rig)
             ended.await()
+        }
+
+    /** Says at the end of a pass that the storage failed, or refuses at once: either way it forgets nothing. */
+    private class CannotForget(
+        private val engine: MqttStoreEngine,
+        private val takes: Boolean,
+        private val abandons: (Place) -> Unit,
+    ) : MqttStoreEngine by engine {
+        private val why = StoreFailure.Damaged("the test")
+        private val taken = ArrayList<Place>()
+        override var state: StoreState = StoreState.Working
+            private set
+
+        override fun note(
+            session: SessionKey,
+            entry: EntryNumber,
+            note: EntryNote,
+            done: Place,
+        ): Noted = if (state is StoreState.Stopped) Noted.Stopped(why) else engine.note(session, entry, note, done)
+
+        override fun forget(
+            session: SessionKey,
+            done: Place,
+        ): Noted {
+            if (takes) return Noted.Taken.also { taken += done }
+            state = StoreState.Stopped(why)
+            return Noted.Stopped(why)
+        }
+
+        override fun endOfPass() {
+            engine.endOfPass()
+            if (taken.isEmpty()) return
+            state = StoreState.Stopped(why)
+            taken.forEach(abandons)
+            taken.clear()
+        }
+    }
+
+    /** The store still has the messages, and the next run sends them: nobody hears that they ended with their session. */
+    @Test
+    fun aPublishDoesNotEndWithASessionTheStoreCouldNotForget() =
+        runTest {
+            for (takes in listOf(false, true)) {
+                for (hasLeft in listOf(false, true)) {
+                    val at = "takes=$takes, hasLeft=$hasLeft"
+                    val disk = InMemoryRecords()
+                    lateinit var s: StoredClient<C>
+                    s =
+                        StoredClient.open(
+                            proto,
+                            this,
+                            disk,
+                            around = { CannotForget(it, takes) { place -> s.settle(place, Settlement.Abandoned) } },
+                        )
+                    if (hasLeft) s.rig.live() else s.rig.start()
+                    val handle = s.publish("a", Confirmed.AtLeastOnce)
+                    s.answers()
+                    val ended = backgroundScope.async { s.rig.mqtt.endSession() }
+                    s.answers()
+                    assertIs<SessionEnd.StoreStopped>(ended.await(), at)
+                    if (hasLeft) s.rig.link.finish()
+                    s.answers()
+                    val result = assertIs<PublishState.Ended.Failed>(handle.state.value, at).result
+                    if (hasLeft) {
+                        assertNotEquals(SessionEnded, assertIs<PublishResult.SentNoAck>(result, at).why, "$at: the session is not over")
+                    } else {
+                        assertIs<PublishResult.StillStored>(result, at)
+                    }
+                    val next = StoredClient.open(proto, this, disk)
+                    next.rig.live(if (hasLeft) SessionPresent.Present else SessionPresent.Absent)
+                    next.answers()
+                    assertEquals(listOf("a"), next.rig.packets().map { StoredClient.letter(it) }, "$at: the next run sends it")
+                }
+            }
         }
 
     /** No later run asks what was handled: an end for good does not wait for a handler, as [Mqtt.close] does. A drop asked meanwhile is answered. */

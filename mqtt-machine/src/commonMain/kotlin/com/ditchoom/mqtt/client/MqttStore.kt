@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.StoreBrokeItsContract
+import com.ditchoom.mqtt.connection.StoredNoPublish
 import com.ditchoom.mqtt.connection.StoredOverLimit
 import com.ditchoom.mqtt.connection.StoredSession
 import com.ditchoom.mqtt.store.Discarding
@@ -63,7 +64,8 @@ import kotlin.concurrent.Volatile
  *   stored and then acknowledged: with a store, acknowledged means "this side has it safely and answers for it".
  * - The application has not subscribed yet: the message waits, in order, until it does, in this run or a later one, and holds up no other
  *   topic. The observer hears of it ([MqttMessagesUnread]), and it counts against the store's limit. A subscription that no run reads any more
- *   fills the store in the end, and then every topic stops: [Mqtt.kept] shows it, [MqttStoreNearlyFull] warns, [KeptSession.drop] ends it.
+ *   fills the store in the end, and then every topic stops: [Mqtt.kept] shows it, [MqttStoreNearlyFull] warns, [KeptSession.drop] ends it. A full
+ *   store refuses messages and no subscription, so subscribing and reading always empties it.
  * - Its handler is behind: once more than three quarters of the window are unacknowledged, the oldest unhandled messages are stored, so
  *   that one slow handler does not stop every topic (acknowledgements must leave in order). The window is `maxHeldMessages` of
  *   [MqttSettings.limits], on 5.0 at most the Receive Maximum of CONNECT. A small window is reached soon, and then messages are written
@@ -98,7 +100,7 @@ public sealed interface MqttStore {
              * version, or needs more than the limits allow, and the application would rather begin anew than not at all.
              *
              * The broker still has its half. The next client with this store and client id begins a new session, and the broker's old one ends
-             * then. To leave for good while a client is open, use [Mqtt.endSession].
+             * then, whatever the [com.ditchoom.mqtt.SessionPolicy] is. To leave for good while a client is open, use [Mqtt.endSession].
              */
             public suspend fun discardSession(clientId: ClientId): DiscardResult =
                 when (val discarding = engine.discard(SessionKey(broker, clientId))) {
@@ -113,7 +115,8 @@ public sealed interface MqttStore {
     public companion object {
         /**
          * A store in memory: it outlives the client, not the process. Hold it as long as the session is to live, and give it to one client
-         * after the other. [bounds] limit what it holds, and [warnAt] is how much of them it may hold before the observer is warned.
+         * after the other. [bounds] limit what it holds (64 MiB of messages by default), and [warnAt] is how much of them it may hold before
+         * the observer is warned.
          */
         @OptIn(MqttEngineApi::class)
         public fun inMemory(
@@ -218,6 +221,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
             is StoreOpening.Opened -> opening
         }
     var kept = false
+    var letGo: () -> Unit = {}
     try {
         val key = SessionKey(store.broker, ClientId(clientId))
         val session =
@@ -225,9 +229,9 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
                 is StoredSession.Reading.Failed -> return refused(refusal(read.why))
                 is StoredSession.Reading.Read -> read.session
             }
+        letGo = session::free
         val beginning = session.beginning
         if (beginning is StoredSession.Beginning.Accepted && beginning.version != version) {
-            session.free()
             return refused(StoreFailure.OtherVersion(beginning.version, version))
         }
         val watch = Watch.of(settings.peer.observer, ObserverDrains)
@@ -237,23 +241,28 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
                 StoredAt(wall.now().toEpochMilliseconds())
             }, watch, SessionNumbers.next(), session, store.warnAt, transport.watch())
         settler.records = records
+        letGo = records::letGo
         val tail = opened.tail
         if (tail is StoreTail.CutOff) records.tell { MqttStoreRepaired(tail.bytes, records.at) }
         val mqtt =
             try {
                 make(records)
             } catch (over: StoredOverLimit) {
-                session.free()
                 return refused(StoreFailure.OverLimits(over.needed, over.allowed))
+            } catch (bad: StoredNoPublish) {
+                return refused(StoreFailure.Damaged("a stored message: ${bad.message}"))
             } catch (bad: MqttDecodeException) {
-                session.free()
                 return refused(StoreFailure.Damaged("a stored message: ${bad.failure}"))
             }
         val owned = open(mqtt, onThrow, pump, OpenStore.of(opened.engine))
         kept = owned.fold({ true }, { false })
         return owned
     } finally {
-        if (!kept) withContext(NonCancellable) { opened.engine.close() }
+        if (!kept) {
+            // Whatever stood in the way, a throw out of [make] among it: no client has what was read.
+            letGo()
+            withContext(NonCancellable) { opened.engine.close() }
+        }
     }
 }
 

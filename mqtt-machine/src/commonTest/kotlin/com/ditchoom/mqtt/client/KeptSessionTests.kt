@@ -2,7 +2,6 @@
 
 package com.ditchoom.mqtt.client
 
-import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
@@ -13,7 +12,6 @@ import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
-import com.ditchoom.mqtt.connection.hex
 import com.ditchoom.mqtt.connection.packets
 import com.ditchoom.mqtt.connection.stored
 import com.ditchoom.mqtt.store.EntryKind
@@ -31,10 +29,8 @@ import com.ditchoom.mqtt.store.WarnAt
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.SubscriptionIdentifiers
 import com.ditchoom.mqtt.wire.PublishProperties
-import com.ditchoom.sansio.Limits
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,92 +44,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * Virtual time.
  */
 abstract class KeptSessionTests<C : Any> internal constructor(
-    internal val proto: Proto<C>,
-) {
-    internal fun window(messages: Int) = MqttSettings.Default.withLimits(Limits.Default.withMaxHeldMessages(messages))
-
-    internal fun TestScope.reads(
-        of: StoredClient<C>,
-        filter: String,
-        into: MutableList<String> = ArrayList(),
-    ) = backgroundScope
-        .launch {
-            of.rig.mqtt.subscribe(TopicFilter.of(filter), QoS.ExactlyOnce) { readEach { into += StoredClient.letter(it.payload.hex()) } }
-        }.also {
-            of.answers()
-            grants(of)
-        }
-
-    internal fun grants(of: StoredClient<C>) {
-        for (p in of.rig.packets()) if (p.startsWith("8")) of.rig.feed(proto.subAck(of.rig.listId(p), QoS.ExactlyOnce))
-        of.answers()
-    }
-
-    internal fun StoredClient<C>.arrives(
-        delivery: Delivery,
-        topic: String,
-        text: String,
-    ) {
-        rig.publishIn(delivery, topic, text)
-        answers()
-    }
-
-    internal fun StoredClient<C>.goes() {
-        rig.mqtt.close()
-        answers()
-        rig.link.finish()
-        answers()
-    }
-
-    /** A run that subscribed to [filters], and is gone. */
-    internal suspend fun TestScope.subscribed(vararg filters: String): InMemoryRecords {
-        val disk = InMemoryRecords()
-        val first = StoredClient.open(proto, this, disk)
-        first.rig.live()
-        for (filter in filters) reads(first, filter)
-        first.goes()
-        return disk
-    }
-
-    /** The next run, connected to a server that kept the session. */
-    internal suspend fun TestScope.next(
-        disk: InMemoryRecords,
-        bounds: StoreBounds = StoreBounds.Unbounded,
-        settings: MqttSettings = MqttSettings.Default,
-        around: (MqttStoreEngine) -> MqttStoreEngine = { it },
-        wall: () -> Long = { 0 },
-        warnAt: WarnAt = WarnAt.ThreeQuarters,
-    ): StoredClient<C> {
-        val s = StoredClient.open(proto, this, disk, bounds = bounds, settings = settings, around = around, wall = wall, warnAt = warnAt)
-        s.rig.live(SessionPresent.Present)
-        s.answers()
-        s.rig.packets()
-        return s
-    }
-
-    internal fun StoredClient<C>.kept(filter: String) =
-        rig.mqtt.kept
-            .subscriptions()
-            .singleOrNull { it.filter.toString() == filter }
-
-    internal fun UnreadMessages.count(): Int = if (this is UnreadMessages.Of) messages else 0
-
-    /** Asks for the drop, lets the store answer, and gives the result. */
-    internal fun TestScope.drops(
-        of: StoredClient<C>,
-        filter: String,
-    ): DropResult {
-        val answer =
-            backgroundScope.launchAnswer {
-                of.rig.mqtt.kept
-                    .drop(TopicFilter.of(filter))
-            }
-        of.answers()
-        return answer()
-    }
-
-    internal suspend fun StoredClient<C>.subscriptionsStored(): Int = engine.stored { it == EntryKind.Subscription }.size
-
+    proto: Proto<C>,
+) : KeptSessionBench<C>(proto) {
     // ── looking ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     @Test
@@ -167,7 +79,7 @@ abstract class KeptSessionTests<C : Any> internal constructor(
                     .count(),
             )
             val fill = assertIs<StoreFill.Of>(s.rig.mqtt.kept.fill)
-            assertEquals(4L, fill.entries, "two subscriptions and two messages")
+            assertEquals(2L, fill.entries, "two messages")
 
             s.goes()
             val third = StoredClient.open(proto, this, disk, wall = { now })
@@ -506,7 +418,6 @@ abstract class KeptSessionTests<C : Any> internal constructor(
     fun aDropLetsTheOtherTopicsGoOnAfterAFullStore() =
         runTest {
             val size = proto.publish(q1(1), "old", "x".repeat(30)).remaining().toLong()
-            // The subscriptions take some of it too.
             val bounds = StoreBounds(Long.MAX_VALUE, 5 * size)
             val s = next(subscribed("old"), bounds, window(4))
             val got = ArrayList<String>()
@@ -539,15 +450,14 @@ abstract class KeptSessionTests<C : Any> internal constructor(
     @Test
     fun theWarningComesOncePerCrossingAndAgainAfterTheStoreFellClearlyBelow() =
         runTest {
-            // One entry is the subscription.
-            val s = next(subscribed("old"), StoreBounds(entries = 13, bytes = Long.MAX_VALUE), warnAt = WarnAt.Half)
+            val s = next(subscribed("old"), StoreBounds(entries = 11, bytes = Long.MAX_VALUE), warnAt = WarnAt.Half)
             val got = ArrayList<String>()
 
             fun warnings() = s.facts.count { it is MqttStoreNearlyFull }
             for (i in 1..5) s.arrives(q1(i), "old", "a")
-            assertEquals(0, warnings(), "six of thirteen")
+            assertEquals(0, warnings(), "five of eleven")
             s.arrives(q1(6), "old", "a")
-            assertEquals(1, warnings(), "seven")
+            assertEquals(1, warnings(), "six")
             for (i in 7..9) s.arrives(q1(i), "old", "a")
             assertEquals(1, warnings(), "it stays above")
             val reader = reads(s, "old", got)

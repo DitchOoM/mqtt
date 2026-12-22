@@ -64,6 +64,14 @@ class StoreEngineContractRedTest {
         fails(BrokenStoreEngines.refusesSmallRecordsWhenFull, "in a full store") { aFullStoreTakesTheSmallRecords() }
 
     @Test
+    fun anEngineThatRefusesSubscriptionsWhenFull() =
+        fails(BrokenStoreEngines.refusesSubscriptionsWhenFull, "Subscription in a full store") { aFullStoreTakesTheSmallRecords() }
+
+    @Test
+    fun anEngineThatReplaysOnlyTheFirstNote() =
+        fails(BrokenStoreEngines.replaysOnlyTheFirstNote, "") { recoverReplaysASessionInAppendOrderAndNothingOfAnother() }
+
+    @Test
     fun anEngineWhoseFillNeverFalls() =
         fails(BrokenStoreEngines.fillNeverFalls, "everything is over") { theFillSaysWhatIsHeldAgainstTheBounds() }
 

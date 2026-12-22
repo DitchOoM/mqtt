@@ -116,6 +116,9 @@ internal class RestoredPublish(
 
     override fun released() = stored.free()
 
+    /** The session never ran, and never will. */
+    fun letGo() = stored.free()
+
     // ── in the list of outgoing messages ────────────────────────────────────────────────────────────────────────────
 
     /** Whether it still counts as outgoing: until it is over or taken back. */

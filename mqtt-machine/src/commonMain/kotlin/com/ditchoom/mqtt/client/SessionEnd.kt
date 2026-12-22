@@ -13,10 +13,13 @@ public object SessionEnded : MqttUnavailable {
 
 /**
  * What an app leaves behind when it ends its session: nothing of it is kept, and each of these was seen to exist at that moment.
- * Counted when the end began; a message that came after is [SessionEnded] or was not acknowledged.
+ * Counted as the end went on; a message that came after is [SessionEnded] or was not acknowledged.
  */
 public class LeftBehind internal constructor(
-    /** QoS 1 and 2 publishes of the app that had not finished. Each ended as [SessionEnded] through its own result or handle. */
+    /**
+     * QoS 1 and 2 publishes of the app that had not finished when the store had forgotten the session. Each ended as [SessionEnded] through
+     * its own result or handle.
+     */
     public val unfinishedPublishes: Int,
     /** Received messages that no handler had taken yet, in the store or waiting for a reader. They are gone. */
     public val unreadMessages: Int,

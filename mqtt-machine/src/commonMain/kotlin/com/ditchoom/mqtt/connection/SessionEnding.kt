@@ -7,9 +7,10 @@ import kotlin.concurrent.atomics.AtomicReference
 
 /**
  * The lane's part of an app that ends its session for good. The order, which a crash at any moment leaves as the whole old session or
- * none: first every publish that is not over ends as "session ended"; then the store forgets the session in one record, and behind it takes
- * nothing; only once that record is as durable as the store promises ([Forgot.Done]) the caller tells the broker. The broker is therefore
- * never told while the store still has a session to resume. What the broker keeps when a crash comes between the two, a later client with
+ * none: the store forgets the session in one record, before which nothing of the end is stored and behind which it takes nothing; once that
+ * record is as durable as the store promises ([Forgot.Done]) every publish that is not over ends as "session ended", and the caller tells
+ * the broker. So nobody is told that a message is never sent, and the broker is never told to forget, while the store still has a session
+ * to resume. What the broker keeps when a crash comes between the two, a later client with
  * an empty store ends itself (5.0 asks for a clean start, 3.1.1 wipes a session it does not know).
  */
 internal class SessionEnding(
@@ -85,14 +86,13 @@ internal class SessionEnding(
 
     private fun begin(hears: Hears) {
         val keeping = m.keeping
-        val publishes = m.sends.endForGood()
         if (keeping !is Keeping.InStore) {
             // Nothing outlives the client: nothing to forget.
             step.store(Step.Over)
-            hears.told(Forgot.Done, Left(publishes, 0, 0))
+            hears.told(Forgot.Done, Left(m.sends.endForGood(), 0, 0))
             return
         }
-        val left = Left(publishes, keeping.ledger.unreadCount(), keeping.ledger.subscriptionCount)
+        val left = Left(m.sends.unfinished(), keeping.ledger.unreadCount(), keeping.ledger.subscriptionCount)
         forget(hears, left)
     }
 
@@ -111,11 +111,22 @@ internal class SessionEnding(
         }
     }
 
-    /** The store answered the forgetting. Lane. */
-    fun forgotten(how: Forgot) {
+    /** The store answered the forgetting: what the session had under way ends now that no later run finds it. Lane. */
+    fun forgotten(how: Forgot) =
+        forgotten(how) { left ->
+            if (how === Forgot.Done) Left(m.sends.endForGood(), left.unread, left.subscriptions) else left
+        }
+
+    /** As the other, when the lane is over and its publishes have ended with it. */
+    fun forgottenAfterTheEnd(how: Forgot) = forgotten(how) { it }
+
+    private inline fun forgotten(
+        how: Forgot,
+        left: (Left) -> Left,
+    ) {
         val s = step.load()
         if (s !is Step.Waiting) return
         step.store(Step.Over)
-        s.hears.told(how, s.left)
+        s.hears.told(how, left(s.left))
     }
 }

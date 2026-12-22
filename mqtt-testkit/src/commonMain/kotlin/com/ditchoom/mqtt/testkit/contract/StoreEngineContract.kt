@@ -113,6 +113,8 @@ abstract class StoreEngineContract(
                     publish(3, "three"),
                     note(3, EntryNote.PeerHasIt),
                     note(1, EntryNote.PeerHasIt, bob),
+                    // The peer forgot it: the later note counts, so both come back, in this order.
+                    note(3, EntryNote.Leaving),
                     note(2, EntryNote.Released),
                     note(2, EntryNote.Handled),
                     note(1, EntryNote.Dropped),
@@ -297,7 +299,7 @@ abstract class StoreEngineContract(
             assertEquals(refused, fill(run), "the room is back")
         }
 
-    /** What a client warns by before the store is full: messages and subscriptions of every session, not the small records; and it falls once an end is committed. */
+    /** What a client warns by before the store is full: messages of every session, not the small records; and it falls once an end is committed. */
     @Test
     fun theFillSaysWhatIsHeldAgainstTheBounds() =
         runTest {
@@ -312,25 +314,34 @@ abstract class StoreEngineContract(
             assertEquals(refused - 1, full.entries, "entries held")
             assertTrue(full.bytes > 0, "bytes held")
             assertTrue(full.entries <= full.bounds.entries && full.bytes <= full.bounds.bytes, "within its bounds: $full")
-            run.write(Write.Opens(bob, 1, EntryKind.HandledIdentifier, "id"))
+            small.forEachIndexed { i, kind -> run.write(Write.Opens(bob, 1L + i, kind, textOf(kind))) }
             run.commit()
-            assertEquals(full.entries, fill().entries, "a small record is not counted")
+            assertEquals(full.entries to full.bytes, fill().entries to fill().bytes, "the small records are not counted")
             for (i in 1 until refused) run.write(note(i, EntryNote.Over))
             run.commit()
             assertEquals(0L to 0L, fill().entries to fill().bytes, "everything is over")
         }
 
-    /** They let a full store be emptied: without them nothing received could be acknowledged any more. */
+    /** Every kind a full store takes. [textOf] does not compile when one is missing there. */
+    private val small = listOf(EntryKind.Session, EntryKind.Subscription, EntryKind.HandledIdentifier, EntryKind.SentIdentifier)
+
+    private fun textOf(kind: EntryKind.Small): String =
+        when (kind) {
+            EntryKind.Session -> "s"
+            EntryKind.Subscription -> "a/".repeat(2_000) + "#"
+            EntryKind.HandledIdentifier, EntryKind.SentIdentifier -> "id"
+        }
+
+    /** They let a full store be emptied: without them nothing received could be acknowledged, and nobody could subscribe to read it. */
     @Test
     fun aFullStoreTakesTheSmallRecords() =
         runTest {
             val run = StoreRun.open(media.fresh(Room.Small))
             val refused = fill(run)
             run.commit()
-            val small = listOf(EntryKind.Session, EntryKind.HandledIdentifier, EntryKind.SentIdentifier)
             repeat(20) { round ->
                 small.forEachIndexed { i, kind ->
-                    val answer = run.tryWrite(Write.Opens(alice, refused + 1L + round * small.size + i, kind, "id"))
+                    val answer = run.tryWrite(Write.Opens(alice, refused + 1L + round * small.size + i, kind, textOf(kind)))
                     assertIs<Append.Taken>(answer, "$kind in a full store")
                     run.commit()
                 }

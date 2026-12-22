@@ -25,9 +25,9 @@ public class MqttStoreStopped internal constructor(
 
 /**
  * The session's store is filling up: it holds [fill], which is past the mark the store was given ([com.ditchoom.mqtt.store.WarnAt], three
- * quarters of either bound by default). [most] is the subscription that holds most of it. Once it is full, nothing more that has to be stored
- * is acknowledged ([MqttStoreFull]). Told once, and again only after the store fell below two thirds of the mark. What helps: subscribe and
- * read, or [KeptSession.drop].
+ * quarters of either bound by default). [most] says who holds most of it: a subscription, or messages no subscription is for. Once it is
+ * full, no message that has to be stored is acknowledged any more ([MqttStoreFull]). Told once, and again only after the store fell below two
+ * thirds of the mark. What helps: subscribe and read, [KeptSession.drop] or [KeptSession.deleteUnclaimed].
  */
 public class MqttStoreNearlyFull internal constructor(
     public val fill: StoreFill.Of,
@@ -50,8 +50,8 @@ private fun FactWriter.put(
 /**
  * The session's store has no room for a received message, for [limit]. Told once until it takes one again. Nothing is lost: the message
  * is not acknowledged, and the server keeps it. **But acknowledgements now stop:** they leave in the order of arrival, and the server
- * sends at most its window of unacknowledged messages, for every topic together. [most] is the subscription that holds most of the store:
- * subscribe and read it, or drop it ([KeptSession.drop]), and everything goes on.
+ * sends at most its window of unacknowledged messages, for every topic together. [most] says who holds most of the store: subscribe and
+ * read it, which a full store does not refuse, or delete it ([KeptSession.drop], [KeptSession.deleteUnclaimed]), and everything goes on.
  */
 public class MqttStoreFull internal constructor(
     public val limit: StoreLimit,

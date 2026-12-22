@@ -154,7 +154,7 @@ internal class SendQueue(
 
     /**
      * The app ends its session: every QoS 1 and 2 publish that is not over ends, a message never written as not sent and one written as
-     * possibly arrived, both [SessionEnded] to the caller. How many. The store forgets all of them next. Lane only.
+     * possibly arrived, both [SessionEnded] to the caller. How many. The store has forgotten all of them. Lane only.
      */
     internal fun endForGood(): Int {
         var ended = 0
@@ -174,6 +174,9 @@ internal class SendQueue(
         }
         return ended
     }
+
+    /** How many QoS 1 and 2 publishes are not over: what [endForGood] would end now. Lane only. */
+    internal fun unfinished(): Int = byId.count { it is PublishOp && it.qos != QoS.AtMostOnce }
 
     /** [op], which no link ran, was given up. Lane only, while its place is still its own. */
     internal fun cancelled(op: PublishOp) {

@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.store.StoreBounds
 import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.mqtt.store.WarnAt
+import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Observer
@@ -104,6 +105,7 @@ internal class StoredClient<C : Any> private constructor(
             warnAt: WarnAt = WarnAt.ThreeQuarters,
             maxPerPass: Int = Int.MAX_VALUE,
             reads: (Clock) -> Clock = { it },
+            connect311: (Mqtt311Connect) -> Mqtt311Connect = { it },
         ): StoredClient<C> {
             val waiting = ArrayDeque<Pair<Place, Settlement>>()
             val settler =
@@ -127,6 +129,7 @@ internal class StoredClient<C : Any> private constructor(
                     memory = clientMemory,
                     records = records,
                     reads = reads,
+                    connect311 = connect311,
                 )
             return StoredClient(rig, records, engine, waiting, facts)
         }

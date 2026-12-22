@@ -1,22 +1,26 @@
 package com.ditchoom.mqtt.store
 
+import com.ditchoom.mqtt.connection.MqttEngineApi
+
 /** How full a client's store is. */
 sealed interface StoreFill {
     /** The client keeps nothing beyond itself. */
     data object NoStore : StoreFill
 
     /**
-     * It holds [entries] messages and subscriptions, [bytes] together, of what [bounds] allows. All sessions in the store count, also those
-     * of other client ids. Each number is as it was when read.
+     * It holds [entries] messages, sent and received, [bytes] together, of what [bounds] allows. All sessions in the store count, also those
+     * of other client ids. Subscriptions do not count: a full store takes them. Each number is as it was when read.
      */
-    class Of(
-        val entries: Long,
-        val bytes: Long,
-        val bounds: StoreBounds,
-    ) : StoreFill {
-        override fun toString(): String =
-            "StoreFill($entries of ${StoreBounds.text(bounds.entries)} entries, $bytes of ${StoreBounds.text(bounds.bytes)} B)"
-    }
+    class Of
+        @MqttEngineApi
+        constructor(
+            val entries: Long,
+            val bytes: Long,
+            val bounds: StoreBounds,
+        ) : StoreFill {
+            override fun toString(): String =
+                "StoreFill($entries of ${StoreBounds.text(bounds.entries)} entries, $bytes of ${StoreBounds.text(bounds.bytes)} B)"
+        }
 }
 
 /**

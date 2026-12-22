@@ -468,8 +468,14 @@ internal abstract class ListOp(
     var codes: IntArray = NoCodes
         internal set
 
+    /** Whether the server answered no: what it held before, it still holds. */
+    internal val isRefused: Boolean get() = codes.any { it >= FIRST_REFUSAL }
+
     private companion object {
         val NoCodes = IntArray(0)
+
+        /** The first code of a SUBACK or UNSUBACK that says no (5.0 §3.9.3, §3.11.3; 3.1.1 §3.9.3). */
+        const val FIRST_REFUSAL = 0x80
     }
 }
 

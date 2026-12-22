@@ -157,7 +157,7 @@ internal class AwaitedUnsubscribe(
     override fun settled(outcome: OpResult) {
         val o = MqttOutcome.of(outcome)
         if (o.refusedByLimits) return notWritten(core.listOverLimit(o, body))
-        core.machines.unsubscribed(key)
+        if (!isRefused) core.machines.unsubscribed(key)
         core.leftBroker(key, leaving)
         answer(CallResult.ok(codes), granted = false)
     }
@@ -178,7 +178,8 @@ internal class TakeBack(
     override fun ran() = core.sweep()
 
     override fun settled(outcome: OpResult) {
-        if (!MqttOutcome.of(outcome).refusedByLimits) core.machines.unsubscribed(key)
+        // The server still holds what it did not let go of: its record stays, and so does what a drop owes, for the next run.
+        if (!MqttOutcome.of(outcome).refusedByLimits && !isRefused) core.machines.unsubscribed(key)
         over()
     }
 

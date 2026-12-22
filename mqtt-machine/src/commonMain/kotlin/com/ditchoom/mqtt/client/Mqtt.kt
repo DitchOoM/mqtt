@@ -279,9 +279,9 @@ public abstract class Mqtt internal constructor() {
     /**
      * Leaves for good, as an app does when its user logs out: the session ends here and at the broker, and the client closes. With a store
      * ([MqttStore.Kept]) [close] only means "away": the session goes on in the store, and the broker keeps queueing for it. This is the
-     * other way. In this order, so that a crash at any moment leaves the whole session in the store or none of it: the publishes that are
-     * not finished end as [SessionEnded]; the store forgets the session (its subscriptions, the received messages nobody handled, the
-     * unsent publishes) in one record; once that is durable the broker is told, on 5.0 by DISCONNECT with Session Expiry Interval 0
+     * other way. In this order, so that a crash at any moment leaves the whole session in the store or none of it: the store forgets the
+     * session (its subscriptions, the received messages nobody handled, the unsent publishes) in one record; once that is durable the
+     * publishes that are not finished end as [SessionEnded], and the broker is told, on 5.0 by DISCONNECT with Session Expiry Interval 0
      * (§3.14.2.2.2, always allowed), on 3.1.1, which has no such field, by a short second connection with the same client id and
      * Clean Session = 1 ([MQTT-3.1.2-6]) that says DISCONNECT. Neither version answers a DISCONNECT: [ForgetOutcome.Forgotten] is "told".
      *

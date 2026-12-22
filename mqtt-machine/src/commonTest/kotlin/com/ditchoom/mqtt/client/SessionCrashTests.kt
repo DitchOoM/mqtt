@@ -331,15 +331,20 @@ abstract class SessionCrashTests<C : Any> internal constructor(
             var moments = 0
             var endsAt = 0
             var at = Int.MAX_VALUE
+            val repeated = HashSet<Int>()
             while (endsAt <= moments) {
                 val life = Lifetime(at)
                 val (broker, app) = closed(QoS.ExactlyOnce, CLOSES_BUSY, life)
                 if (at == Int.MAX_VALUE) moments = life.moments
                 assertEquals(broker.owed.toSet(), app.handled.toSet(), "ended at moment $at of $moments")
                 val twice = app.handled.size - app.handled.toSet().size
-                assertEquals(true, twice <= 1, "ended at moment $at of $moments: ${app.handled}")
+                // What the first run handled last is what the second begins with, or it is not repeated at all.
+                assertEquals(app.handled.zipWithNext().count { (a, b) -> a == b }, twice, "ended at moment $at of $moments: ${app.handled}")
+                if (at == Int.MAX_VALUE) assertEquals(0, twice, "a close that went to its end repeats nothing: ${app.handled}")
+                repeated += twice
                 at = ++endsAt
             }
+            assertEquals(setOf(0, 1), repeated, "the end came before and after the note that the last one is handled")
         }
 
     /**

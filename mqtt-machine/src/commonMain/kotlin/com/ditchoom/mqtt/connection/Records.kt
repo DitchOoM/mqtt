@@ -173,6 +173,19 @@ internal sealed interface Records {
             if (to is Link.No) to = Link.To(session, OrderedRing(answers, session.laneWake))
         }
 
+        private var letGo: () -> Unit = {}
+
+        /** From now on [letGo] gives back what the machines took over of [stored]. */
+        fun heldBy(letGo: () -> Unit) {
+            this.letGo = letGo
+        }
+
+        /** No client came of it: every packet of [stored] is given back, by whoever has it by now. */
+        fun letGo() {
+            letGo.invoke()
+            stored.free()
+        }
+
         internal fun link(): Link.To =
             when (val now = to) {
                 is Link.To -> now

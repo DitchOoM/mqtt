@@ -8,6 +8,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.EncodedTopic
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.connection.CarriedIds
+import com.ditchoom.mqtt.connection.EntryWaiters
 import com.ditchoom.mqtt.connection.Keeping
 import com.ditchoom.mqtt.connection.Ledger
 import com.ditchoom.mqtt.connection.MqttEngineApi
@@ -33,7 +34,10 @@ internal class KeptBook(
 ) {
     // ── counting (lane) ─────────────────────────────────────────────────────────────────────────────────────────────
 
-    private val all = Tally()
+    private val all = Tally(Counted.Stage.Over)
+
+    /** Of those that wait, the ones no kept subscription is for. One a handler has is the handler's. */
+    @Volatile private var unclaimed = Tally(Counted.Stage.Handed)
 
     /** Every filter the session keeps, by its text. Replaced as a whole. */
     @Volatile private var kept: Map<String, Kept> = emptyMap()
@@ -57,11 +61,14 @@ internal class KeptBook(
 
         override fun handed() {
             stage = Counted.Stage.Handed
+            if (owners.isEmpty()) unclaimed.remove(this)
         }
 
         override fun over() {
-            if (stage == Counted.Stage.Over) return
+            val before = stage
+            if (before == Counted.Stage.Over) return
             stage = Counted.Stage.Over
+            if (before == Counted.Stage.Waits && owners.isEmpty()) unclaimed.remove(this)
             all.remove(this)
             for (k in owners) k.tally.remove(this)
             since = Since.Changed
@@ -78,6 +85,7 @@ internal class KeptBook(
         one.owners = ownersOf(one, kept.values)
         all.add(one)
         for (k in one.owners) k.tally.add(one)
+        if (one.owners.isEmpty()) unclaimed.add(one)
         since = Since.Changed
         return one
     }
@@ -92,13 +100,16 @@ internal class KeptBook(
         val before = kept
         if (filters.size == before.size && filters.all { before[it.key]?.id == it.id }) return
         val next = filters.associate { it.key to Kept(it.filter, it.id) }
+        val left = Tally(Counted.Stage.Handed)
         for (one in all.queue) {
             if (one !is One || one.stage == Counted.Stage.Over) continue
             one.owners =
                 if (one.stage == Counted.Stage.Handed) one.owners.mapNotNull { next[it.key] } else ownersOf(one, next.values)
             for (k in one.owners) k.tally.add(one)
+            if (one.stage == Counted.Stage.Waits && one.owners.isEmpty()) left.add(one)
         }
         kept = next
+        unclaimed = left
     }
 
     /** One the store has: not the reply topic, not one the broker was only just asked for, and nothing that is being given up. */
@@ -131,10 +142,13 @@ internal class KeptBook(
         return false
     }
 
+    /** What waits for no kept subscription. */
+    private val leftOver: (Unread) -> Boolean = { it is One && it.owners.isEmpty() }
+
     /** What waits for no kept subscription and matches one of [filters]. */
     private fun leftBy(filters: List<EncodedTopic>): (Unread) -> Boolean =
         { unread ->
-            unread is One && unread.owners.isEmpty() &&
+            unread is One && leftOver(unread) &&
                 filters.any { filter ->
                     val packet = unread.packet.onlyRun()
                     core.wire.peek(packet, Int.MAX_VALUE)
@@ -143,9 +157,15 @@ internal class KeptBook(
                 }
         }
 
-    /** Who holds most of what waits. */
+    /** Who holds most of what waits. Lane. */
     fun most(): MostUnread {
-        val most = kept.values.maxByOrNull { it.tally.bytes() } ?: return MostUnread.Nobody
+        val left = unclaimed
+        val nobodys = left.read(::age)
+        val most = kept.values.maxByOrNull { it.tally.bytes() }
+        if (nobodys is UnreadMessages.Of && (most == null || nobodys.bytes > most.tally.bytes())) {
+            return MostUnread.Unclaimed(core.machines.topicOf((left.queue.first() as One).packet), nobodys)
+        }
+        if (most == null) return MostUnread.Nobody
         return when (val unread = most.tally.read(::age)) {
             UnreadMessages.None -> MostUnread.Nobody
             is UnreadMessages.Of -> MostUnread.Filter(most.filter, unread)
@@ -174,28 +194,100 @@ internal class KeptBook(
 
     // ── dropping ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private class Ask(
-        val filter: TopicFilter,
-    ) {
-        val answer = CompletableDeferred<DropResult>()
+    /** What a caller wants deleted. Two that want the same ask for one thing. */
+    private sealed interface Wanted {
+        data class Subscription(
+            val filter: TopicFilter,
+        ) : Wanted
+
+        data object Unclaimed : Wanted
     }
 
-    /** A drop the store was given and has not answered. */
+    /** What its caller hears. */
+    private sealed interface Heard {
+        class Deleted(
+            val messages: Int,
+            val bytes: Long,
+            val link: Link,
+        ) : Heard
+
+        object Nothing : Heard
+
+        object BeingRead : Heard
+
+        class StoreStopped(
+            val why: StoreFailure.AtWork,
+        ) : Heard
+
+        class ClientEnded(
+            val why: Failure,
+        ) : Heard
+    }
+
+    /** Whether one was up when it was stored. */
+    private enum class Link { Up, Down }
+
+    private class Ask(
+        val what: Wanted,
+    ) {
+        val answer = CompletableDeferred<Heard>()
+    }
+
+    /** What the store was given and has not answered. */
     private class Asked(
-        val ask: Ask,
+        val what: Wanted,
+        first: Ask,
         val how: DropClaim,
         val messages: Int,
         val bytes: Long,
-    )
+    ) {
+        private val asks = arrayListOf(first)
+
+        /** [more] asked for the same: they hear what [first] hears. */
+        fun join(more: Ask) {
+            asks += more
+        }
+
+        /** Whoever waits for [other] waits for this from now on. */
+        fun join(other: Asked) {
+            asks += other.asks
+        }
+
+        fun tell(heard: Heard) {
+            for (ask in asks) ask.answer.complete(heard)
+        }
+    }
 
     private val asks = AtomicReference<List<Ask>>(emptyList())
 
-    // By the entry whose end the store reports. Lane only.
-    private val waiting = HashMap<Long, Asked>()
+    // By the entry whose note the store reports. Lane only.
+    private val waiting = EntryWaiters<Asked>()
 
-    suspend fun drop(filter: TopicFilter): DropResult {
-        if (!core.machines.keepsMessages) return DropResult.NotKept
-        val ask = Ask(filter)
+    suspend fun drop(filter: TopicFilter): DropResult =
+        when (val heard = ask(Wanted.Subscription(filter))) {
+            is Heard.Deleted ->
+                when (heard.link) {
+                    Link.Up -> DropResult.Dropped(heard.messages, heard.bytes)
+                    Link.Down -> DropResult.DroppedOffline(heard.messages, heard.bytes)
+                }
+            Heard.Nothing -> DropResult.NotKept
+            Heard.BeingRead -> DropResult.BeingRead
+            is Heard.StoreStopped -> DropResult.StoreStopped(heard.why)
+            is Heard.ClientEnded -> DropResult.ClientEnded(heard.why)
+        }
+
+    suspend fun deleteUnclaimed(): UnclaimedResult =
+        when (val heard = ask(Wanted.Unclaimed)) {
+            is Heard.Deleted -> UnclaimedResult.Deleted(heard.messages, heard.bytes)
+            // Nobody can be reading what no subscription is for.
+            Heard.Nothing, Heard.BeingRead -> UnclaimedResult.NoneWaited
+            is Heard.StoreStopped -> DropResult.StoreStopped(heard.why)
+            is Heard.ClientEnded -> DropResult.ClientEnded(heard.why)
+        }
+
+    private suspend fun ask(what: Wanted): Heard {
+        if (!core.machines.keepsMessages) return Heard.Nothing
+        val ask = Ask(what)
         while (true) {
             val now = asks.load()
             if (asks.compareAndSet(now, now + ask)) break
@@ -220,15 +312,14 @@ internal class KeptBook(
     @Volatile private var end: End = End.NotYet
 
     private fun endAsks(why: Failure) {
-        for (ask in asks.exchange(emptyList())) ask.answer.complete(DropResult.ClientEnded(why))
+        for (ask in asks.exchange(emptyList())) ask.answer.complete(Heard.ClientEnded(why))
     }
 
     /** The lane is over. */
     fun over(why: Failure) {
         end = End.Of(why)
         endAsks(why)
-        for (asked in waiting.values) asked.ask.answer.complete(DropResult.ClientEnded(why))
-        waiting.clear()
+        waiting.takeAll { it.tell(Heard.ClientEnded(why)) }
     }
 
     /** Lane, at the end of each pass, link or no link, and before what the pass has for the store is committed. */
@@ -244,7 +335,7 @@ internal class KeptBook(
                 again(now.subList(at, now.size))
                 return
             }
-            drop(keeping.ledger, ask)
+            delete(keeping.ledger, ask)
         }
     }
 
@@ -255,67 +346,71 @@ internal class KeptBook(
         }
     }
 
-    private fun drop(
+    private fun delete(
         ledger: Ledger,
         ask: Ask,
     ) {
-        if (ledger.isStopped) return stopped(ask, ledger)
+        if (ledger.isStopped) {
+            ask.answer.complete(stopped(ledger))
+            return
+        }
         if (ledger.isForgotten) {
-            ask.answer.complete(DropResult.ClientEnded(SessionEnded))
+            ask.answer.complete(Heard.ClientEnded(SessionEnded))
             return
         }
-        val key = ask.filter.toString()
-        val how = core.book.drop(key)
-        if (how === DropClaim.BeingRead) {
-            ask.answer.complete(DropResult.BeingRead)
-            return
+        waiting.forEach { _, asked -> if (asked.what == ask.what) return asked.join(ask) }
+        when (val what = ask.what) {
+            is Wanted.Subscription -> {
+                val key = what.filter.toString()
+                val how = core.book.drop(key)
+                if (how === DropClaim.BeingRead) {
+                    ask.answer.complete(Heard.BeingRead)
+                    return
+                }
+                recount()
+                begun(ledger, ask, how, ledger.drop(key, leftBy(listOf(matcherOf(what.filter)))))
+            }
+            Wanted.Unclaimed -> begun(ledger, ask, DropClaim.NotHeld, ledger.delete(leftOver))
         }
-        recount()
-        val dropping = ledger.drop(key, leftBy(listOf(matcherOf(ask.filter))))
-        val asked = Asked(ask, how, dropping.messages, dropping.bytes)
+    }
+
+    private fun begun(
+        ledger: Ledger,
+        ask: Ask,
+        how: DropClaim,
+        dropping: Ledger.Dropping,
+    ) {
+        val asked = Asked(ask.what, ask, how, dropping.messages, dropping.bytes)
         when (val until = dropping.until) {
             is Ledger.Until.Stored -> {
-                waiting[until.entry] = asked
+                waiting.add(until.entry, asked) { it.join(asked) }
                 if (ledger.isStopped) lost(until.entry)
             }
-            Ledger.Until.Now -> if (dropping.messages == 0) ask.answer.complete(DropResult.NotKept) else dropped(asked)
+            Ledger.Until.Now -> if (dropping.messages == 0 && how === DropClaim.NotHeld) asked.tell(Heard.Nothing) else deleted(asked)
         }
     }
 
-    private fun stopped(
-        ask: Ask,
-        ledger: Ledger,
-    ) {
-        ask.answer.complete(DropResult.StoreStopped(ledger.whyStopped().why))
-    }
+    private fun stopped(ledger: Ledger) = Heard.StoreStopped(ledger.whyStopped().why)
 
     /** The store has it: only now the server is told, so that no run believes in a subscription the server does not hold. */
-    fun stored(entry: Long) {
-        waiting.remove(entry)?.let(::dropped)
-    }
+    fun stored(entry: Long) = waiting.take(entry, { }, ::deleted)
 
-    private fun dropped(asked: Asked) {
+    private fun deleted(asked: Asked) {
         val how = asked.how
         if (how is DropClaim.Won) {
             core.owed.owe(TakeBack(core, core.unsubscribeBody(how.held.filter), how.held.key, how.leaving))
         }
-        asked.ask.answer.complete(
-            if (core.machines.online()) {
-                DropResult.Dropped(asked.messages, asked.bytes)
-            } else {
-                DropResult.DroppedOffline(asked.messages, asked.bytes)
-            },
-        )
+        asked.tell(Heard.Deleted(asked.messages, asked.bytes, if (core.machines.online()) Link.Up else Link.Down))
     }
 
     /** The store stopped before it had it. */
-    fun lost(entry: Long) {
-        val asked = waiting.remove(entry) ?: return
-        val how = asked.how
-        if (how is DropClaim.Won) core.book.notDropped(how)
-        val keeping = core.machines.keeping
-        if (keeping is Keeping.InStore) stopped(asked.ask, keeping.ledger)
-    }
+    fun lost(entry: Long) =
+        waiting.take(entry, { }) { asked ->
+            val how = asked.how
+            if (how is DropClaim.Won) core.book.notDropped(how)
+            val keeping = core.machines.keeping
+            if (keeping is Keeping.InStore) asked.tell(stopped(keeping.ledger))
+        }
 
     // ── reading (any thread) ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -338,6 +433,8 @@ internal class KeptBook(
     }
 
     fun unread(): UnreadMessages = all.read(::age)
+
+    fun unclaimed(): UnreadMessages = unclaimed.read(::age)
 
     fun fill(): StoreFill {
         val keeping = core.machines.keeping
@@ -407,7 +504,7 @@ private class Kept(
 ) {
     val key: String = filter.toString()
     val matcher: EncodedTopic = matcherOf(filter)
-    val tally = Tally()
+    val tally = Tally(Counted.Stage.Over)
 }
 
 /** One message as a [Tally] counts it. Lane only. */
@@ -419,13 +516,15 @@ private interface Counted : Unread {
     val stage: Stage
 }
 
-/** The unread messages of one filter, or of all: the lane counts, any thread reads. */
-private class Tally {
+/** Unread messages, each until its stage is [leaves] or a later one: the lane counts, any thread reads. */
+private class Tally(
+    private val leaves: Counted.Stage,
+) {
     private val messages = AtomicInt(0)
     private val bytes = AtomicLong(0)
     private val oldest = AtomicLong(0)
 
-    /** Lane: in the order they came. One that is over leaves when nothing older is in front of it. */
+    /** Lane: in the order they came. One that is not counted any more leaves when nothing older is in front of it: the first one counts. */
     val queue = ArrayDeque<Counted>()
 
     fun add(one: Counted) {
@@ -435,11 +534,11 @@ private class Tally {
         messages.store(messages.load() + 1)
     }
 
-    /** [one] is over. */
+    /** [one], which was counted, has come to [leaves]. */
     fun remove(one: Counted) {
         messages.store(messages.load() - 1)
         bytes.store(bytes.load() - one.bytes)
-        while (queue.isNotEmpty() && queue.first().stage == Counted.Stage.Over) queue.removeFirst()
+        while (queue.isNotEmpty() && queue.first().stage >= leaves) queue.removeFirst()
         if (queue.isNotEmpty()) oldest.store(queue.first().at.epochMillis)
     }
 

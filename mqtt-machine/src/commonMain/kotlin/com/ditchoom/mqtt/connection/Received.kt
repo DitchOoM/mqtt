@@ -106,7 +106,7 @@ internal class Received(
         val unread: Unread,
     )
 
-    private val moving = HashMap<Long, Moving>()
+    private val moving = EntryWaiters<Moving>()
 
     // ── messages that wait for a handler ────────────────────────────────────────────────────────────────────────────
 
@@ -142,10 +142,11 @@ internal class Received(
         var then = Offer.WhenReadersChange
     }
 
-    // Those of them that are being stored, by entry; and how many the store has, and how many it has no room for.
-    private val beingStored = HashMap<Long, Waiting>()
+    // Those of them that are being stored; how many the store has; and those it had no room for, oldest first: a window at most, however
+    // many wait, so a pass that offers them to the store again looks at no other.
+    private val beingStored = EntryWaiters<Waiting>()
     private var unread = 0
-    private var unstored = 0
+    private val unstored = ArrayDeque<Waiting>()
 
     /** What the lane does with those that wait in its next pass. */
     private enum class Offer {
@@ -215,8 +216,7 @@ internal class Received(
                 val now = records.now()
                 val w = Waiting(own.packet, id, qos, Where.AtPlace(seq), now, m.inbound.waits(own.packet, now))
                 waiting += w
-                unstored++
-                val _ = store(w, seq)
+                if (!store(w, seq)) unstored.addLast(w)
             }
         }
     }
@@ -230,8 +230,7 @@ internal class Received(
         val entry = records.arrived(w.packet.share())
         if (entry < 0) return false
         w.where = Where.BeingStored(seq, entry)
-        beingStored[entry] = w
-        unstored--
+        beingStored.addOnly(entry, w)
         return true
     }
 
@@ -280,7 +279,7 @@ internal class Received(
         val reception = m.handOver(seq, w.packet)
         if (reception == Reception.Taken) handed[slot(seq.raw)] = seq.raw + 1
         if (reception != Reception.Waits) {
-            unstored--
+            val _ = unstored.remove(w)
             // Not in the store: from now on it is a message like any other.
             w.unread.over()
         }
@@ -324,7 +323,7 @@ internal class Received(
             if (entry < 0) return counted.over()
             handed[at] = 0L
             val payload = m.places.placeOf(seq)
-            moving[entry] = Moving(Seq(seq), payload and 0xFFFF, (payload ushr 16) and 3, counted)
+            moving.addOnly(entry, Moving(Seq(seq), payload and 0xFFFF, (payload ushr 16) and 3, counted))
         }
     }
 
@@ -332,13 +331,12 @@ internal class Received(
 
     /** Received message [entry] is stored: it is this side's now, and is acknowledged in its turn. */
     fun isStored(entry: Long) {
-        val moved = moving.remove(entry)
-        if (moved != null) return tookOver(moved, entry)
-        val w = beingStored.remove(entry) ?: return
+        moving.take(entry, { }) { return tookOver(it, entry) }
+        val w = beingStored.take(entry, { return }) { it }
         val seq = (w.where as Where.BeingStored).seq
         if (w.then == Offer.Never) {
-            // Acknowledged as one that was handled at once: the identifier is noted when its place is retired.
-            records.note(entry, EntryNote.Over)
+            // Its end was noted when it was deleted. Acknowledged as one that was handled at once: the identifier is noted when its place
+            // is retired.
             val _ = m.places.ring.settle(seq, Settlement.Done)
             return
         }
@@ -352,16 +350,15 @@ internal class Received(
 
     /** The store stopped before received message [entry] was stored: the server still answers for it. */
     fun isNotStored(entry: Long) {
-        val moved = moving.remove(entry)
-        if (moved != null) return moved.unread.over()
-        val w = beingStored.remove(entry) ?: return
+        moving.take(entry, { }) { return it.unread.over() }
+        val w = beingStored.take(entry, { return }) { it }
         val seq = (w.where as Where.BeingStored).seq
         if (w.then == Offer.Never) {
             val _ = m.places.ring.settle(seq, Settlement.Done)
             return
         }
-        unstored++
         w.where = Where.AtPlace(seq)
+        unstored.addLast(w)
     }
 
     private fun tookOver(
@@ -441,10 +438,10 @@ internal class Received(
             val note = if (held > 0) EntryNote.Over else EntryNote.Released
             records.note(if (held > 0) held else -held, note, Then.packet(Then.Action.PubComp, id, m.links))
         }
-        if (unstored == 0) return
-        for (w in waiting) {
-            val at = w.where
-            if (at is Where.AtPlace && !store(w, at.seq)) break
+        while (unstored.isNotEmpty()) {
+            val w = unstored.first()
+            if (!store(w, (w.where as Where.AtPlace).seq)) break
+            unstored.removeFirst()
         }
     }
 
@@ -507,19 +504,14 @@ internal class Received(
             w.packet.close()
         }
         waiting = left
-        for ((entry, w) in beingStored) {
-            if (w.then != Offer.Never) continue
-            // Deleted, and not acknowledged: the server sends it again, and it is let go of then.
-            records.note(entry, EntryNote.Over)
-            unhanded += (w.where as Where.BeingStored).seq.raw
-        }
-        beingStored.clear()
-        unstored = 0
-        for ((entry, moved) in moving) {
+        // Deleted, and not acknowledged: the server sends it again, and it is let go of then.
+        beingStored.takeAll { w -> if (w.then == Offer.Never) unhanded += (w.where as Where.BeingStored).seq.raw }
+        unstored.clear()
+        moving.forEach { entry, moved ->
             moved.unread.over()
             records.note(entry, EntryNote.Over)
         }
-        moving.clear()
+        moving.takeAll { }
     }
 
     /** Place [seq] of message [id] was dropped, and [was] what it was. */
@@ -551,16 +543,18 @@ internal class Received(
     fun restore(session: StoredSession) {
         for (handled in session.handled) names(handled.id, handled.entry)
         for (message in session.inbound) {
-            val delivery = m.delivery(message.packet)
+            val delivery = m.storedDelivery(message.packet)
             val id = delivery.fold({ 0 }, { packetId, _ -> packetId.value })
             val isNamed = delivery.qos == QoS.ExactlyOnce && message.progress != StoredSession.Progress.Released
             if (message.progress == StoredSession.Progress.Handled) {
                 names(id, message.entry)
-                message.packet.freeNativeMemory()
+                message.free()
+                message.taken()
                 continue
             }
             if (isNamed) names(id, -message.entry)
             waiting += Waiting(byteSegmentsOfChunk(message.packet), id, delivery.qos.level, Where.Stored(message.entry), at = message.at)
+            message.taken()
             unread++
         }
     }
@@ -581,7 +575,7 @@ internal class Received(
         val bytes: Long,
         val entries: List<Entry>,
     ) {
-        /** A stored one, of the server's message [id]. */
+        /** One the store has, or was given and is writing, of the server's message [id]. */
         class Entry(
             val entry: Long,
             val id: Int,
@@ -607,10 +601,14 @@ internal class Received(
             w.unread.over()
             when (val at = w.where) {
                 is Where.AtPlace -> {
-                    unstored--
+                    val _ = unstored.remove(w)
                     val _ = m.places.ring.settle(at.seq, Settlement.Done)
                 }
-                is Where.BeingStored -> w.then = Offer.Never
+                is Where.BeingStored -> {
+                    w.then = Offer.Never
+                    // Its end goes behind it into the store now: a process that ends before the store has answered finds neither.
+                    entries += Deleted.Entry(at.entry, w.id)
+                }
                 is Where.Stored -> {
                     unread--
                     entries += Deleted.Entry(at.entry, w.id)
@@ -667,14 +665,19 @@ internal class Received(
     }
 
     /** Received messages that no handler took yet: the store has them, or they wait for a place or room. */
-    fun unreadCount(): Int = unread + unstored
+    fun unreadCount(): Int = unread + unstored.size
+
+    /** No client came of it: what was restored is given back. */
+    fun letGo() {
+        for (w in waiting) w.packet.close()
+        waiting = ArrayList()
+    }
 
     /** The session is over: what the store has stays there for the next one. */
     fun sessionOver() {
         // The app ended the session: what waited is gone, and nothing is left for a next run to find.
         if (!records.isForgotten) tellUnread(UnreadWhen.Closed)
-        for (w in waiting) w.packet.close()
-        waiting = ArrayList()
+        letGo()
     }
 
     private companion object {

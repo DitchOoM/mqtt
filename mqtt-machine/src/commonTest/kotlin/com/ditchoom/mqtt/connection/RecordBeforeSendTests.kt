@@ -131,8 +131,10 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
                 val again = known.map { pub(q2(1).redelivered(), "first") }
                 assertEquals(again.joinToString("") + pub(q2(op.packetId), "second"), second.rig.written(), point)
                 assertEquals(known.size + 1, op.packetId, "an identifier no stored message has")
-                assertTrue(
-                    atBroker == "" || atBroker in known,
+                // Nothing had left, or what had left is known.
+                assertEquals(
+                    if (point == "stored") known.single() else "",
+                    atBroker,
                     "died when $point: the broker holds identifier 1 of 'first', the restarted session does not know it, and 'second' is lost",
                 )
             }

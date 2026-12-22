@@ -508,7 +508,7 @@ sealed interface com.ditchoom.mqtt.client/DropResult { // com.ditchoom.mqtt.clie
             abstract fun <get-messages>(): kotlin/Int // com.ditchoom.mqtt.client/DropResult.Deleted.messages.<get-messages>|<get-messages>(){}[0]
     }
 
-    final class ClientEnded : com.ditchoom.mqtt.client/DropResult { // com.ditchoom.mqtt.client/DropResult.ClientEnded|null[0]
+    final class ClientEnded : com.ditchoom.mqtt.client/DropResult, com.ditchoom.mqtt.client/UnclaimedResult { // com.ditchoom.mqtt.client/DropResult.ClientEnded|null[0]
         final val why // com.ditchoom.mqtt.client/DropResult.ClientEnded.why|{}why[0]
             final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.mqtt.client/DropResult.ClientEnded.why.<get-why>|<get-why>(){}[0]
 
@@ -533,7 +533,7 @@ sealed interface com.ditchoom.mqtt.client/DropResult { // com.ditchoom.mqtt.clie
         final fun toString(): kotlin/String // com.ditchoom.mqtt.client/DropResult.DroppedOffline.toString|toString(){}[0]
     }
 
-    final class StoreStopped : com.ditchoom.mqtt.client/DropResult { // com.ditchoom.mqtt.client/DropResult.StoreStopped|null[0]
+    final class StoreStopped : com.ditchoom.mqtt.client/DropResult, com.ditchoom.mqtt.client/UnclaimedResult { // com.ditchoom.mqtt.client/DropResult.StoreStopped|null[0]
         final val why // com.ditchoom.mqtt.client/DropResult.StoreStopped.why|{}why[0]
             final fun <get-why>(): com.ditchoom.mqtt.store/StoreFailure.AtWork // com.ditchoom.mqtt.client/DropResult.StoreStopped.why.<get-why>|<get-why>(){}[0]
 
@@ -667,6 +667,15 @@ sealed interface com.ditchoom.mqtt.client/MostUnread { // com.ditchoom.mqtt.clie
             final fun <get-unread>(): com.ditchoom.mqtt.client/UnreadMessages.Of // com.ditchoom.mqtt.client/MostUnread.Filter.unread.<get-unread>|<get-unread>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MostUnread.Filter.toString|toString(){}[0]
+    }
+
+    final class Unclaimed : com.ditchoom.mqtt.client/MostUnread { // com.ditchoom.mqtt.client/MostUnread.Unclaimed|null[0]
+        final val oldest // com.ditchoom.mqtt.client/MostUnread.Unclaimed.oldest|{}oldest[0]
+            final fun <get-oldest>(): com.ditchoom.mqtt/TopicName // com.ditchoom.mqtt.client/MostUnread.Unclaimed.oldest.<get-oldest>|<get-oldest>(){}[0]
+        final val unread // com.ditchoom.mqtt.client/MostUnread.Unclaimed.unread|{}unread[0]
+            final fun <get-unread>(): com.ditchoom.mqtt.client/UnreadMessages.Of // com.ditchoom.mqtt.client/MostUnread.Unclaimed.unread.<get-unread>|<get-unread>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MostUnread.Unclaimed.toString|toString(){}[0]
     }
 
     final object Nobody : com.ditchoom.mqtt.client/MostUnread { // com.ditchoom.mqtt.client/MostUnread.Nobody|null[0]
@@ -1065,6 +1074,21 @@ sealed interface com.ditchoom.mqtt.client/SessionExpiry { // com.ditchoom.mqtt.c
     }
 }
 
+sealed interface com.ditchoom.mqtt.client/UnclaimedResult { // com.ditchoom.mqtt.client/UnclaimedResult|null[0]
+    final class Deleted : com.ditchoom.mqtt.client/UnclaimedResult { // com.ditchoom.mqtt.client/UnclaimedResult.Deleted|null[0]
+        final val bytes // com.ditchoom.mqtt.client/UnclaimedResult.Deleted.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Long // com.ditchoom.mqtt.client/UnclaimedResult.Deleted.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final val messages // com.ditchoom.mqtt.client/UnclaimedResult.Deleted.messages|{}messages[0]
+            final fun <get-messages>(): kotlin/Int // com.ditchoom.mqtt.client/UnclaimedResult.Deleted.messages.<get-messages>|<get-messages>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/UnclaimedResult.Deleted.toString|toString(){}[0]
+    }
+
+    final object NoneWaited : com.ditchoom.mqtt.client/UnclaimedResult { // com.ditchoom.mqtt.client/UnclaimedResult.NoneWaited|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/UnclaimedResult.NoneWaited.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.mqtt.client/Unmatched { // com.ditchoom.mqtt.client/Unmatched|null[0]
     final class To : com.ditchoom.mqtt.client/Unmatched { // com.ditchoom.mqtt.client/Unmatched.To|null[0]
         constructor <init>(com.ditchoom.mqtt.client/UnmatchedHandler) // com.ditchoom.mqtt.client/Unmatched.To.<init>|<init>(com.ditchoom.mqtt.client.UnmatchedHandler){}[0]
@@ -1217,7 +1241,7 @@ sealed interface com.ditchoom.mqtt.store/EntryKind { // com.ditchoom.mqtt.store/
         final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryKind.Session.toString|toString(){}[0]
     }
 
-    final object Subscription : com.ditchoom.mqtt.store/EntryKind { // com.ditchoom.mqtt.store/EntryKind.Subscription|null[0]
+    final object Subscription : com.ditchoom.mqtt.store/EntryKind.Small { // com.ditchoom.mqtt.store/EntryKind.Subscription|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.store/EntryKind.Subscription.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.store/EntryKind.Subscription.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.mqtt.store/EntryKind.Subscription.toString|toString(){}[0]
@@ -1335,8 +1359,6 @@ sealed interface com.ditchoom.mqtt.store/StoreFailure { // com.ditchoom.mqtt.sto
     }
 
     final class OtherVersion : com.ditchoom.mqtt.store/StoreFailure.OfSession { // com.ditchoom.mqtt.store/StoreFailure.OtherVersion|null[0]
-        constructor <init>(com.ditchoom.mqtt/ProtocolVersion, com.ditchoom.mqtt/ProtocolVersion) // com.ditchoom.mqtt.store/StoreFailure.OtherVersion.<init>|<init>(com.ditchoom.mqtt.ProtocolVersion;com.ditchoom.mqtt.ProtocolVersion){}[0]
-
         final val asked // com.ditchoom.mqtt.store/StoreFailure.OtherVersion.asked|{}asked[0]
             final fun <get-asked>(): com.ditchoom.mqtt/ProtocolVersion // com.ditchoom.mqtt.store/StoreFailure.OtherVersion.asked.<get-asked>|<get-asked>(){}[0]
         final val stored // com.ditchoom.mqtt.store/StoreFailure.OtherVersion.stored|{}stored[0]
@@ -1346,8 +1368,6 @@ sealed interface com.ditchoom.mqtt.store/StoreFailure { // com.ditchoom.mqtt.sto
     }
 
     final class OverLimits : com.ditchoom.mqtt.store/StoreFailure.OfSession { // com.ditchoom.mqtt.store/StoreFailure.OverLimits|null[0]
-        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.mqtt.store/StoreFailure.OverLimits.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
-
         final val allowed // com.ditchoom.mqtt.store/StoreFailure.OverLimits.allowed|{}allowed[0]
             final fun <get-allowed>(): kotlin/Int // com.ditchoom.mqtt.store/StoreFailure.OverLimits.allowed.<get-allowed>|<get-allowed>(){}[0]
         final val needed // com.ditchoom.mqtt.store/StoreFailure.OverLimits.needed|{}needed[0]
@@ -1679,12 +1699,15 @@ final class com.ditchoom.mqtt.client/KeptSession { // com.ditchoom.mqtt.client/K
         final fun <get-callback>(): com.ditchoom.mqtt.client/KeptCallback // com.ditchoom.mqtt.client/KeptSession.callback.<get-callback>|<get-callback>(){}[0]
     final val fill // com.ditchoom.mqtt.client/KeptSession.fill|{}fill[0]
         final fun <get-fill>(): com.ditchoom.mqtt.store/StoreFill // com.ditchoom.mqtt.client/KeptSession.fill.<get-fill>|<get-fill>(){}[0]
+    final val unclaimed // com.ditchoom.mqtt.client/KeptSession.unclaimed|{}unclaimed[0]
+        final fun <get-unclaimed>(): com.ditchoom.mqtt.client/UnreadMessages // com.ditchoom.mqtt.client/KeptSession.unclaimed.<get-unclaimed>|<get-unclaimed>(){}[0]
     final val unread // com.ditchoom.mqtt.client/KeptSession.unread|{}unread[0]
         final fun <get-unread>(): com.ditchoom.mqtt.client/UnreadMessages // com.ditchoom.mqtt.client/KeptSession.unread.<get-unread>|<get-unread>(){}[0]
 
     final fun onChange(com.ditchoom.mqtt.client/KeptChange) // com.ditchoom.mqtt.client/KeptSession.onChange|onChange(com.ditchoom.mqtt.client.KeptChange){}[0]
     final fun subscriptions(): kotlin.collections/List<com.ditchoom.mqtt.client/KeptSubscription> // com.ditchoom.mqtt.client/KeptSession.subscriptions|subscriptions(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/KeptSession.toString|toString(){}[0]
+    final suspend fun deleteUnclaimed(): com.ditchoom.mqtt.client/UnclaimedResult // com.ditchoom.mqtt.client/KeptSession.deleteUnclaimed|deleteUnclaimed(){}[0]
     final suspend fun drop(com.ditchoom.mqtt/TopicFilter): com.ditchoom.mqtt.client/DropResult // com.ditchoom.mqtt.client/KeptSession.drop|drop(com.ditchoom.mqtt.TopicFilter){}[0]
 }
 

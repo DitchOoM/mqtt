@@ -65,10 +65,10 @@ internal enum class StaleSession {
     /** The server broke a rule: the link is closed (5.0 [MQTT-3.2.2-4]). */
     Refused,
 
-    /** One clean connect wipes it, then the client's own session begins (3.1.1's default). */
+    /** One clean connect wipes it, then the client's own session begins (3.1.1's default, and always when the client has a store). */
     Wiped,
 
-    /** It is taken over with what the server queued for it (3.1.1, when the app asked for it). */
+    /** It is taken over with what the server queued for it (3.1.1 without a store, when the app asked for it). */
     TakenOver,
 }
 

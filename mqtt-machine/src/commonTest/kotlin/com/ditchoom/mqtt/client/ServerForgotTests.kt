@@ -9,7 +9,6 @@ import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
-import com.ditchoom.mqtt.connection.notes
 import com.ditchoom.mqtt.store.InMemoryRecords
 import com.ditchoom.mqtt.v5.DisconnectReason
 import kotlinx.coroutines.test.TestScope
@@ -62,8 +61,7 @@ abstract class ServerForgotTests<C : Any> internal constructor(
             val second = StoredClient.open(proto, this, disk)
             second.rig.live(SessionPresent.Absent)
             second.answers()
-            assertEquals(emptyList(), second.engine.notes())
-            assertEquals(listOf("a", "c", "b"), second.texts(), "each once")
+            assertEquals(listOf("a", "b", "c"), second.texts(), "each once, and in the order they were published")
             val third = StoredClient.open(proto, this, disk)
             third.rig.live(SessionPresent.Present)
             third.answers()

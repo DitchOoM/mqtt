@@ -424,7 +424,7 @@ class StoreSettingTests {
             }
             val second = app.opened(store)
             link = app.link(SessionPresent.Present)
-            for (i in 1..4) {
+            for (i in 1..5) {
                 link.feed(V5.publish(ClientRig.q1(i), "old/$i", "m"))
                 app.step()
             }
@@ -443,7 +443,7 @@ class StoreSettingTests {
             fun line(fact: String) = lines.filter { "$fact(" in it }.also { assertTrue(it.isNotEmpty(), "$fact in $lines") }.first()
             line("MqttStoreNearlyFull").let {
                 assertTrue("3 of 4 entries" in it, it)
-                assertTrue("most=MostUnread(old/+, UnreadMessages(2," in it, it)
+                assertTrue("most=MostUnread(old/+, UnreadMessages(3," in it, it)
             }
             line("MqttStoreFull").let {
                 assertTrue("StoreLimit.Entries(allowed=4, held=4)" in it, it)

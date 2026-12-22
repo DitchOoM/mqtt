@@ -1,0 +1,184 @@
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Rejected
+import kotlin.coroutines.cancellation.CancellationException
+
+/*
+ * What a generated MQTT API is written with, and what the code `mqtt-ksp` writes calls. The generated client is `SensorApi(mqtt)`: an
+ * interface marked [MqttApi] whose methods say their topic and QoS, and nothing else. The payload of a method is exactly its message.
+ */
+
+/** Marks an interface whose methods are written by the build: [Publish], [Subscribe] and [Request]. */
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.BINARY)
+public annotation class MqttApi
+
+/**
+ * A publish to [topic]. Every method says its [qos]: there is no default. `{name}` in the topic is a level the caller passes: a
+ * parameter marked [TopicLevel] of that name.
+ */
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+public annotation class Publish(
+    val topic: String,
+    val qos: QoS,
+)
+
+/**
+ * A subscription to [topic] as a block: leaving the block unsubscribes. `{name}` is either a [TopicLevel] parameter (fixed), or a level
+ * that comes with each message ([IncomingFrom], matched by name to the properties of its level type). `+` is a level nobody reads.
+ */
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+public annotation class Subscribe(
+    val topic: String,
+    val qos: QoS,
+)
+
+/** A question and its response (MQTT 5.0): published to [topic], answered on the shared reply subscription. */
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+public annotation class Request(
+    val topic: String,
+    val qos: QoS,
+)
+
+/** A parameter that is the level `{name}` of the method's topic, `name` being the parameter's own name. */
+@Target(AnnotationTarget.VALUE_PARAMETER)
+@Retention(AnnotationRetention.BINARY)
+public annotation class TopicLevel
+
+/** A topic level that is not the text its type writes: sending refused it, nothing left. Never a thrown exception. */
+public class InvalidTopicLevel(
+    public val level: String,
+) : Rejected {
+    override fun toString(): String = "Failure/Rejected/InvalidTopicLevel($level)"
+}
+
+/**
+ * The levels of the topic of one received message, as text. [LevelRead] is what a generated reader answers: the value the levels make,
+ * or that they are not what the interface says (a message that came on a topic of the filter but not of its types).
+ */
+public class TopicLevels internal constructor(
+    private val parts: List<String>,
+) {
+    /** How many levels the topic has. */
+    public val count: Int get() = parts.size
+
+    /** The text of level [index]. */
+    public operator fun get(index: Int): CharSequence = parts[index]
+}
+
+/** What a generated reader says about the levels of a topic. */
+public sealed interface LevelRead<out L> {
+    public class Value<out L>(
+        public val levels: L,
+    ) : LevelRead<L>
+
+    public object Invalid : LevelRead<Nothing>
+}
+
+/** Turns the levels of a topic into the value of the interface: written by the build, once for each level type. */
+public fun interface LevelReader<out L> {
+    public fun read(levels: TopicLevels): LevelRead<L>
+}
+
+/**
+ * The messages of one subscription with the levels of each message's topic, decoded into [T]: `readEach { levels, message -> }`. A
+ * message whose topic does not read as [Levels] or whose payload does not decode is an [Unreadable] and never ends the subscription.
+ */
+public interface IncomingFrom<out Levels, out T> {
+    /** The QoS the broker granted this subscription. */
+    public val granted: QoS
+
+    /** Messages that did not read and that no handler took: counted, never silently dropped. */
+    public val unreadable: Long
+
+    /** Reads every message until the subscription ends. */
+    public suspend fun readEach(each: suspend (Levels, T) -> Unit): End
+
+    /** As above, and each unreadable message goes to [unreadable]. */
+    public suspend fun readEach(
+        unreadable: suspend (Unreadable) -> Unit,
+        each: suspend (Levels, T) -> Unit,
+    ): End
+
+    /** The first message that reads, run through [block]. */
+    public suspend fun <R> read(block: suspend (Levels, T) -> R): Outcome<R>
+}
+
+/** What [IncomingFrom] is: [this] subscription read with [levels] and [decode]. Called by generated code. */
+public fun <L, T> MqttSubscription.incomingFrom(
+    levels: LevelReader<L>,
+    decode: (ReadBuffer) -> T,
+): IncomingFrom<L, T> = SubscriptionIncomingFrom(this, levels, decode)
+
+private class SubscriptionIncomingFrom<L, T>(
+    private val subscription: MqttSubscription,
+    private val levels: LevelReader<L>,
+    private val decode: (ReadBuffer) -> T,
+) : IncomingFrom<L, T> {
+    override val granted: QoS get() = subscription.granted
+    override val unreadable: Long get() = subscription.unreadable
+
+    override suspend fun readEach(each: suspend (L, T) -> Unit): End = readEach({ subscription.countUnreadable() }, each)
+
+    override suspend fun readEach(
+        unreadable: suspend (Unreadable) -> Unit,
+        each: suspend (L, T) -> Unit,
+    ): End =
+        subscription.readEach { message ->
+            val read = levels.read(TopicLevels(message.topic.owned().toString().split('/')))
+            if (read !is LevelRead.Value) {
+                unreadable(Unreadable.of(InvalidTopicLevel("topic"), message.payload))
+                return@readEach
+            }
+            val decoded: T
+            try {
+                decoded = decode(message.payload)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (thrown: Throwable) {
+                unreadable(Unreadable.of(UndecodablePayload(thrown), message.payload))
+                return@readEach
+            }
+            each(read.levels, decoded)
+        }
+
+    override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R> {
+        while (true) {
+            val got =
+                subscription.read { message ->
+                    val read = levels.read(TopicLevels(message.topic.owned().toString().split('/')))
+                    if (read !is LevelRead.Value) {
+                        subscription.countUnreadable()
+                        Got.Bad
+                    } else {
+                        try {
+                            Got.Message(read.levels, decode(message.payload))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (thrown: Throwable) {
+                            subscription.countUnreadable()
+                            Got.Bad
+                        }
+                    }
+                }
+            val decoded = got.fold({ it }, { return Outcome.failed(it) })
+            if (decoded is Got.Message) return Outcome.ok(block(decoded.levels, decoded.value))
+        }
+    }
+
+    private sealed interface Got<out L, out T> {
+        class Message<L, T>(
+            val levels: L,
+            val value: T,
+        ) : Got<L, T>
+
+        object Bad : Got<Nothing, Nothing>
+    }
+}

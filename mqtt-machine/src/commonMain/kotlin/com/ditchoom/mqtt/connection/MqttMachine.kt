@@ -470,6 +470,9 @@ internal class MqttMachine<C>(
             if (buf.remaining() < wire.ackSize(reason)) return
             val type = if ((entry ushr 16) and 3 == QoS.AtLeastOnce.level) PacketType.PubAck else PacketType.PubRec
             wire.writeAck(buf, type, entry and 0xFFFF, reason)
+            // A PUBACK ends the exchange: the id is free, and a later message under it is new, not a redelivery of this one.
+            // A PUBREC keeps its record until PUBREL.
+            if (type == PacketType.PubAck) m.handled[entry and 0xFFFF] = HandledRecord.NONE
             acksHead = (acksHead + 1) % acks.size
             acksCount--
             lastWrite = now.raw

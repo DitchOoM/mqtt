@@ -15,6 +15,7 @@ import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.StoreBrokeItsContract
 import com.ditchoom.mqtt.connection.StoredOverLimit
 import com.ditchoom.mqtt.connection.StoredSession
+import com.ditchoom.mqtt.store.Discarding
 import com.ditchoom.mqtt.store.InMemoryStore
 import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.MqttStoreEngineFactory
@@ -90,6 +91,22 @@ public sealed interface MqttStore {
             /** How full it may get before the observer hears of it ([MqttStoreNearlyFull]). */
             public val warnAt: WarnAt = WarnAt.ThreeQuarters,
         ) : MqttStore {
+            /**
+             * Destroys the session [clientId] has in this store, without reading it: its unsent publishes, its unread messages, its subscriptions.
+             * For good, and only because the application says so: the client never does it on its own. It is the way out when a client was
+             * refused ([MqttStoreRefused]) because the session is damaged, was written by a newer version of the library or as another MQTT
+             * version, or needs more than the limits allow, and the application would rather begin anew than not at all.
+             *
+             * The broker still has its half. The next client with this store and client id begins a new session, and the broker's old one ends
+             * then. To leave for good while a client is open, use [Mqtt.endSession].
+             */
+            public suspend fun discardSession(clientId: ClientId): DiscardResult =
+                when (val discarding = engine.discard(SessionKey(broker, clientId))) {
+                    Discarding.Done -> DiscardResult.Discarded
+                    is Discarding.Refused ->
+                        if (discarding.why == StoreFailure.InUse) DiscardResult.InUse else DiscardResult.StorageFailed(discarding.why)
+                }
+
             override fun toString(): String = "MqttStore.Kept(${broker.value})"
         }
 
@@ -104,13 +121,34 @@ public sealed interface MqttStore {
             bounds: StoreBounds = StoreBounds.Default,
             warnAt: WarnAt = WarnAt.ThreeQuarters,
             memory: BufferFactory = BufferFactory.managed(),
-        ): MqttStore = Kept(broker, InMemoryStore(memory, bounds), warnAt)
+        ): Kept = Kept(broker, InMemoryStore(memory, bounds), warnAt)
+    }
+}
+
+/** How [MqttStore.Kept.discardSession] ended. */
+public sealed interface DiscardResult {
+    /** The store holds nothing of the session, whether it held anything before or not. */
+    public object Discarded : DiscardResult {
+        override fun toString(): String = "DiscardResult.Discarded"
+    }
+
+    /** A client has the store open. Nothing was changed: close it first, or end its session with [Mqtt.endSession]. */
+    public object InUse : DiscardResult {
+        override fun toString(): String = "DiscardResult.InUse"
+    }
+
+    /** The storage did not do it, for [why]: the session, or a part of it, may still be there. */
+    public class StorageFailed internal constructor(
+        public val why: StoreFailure.AtOpen,
+    ) : DiscardResult {
+        override fun toString(): String = "DiscardResult.StorageFailed($why)"
     }
 }
 
 /**
  * The client was not opened, because its store was not: [why]. Nothing was dialled, and nothing in the store was changed. There is no
  * fallback to a client without a store: that would lose the session unseen.
+ * [MqttStore.Kept.discardSession] gives the session up, when the application decides that.
  */
 public class MqttStoreRefused(
     public val why: StoreFailure.Refusal,
@@ -154,10 +192,14 @@ private class Settler : PlaceSettler {
     ): Settle = records.settle(place, how)
 }
 
+/** What CONNECT asks the server to do with the session once its connection is over. */
+internal enum class AsksToKeep { TheSession, Nothing }
+
 /** Opens [store] for the client [clientId] and makes it with what the store held, or says why not. */
 internal suspend fun <M : Mqtt> ConnectionScope.openStored(
     store: MqttStore,
     clientId: String,
+    asks: AsksToKeep,
     version: ProtocolVersion,
     transport: Transport,
     settings: MqttSettings,
@@ -168,6 +210,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
     if (store !is MqttStore.Kept) return open(make(Records.None), onThrow, pump)
     refusal()?.let { return Outcome.failed(it) }
     if (clientId.isEmpty()) return refused(StoreFailure.NoClientId)
+    if (asks == AsksToKeep.Nothing) return refused(StoreFailure.SessionNotKept)
     val settler = Settler()
     val opened =
         when (val opening = store.engine.open(settler)) {

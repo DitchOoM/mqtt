@@ -10,6 +10,10 @@ import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.connection.stored
 import com.ditchoom.mqtt.v5.DisconnectReason
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -133,6 +137,40 @@ abstract class EndSessionTests<C : Any> internal constructor(
             if (proto === V311) finishesWithACleanConnection(s.rig)
             ended.await()
         }
+
+    /** close() was asked, and endSession() comes from another thread before close() has said so: the session ends for good, and is not closed as away. */
+    @Test
+    fun anEndThatOvertakesACloseIsTheOneThatCounts() =
+        runTest {
+            lateinit var clock: Interrupting
+            val s = StoredClient.open(proto, this, reads = { Interrupting(it).also { c -> clock = c } })
+            s.rig.live()
+            s.answers()
+            lateinit var ended: Deferred<SessionEnd>
+            clock.between = { ended = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { s.rig.mqtt.endSession() } }
+            s.rig.mqtt.close()
+            s.rig.step()
+            assertEquals(emptyList(), s.rig.packets(), "the store has not forgotten it yet")
+            s.answers()
+            assertTrue(says(s.rig.packets()), "the last word of an end")
+            s.rig.link.finish()
+            s.rig.step()
+            if (proto === V311) finishesWithACleanConnection(s.rig)
+            assertEquals(ForgetOutcome.Forgotten, assertIs<SessionEnd.Ended>(ended.await()).broker)
+            assertEquals(emptyList(), s.engine.stored())
+        }
+}
+
+/** The clock of a client, which calls [between] once the next time it is read. */
+private class Interrupting(
+    private val to: Clock,
+) : Clock by to {
+    var between: () -> Unit = {}
+
+    override fun now(): Nanos {
+        between.also { between = {} }()
+        return to.now()
+    }
 }
 
 class EndSession311Test : EndSessionTests<Unit>(V311)

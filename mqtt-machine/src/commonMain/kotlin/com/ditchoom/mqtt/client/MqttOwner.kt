@@ -3,7 +3,9 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -73,7 +75,7 @@ public suspend fun ConnectionScope.connectMqtt(
     pump: CoroutineDispatcher = Dispatchers.Default,
     store: MqttStore = MqttStore.None,
 ): Outcome<Mqtt> =
-    openStored(store, connect.clientId, ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
+    openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
         Mqtt(transport, connect, settings, records = records)
     }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
 
@@ -86,7 +88,7 @@ public suspend fun ConnectionScope.connectMqtt5(
     pump: CoroutineDispatcher = Dispatchers.Default,
     store: MqttStore = MqttStore.None,
 ): Outcome<Mqtt5> =
-    openStored(store, connect.clientId, ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
+    openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
         Mqtt5(transport, connect, settings, records = records)
     }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
 
@@ -105,7 +107,7 @@ public suspend fun <R> ConnectionScope.connectMqtt(
     store: MqttStore = MqttStore.None,
     block: suspend Mqtt.() -> R,
 ): Outcome<R> =
-    openStored(store, connect.clientId, ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
+    openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
         Mqtt(transport, connect, settings, records = records)
     }.ran(block)
 
@@ -119,9 +121,27 @@ public suspend fun <R> ConnectionScope.connectMqtt5(
     store: MqttStore = MqttStore.None,
     block: suspend Mqtt5.() -> R,
 ): Outcome<R> =
-    openStored(store, connect.clientId, ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
+    openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
         Mqtt5(transport, connect, settings, records = records)
     }.ran(block)
+
+private fun Mqtt311Connect.asks(): AsksToKeep =
+    if (sessionPolicy ===
+        SessionPolicy.AlwaysClean
+    ) {
+        AsksToKeep.Nothing
+    } else {
+        AsksToKeep.TheSession
+    }
+
+private fun Mqtt5Connect.asks(): AsksToKeep =
+    if (sessionPolicy === SessionPolicy.AlwaysClean ||
+        properties.sessionExpiry == Interval.seconds(0)
+    ) {
+        AsksToKeep.Nothing
+    } else {
+        AsksToKeep.TheSession
+    }
 
 /**
  * What an MQTT client left when its owner's end cut it: [unsettled] operations (publishes not yet at their milestone,

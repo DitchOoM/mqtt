@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.client.MessageKey
 import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.store.Append
+import com.ditchoom.mqtt.store.Discarding
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNotOver
 import com.ditchoom.mqtt.store.EntryNote
@@ -220,6 +221,28 @@ abstract class StoreEngineContract(
             assertIs<StoreState.Working>(first.engine.state, "the first owner keeps it")
             first.engine.close()
             assertIs<StoreOpening.Opened>(open()).engine.close()
+        }
+
+    /** The application gives a session up that it cannot open: one of several, whole, and never under somebody who has the store open. */
+    @Test
+    fun aDiscardedSessionIsGoneAndNoOther() =
+        runTest {
+            val medium = ample()
+            val run = StoreRun.open(medium)
+            for (i in 1L..3L) run.write(publish(i))
+            run.write(publish(1, "for bob", bob))
+            run.commit()
+            run.engine.close()
+            val next = medium.restart(StoreFate.lives())
+            val owner = assertIs<StoreOpening.Opened>(next.open { _, _ -> Settle.Settled })
+            assertEquals(StoreFailure.InUse, assertIs<Discarding.Refused>(next.discard(alice)).why, "while it is open")
+            assertEquals(3, owner.engine.replayed(alice).size, "and nothing was changed")
+            owner.engine.close()
+            assertIs<Discarding.Done>(next.discard(alice))
+            assertIs<Discarding.Done>(next.discard(alice), "one that is not there")
+            val after = StoreRun.open(medium)
+            assertIs<Recovered.NothingStored>(after.engine.recover(alice) { }, "nothing is left")
+            assertEquals(listOf(publish(1, "for bob", bob)), after.engine.replayed(bob))
         }
 
     @Test

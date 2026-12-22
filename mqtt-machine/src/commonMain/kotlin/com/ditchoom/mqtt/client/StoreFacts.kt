@@ -122,6 +122,8 @@ public class MqttSessionLost internal constructor(
  */
 public class MqttStoredPublishFailed internal constructor(
     public val topic: TopicName,
+    /** What the application named the message when it published it: how it finds its own record of it. */
+    public val key: PublishKey,
     public val result: PublishResult.Unacked,
     override val at: Where,
 ) : Fact() {
@@ -129,6 +131,7 @@ public class MqttStoredPublishFailed internal constructor(
 
     override fun write(out: FactWriter) {
         out.put("topic", Shown(topic.toString()))
+        out.put("key", Shown(key.toString()))
         out.put("result", Shown(result.toString()))
     }
 }

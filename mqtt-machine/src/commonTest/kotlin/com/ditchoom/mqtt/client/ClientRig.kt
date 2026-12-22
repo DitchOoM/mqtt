@@ -23,6 +23,7 @@ import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ObserverLane
@@ -60,10 +61,12 @@ internal class ClientRig<C : Any>(
     /** The first half of a 5.0 client's Correlation Data, so a test can name a response that is not this client's. */
     correlation: Long = CORRELATION,
     records: Records = Records.None,
+    /** The clock the client reads, over the rig's own. */
+    reads: (Clock) -> Clock = { it },
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
-    private val dialled = LeavableDials(transport)
+    private val dialled = LeavableDials(transport, reads(clock))
     val mqtt: Mqtt =
         if (proto === V311) {
             val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
@@ -235,6 +238,7 @@ internal class ClientRig<C : Any>(
 /** [to], whose dials a cancelled session leaves at once, as a real transport's are left: the scripted ones only end when the test ends them. */
 internal class LeavableDials(
     private val to: VirtualTransport,
+    override val clock: Clock = to.clock,
 ) : Transport by to {
     override suspend fun run(session: Driven): Failure =
         suspendCancellableCoroutine { waiter ->

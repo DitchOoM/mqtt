@@ -43,7 +43,11 @@ Describe your messages as an interface and the build writes the calls; see the g
   Engines for files, IndexedDB and SQLite come as modules of their own and plug in as `MqttStore.Kept(broker, factory)`.
 - With a store `close()` means "away": the broker keeps the session and queues for it, as long as the subscription's block still ran.
 - A store that cannot be opened is refused as `MqttStoreRefused(why)`: `InUse`, `Damaged`, `NewerFormat`, `StorageFailed`, `OtherVersion`,
-  `NoClientId`, `OverLimits`. Nothing is dialled. There is no fallback: to go on without the session, connect again without a store.
+  `NoClientId`, `SessionNotKept` (a store with `AlwaysClean` or a Session Expiry Interval of 0), `OverLimits(needed, allowed)`. Nothing is
+  dialled. There is no fallback: to go on without the session, connect again without a store.
+- `MqttStore.Kept.discardSession(clientId)` gives up a session that is refused, without reading it: `Discarded`, `InUse` or `StorageFailed(why)`.
+  Only the application does that. `MqttStore.inMemory` answers a `Kept`.
+- `Mqtt.endSession()` leaves for good: the store forgets the session, then the broker is told.
 - A received message goes to its handler first and is acknowledged after it. It is stored only when nobody has subscribed yet in this run, or when
   more than three quarters of the window are unacknowledged. QoS 1 writes nothing otherwise; QoS 2 writes its packet identifier.
 - `close()` with a store hands over no further message and gives the handlers at work half of `closeWithin` before DISCONNECT, so that a later run

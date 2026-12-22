@@ -9,8 +9,10 @@ import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.client.MessageKey
 import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
+import com.ditchoom.mqtt.connection.StoreBrokeItsContract
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.jvm.JvmInline
 
 /** The caller's own number for one record, not used again once the record is taken. An engine hands it back to its [PlaceSettler] and reads nothing into it. */
@@ -44,6 +46,54 @@ fun interface MqttStoreEngineFactory {
      * A store that is open already answers [StoreFailure.InUse] at once: it neither waits nor takes the store over.
      */
     suspend fun open(settler: PlaceSettler): StoreOpening
+
+    /**
+     * Destroys what the store holds of [session], for good, without reading it, while nobody has the store open. The application's way out
+     * when the session cannot be opened ([com.ditchoom.mqtt.client.MqttStore.Kept.discardSession]), so it must work then:
+     *
+     * This implementation opens the store, forgets the session and closes it. That is enough for an engine that opens whatever the session's
+     * own records say. **An engine that refuses to open what is damaged or of a newer format overrides it** and deletes the storage itself;
+     * where sessions share that storage and cannot be told apart any more, they go together.
+     */
+    suspend fun discard(session: SessionKey): Discarding {
+        val isDone = AtomicInt(0)
+        val opened =
+            when (
+                val opening =
+                    open { _, settled ->
+                        if (settled == Settlement.Done) isDone.store(1)
+                        Settle.Settled
+                    }
+            ) {
+                is StoreOpening.Refused -> return Discarding.Refused(opening.why)
+                is StoreOpening.Opened -> opening.engine
+            }
+        val taken = opened.forget(session, Place(0))
+        opened.endOfPass()
+        val stopped = opened.state
+        opened.close()
+        return when {
+            taken is Noted.Taken && isDone.load() == 1 -> Discarding.Done
+            taken is Noted.Stopped -> Discarding.Refused(atOpen(taken.why))
+            stopped is StoreState.Stopped -> Discarding.Refused(atOpen(stopped.why))
+            else -> Discarding.Refused(StoreFailure.StorageFailed(StoreBrokeItsContract("it did not forget a session")))
+        }
+    }
+
+    private fun atOpen(why: StoreFailure.AtWork): StoreFailure.AtOpen =
+        if (why is StoreFailure.AtOpen) why else StoreFailure.StorageFailed(StoreBrokeItsContract("$why"))
+}
+
+/** The answer of [MqttStoreEngineFactory.discard]. */
+@MqttEngineApi
+sealed interface Discarding {
+    /** The store holds nothing of the session, as durably as it promises. */
+    data object Done : Discarding
+
+    /** Nothing was destroyed, or not everything: the session, or what is left of it, may still be there. */
+    class Refused(
+        val why: StoreFailure.AtOpen,
+    ) : Discarding
 }
 
 /** The answer of [MqttStoreEngineFactory.open]. */
@@ -123,6 +173,12 @@ sealed interface StoreFailure {
     ) : OfSession {
         override fun toString(): String = "StoreFailure.OtherVersion(stored=$stored, asked=$asked)"
     }
+
+    /**
+     * CONNECT asks the server for a session that ends ([com.ditchoom.mqtt.SessionPolicy.AlwaysClean], or on 5.0 a Session Expiry Interval of 0):
+     * there would be nothing to go on with. Ask for a kept session, or connect without a store.
+     */
+    data object SessionNotKept : OfSession
 
     /** CONNECT names no client id: a session that is to be found again needs one. */
     data object NoClientId : OfSession

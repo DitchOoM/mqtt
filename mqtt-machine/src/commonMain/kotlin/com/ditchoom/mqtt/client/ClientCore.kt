@@ -628,7 +628,7 @@ internal abstract class ClientCore<C, X>(
         outcome: MqttOutcome,
     ) {
         val over = overOf(op, outcome) ?: return
-        tellOf { MqttStoredPublishFailed(op.topic, over.unacked(), where) }
+        tellOf { MqttStoredPublishFailed(op.topic, op.key, over.unacked(), where) }
     }
 
     /** How long the messages of a subscription mean something. */

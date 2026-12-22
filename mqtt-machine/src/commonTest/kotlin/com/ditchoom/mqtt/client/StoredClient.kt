@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.store.StoreBounds
 import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.mqtt.store.WarnAt
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.SessionObserved
@@ -102,6 +103,7 @@ internal class StoredClient<C : Any> private constructor(
             wall: () -> Long = { 0 },
             warnAt: WarnAt = WarnAt.ThreeQuarters,
             maxPerPass: Int = Int.MAX_VALUE,
+            reads: (Clock) -> Clock = { it },
         ): StoredClient<C> {
             val waiting = ArrayDeque<Pair<Place, Settlement>>()
             val settler =
@@ -116,7 +118,16 @@ internal class StoredClient<C : Any> private constructor(
             val watch = Watch.of(observer, InlineDrains)
             val records =
                 Records.In(engine, STORE_KEY, { StoredAt(wall()) }, watch, Where.Session("client"), engine.session(clientMemory), warnAt)
-            val rig = ClientRig(proto, scope, settings.withObserver(observer), automatic = true, memory = clientMemory, records = records)
+            val rig =
+                ClientRig(
+                    proto,
+                    scope,
+                    settings.withObserver(observer),
+                    automatic = true,
+                    memory = clientMemory,
+                    records = records,
+                    reads = reads,
+                )
             return StoredClient(rig, records, engine, waiting, facts)
         }
     }

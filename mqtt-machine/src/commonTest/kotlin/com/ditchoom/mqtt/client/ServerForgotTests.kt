@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
@@ -128,5 +129,27 @@ class ServerForgot5Test : ServerForgotTests<DisconnectReason>(V5) {
             val failed = s.facts.filterIsInstance<MqttStoredPublishFailed>().single()
             assertEquals("t", failed.topic.toString())
             assertIs<PublishResult.Refused>(failed.result)
+        }
+
+    /** It names the message as the application named it, in the run before. */
+    @Test
+    fun itSaysWhichMessageByTheApplicationsKey() =
+        runTest {
+            val disk = InMemoryRecords()
+            val first = StoredClient.open(proto, this, disk)
+            first.rig.start()
+            val key = MessageKey("order 7")
+            first.rig.mqtt.publishTracked(TopicName.of("t"), ClientRig.payload("a"), Confirmed.AtLeastOnce, key = key)
+            first.answers()
+            val s = StoredClient.open(proto, this, disk)
+            s.rig.start()
+            s.answers()
+            s.rig.reconnect(SessionPresent.Absent)
+            s.answers()
+            s.rig.feed(proto.ack(PacketType.PubAck, s.id(s.rig.packets().single()), 0x97))
+            s.answers()
+            val failed = s.facts.filterIsInstance<MqttStoredPublishFailed>().single()
+            assertEquals<PublishKey>(key, failed.key)
+            assertEquals(true, "topic=t, key=MessageKey(7 B)" in failed.toString(), "its size, not its content: $failed")
         }
 }

@@ -8,11 +8,13 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.BrokerEndpoint
+import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
@@ -20,9 +22,13 @@ import com.ditchoom.mqtt.client.ClientRig.Companion.payload
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.store.Discarding
 import com.ditchoom.mqtt.store.InMemoryStore
 import com.ditchoom.mqtt.store.MqttStoreEngine
 import com.ditchoom.mqtt.store.MqttStoreEngineFactory
+import com.ditchoom.mqtt.store.Noted
+import com.ditchoom.mqtt.store.Place
+import com.ditchoom.mqtt.store.PlaceSettler
 import com.ditchoom.mqtt.store.Recovered
 import com.ditchoom.mqtt.store.StoreBounds
 import com.ditchoom.mqtt.store.StoreFailure
@@ -30,6 +36,7 @@ import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoreTail
 import com.ditchoom.mqtt.store.StoredRecord
 import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.PublishProperties
@@ -60,6 +67,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -263,6 +271,93 @@ class StoreSettingTests {
             app.scope
                 .connectMqtt(LeavableDials(app.transport), Mqtt311Connect("setting"), pump = app.owner.dispatcher, store = store)
                 .fold({ it }, { error("$it") })
+        }
+
+    /** A store under a session that ends with its connection has nothing to go on with, and its queue would promise what cannot be. */
+    @Test
+    fun aSessionThatIsNotKeptIsRefusedWithAStore() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            assertSame(StoreFailure.SessionNotKept, app.refused(store, connect.withSessionPolicy(SessionPolicy.AlwaysClean)))
+            val ends = connect.withProperties(ConnectProperties.Default.withSessionExpiry(Interval.seconds(0)))
+            assertSame(StoreFailure.SessionNotKept, app.refused(store, ends))
+            val old = Mqtt311Connect("setting").withSessionPolicy(SessionPolicy.AlwaysClean)
+            val refused = app.scope.connectMqtt(LeavableDials(app.transport), old, pump = app.owner.dispatcher, store = store)
+            assertSame(StoreFailure.SessionNotKept, refused.fold({ error("opened") }, { assertIs<MqttStoreRefused>(it).why }))
+            val finite = connect.withProperties(ConnectProperties.Default.withSessionExpiry(Interval.seconds(60)))
+            app.open(store, finite).fold({ it.close() }, { error("$it") })
+        }
+
+    // ── giving a session up ─────────────────────────────────────────────────────────────────────────────────────────
+
+    /** What the session itself holds stands in the way: it is given up without being read, and a new one begins. */
+    @Test
+    fun aRefusedSessionCanBeDiscarded() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            val first = app.opened(store)
+            repeat(5) { first.publishTracked(topic, payload("$it"), Confirmed.AtLeastOnce) }
+            app.step()
+            assertSame(DiscardResult.InUse, store.discardSession(ClientId("setting")))
+            first.close()
+            app.step()
+            val few = Limits.Default.withMaxInFlightOps(4)
+            assertIs<StoreFailure.OverLimits>(app.refused(store, limits = few))
+            assertSame(DiscardResult.Discarded, store.discardSession(ClientId("somebody else")))
+            assertIs<StoreFailure.OverLimits>(app.refused(store, limits = few), "that was another one's")
+            assertSame(DiscardResult.Discarded, store.discardSession(ClientId("setting")))
+            assertEquals(0, app.open(store, limits = few).fold({ it.outgoingCount }, { error("$it") }))
+        }
+
+    /** The engine cannot even open what is there. One that says so deletes it itself; one that does not is a typed refusal, not a claim. */
+    @Test
+    fun aStoreThatCannotBeReadIsDiscardedByItsEngine() =
+        runTest {
+            for (why in listOf<StoreFailure.AtOpen>(StoreFailure.Damaged("a segment"), StoreFailure.NewerFormat(9, 1))) {
+                val app = App(this)
+                val memory = InMemoryStore(BufferFactory.managed())
+                var isReadable = false
+                val deletes =
+                    object : MqttStoreEngineFactory {
+                        override suspend fun open(settler: PlaceSettler) =
+                            if (isReadable) memory.open(settler) else StoreOpening.Refused(why)
+
+                        override suspend fun discard(session: SessionKey): Discarding {
+                            isReadable = true
+                            return Discarding.Done
+                        }
+                    }
+                val store = MqttStore.Kept(broker, deletes)
+                assertSame<StoreFailure>(why, app.refused(store))
+                assertSame(DiscardResult.Discarded, store.discardSession(ClientId("setting")))
+                app.opened(store).close()
+
+                val onlyRefuses = MqttStore.Kept(broker, { StoreOpening.Refused(why) })
+                assertSame(why, assertIs<DiscardResult.StorageFailed>(onlyRefuses.discardSession(ClientId("setting"))).why)
+            }
+        }
+
+    /** The storage fails while it forgets: that is said, not hidden. */
+    @Test
+    fun aDiscardThatTheStorageDoesNotDoIsNotCalledDone() =
+        runTest {
+            val why = StoreFailure.StorageFailed(IllegalStateException("gone"))
+            val memory = InMemoryStore(BufferFactory.managed())
+            val stops =
+                MqttStoreEngineFactory { settler ->
+                    val opened = assertIs<StoreOpening.Opened>(memory.open(settler))
+                    val engine =
+                        object : MqttStoreEngine by opened.engine {
+                            override fun forget(
+                                session: SessionKey,
+                                done: Place,
+                            ): Noted = Noted.Stopped(why)
+                        }
+                    StoreOpening.Opened(engine, opened.tail)
+                }
+            assertSame(why, assertIs<DiscardResult.StorageFailed>(MqttStore.Kept(broker, stops).discardSession(ClientId("setting"))).why)
         }
 
     @Test

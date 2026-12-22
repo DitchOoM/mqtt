@@ -45,7 +45,7 @@ Give every running instance its own client id.
 
 `Mqtt.connection` is `NotConnected` or `Connected` with `session` = `BrokerSession.Kept` or `BrokerSession.Fresh` (Session Present). A subscription never reports missed messages: it delivers what arrives.
 
-When a client is over, however it ended, the observer in `MqttSettings` gets one `MqttSessionForgotten` if the broker could hold a session of it:
+When a client is over, however it ended, the observer in `MqttSettings` gets one `MqttSessionLeft` if the broker could hold a session of it:
 
 - `Forgotten`: the broker was made to drop it.
 - `MayRemain(why)`: it may still be there, because you asked for it (`KeptAsAsked`), no link was up to say it on (`NoLink`), the close's limit was over first (`NotInTime`), the owner cut the client (`Cut`), or the last link or the clean connection failed (`Failed`).
@@ -54,14 +54,14 @@ When a client is over, however it ended, the observer in `MqttSettings` gets one
 
 What you ask, what the broker answers to the first CONNECT, and where the link breaks or how the client ends. This is the table the client's tests play.
 
-| You ask | The broker answers | Then | `Mqtt.connection` | The client | `MqttSessionForgotten` |
+| You ask | The broker answers | Then | `Mqtt.connection` | The client | `MqttSessionLeft` |
 |---|---|---|---|---|---|
 | 3.1.1 default<br/>3.1.1 `AlwaysResume`<br/>3.1.1 `AlwaysClean`<br/>3.1.1 with an empty client id<br/>5.0 default<br/>5.0 default with your own expiry<br/>5.0 `AlwaysClean`<br/>5.0 `AlwaysClean` with your own expiry | refuses | ends by itself | never connected | closed: `ConnectRefused` | not told |
 | 3.1.1 default | Session Present 1 | `close()` while up | `Fresh`, after the wipe | closed | `Forgotten` |
 | 3.1.1 default | Session Present 1 | `close()` before the wipe is done | never connected | closed | `Forgotten` |
 | 3.1.1 `AlwaysResume` | Session Present 1 | `close()` while up | `Kept` | closed | `MayRemain(KeptAsAsked)` |
-| 3.1.1 `AlwaysClean`<br/>3.1.1 with an empty client id<br/>5.0 `AlwaysClean`<br/>5.0 default | Session Present 1 | `close()` while up | never connected | closed: `UnexpectedPacket(ConnAck)` | `MayRemain(Failed(UnexpectedPacket(ConnAck)))` |
-| 5.0 default with your own expiry<br/>5.0 `AlwaysClean` with your own expiry | Session Present 1 | `close()` while up | never connected | closed: `UnexpectedPacket(ConnAck)` | `MayRemain(KeptAsAsked)` |
+| 3.1.1 `AlwaysClean`<br/>3.1.1 with an empty client id<br/>5.0 `AlwaysClean`<br/>5.0 default | Session Present 1 | `close()` while up | never connected | closed: `SessionPresentAfterCleanStart` | `MayRemain(Failed(SessionPresentAfterCleanStart))` |
+| 5.0 default with your own expiry<br/>5.0 `AlwaysClean` with your own expiry | Session Present 1 | `close()` while up | never connected | closed: `SessionPresentAfterCleanStart` | `MayRemain(KeptAsAsked)` |
 | 3.1.1 default<br/>5.0 default | Session Present 0 | `close()` while up | `Fresh` | closed | `Forgotten` |
 | 3.1.1 default | Session Present 0 | `close()` while up; the clean connection is refused | `Fresh` | closed | `MayRemain(Failed(ConnectRefused))` |
 | 3.1.1 default | Session Present 0 | `close()` while up; the clean connection breaks | `Fresh` | closed | `MayRemain(Failed(Lost))` |

@@ -371,7 +371,7 @@ internal abstract class ClientCore<C, X>(
         when (end) {
             AtEnd.None -> Unit
             // The observer's contract: facts reach it on its own delivery job, never on this coroutine's thread.
-            is AtEnd.Told -> Watch.of(settings.peer.observer, ObserverDrains).tell { MqttSessionForgotten(end.outcome, where) }
+            is AtEnd.Told -> Watch.of(settings.peer.observer, ObserverDrains).tell { MqttSessionLeft(end.outcome, where) }
         }
     }
 

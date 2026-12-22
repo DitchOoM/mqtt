@@ -40,7 +40,7 @@ private class SubscriptionIncoming<T>(
     override val granted: QoS get() = subscription.granted
     override val unreadable: Long get() = subscription.unreadable
 
-    override suspend fun readEach(each: suspend (T) -> Unit): End = subscription.readEach(decode, each = each)
+    override suspend fun readEach(each: suspend (T) -> Unit): End = subscription.readEach(decode, each)
 
     override suspend fun readEach(
         unreadable: suspend (Unreadable) -> Unit,

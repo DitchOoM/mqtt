@@ -105,7 +105,7 @@ internal object SessionTable {
     private val nothingKept = listOf(Ask.Clean311, Ask.NoName311, Ask.Clean5)
     private val keptByChoice = listOf(Ask.Resume311, Ask.Expiry5, Ask.CleanExpiry5)
     private val defaults = listOf(Ask.Default311, Ask.Default5)
-    private const val VIOLATION = "closed: `UnexpectedPacket(ConnAck)`"
+    private const val VIOLATION = "closed: `SessionPresentAfterCleanStart`"
     private const val KEPT = "`MayRemain(KeptAsAsked)`"
     private const val NEVER = "never connected"
 
@@ -115,7 +115,7 @@ internal object SessionTable {
             row(Ask.Default311, Story.PresentThenClose, "`Fresh`, after the wipe", "closed", "`Forgotten`"),
             row(Ask.Default311, Story.PresentThenCloseAtOnce, NEVER, "closed", "`Forgotten`"),
             row(Ask.Resume311, Story.PresentThenClose, "`Kept`", "closed", KEPT),
-            row(nothingKept + Ask.Default5, Story.PresentThenClose, NEVER, VIOLATION, "`MayRemain(Failed(UnexpectedPacket(ConnAck)))`"),
+            row(nothingKept + Ask.Default5, Story.PresentThenClose, NEVER, VIOLATION, "`MayRemain(Failed(SessionPresentAfterCleanStart))`"),
             row(listOf(Ask.Expiry5, Ask.CleanExpiry5), Story.PresentThenClose, NEVER, VIOLATION, KEPT),
             row(defaults, Story.FreshThenClose, "`Fresh`", "closed", "`Forgotten`"),
             row(Ask.Default311, Story.SecondRefused, "`Fresh`", "closed", "`MayRemain(Failed(ConnectRefused))`"),
@@ -188,7 +188,7 @@ private class Player<C : Any>(
             proto,
             scope,
             MqttSettings.Default
-                .withObserver(Observer { if (it is MqttSessionForgotten) told += it.outcome })
+                .withObserver(Observer { if (it is MqttSessionLeft) told += it.outcome })
                 .withReconnect(if (story.ends.endsWith("gives up")) Reconnect.Never else MqttReconnect.Default),
             automatic = true,
             connect311 = ask.connect311,

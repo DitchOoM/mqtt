@@ -32,14 +32,14 @@ class Mqtt311SessionDefaultTests {
     private val seen = ArrayList<Observed>()
     private val told = CompletableDeferred<Unit>()
 
-    // The observer is called on its own delivery job, so the tests wait for it to be handed the one MqttSessionForgotten.
+    // The observer is called on its own delivery job, so the tests wait for it to be handed the one MqttSessionLeft.
     private val observer =
         Observer {
             seen += it
-            if (it is MqttSessionForgotten) told.complete(Unit)
+            if (it is MqttSessionLeft) told.complete(Unit)
         }
 
-    private suspend fun awaitForgotten(): List<MqttSessionForgotten> {
+    private suspend fun awaitForgotten(): List<MqttSessionLeft> {
         withContext(Dispatchers.Default) { told.await() }
         return forgotten()
     }
@@ -48,7 +48,7 @@ class Mqtt311SessionDefaultTests {
 
     private fun settings() = MqttSettings.Default.withObserver(observer)
 
-    private fun forgotten(): List<MqttSessionForgotten> = seen.filterIsInstance<MqttSessionForgotten>()
+    private fun forgotten(): List<MqttSessionLeft> = seen.filterIsInstance<MqttSessionLeft>()
 
     @Test
     fun theFirstConnectAsksForAKeptSession() =

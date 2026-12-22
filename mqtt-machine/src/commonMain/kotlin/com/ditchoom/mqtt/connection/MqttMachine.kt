@@ -18,6 +18,8 @@ import com.ditchoom.mqtt.client.MalformedPacket
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.ReceiveMaximumExceeded
 import com.ditchoom.mqtt.client.ReservedAckCode
+import com.ditchoom.mqtt.client.SessionPresentAfterCleanStart
+import com.ditchoom.mqtt.client.SessionPresentAfterCleanStart
 import com.ditchoom.mqtt.client.UnexpectedPacket
 import com.ditchoom.mqtt.client.UnknownPacketId
 import com.ditchoom.mqtt.client.onlyRun
@@ -208,7 +210,7 @@ internal class MqttMachine<C>(
                 }
                 StaleSession.Refused -> {
                     m.startOver()
-                    return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+                    return violate(wire.protocolError, SessionPresentAfterCleanStart)
                 }
             }
         }

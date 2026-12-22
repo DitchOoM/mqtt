@@ -160,7 +160,7 @@ public sealed interface WhyRemains {
  * What became of the session this client had at the broker, told to the observer once the client is over, however it ended. Not told
  * when there was none to forget. [Level.Info] when it is [ForgetOutcome.Forgotten] or was kept as asked, else [Level.Warning].
  */
-public class MqttSessionForgotten internal constructor(
+public class MqttSessionLeft internal constructor(
     public val outcome: ForgetOutcome,
     override val at: Where,
 ) : Fact() {

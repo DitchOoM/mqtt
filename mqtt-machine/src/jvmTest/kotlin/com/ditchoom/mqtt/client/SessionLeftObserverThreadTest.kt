@@ -15,13 +15,13 @@ import kotlin.test.assertNotEquals
  * session-forgotten fact is told by the client core's coroutine when a 3.1.1 close ends, so it must not be told inline.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ForgottenObserverThreadTest {
+class SessionLeftObserverThreadTest {
     @Test
-    fun theForgottenFactIsToldOnTheObserversOwnJobNotTheClosersThread() =
+    fun theSessionLeftFactIsToldOnTheObserversOwnJobNotTheClosersThread() =
         runTest {
             val closer = Thread.currentThread()
             val told = CompletableDeferred<Thread>()
-            val observer = Observer { if (it is MqttSessionForgotten) told.complete(Thread.currentThread()) }
+            val observer = Observer { if (it is MqttSessionLeft) told.complete(Thread.currentThread()) }
             val r = ClientRig(V311, this, MqttSettings.Default.withObserver(observer), automatic = true)
             r.live()
             r.link.lose()

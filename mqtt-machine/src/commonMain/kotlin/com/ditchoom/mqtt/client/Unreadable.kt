@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -31,7 +32,7 @@ public class Unreadable internal constructor(
             val size = payload.remaining()
             val n = minOf(size, CAP)
             val start = payload.position()
-            val copy = BufferFactory.managed().allocate(n)
+            val copy = BufferFactory.managed().allocate(n.bytes)
             for (i in 0 until n) copy.writeByte(payload[start + i])
             copy.resetForRead()
             return Unreadable(why, copy, size)
@@ -53,7 +54,7 @@ public class UndecodablePayload(
  */
 public suspend inline fun <T> MqttSubscription.readEach(
     crossinline decode: (ReadBuffer) -> T,
-    crossinline unreadable: suspend (Unreadable) -> Unit = { countUnreadable() },
+    crossinline unreadable: suspend (Unreadable) -> Unit,
     crossinline each: suspend (T) -> Unit,
 ): End =
     readEach { message ->
@@ -74,3 +75,9 @@ public suspend inline fun <T> MqttSubscription.readEach(
 internal fun MqttSubscription.countUnreadable() {
     (this as? Route)?.countUnreadable()
 }
+
+/** As above, and each message that does not decode is counted ([MqttSubscription.unreadable]). */
+public suspend inline fun <T> MqttSubscription.readEach(
+    crossinline decode: (ReadBuffer) -> T,
+    crossinline each: suspend (T) -> Unit,
+): End = readEach(decode, { countUnreadable() }, each)

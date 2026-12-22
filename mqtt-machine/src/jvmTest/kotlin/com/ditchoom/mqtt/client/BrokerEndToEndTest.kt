@@ -33,23 +33,14 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The client against a real broker over TCP (mosquitto 2 in Docker), MQTT 3.1.1 and 5.0: subscribe, publish at each
  * QoS to the client's own subscription, receive all three with in-order acknowledgement, a handler failure acknowledged
- * with a failure, then close. Opt-in: `-PmqttBroker=host:port`; skipped (and says so) without it.
+ * with a failure, then close. Opt-in: `-PmqttBroker=host:port`; skipped (visibly) locally and failed on CI without it.
  */
 class BrokerEndToEndTest {
-    private val broker: Pair<String, Int>? =
-        System.getProperty("mqtt.broker")?.let {
-            val at = it.lastIndexOf(':')
-            it.substring(0, at).removePrefix("[").removeSuffix("]") to it.substring(at + 1).toInt()
-        }
-
     private fun run(
         version: String,
         connect: suspend ConnectionScope.(id: String) -> Outcome<Mqtt>,
     ) {
-        if (broker == null) {
-            println("SKIPPED BrokerEndToEndTest $version: no -PmqttBroker=host:port")
-            return
-        }
+        val broker = BrokerAddress.required("BrokerEndToEndTest $version")
         val id = "e2e-$version-${System.nanoTime()}"
         runBlocking(Dispatchers.Default) {
             withTimeout(30.seconds) {
@@ -100,7 +91,7 @@ class BrokerEndToEndTest {
         }
     }
 
-    private fun transport() = TcpConnection.transport(Dial(broker!!.first, broker.second), TransportConfig.Default)
+    private fun transport() = BrokerAddress.required("BrokerEndToEndTest").let { TcpConnection.transport(Dial(it.first, it.second), TransportConfig.Default) }
 
     @Test
     fun mqtt311() = run("311") { connectMqtt(transport(), Mqtt311Connect(it).withKeepAlive(KeepAlive.seconds(30))) }

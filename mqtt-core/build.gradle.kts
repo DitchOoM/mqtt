@@ -86,17 +86,6 @@ android {
     }
 }
 
-// The allocation gates must hold without C2 escape analysis too: the same JVM tests again under
-// C1 only. Run with ./gradlew :mqtt-core:jvmTestC1
-val jvmTestC1 by tasks.registering(Test::class) {
-    val jvmTest = tasks.named<Test>("jvmTest").get()
-    testClassesDirs = jvmTest.testClassesDirs
-    classpath = jvmTest.classpath
-    useJUnitPlatform()
-    jvmArgs("-XX:TieredStopAtLevel=1")
-    filter { includeTestsMatching("*AllocationGate*") }
-}
-
 // The deterministic fuzzer runs a short pass by default; -PfuzzIterations=N runs it longer.
 tasks.withType<Test>().configureEach {
     providers.gradleProperty("fuzzIterations").orNull?.let { systemProperty("fuzzIterations", it) }

@@ -38,6 +38,8 @@ plugins {
 develocity {
     buildScan {
         uploadInBackground.set(System.getenv("CI") != null)
+        // Opt-in: a local build publishes nothing to gradle.com unless it is CI (build details leave the machine only on purpose).
+        publishing.onlyIf { System.getenv("CI") != null }
         termsOfUseUrl.set("https://gradle.com/help/legal-terms-of-use")
         termsOfUseAgree.set("yes")
     }

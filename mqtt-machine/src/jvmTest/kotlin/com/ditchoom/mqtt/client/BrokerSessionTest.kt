@@ -32,21 +32,15 @@ import kotlin.test.assertIs
 
 /** The session rules of docs/core-concepts/sessions against a real broker: opt-in, as [BrokerEndToEndTest]. */
 class BrokerSessionTest {
-    private val broker: Pair<String, Int>? =
-        System.getProperty("mqtt.broker")?.let {
-            val at = it.lastIndexOf(':')
-            it.substring(0, at).removePrefix("[").removeSuffix("]") to it.substring(at + 1).toInt()
-        }
-
     private fun against(
         name: String,
         block: suspend (id: String) -> Unit,
     ) {
-        if (broker == null) return println("SKIPPED BrokerSessionTest $name: no -PmqttBroker=host:port")
+        BrokerAddress.required("BrokerSessionTest $name")
         runBlocking(Dispatchers.Default) { block("$name-${System.nanoTime()}") }
     }
 
-    private fun transport() = TcpConnection.transport(Dial(broker!!.first, broker.second), TransportConfig.Default)
+    private fun transport() = TcpConnection.transport(Dial(BrokerAddress.required("BrokerSessionTest").first, BrokerAddress.required("BrokerSessionTest").second), TransportConfig.Default)
 
     /** One client on an owner of its own; what the observer was told of its session. */
     private inner class Client(
@@ -56,7 +50,7 @@ class BrokerSessionTest {
         private val settings =
             MqttSettings.Default
                 .withReconnect(Reconnect.Never)
-                .withObserver(Observer { if (it is MqttSessionForgotten) told.complete(it.outcome) })
+                .withObserver(Observer { if (it is MqttSessionLeft) told.complete(it.outcome) })
 
         suspend fun session(
             how: Shutdown,

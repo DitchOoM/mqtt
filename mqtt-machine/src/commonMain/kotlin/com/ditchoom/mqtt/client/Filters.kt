@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.mqtt.EncodedTopic
 import com.ditchoom.mqtt.QoS
@@ -101,6 +102,13 @@ internal class Held(
     /** Whether somebody reads it, or it is held for a reader who has not come yet. */
     val isWanted: Boolean get() = routes.isNotEmpty() || reader is Reader.Expected
 
+    /** Whether its reader is expected and it matches the topic at [at], [length] bytes of [bytes]. Lane. */
+    fun expects(
+        bytes: ReadBuffer,
+        at: Int,
+        length: Int,
+    ): Boolean = reader is Reader.Expected && reader.matcher.matchesValidated(bytes, at, length)
+
     /** Whether the SUBSCRIBE that is out was asked for by readers of this process, who come to an expected filter. */
     private val isAskedByReaders: Boolean get() = prior is Prior.Was && prior.held.reader is Reader.Expected
 
@@ -152,6 +160,8 @@ internal class FilterTable private constructor(
     val held: Array<Held>,
     /** Every reader of every filter, for matching a PUBLISH that names no identifier. */
     val routes: Array<Route>,
+    /** Those of them messages go to: a filter whose reader is [Reader.Expected] has none until the server granted it. */
+    val present: Array<Route>,
     /** The filters whose reader is [Reader.Expected]. */
     val expected: Array<Held>,
     private val slots: Array<Held>,
@@ -200,7 +210,14 @@ internal class FilterTable private constructor(
                 slots[i] = h
             }
             val expected = held.filter { it.reader is Reader.Expected }.toTypedArray()
-            return FilterTable(held.toTypedArray(), held.flatMap { it.routes.asList() }.toTypedArray(), expected, slots)
+            val routes = held.flatMap { it.routes.asList() }.toTypedArray()
+            val present =
+                if (expected.isEmpty()) {
+                    routes
+                } else {
+                    held.filter { it.reader === Reader.Came }.flatMap { it.routes.asList() }.toTypedArray()
+                }
+            return FilterTable(held.toTypedArray(), routes, present, expected, slots)
         }
     }
 }

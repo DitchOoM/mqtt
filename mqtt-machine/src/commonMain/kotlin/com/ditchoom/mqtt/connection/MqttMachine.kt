@@ -108,14 +108,7 @@ internal class MqttMachine<C>(
     // 3.1.1: messages past the window wait here, in arrival order, within the held-messages and held-bytes bounds.
     // Raw handles of the held packets: an array of the value class would box each one.
     private val held =
-        LongArray(
-            when {
-                wire.pastWindow == PastWindow.Held -> m.limits.maxHeldMessages
-                // Within the window, but the store was full.
-                keeping is Keeping.InStore -> wire.inboundWindow
-                else -> 0
-            },
-        )
+        LongArray(if (wire.pastWindow == PastWindow.Held) m.limits.maxHeldMessages else 0)
     private var heldHead = 0
     private var heldCount = 0
     private var heldBytes = 0L
@@ -347,7 +340,7 @@ internal class MqttMachine<C>(
 
     private fun released(id: Int) {
         m.released(id)
-        if (keeping is Keeping.InStore) keeping.ledger.serverLetGo(id) else pubComps.add(id)
+        if (keeping !is Keeping.InStore || keeping.ledger.received.serverLetGo(id)) pubComps.add(id)
     }
 
     private fun answered(
@@ -393,10 +386,8 @@ internal class MqttMachine<C>(
             m.inbound.atMostOnce(kept, topic, carried)
             return
         }
-        // Behind one that waits for room in the store, in arrival order.
-        val admitted = if (heldCount == 0) admit(kept, topic, carried, now) else Admitted.NoRoom
-        if (admitted == Admitted.Yes) return
-        if (wire.pastWindow == PastWindow.Violation && (admitted == Admitted.PastWindow || heldCount == held.size)) {
+        if (heldCount == 0 && admit(kept, topic, carried, now)) return
+        if (wire.pastWindow == PastWindow.Violation) {
             kept.close()
             violate(wire.windowExceeded, ReceiveMaximumExceeded(wire.inboundWindow))
             return
@@ -414,19 +405,23 @@ internal class MqttMachine<C>(
         heldBytes += bytes
     }
 
-    /** Gives a QoS 1/2 PUBLISH its place, or answers why it waits. */
+    /** Gives a QoS 1/2 PUBLISH its place, or answers false when the window is full. */
     private fun admit(
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
         now: Nanos,
-    ): Admitted {
+    ): Boolean {
         val msg = kept.onlyRun()
         wire.peek(msg, Int.MAX_VALUE) // the header its decode reads
         val delivery = wire.publishDelivery(msg)
         val id = delivery.fold({ 0 }, { packetId, _ -> packetId.value })
         val qos = delivery.qos.level
-        if (keeping is Keeping.InStore) return keeping.ledger.admit(kept, id, qos, delivery.duplicate, now)
+        if (keeping is Keeping.InStore && keeping.ledger.received.leavesToServer(kept, qos, carries)) {
+            // Neither handed over nor acknowledged: the server still has it.
+            kept.close()
+            return true
+        }
         when (m.handled[id]) {
             HandledRecord.IN_PROGRESS -> {
                 // The server sent it again while it is still being handled. Its acknowledgement is already owed, unless the link the
@@ -434,25 +429,30 @@ internal class MqttMachine<C>(
                 val orphan = m.orphan(id)
                 val answered = orphan == null || m.adopt(orphan, payload(id, qos), now)
                 if (answered) kept.close()
-                return if (answered) Admitted.Yes else Admitted.PastWindow
+                return answered
             }
             HandledRecord.DONE, HandledRecord.ABANDONED -> {
                 if (delivery.duplicate) {
                     // Handled before the link died: acknowledge from the record, in order, without running it again.
                     val how = if (m.handled[id] == HandledRecord.DONE) Settlement.Done else Settlement.Abandoned
-                    return m.reserve(payload(id, qos), now, { Admitted.PastWindow }) { seq ->
+                    return m.reserve(payload(id, qos), now, { false }) { seq ->
                         kept.close()
                         m.ring.settle(seq, how)
-                        Admitted.Yes
+                        true
                     }
                 }
                 m.handled[id] = HandledRecord.NONE
+                if (keeping is Keeping.InStore && qos == QoS.ExactlyOnce.level) keeping.ledger.received.namesNewMessage(id)
             }
         }
-        return m.reserve(payload(id, qos), now, { Admitted.PastWindow }) { seq ->
+        return m.reserve(payload(id, qos), now, { false }) { seq ->
             m.handled[id] = HandledRecord.IN_PROGRESS
-            m.inbound.ordered(seq, kept, topic, carries)
-            Admitted.Yes
+            if (keeping is Keeping.InStore) {
+                keeping.ledger.received.arrived(seq, id, qos, kept, topic, carries)
+            } else {
+                m.inbound.ordered(seq, kept, topic, carries, From.Link)
+            }
+            true
         }
     }
 
@@ -534,8 +534,9 @@ internal class MqttMachine<C>(
             wire.writeConnect(buf, m.connectStart)
             connectOwed = false
         }
-        if (keeping is Keeping.InStore) keeping.ledger.pass(this, now)
+        if (keeping is Keeping.InStore) keeping.ledger.pass(this)
         retire(now)
+        if (keeping is Keeping.InStore) keeping.ledger.received.answer(this)
         while (acksCount > 0) {
             val entry = acks[acksHead]
             val reason = entry ushr 18
@@ -547,7 +548,6 @@ internal class MqttMachine<C>(
             if (type == PacketType.PubAck || (reason >= UNSPECIFIED_ERROR && wire.version == ProtocolVersion.V5)) {
                 m.handled[entry and 0xFFFF] = HandledRecord.NONE
             }
-            if (keeping is Keeping.InStore) keeping.ledger.acknowledged(entry and 0xFFFF, (entry ushr 16) and 3)
             acksHead = (acksHead + 1) % acks.size
             acksCount--
             lastWrite = now.raw
@@ -729,23 +729,25 @@ internal class MqttMachine<C>(
 
     /** Moves the settled run at the ring's head to the acknowledgements owed, then admits held messages. */
     private fun retire(now: Nanos) {
-        if (keeping !is Keeping.InStore || keeping.ledger.canRetire()) {
+        if (keeping !is Keeping.InStore || keeping.ledger.received.canRetire()) {
             m.ring.retire { payload, how ->
                 val id = (payload and 0xFFFF).toInt()
                 val abandoned = how == Settlement.Abandoned
+                if (keeping is Keeping.InStore) keeping.ledger.received.retired(m.headSeq)
                 m.retired(id, how)
                 val reason = if (abandoned) UNSPECIFIED_ERROR else 0
-                if (keeping is Keeping.InStore) {
-                    keeping.ledger.handled(id, ((payload ushr 16) and 3).toInt(), reason)
+                if (keeping is Keeping.InStore && payload.toInt() ushr 16 == QoS.ExactlyOnce.level) {
+                    keeping.ledger.received.received(id, reason)
                 } else {
                     owe(payload.toInt(), reason)
                 }
             }
         }
+        if (keeping is Keeping.InStore) keeping.ledger.received.relieve()
         while (heldCount > 0) {
             val kept = byteSegmentsOf(held[heldHead])
             val size = kept.size.inWholeBytes
-            if (admit(kept, InboundTopic.InFrame, CarriedIds.NONE, now) != Admitted.Yes) break
+            if (!admit(kept, InboundTopic.InFrame, CarriedIds.NONE, now)) break
             held[heldHead] = 0L
             heldHead = (heldHead + 1) % held.size
             heldCount--
@@ -763,7 +765,10 @@ internal class MqttMachine<C>(
         acksCount++
     }
 
-    override fun acknowledge(then: Then) = owe(payload(then.id, then.qos), then.reason)
+    override fun receivedBy(
+        id: Int,
+        reason: Int,
+    ) = owe(payload(id, QoS.ExactlyOnce.level), reason)
 
     override fun complete(id: Int) = pubComps.add(id)
 
@@ -809,8 +814,9 @@ internal class MqttMachine<C>(
         m.inbound.linkEnded()
         m.dropQueuedAtMostOnce()
         m.unlinked()
+        if (keeping is Keeping.InStore) keeping.ledger.received.linkEnding()
         m.dropPlaces { id, qos, was -> m.dropped(id, qos, was) }
-        if (keeping is Keeping.InStore) keeping.ledger.linkEnded()
+        if (keeping is Keeping.InStore) keeping.ledger.received.linkEnded()
         while (heldCount > 0) {
             byteSegmentsOf(held[heldHead]).close()
             held[heldHead] = 0L

@@ -376,13 +376,31 @@ internal class RecordingInbound : Inbound {
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
-    ) {
+        from: From,
+    ): Reception {
+        if (reception == Reception.Waits) return reception
         record(carries)
         ordered += seq to kept.onlyRun().hex()
         topics += topic
         resolvedNames += (topic as? InboundTopic.Resolved)?.name?.text()
         kept.close()
+        return Reception.Taken
     }
+
+    /** What the application says to a QoS 1/2 message: whether its subscription is there. */
+    var reception = Reception.Taken
+        set(value) {
+            field = value
+            changed = true
+        }
+    private var changed = true
+
+    override fun readersChanged(): Boolean = changed.also { changed = false }
+
+    override fun isRead(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean = reception == Reception.Taken
 
     var connects = ArrayList<Boolean>()
 

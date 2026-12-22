@@ -6,8 +6,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.LentTopicName
+import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.mqtt.client.StoreUnavailable
 import com.ditchoom.mqtt.client.onlyRun
@@ -53,14 +56,34 @@ internal interface Inbound {
     /**
      * A QoS 1/2 PUBLISH, whole, at the start of [kept], with its [topic] and the Subscription Identifiers it [carries] (valid
      * for this call only), holding place [seq]. Its acknowledgement leaves
-     * after [MqttMachines.settle] and every earlier place's, in arrival order.
+     * after [MqttMachines.settle] and every earlier place's, in arrival order. [Reception.Waits] only for a session with a store: then
+     * [kept] stays the caller's, who offers it again when [readersChanged].
      */
     fun ordered(
         seq: Seq,
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
-    )
+        from: From,
+    ): Reception
+
+    /** Whether something that waits may be taken now: a subscription came, began to read, or has room again. */
+    fun readersChanged(): Boolean = false
+
+    /** What waits is offered again from here on, oldest first. */
+    fun handingOver() = Unit
+
+    /** [kept] goes on waiting: what comes after it for the same readers does too. True when it has readers. */
+    fun holdBack(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean = true
+
+    /** Whether somebody reads the topic of [kept] now. */
+    fun isRead(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean = true
 
     /** A CONNACK accepted the link; [resumed] when the server kept the session (Session Present). */
     fun connected(resumed: Boolean)
@@ -73,6 +96,23 @@ internal interface Inbound {
 
     /** A pass of the lane is over, on a link or without one. */
     fun passEnded() = Unit
+}
+
+/** Where a message that is handed over comes from. */
+internal enum class From {
+    /** The link, just now. */
+    Link,
+
+    /** It waited for a reader. */
+    Waiting,
+}
+
+/** Whether a received message has a handler. */
+internal enum class Reception {
+    Taken,
+
+    /** Its reader has not come, or has no room, or something before it waits. */
+    Waits,
 }
 
 /** More in-flight operations than distinct packet identifiers can name. */
@@ -293,17 +333,37 @@ internal class MqttMachines<C>(
         seq: Seq,
         how: Settlement,
     ): Settle {
-        // Numbers below 0 are messages an earlier process left: no ring gave them.
-        if (seq.raw < 0) return settleOrphan(seq.raw, how)
-        val settled = ring.settle(seq, how)
-        return if (settled == Settle.Superseded) settleOrphan(seq.raw, how) else settled
+        val keeping = keeping
+        if (keeping !is Keeping.InStore) {
+            val settled = ring.settle(seq, how)
+            return if (settled == Settle.Superseded) settleOrphan(seq.raw, how) else settled
+        }
+        // Numbers below 0 are messages the store gave back: no ring gave them.
+        if (seq.raw >= 0) {
+            keeping.ledger.received.finishing(seq.raw)
+            val settled = ring.settle(seq, how)
+            if (settled == Settle.Settled) return settled
+        }
+        val stored = keeping.ledger.received.stored(seq.raw)
+        val settled = if (stored != null) stored.settle(how) { Settle.Superseded } else settleOrphan(seq.raw, how)
+        // The store is told by the lane.
+        session.laneWake.wake()
+        return settled
     }
 
     /**
      * Whether a message whose link ended before its handler began is handed over again when the server sends it again: a QoS 1 one is. A
-     * second copy of a QoS 2 message is answered from the record ([Orphan]), so the first copy is the one to handle. Any thread.
+     * second copy of a QoS 2 message is answered from the record ([Orphan]), and of one in the store there is none: the first copy is the
+     * one to handle. Any thread.
      */
-    fun comesAgain(message: InboundView): Boolean = (message.flags ushr 1) and 3 != QoS.ExactlyOnce.level
+    fun comesAgain(
+        seq: Seq,
+        message: InboundView,
+    ): Boolean {
+        if (seq.raw < 0 || (message.flags ushr 1) and 3 == QoS.ExactlyOnce.level) return false
+        val keeping = keeping
+        return keeping !is Keeping.InStore || keeping.ledger.received.stored(seq.raw) == null
+    }
 
     // ── QoS 2 handlers that outlived their link ─────────────────────────────────────────────────────────────────────
 
@@ -356,6 +416,9 @@ internal class MqttMachines<C>(
     private val placed = IntArray(wire.inboundWindow)
     private var nextSeq = 0L
 
+    /** Lane: what unretired place [seq] is of: the message's identifier, then its QoS from bit 16. */
+    internal fun placeOf(seq: Long): Int = placed[(seq % placed.size).toInt()]
+
     /** Lane: reserves the ring's next place for the message [payload] names (identifier, then QoS from bit 16). */
     internal inline fun <R> reserve(
         payload: Int,
@@ -390,9 +453,11 @@ internal class MqttMachines<C>(
         ring.reset { payload, was ->
             val id = (payload and 0xFFFF).toInt()
             if (was != Unretired.Open) forgetOrphan(id)
-            if (keeping is Keeping.InStore) keeping.ledger.dropped(id, ((payload ushr 16) and 3).toInt(), headSeq, was)
+            val qos = ((payload ushr 16) and 3).toInt()
+            val unhanded = keeping is Keeping.InStore && keeping.ledger.received.isUnhanded(headSeq)
             headSeq++
-            each(id, ((payload ushr 16) and 3).toInt(), was)
+            if (unhanded && was == Unretired.Open) handled[id] = HandledRecord.NONE else each(id, qos, was)
+            if (keeping is Keeping.InStore) keeping.ledger.received.dropped(id, qos, was)
         }
     }
 
@@ -402,15 +467,10 @@ internal class MqttMachines<C>(
         val made = ArrayList<Orphan>()
         val keeping = keeping
         for (seq in headSeq until nextSeq) {
-            val payload = placed[(seq % placed.size).toInt()]
-            val id = payload and 0xFFFF
-            if ((payload ushr 16) and 3 != QoS.ExactlyOnce.level) {
-                if (keeping is Keeping.InStore) keeping.ledger.leftOver(id, seq)
-                continue
-            }
-            if (before.none { it.answers(seq) }) {
-                made += Orphan(id, seq, if (keeping is Keeping.InStore) keeping.ledger.entryOf(id) else 0)
-            }
+            val payload = placeOf(seq)
+            if ((payload ushr 16) and 3 != QoS.ExactlyOnce.level) continue
+            if (keeping is Keeping.InStore && keeping.ledger.received.isUnhanded(seq)) continue
+            if (before.none { it.answers(seq) }) made += Orphan(payload and 0xFFFF, seq)
         }
         if (made.isNotEmpty()) orphans = before + made
         for (o in before) o.linkEnded()
@@ -439,15 +499,8 @@ internal class MqttMachines<C>(
         old: Long,
         how: Settlement,
     ): Settle {
-        val keeping = keeping
-        val o =
-            orphans.firstOrNull { it.old == old }
-                ?: (if (keeping is Keeping.InStore) keeping.ledger.leftover(old) else null)
-                ?: return Settle.Superseded
-        val settled = o.settle(how) { place -> ring.settle(Seq(place), how) }
-        // The store is told by the lane.
-        if (keeping is Keeping.InStore) session.laneWake.wake()
-        return settled
+        val o = orphans.firstOrNull { it.old == old } ?: return Settle.Superseded
+        return o.settle(how) { place -> ring.settle(Seq(place), how) }
     }
 
     /**
@@ -517,7 +570,7 @@ internal class MqttMachines<C>(
             val op = RestoredPublish(this, wire.stored(message.packet), delivery.qos, ledger.age(message))
             op.entry = message.entry
             op.recording = Recording.Stored
-            op.stage = if (message.progress == StoredSession.Progress.Noted) PublishOp.Stage.Released else PublishOp.Stage.Sent
+            op.stage = if (message.progress == StoredSession.Progress.ServerHasIt) PublishOp.Stage.Released else PublishOp.Stage.Sent
             op.sentAt = stamp()
             waiting[delivery.fold({ 0 }, { id, _ -> id.value })] = op
         }
@@ -556,15 +609,29 @@ internal class MqttMachines<C>(
 
     private val carried = CarriedIds(CarriedIds.MAX)
 
-    /** A stored message goes to its handler, holding place [seq]. */
-    internal fun handOver(
-        seq: Seq,
-        kept: ByteSegments,
-    ) {
+    private fun read(kept: ByteSegments): CarriedIds {
         val packet = kept.onlyRun()
         wire.peek(packet, Int.MAX_VALUE)
         carried.count = wire.subscriptionIds(packet, wire.inbound(packet), carried.values)
-        inbound.ordered(seq, kept, InboundTopic.InFrame, carried)
+        return carried
+    }
+
+    /** A message that waited is offered to its handler, holding place [seq]. */
+    internal fun handOver(
+        seq: Seq,
+        kept: ByteSegments,
+    ): Reception = inbound.ordered(seq, kept, InboundTopic.InFrame, read(kept), From.Waiting)
+
+    /** A message goes on waiting. */
+    internal fun holdBack(kept: ByteSegments): Boolean = inbound.holdBack(kept, read(kept))
+
+    /** The topic [kept] was published to, copied. */
+    @OptIn(MqttCodecInternals::class)
+    internal fun topicOf(kept: ByteSegments): TopicName {
+        val packet = kept.onlyRun()
+        wire.peek(packet, Int.MAX_VALUE)
+        val view = wire.inbound(packet)
+        return LentTopicName.open(packet, packet.position() + view.topicOffset, view.topicLength).owned()
     }
 
     /** How many places are not retired yet. Lane only. */
@@ -572,14 +639,10 @@ internal class MqttMachines<C>(
 
     internal fun orphans(): Array<Orphan> = orphans
 
-    internal fun orphaned(orphan: Orphan) {
-        orphans += orphan
-    }
-
     /** The server kept nothing of the session: neither the record of what was handled, nor the handlers that still run. Lane only. */
     internal fun serverForgot() {
         val keeping = keeping
-        if (keeping is Keeping.InStore) keeping.ledger.serverForgot(orphans)
+        if (keeping is Keeping.InStore) keeping.ledger.received.serverForgot()
         handled.clear()
         forgetOrphans()
     }
@@ -885,7 +948,7 @@ internal class MqttMachines<C>(
                 }
                 val keeping = keeping
                 if (keeping is Keeping.InStore) {
-                    if (!hasLink()) keeping.ledger.pass(StoreAnswers.NoLink, now)
+                    if (!hasLink()) keeping.ledger.pass(StoreAnswers.NoLink)
                     // Last: everything this pass has for the store is in one commit.
                     keeping.ledger.endOfPass()
                 }

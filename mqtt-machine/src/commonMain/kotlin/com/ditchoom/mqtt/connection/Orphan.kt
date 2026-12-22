@@ -14,8 +14,8 @@ import kotlin.concurrent.atomics.AtomicLong
 internal class Orphan(
     val id: Int,
     val old: Long,
-    /** Its entry in the session's store, 0 when the session keeps none. */
-    val entry: Long,
+    /** Its entry in the session's store, 0 when the store does not have it. */
+    val entry: Long = 0,
 ) {
     /** Lane: the store was told that the handler is done with it. */
     var isNoted = false

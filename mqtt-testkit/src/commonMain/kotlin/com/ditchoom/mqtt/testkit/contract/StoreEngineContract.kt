@@ -248,6 +248,24 @@ abstract class StoreEngineContract(
             assertEquals(refused, fill(run), "the room is back")
         }
 
+    /** They let a full store be emptied: without them nothing received could be acknowledged any more. */
+    @Test
+    fun aFullStoreTakesTheSmallRecords() =
+        runTest {
+            val run = StoreRun.open(media.fresh(Room.Small))
+            val refused = fill(run)
+            run.commit()
+            val small = listOf(EntryKind.Session, EntryKind.HandledIdentifier, EntryKind.SentIdentifier)
+            repeat(20) { round ->
+                small.forEachIndexed { i, kind ->
+                    val answer = run.tryWrite(Write.Opens(alice, refused + 1L + round * small.size + i, kind, "id"))
+                    assertIs<Append.Taken>(answer, "$kind in a full store")
+                    run.commit()
+                }
+            }
+            assertEquals(refused.toInt() - 1 + 20 * small.size, run.engine.replayed(alice).size)
+        }
+
     // ── crashes ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /** Every kind of record, several passes, two sessions, numbers used again. */
@@ -257,6 +275,8 @@ abstract class StoreEngineContract(
             listOf(note(2, EntryNote.PeerHasIt), Write.Opens(alice, 3, EntryKind.InboundPublish, "three"), note(2, EntryNote.Over)),
             listOf(publish(2, "two again"), note(3, EntryNote.Handled), note(3, EntryNote.Released), note(3, EntryNote.Over)),
             listOf(Write.Forgets(bob), publish(1, "bob anew", bob), note(1, EntryNote.Over)),
+            listOf(Write.Opens(alice, 4, EntryKind.Session, "s"), Write.Opens(alice, 5, EntryKind.HandledIdentifier, "7")),
+            listOf(Write.Opens(alice, 6, EntryKind.SentIdentifier, "8"), note(5, EntryNote.Over)),
         )
 
     private suspend fun play(run: StoreRun) {

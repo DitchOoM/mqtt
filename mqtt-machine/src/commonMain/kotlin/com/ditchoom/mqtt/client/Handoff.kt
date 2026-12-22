@@ -180,6 +180,9 @@ internal class Handoff<T : Any>(
         return item
     }
 
+    /** Whether an [offer] would find room. Lane only. */
+    fun hasRoom(): Boolean = tail.load() - head.load() < size && ended.load() == null
+
     /** Whether nothing is queued now. Any thread. */
     fun isEmpty(): Boolean = head.load() == tail.load()
 

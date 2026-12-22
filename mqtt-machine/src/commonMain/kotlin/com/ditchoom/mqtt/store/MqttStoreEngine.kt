@@ -136,14 +136,26 @@ sealed interface EntryKind {
     /** A QoS 1/2 PUBLISH of ours. It is stored before it is sent. */
     data object OutboundPublish : EntryKind
 
-    /** A QoS 1/2 PUBLISH of the peer. It is stored before it is acknowledged. */
+    /** A QoS 1/2 PUBLISH of the peer that cannot be handled now. It is stored before it is acknowledged; one that is handled first never is. */
     data object InboundPublish : EntryKind
 
     /** A subscription the session holds. It is stored before it is asked for. */
     data object Subscription : EntryKind
 
+    /** A few bytes that let the session acknowledge and go on. Taken by a full store too: never answered [Append.StoreFull], and in no [StoreLimit]. */
+    sealed interface Small : EntryKind
+
     /** The session itself, once a server accepted it: it exists, also when it owes nothing and holds nothing else. */
-    data object Session : EntryKind
+    data object Session : Small
+
+    /**
+     * The packet identifier of a QoS 2 PUBLISH of ours that is not kept itself: a question, whose answer nobody waits for after a restart.
+     * Stored before it is sent; a restarted session lets the peer go of the identifier with PUBREL, so that it can name another message.
+     */
+    data object SentIdentifier : Small
+
+    /** The packet identifier of a QoS 2 PUBLISH of the peer that is handled, until the peer lets go of it: a repetition is not handled again. Stored before PUBREC is sent. */
+    data object HandledIdentifier : Small
 }
 
 /** What happened to an entry since it was stored. Holds no bytes. */
@@ -155,7 +167,7 @@ sealed interface EntryNote {
     /** The peer let go of the packet identifier of its QoS 2 PUBLISH (PUBREL seen). Stored before PUBCOMP is sent. */
     data object Released : EntryNote
 
-    /** The application is done with the peer's message. */
+    /** The application is done with the peer's message, which was stored. */
     data object Handled : EntryNote
 
     /** Nothing is owed any more: the entry is forgotten, with every record of it, and its room is free. */
@@ -207,7 +219,7 @@ sealed interface Append {
     /** Nothing was taken, and nothing will be until this engine stores less ([StoreFull]) or is opened anew ([Stopped]). */
     sealed interface Refused : Append
 
-    /** The store holds as much as it may. Entries that are [EntryNote.Over] make room. */
+    /** The store holds as much as it may. Entries that are [EntryNote.Over] make room. Never the answer for an [EntryKind.Small] one. */
     class StoreFull(
         val limit: StoreLimit,
     ) : Refused {

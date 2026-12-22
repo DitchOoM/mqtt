@@ -54,6 +54,22 @@ internal object SessionRecord {
     }
 }
 
+/** What the store keeps of a handled QoS 2 message: its packet identifier, two bytes. */
+internal object HandledIdentifier {
+    fun encode(
+        id: Int,
+        memory: BufferFactory,
+    ): ByteSegments {
+        val out = memory.allocate(2.bytes)
+        out.writeByte((id ushr 8).toByte())
+        out.writeByte(id.toByte())
+        out.resetForRead()
+        return byteSegmentsOfChunk(out)
+    }
+
+    fun decode(from: ReadBuffer): Int = ((from.readByte().toInt() and 0xFF) shl 8) or (from.readByte().toInt() and 0xFF)
+}
+
 /**
  * A subscription the broker holds for the session, or was about to be asked for: [filter] at [qos] with 5.0's [options] (the options
  * byte without its QoS bits) and Subscription Identifier [id]. In the store: one byte for options and QoS, four for the identifier, then the filter.

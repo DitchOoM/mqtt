@@ -20,6 +20,7 @@ import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.DisconnectOp
 import com.ditchoom.mqtt.connection.Files
 import com.ditchoom.mqtt.connection.Forgetting
+import com.ditchoom.mqtt.connection.From
 import com.ditchoom.mqtt.connection.HeadedBody
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.LinkLimits
@@ -30,6 +31,7 @@ import com.ditchoom.mqtt.connection.MqttOutcome
 import com.ditchoom.mqtt.connection.OverLimit
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
+import com.ditchoom.mqtt.connection.Reception
 import com.ditchoom.mqtt.connection.Recording
 import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.SessionAtBroker
@@ -1487,14 +1489,102 @@ internal abstract class ClientCore<C, X>(
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
-    ) = deliver(kept, topic, carries, Seq(0), ordered = false)
+    ) = deliver(kept, topic, carries, Seq(0), ordered = false, matching(kept, topic, carries).coerceAtLeast(0))
 
     override fun ordered(
         seq: Seq,
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
-    ) = deliver(kept, topic, carries, seq, ordered = true)
+        from: From,
+    ): Reception {
+        var n = matching(kept, topic, carries)
+        if (machines.keepsMessages) {
+            if (n == 0 && from == From.Waiting) n = catchAllOr(EXPECTED)
+            if (n == EXPECTED || !takes(n, from)) return Reception.Waits
+        }
+        deliver(kept, topic, carries, seq, ordered = true, n)
+        return Reception.Taken
+    }
+
+    // ── what waits for a reader (a session with a store only) ───────────────────────────────────────────────────────
+
+    // Set when a subscription began to read, or made room that something waits for; read by the lane before it offers what waits.
+    private val look = AtomicInt(0)
+
+    // 1 while something waits because a hand-off was full.
+    private val roomWanted = AtomicInt(0)
+
+    // The subscriptions what waits was offered to last. Lane only.
+    private var offeredTo: FilterTable = book.snapshot()
+
+    /** A subscription began to receive. Any thread. */
+    internal fun readerCame() {
+        if (!machines.keepsMessages) return
+        look.store(1)
+        session.laneWake.wake()
+    }
+
+    override fun readersChanged(): Boolean = look.load() != 0 || book.snapshot() !== offeredTo
+
+    override fun handingOver() {
+        look.store(0)
+        roomWanted.store(0)
+        offeredTo = book.snapshot()
+        for (r in offeredTo.routes) r.turn = Route.Turn.Next
+        catchAll?.turn = Route.Turn.Next
+    }
+
+    override fun holdBack(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean {
+        val n = matching(kept, InboundTopic.InFrame, carries)
+        behind(n)
+        return n > 0
+    }
+
+    override fun isRead(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean {
+        val n = matching(kept, InboundTopic.InFrame, carries)
+        for (i in 0 until n) matched[i] = null
+        // One that nobody asked for is not kept for anybody.
+        return n != EXPECTED
+    }
+
+    /** The catch-all as the one match, or [none] when the application set none. */
+    private fun catchAllOr(none: Int): Int {
+        matched[0] = catchAll ?: return none
+        return 1
+    }
+
+    /** Whether all [n] matched subscriptions take a message now; if one does not, it waits for all of them, and so does what comes after it. */
+    private fun takes(
+        n: Int,
+        from: From,
+    ): Boolean {
+        for (i in 0 until n) {
+            val r = matched[i]!!
+            val isFull = !r.handoff.hasRoom() && r.handoff.endedWith() == null
+            if (isFull) roomWanted.store(1)
+            // One that ended meanwhile lets go of what arrives for it, as ever; what waited stays for the next.
+            val gone = from == From.Waiting && r.handoff.endedWith() != null
+            if (isFull || gone || r.turn == Route.Turn.Behind || (from == From.Waiting && !r.isRead)) {
+                behind(n)
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun behind(n: Int) {
+        for (i in 0 until n) {
+            matched[i]!!.turn = Route.Turn.Behind
+            matched[i] = null
+        }
+    }
 
     /** [connection] says that a link was accepted, with the broker's word on the session. */
     abstract fun showConnected(session: BrokerSession)
@@ -1524,41 +1614,55 @@ internal abstract class ClientCore<C, X>(
 
     internal fun epochNow(): Int = epoch.load()
 
+    /**
+     * Lane: fills [matched] with the subscriptions [kept] is for; answers how many, or [EXPECTED] when only one of an earlier process
+     * matches, whose reader has not come.
+     */
+    private fun matching(
+        kept: ByteSegments,
+        topic: InboundTopic,
+        carries: CarriedIds,
+    ): Int {
+        val bytes = kept.onlyRun()
+        val layout = wire.inbound(bytes)
+        if (retired.load().isNotEmpty()) sweep()
+        val now = book.snapshot()
+        val all = now.present
+        if (matched.size <= all.size) matched = arrayOfNulls(all.size + 1)
+        val at = bytes.position() + layout.topicOffset
+        // 5.0 names the subscriptions a message is for: look them up (the machine's walk of the properties found them). A
+        // message that names none is matched by its topic.
+        val carried = if (wire.subscriptionIds == SubscriptionIds.Supported) carries.count else 0
+        if (carried > 0) return routeByIds(now, carries, carried, bytes, at, layout.topicLength)
+        var n = 0
+        when (topic) {
+            InboundTopic.InFrame -> for (r in all) if (r.matches(bytes, at, layout.topicLength)) matched[n++] = r
+            is InboundTopic.Resolved -> for (r in all) if (r.matches(topic.name)) matched[n++] = r
+        }
+        if (n > 0) return n
+        for (h in now.expected) if (h.expects(bytes, at, layout.topicLength)) return EXPECTED
+        return 0
+    }
+
     private fun deliver(
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
         seq: Seq,
         ordered: Boolean,
+        found: Int,
     ) {
         val bytes = kept.onlyRun()
         val layout = wire.inbound(bytes)
-        if (retired.load().isNotEmpty()) sweep()
-        val now = book.snapshot()
-        val all = now.routes
-        if (matched.size < all.size) matched = arrayOfNulls(all.size)
-        var n = 0
-        // 5.0 names the subscriptions a message is for: look them up (the machine's walk of the properties found them). A
-        // message that names none is matched by its topic.
-        val carried = if (wire.subscriptionIds == SubscriptionIds.Supported) carries.count else 0
-        if (carried > 0) {
-            n = routeByIds(now, carries, carried)
-        } else {
-            val at = bytes.position() + layout.topicOffset
-            when (topic) {
-                InboundTopic.InFrame -> for (r in all) if (r.matches(bytes, at, layout.topicLength)) matched[n++] = r
-                is InboundTopic.Resolved -> for (r in all) if (r.matches(topic.name)) matched[n++] = r
-            }
-        }
+        var n = found
         if (n == 0) {
             unmatchedCount.addAndFetch(1)
-            val catchAll = catchAll
-            if (catchAll == null) {
+            n = catchAllOr(0)
+            if (n == 0) {
                 kept.close()
                 if (ordered) machines.settle(seq, Settlement.Done)
                 return
             }
-            matched[n++] = catchAll
         }
         val d = deliveries.take()
         d.kept = handleOf(kept)
@@ -1588,19 +1692,32 @@ internal abstract class ClientCore<C, X>(
         }
     }
 
-    /** Lane: the readers of the filters whose identifiers the first [carried] of [ids] name, once each. Allocates nothing. */
+    /**
+     * Lane: the readers of the filters whose identifiers the first [carried] of [ids] name, once each. Allocates nothing. In a session an
+     * earlier process began, an identifier may be one that process retired, for a message the server queued then: it counts only for a
+     * filter the topic ([length] bytes at [at] of [bytes]) matches.
+     */
     private fun routeByIds(
         now: FilterTable,
         ids: CarriedIds,
         carried: Int,
+        bytes: ReadBuffer,
+        at: Int,
+        length: Int,
     ): Int {
         var n = 0
+        var expected = 0
         for (i in 0 until carried) {
             val id = ids.values[i]
             if (carriedBefore(ids, id, i)) continue
-            for (r in now.byId(id).routes) matched[n++] = r
+            val held = now.byId(id)
+            if (held.reader is Reader.Expected) {
+                if (held.expects(bytes, at, length)) expected = EXPECTED
+                continue
+            }
+            for (r in held.routes) if (!machines.stored.exists || r.matches(bytes, at, length)) matched[n++] = r
         }
-        return n
+        return if (n > 0) n else expected
     }
 
     private fun carriedBefore(
@@ -1636,6 +1753,7 @@ internal abstract class ClientCore<C, X>(
         deliveries.give(p)
         kept.close()
         if (ordered) machines.settle(seq, how)
+        if (roomWanted.load() != 0) readerCame()
     }
 
     internal fun failed(failure: HandlerFailure) {
@@ -1644,6 +1762,9 @@ internal abstract class ClientCore<C, X>(
 
     internal companion object {
         const val CONTROL_PLACES = 2
+
+        /** No number of subscriptions: the message waits for one. */
+        private const val EXPECTED = -1
 
         /** Not a SUBACK code: the lane had no room to ask again, and the readers of that filter end as refused. */
         const val SESSION_FULL_CODE = 0x80

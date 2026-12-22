@@ -182,6 +182,27 @@ internal object BrokenStoreEngines {
             }
         }
 
+    /** Refuses every kind of entry when it is full. */
+    val refusesSmallRecordsWhenFull =
+        Around.engine { engine, _ ->
+            var full: Append = Append.Taken
+            object : MqttStoreEngine by engine {
+                override fun append(
+                    session: SessionKey,
+                    entry: EntryNumber,
+                    kind: EntryKind,
+                    bytes: ByteSegments,
+                    at: StoredAt,
+                    done: Place,
+                ): Append =
+                    if (full is Append.StoreFull) {
+                        full
+                    } else {
+                        engine.append(session, entry, kind, bytes, at, done).also { full = it }
+                    }
+            }
+        }
+
     /** Lets everybody in: no lock. */
     val opensForEverybody =
         Around { settler, store ->

@@ -54,6 +54,7 @@ internal class InMemoryRecords {
     class Entry(
         val bytes: PlatformBuffer,
         val size: Long,
+        val kind: EntryKind,
     ) {
         /** Where its records are in [Session.records]. */
         val at = ArrayList<Long>(4)
@@ -87,24 +88,24 @@ internal class InMemoryRecords {
         to.records[next++] = record
     }
 
-    /** Gives back [entry] and everything recorded of it; [freed] is told its size. */
+    /** Gives back [entry] and everything recorded of it, and tells [freed]. */
     fun drop(
         session: SessionKey,
         entry: EntryNumber,
-        freed: (Long) -> Unit,
+        freed: (Entry) -> Unit,
     ) = find(session, { }) { held ->
         val over = held.entries.remove(entry)
         if (over != null) {
             for (at in over.at) held.records.remove(at)
             over.bytes.freeNativeMemory()
-            freed(over.size)
+            freed(over)
         }
         if (held.entries.isEmpty()) sessions.remove(session)
     }
 
     fun drop(
         session: SessionKey,
-        freed: (Long) -> Unit,
+        freed: (Entry) -> Unit,
     ) = find(session, { }) { held ->
         held.entries.keys
             .toList()
@@ -160,16 +161,20 @@ private class InMemoryEngine(
     // What takes room: an entry gives it back when its end is committed.
     private var entries = 0L
     private var bytes = 0L
-    private val freed: (Long) -> Unit = {
-        entries--
-        bytes -= it
+    private val freed: (InMemoryRecords.Entry) -> Unit = {
+        if (it.kind !is EntryKind.Small) {
+            entries--
+            bytes -= it.size
+        }
     }
 
     init {
         records.forEachEntry { session, number, entry ->
             open += Key(session, number)
-            entries++
-            bytes += entry.size
+            if (entry.kind !is EntryKind.Small) {
+                entries++
+                bytes += entry.size
+            }
         }
     }
 
@@ -188,8 +193,9 @@ private class InMemoryEngine(
         if (Key(session, entry) in open) throw EntryNotOver(entry)
         if (pending.size >= maxPerPass) return Append.PassFull
         val size = bytes.size.inWholeBytes
-        if (entries >= bounds.entries) return Append.StoreFull(StoreLimit.Entries(bounds.entries, entries))
-        if (size > bounds.bytes - this.bytes) return Append.StoreFull(StoreLimit.Bytes(bounds.bytes, this.bytes, size))
+        val takesRoom = kind !is EntryKind.Small
+        if (takesRoom && entries >= bounds.entries) return Append.StoreFull(StoreLimit.Entries(bounds.entries, entries))
+        if (takesRoom && size > bounds.bytes - this.bytes) return Append.StoreFull(StoreLimit.Bytes(bounds.bytes, this.bytes, size))
         val copy =
             try {
                 copyOf(bytes)
@@ -201,8 +207,10 @@ private class InMemoryEngine(
         bytes.close()
         pending.addLast(Pending.Opens(session, done, StoredRecord.Opened(entry, kind, at, size), copy))
         open += Key(session, entry)
-        entries++
-        this.bytes += size
+        if (takesRoom) {
+            entries++
+            this.bytes += size
+        }
         return Append.Taken
     }
 
@@ -252,7 +260,7 @@ private class InMemoryEngine(
         when (record) {
             is Pending.Opens -> {
                 val held = records.of(record.session)
-                val entry = InMemoryRecords.Entry(record.bytes, record.record.size)
+                val entry = InMemoryRecords.Entry(record.bytes, record.record.size, record.record.kind)
                 held.entries[record.record.entry] = entry
                 records.add(held, entry, record.record)
             }

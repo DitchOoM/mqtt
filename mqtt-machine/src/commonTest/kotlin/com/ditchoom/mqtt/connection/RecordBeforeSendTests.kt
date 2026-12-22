@@ -280,13 +280,13 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     @Test
     fun aFullStoreRefusesWithItsNumbersAndTakesAgainOnceThereIsRoom() =
         runTest {
-            val p = process(bounds = StoreBounds(entries = 2, bytes = Long.MAX_VALUE))
+            val p = process(bounds = StoreBounds(entries = 1, bytes = Long.MAX_VALUE))
             p.rig.live()
             p.publish(QoS.AtLeastOnce)
             val refused = p.publish(QoS.AtLeastOnce)
             assertEquals(MqttOutcome.NOT_STORED, refused.rec.settled?.kind)
             val limit = assertIs<Append.StoreFull>(assertIs<Recording.Refused>(refused.recording).failure().why).limit
-            assertEquals(2L to 2L, assertIs<StoreLimit.Entries>(limit).let { it.allowed to it.held })
+            assertEquals(1L to 1L, assertIs<StoreLimit.Entries>(limit).let { it.allowed to it.held })
             assertEquals(emptyList(), p.told, "a full store works on")
             p.engine.note(STORE_KEY, EntryNumber(2), EntryNote.Over, Place(Long.MAX_VALUE))
             p.engine.endOfPass()

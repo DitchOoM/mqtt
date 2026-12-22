@@ -24,6 +24,7 @@ internal class StoredSession private constructor(
     val beginning: Beginning,
     val outbound: List<Message>,
     val inbound: List<Message>,
+    val handled: List<HandledId>,
     val subscriptions: List<Subscribed>,
 ) {
     /** Whether a server ever accepted the session. */
@@ -46,11 +47,28 @@ internal class StoredSession private constructor(
         val entry: Long,
         val at: StoredAt,
         val packet: PlatformBuffer,
-        /** Our QoS 2 message: the server has it. The server's message: the application is done with it. */
         val progress: Progress,
     )
 
-    enum class Progress { Stored, Noted }
+    enum class Progress {
+        /** Nothing but the message is stored. */
+        Stored,
+
+        /** Ours, QoS 2: the server has it. */
+        ServerHasIt,
+
+        /** The server's: the application is done with it. */
+        Handled,
+
+        /** The server's, QoS 2: it let go of the identifier, and the application is not done with it. */
+        Released,
+    }
+
+    /** The server's QoS 2 message under identifier [id] was handled, and the server had not let go of the identifier. */
+    class HandledId(
+        val entry: Long,
+        val id: Int,
+    )
 
     sealed interface Reading {
         class Read(
@@ -64,11 +82,13 @@ internal class StoredSession private constructor(
 
     /** Whether a server may hold this session: only then the client may ask to resume it. */
     val exists: Boolean
-        get() = beginning is Beginning.Accepted || outbound.isNotEmpty() || inbound.isNotEmpty() || subscriptions.isNotEmpty()
+        get() =
+            beginning is Beginning.Accepted || outbound.isNotEmpty() || inbound.isNotEmpty() || handled.isNotEmpty() ||
+                subscriptions.isNotEmpty()
 
     companion object {
         /** A session nothing is stored for. */
-        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList())
+        val Empty = StoredSession(0, Beginning.NotYet, emptyList(), emptyList(), emptyList(), emptyList())
 
         /** Reads what [engine] holds for [key]; the packets are copied into [memory]. */
         suspend fun read(
@@ -77,18 +97,24 @@ internal class StoredSession private constructor(
             memory: BufferFactory,
         ): Reading {
             val opened = ArrayList<StoredRecord.Opened>()
-            val noted = HashSet<Long>()
+            val noted = HashMap<Long, Progress>()
             val end =
                 engine.recover(key) { record ->
                     when (record) {
                         is StoredRecord.Opened -> opened += record
                         is StoredRecord.Noted ->
-                            if (record.note == EntryNote.PeerHasIt || record.note == EntryNote.Handled) noted += record.entry.raw
+                            when (record.note) {
+                                EntryNote.PeerHasIt -> noted[record.entry.raw] = Progress.ServerHasIt
+                                EntryNote.Handled -> noted[record.entry.raw] = Progress.Handled
+                                EntryNote.Released -> noted[record.entry.raw] = Progress.Released
+                                EntryNote.Over -> Unit
+                            }
                     }
                 }
             if (end is Recovered.Failed) return Reading.Failed(end.why)
             val outbound = ArrayList<Message>()
             val inbound = ArrayList<Message>()
+            val handled = ArrayList<HandledId>()
             val subscriptions = LinkedHashMap<String, Subscribed>()
             var beginning: Beginning = Beginning.NotYet
             for (record in opened) {
@@ -107,6 +133,13 @@ internal class StoredSession private constructor(
                             }
                             continue
                         }
+                        EntryKind.HandledIdentifier -> {
+                            engine.reading(key, record.entry, { return Reading.Failed(it) }, { HandledIdentifier.decode(it) }) { id ->
+                                handled += HandledId(record.entry.raw, id)
+                            }
+                            continue
+                        }
+                        EntryKind.SentIdentifier -> continue
                         EntryKind.Session -> {
                             engine.reading(key, record.entry, { return Reading.Failed(it) }, { SessionRecord.decode(it) }) { read ->
                                 when (read) {
@@ -118,12 +151,11 @@ internal class StoredSession private constructor(
                         }
                     }
                 engine.reading(key, record.entry, { return Reading.Failed(it) }, { copyOf(it, memory) }) { packet ->
-                    val progress = if (record.entry.raw in noted) Progress.Noted else Progress.Stored
-                    into += Message(record.entry.raw, record.at, packet, progress)
+                    into += Message(record.entry.raw, record.at, packet, noted[record.entry.raw] ?: Progress.Stored)
                 }
             }
             val last = opened.maxOfOrNull { it.entry.raw } ?: 0
-            return Reading.Read(StoredSession(last, beginning, outbound, inbound, subscriptions.values.toList()))
+            return Reading.Read(StoredSession(last, beginning, outbound, inbound, handled, subscriptions.values.toList()))
         }
 
         private fun copyOf(

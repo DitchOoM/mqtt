@@ -263,6 +263,16 @@ abstract class SessionCrashTests<C : Any> internal constructor(
     @Test
     fun nothingIsLostAtQos1() = runs(QoS.AtLeastOnce, secondSubscribesAt = 0)
 
+    @Test
+    fun nothingIsLostAtQos2() = runs(QoS.ExactlyOnce, secondSubscribesAt = 0)
+
+    /** The second process is connected, and has what the broker queued, before its application subscribes. */
+    @Test
+    fun nothingIsLostAtQos1WhenTheApplicationIsNotReadyYet() = runs(QoS.AtLeastOnce, secondSubscribesAt = 12)
+
+    @Test
+    fun nothingIsLostAtQos2WhenTheApplicationIsNotReadyYet() = runs(QoS.ExactlyOnce, secondSubscribesAt = 12)
+
     private companion object {
         const val CONNECTS_AT = 2
     }

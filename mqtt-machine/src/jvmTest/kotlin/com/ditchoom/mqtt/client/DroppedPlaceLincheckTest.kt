@@ -8,9 +8,11 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.connection.CarriedIds
+import com.ditchoom.mqtt.connection.From
 import com.ditchoom.mqtt.connection.Inbound
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.MqttMachines
+import com.ditchoom.mqtt.connection.Reception
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -80,7 +82,8 @@ internal open class DroppedPlaceModel {
             kept: ByteSegments,
             topic: InboundTopic,
             carries: CarriedIds,
-        ) = Unit
+            from: From,
+        ) = Reception.Taken
 
         override fun connected(resumed: Boolean) = Unit
 

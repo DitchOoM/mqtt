@@ -66,10 +66,12 @@ internal fun <C : Any> existingClient(
                     kept: ByteSegments,
                     topic: InboundTopic,
                     carries: CarriedIds,
-                ) {
+                    from: From,
+                ): Reception {
                     if (handler != Handler.ReportsNothing) log.event("q ${kept.onlyRun().hex()}")
                     if (handler != Handler.LeaksKept) kept.close()
                     if (handler != Handler.NeverSettles) machines.settle(seq, Settlement.Done)
+                    return Reception.Taken
                 }
 
                 override fun connected(resumed: Boolean) = Unit

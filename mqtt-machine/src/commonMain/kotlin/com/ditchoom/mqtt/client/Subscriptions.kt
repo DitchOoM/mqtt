@@ -274,8 +274,28 @@ internal class Route(
         drainIfIdle()
     }
 
+    /** Whether a message that waited may go to this reader. */
+    private enum class Reads { NotYet, Begun }
+
+    @Volatile private var reads = Reads.NotYet
+
+    /** Whether the application receives, or did: a subscription that ends before that has not seen what waited for it. */
+    val isRead: Boolean get() = reads == Reads.Begun
+
+    /** Lane: something that waits is for this reader too, so what comes after it waits as well. */
+    var turn = Turn.Next
+
+    enum class Turn { Next, Behind }
+
+    private fun beginsToRead() {
+        if (reads == Reads.Begun) return
+        reads = Reads.Begun
+        core.readerCame()
+    }
+
     override suspend fun readEach(each: FlowCollector<MqttMessage>): End {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
+        beginsToRead()
         try {
             while (true) {
                 val d = handoff.take() ?: return endedWith()
@@ -289,6 +309,7 @@ internal class Route(
 
     override suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R> {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
+        beginsToRead()
         try {
             while (true) {
                 val d = handoff.take() ?: return Outcome.failed(endedWith())
@@ -326,7 +347,7 @@ internal class Route(
     ) {
         val primary = d.primary
         if (!primary.ordered) atMostOnceQueued.addAndFetch(-1)
-        if (primary.ordered && primary.epoch != core.epochNow() && core.machines.comesAgain(primary.layout)) {
+        if (primary.ordered && primary.epoch != core.epochNow() && core.machines.comesAgain(primary.seq, primary.layout)) {
             // The link it came on is gone and its place with it: the server's second copy is handled, not this one.
             core.finish(d, failed = false)
             return

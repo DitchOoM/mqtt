@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.client.MqttStoreFull
 import com.ditchoom.mqtt.client.MqttStoreStopped
 import com.ditchoom.mqtt.client.StoreUnavailable
 import com.ditchoom.mqtt.store.Append
@@ -17,6 +18,7 @@ import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.mqtt.store.StoreState
 import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.OrderedRing
 import com.ditchoom.sansio.Seq
@@ -62,19 +64,17 @@ internal fun interface WallClock {
 
 /**
  * What the lane does once a note or a received message is stored, in one Long: the [action] in bits 0-2, then for a packet the
- * identifier (3-18), its QoS (19-20), the reason (21-28) and the number of the link it belongs to (29-62), or for [Action.Left] the entry (3-62).
+ * identifier (3-18) and the number of the link it belongs to (19-52), or for [Action.Left] and [Action.Stored] the entry (3-62).
  */
 @JvmInline
 internal value class Then(
     val raw: Long,
 ) {
-    enum class Action { HandOver, Ack, PubComp, PubRel, Left }
+    enum class Action { Stored, Ack, PubComp, PubRel, Left }
 
     val action: Action get() = Action.entries[(raw and 7L).toInt()]
     val id: Int get() = ((raw ushr 3) and 0xFFFF).toInt()
-    val qos: Int get() = ((raw ushr 19) and 3).toInt()
-    val reason: Int get() = ((raw ushr 21) and 0xFF).toInt()
-    val link: Int get() = (raw ushr 29).toInt()
+    val link: Int get() = (raw ushr 19).toInt()
     val entry: Long get() = raw ushr 3
 
     companion object {
@@ -82,15 +82,11 @@ internal value class Then(
             action: Action,
             id: Int,
             link: Int,
-            qos: Int = 0,
-            reason: Int = 0,
-        ): Then =
-            Then(
-                action.ordinal.toLong() or (id.toLong() shl 3) or (qos.toLong() shl 19) or (reason.toLong() shl 21) or
-                    (link.toLong() shl 29),
-            )
+        ): Then = Then(action.ordinal.toLong() or (id.toLong() shl 3) or (link.toLong() shl 19))
 
         fun left(entry: Long): Then = Then(Action.Left.ordinal.toLong() or (entry shl 3))
+
+        fun stored(entry: Long): Then = Then(Action.Stored.ordinal.toLong() or (entry shl 3))
     }
 }
 
@@ -196,35 +192,50 @@ internal sealed interface Records {
 
         /**
          * Stores that the session exists, as [bytes]. Nobody waits for the answer: whatever the server may hold for the session is
-         * stored behind this, and a store holds a beginning of what it was given. False when it was not taken.
+         * stored behind this, and a store holds a beginning of what it was given. False when the store stopped.
          */
-        fun begin(bytes: ByteSegments): Boolean {
-            when (val answer = append(++lastEntry, EntryKind.Session, bytes, Place(OF_NOBODY.toLong()))) {
-                Append.Taken -> return true
-                Append.PassFull -> stopped(noRoomInANewPass())
-                is Append.StoreFull -> Unit
-                is Append.Stopped -> stopped(answer.why)
-            }
-            return false
-        }
+        fun begin(bytes: ByteSegments): Boolean = small(EntryKind.Session, bytes, Place(OF_NOBODY.toLong())) != STOPPED
 
-        /** Stores a received PUBLISH, [packet]; [then] is answered. The entry's number, [FULL] or [STOPPED]. Only with [hasRoomFor] one more. */
-        fun arrived(
-            packet: ByteSegments,
-            then: Then,
-        ): Long {
+        /** Stores a received PUBLISH, [packet]; [Then.stored] with its entry is answered. The entry's number, [FULL] or [STOPPED]. Only with [hasRoomFor] one more. */
+        fun arrived(packet: ByteSegments): Long {
             val entry = lastEntry + 1
-            return awaiting(then) { place ->
+            return awaiting(Then.stored(entry)) { place ->
                 when (val answer = append(entry, EntryKind.InboundPublish, packet, place)) {
-                    Append.Taken -> entry.also { lastEntry = it }
+                    Append.Taken -> {
+                        fullness = Told.NotYet
+                        entry.also { lastEntry = it }
+                    }
                     Append.PassFull -> STOPPED.also { stopped(noRoomInANewPass()) }
-                    is Append.StoreFull -> FULL
+                    is Append.StoreFull -> FULL.also { full(answer) }
                     is Append.Stopped -> STOPPED.also { stopped(answer.why) }
                 }
             }
         }
 
-        /** Notes [note] of [entry] ([NO_ENTRY]: only the order counts); [then] is answered. Only with [hasRoomFor] one more. */
+        /** Stores that the QoS 2 message under the identifier in [bytes] is handled; [then] is answered. The entry's number or [STOPPED]. Only with [hasRoomFor] one more. */
+        fun handled(
+            bytes: ByteSegments,
+            then: Then,
+        ): Long = awaiting(then) { place -> small(EntryKind.HandledIdentifier, bytes, place) }
+
+        /** As the other; nobody waits for the answer. */
+        fun handled(bytes: ByteSegments): Long = small(EntryKind.HandledIdentifier, bytes, Place(OF_NOBODY.toLong()))
+
+        private fun small(
+            kind: EntryKind.Small,
+            bytes: ByteSegments,
+            place: Place,
+        ): Long {
+            when (val answer = append(++lastEntry, kind, bytes, place)) {
+                Append.Taken -> return lastEntry
+                Append.PassFull -> stopped(noRoomInANewPass())
+                is Append.StoreFull -> stopped(StoreFailure.StorageFailed(StoreBrokeItsContract("it had no room for $kind")))
+                is Append.Stopped -> stopped(answer.why)
+            }
+            return STOPPED
+        }
+
+        /** Notes [note] of [entry]; [then] is answered. Only with [hasRoomFor] one more. */
         fun note(
             entry: Long,
             note: EntryNote,
@@ -322,6 +333,20 @@ internal sealed interface Records {
         }
 
         private fun noRoomInANewPass() = StoreFailure.StorageFailed(StoreBrokeItsContract("a new pass had no room"))
+
+        /** Whether the observer was told that the store is full: once until it took a message again. */
+        private var fullness = Told.NotYet
+
+        private fun full(why: Append.StoreFull) {
+            if (fullness == Told.Once) return
+            fullness = Told.Once
+            watch.tell { MqttStoreFull(why.limit, where) }
+        }
+
+        /** Tells the observer. */
+        fun tell(fact: Fact) = watch.tell { fact }
+
+        val at: Where get() = where
 
         fun endOfPass() = engine.endOfPass()
 

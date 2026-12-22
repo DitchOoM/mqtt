@@ -7,12 +7,15 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.client.MqttStoreStopped
+import com.ditchoom.mqtt.store.Append
 import com.ditchoom.mqtt.store.EntryKind
+import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.InMemoryRecords
 import com.ditchoom.mqtt.store.InMemoryStore
@@ -25,6 +28,7 @@ import com.ditchoom.mqtt.store.StoreRead
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.mqtt.store.StoredRecord
 import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Settle
@@ -63,16 +67,42 @@ internal class Process<C : Any> private constructor(
     limits: Limits,
 ) {
     var commits = 0
-    val told = ArrayList<MqttStoreStopped>()
+    val facts = ArrayList<Fact>()
+    val told: List<MqttStoreStopped> get() = facts.filterIsInstance<MqttStoreStopped>()
+
+    /** What was given to the store, by kind or note, in order; the session's own record left out. */
+    val writes = ArrayList<String>()
     private val counted =
         object : MqttStoreEngine by engine {
+            override fun append(
+                session: SessionKey,
+                entry: EntryNumber,
+                kind: EntryKind,
+                bytes: ByteSegments,
+                at: StoredAt,
+                done: Place,
+            ) = engine.append(session, entry, kind, bytes, at, done).also {
+                if (it is Append.Taken &&
+                    kind != EntryKind.Session
+                ) {
+                    writes += "$kind"
+                }
+            }
+
+            override fun note(
+                session: SessionKey,
+                entry: EntryNumber,
+                note: EntryNote,
+                done: Place,
+            ) = engine.note(session, entry, note, done).also { writes += "$note" }
+
             override fun endOfPass() {
                 val before = waiting.size
                 engine.endOfPass()
                 if (waiting.size > before) commits++
             }
         }
-    private val watch = Watch.of(Observer { if (it is MqttStoreStopped) told += it }, DrainStart { it.drain() })
+    private val watch = Watch.of(Observer { if (it is Fact) facts += it }, DrainStart { it.drain() })
     private val records = Records.In(counted, STORE_KEY, { StoredAt(0) }, watch, Where.Session("rig"), stored)
     val rig = Rig(proto, window = window, limits = limits, records = records)
 

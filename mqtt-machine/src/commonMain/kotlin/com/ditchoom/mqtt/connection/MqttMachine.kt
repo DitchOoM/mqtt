@@ -68,8 +68,10 @@ internal class MqttMachine<C>(
     private var acceptedAt = 0L
     private var connAckBy = 0L
 
-    // When a link that said DISCONNECT for the next one to take its place is cut, if the server does not close it; 0 for any other.
-    private var replacedBy = 0L
+    // When bytes were read last, and until when a link we leave on our own account may stay open ([leave]): for our own close, the
+    // session's close limit cuts it instead.
+    private var readAt = Nanos(0)
+    private var leaveBy = Long.MAX_VALUE
     private var abortWith: EndCode = EndCode.None
     private var closeReason: C = wire.normal
 
@@ -116,11 +118,12 @@ internal class MqttMachine<C>(
         now: Nanos,
     ): Want {
         val bytes = input.bytes
+        readAt = now
         if (bytes.remaining() > 0) pingOutstanding = false // any inbound byte is proof of life
         while (bytes.remaining() > 0) {
             if (phase.isEnding) {
                 bytes.position(bytes.limit())
-                return Want.More
+                return DONE_READING
             }
             val need =
                 try {
@@ -142,7 +145,7 @@ internal class MqttMachine<C>(
         }
         // Finished at a packet boundary: the link's own end (`End.ByPeer.Finished`) follows; to MQTT a close without
         // DISCONNECT is a lost link, which the verdict says.
-        return Want.More
+        return if (phase.isEnding) DONE_READING else Want.More
     }
 
     /** One whole packet at [bytes]' position: handle it and move past it. */
@@ -453,20 +456,47 @@ internal class MqttMachine<C>(
         violation: MqttViolation,
     ) {
         m.record(violation)
-        closeReason = code
-        phase = Phase.OweDisconnect
+        when (wire.afterViolation) {
+            AfterViolation.SayWhy -> leave(code)
+            AfterViolation.JustClose -> abort()
+        }
     }
 
     private fun abort() {
         phase = Phase.Aborting
     }
 
+    /**
+     * This link has a last word: DISCONNECT with [reason] is owed ([goodbye]), and nothing more is read. The server closes the link once
+     * it has read it ([MQTT-3.14.4-1]); one that does not read, or does not close, is cut after the close limit.
+     */
+    private fun leave(reason: C) {
+        closeReason = reason
+        leaveBy = readAt.after(m.closeWithin)
+        phase = Phase.OweDisconnect
+    }
+
+    /**
+     * Writes DISCONNECT with [reason] and finishes our stream: the one way a last word leaves. Never cut after it: a cut can overtake
+     * the DISCONNECT, and the server then knows no reason and publishes the Will ([MQTT-3.1.2-8]). False while there is no room for it.
+     */
+    private fun goodbye(
+        buf: WriteBuffer,
+        out: Outlet,
+        reason: C,
+    ): Boolean {
+        if (buf.remaining() < wire.disconnectSize(reason)) return false
+        wire.writeDisconnect(buf, reason)
+        out.cut(Mark.Finished)
+        phase = Phase.Finished
+        return true
+    }
+
     /** This link says DISCONNECT and the next one of the same connect takes its place ([OneConnect]). Nothing else is read from it. */
     private fun replaceLink() {
         m.record(End.WeFinished)
         m.replaceLink()
-        closeReason = wire.normal
-        phase = Phase.OweDisconnect
+        leave(wire.normal)
     }
 
     // ── bytes out ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -476,7 +506,6 @@ internal class MqttMachine<C>(
         now: Nanos,
     ): Next {
         // Nothing more is written once we finished or abort: the outlet is not even asked for room (rule 3).
-        if (phase == Phase.Finished && replacedBy != 0L && now.raw >= replacedBy) phase = Phase.Aborting
         if (phase == Phase.Aborting || phase == Phase.Finished) return next(now)
         val buf = out.buffer()
         when (phase) {
@@ -491,17 +520,7 @@ internal class MqttMachine<C>(
             Phase.AwaitConnAck -> Unit
             Phase.Live -> live(buf, out, now)
             Phase.OweDisconnect -> {
-                if (buf.remaining() < wire.disconnectSize(closeReason)) return Next.Idle
-                wire.writeDisconnect(buf, closeReason)
-                if (m.link == MqttMachines.Link.Replaced) {
-                    // An orderly end: a reset may overtake the DISCONNECT, and a server that did not read it publishes the Will this link
-                    // carried (3.1.1 §3.1.2.5). It closes the link (§3.14.4); one that does not is cut after [MqttMachines.connAckWithin].
-                    out.cut(Mark.Finished)
-                    phase = Phase.Finished
-                    replacedBy = now.after(m.connAckWithin)
-                } else {
-                    abort()
-                }
+                val _ = goodbye(buf, out, closeReason)
             }
             Phase.Aborting, Phase.Finished -> Unit
         }
@@ -578,14 +597,11 @@ internal class MqttMachine<C>(
         while (!resending && m.queued > 0) {
             val op = m.peekQueued()
             if (op is DisconnectOp) {
-                if (buf.remaining() < wire.disconnectSize(wire.normal)) return
-                wire.writeDisconnect(buf, wire.normal)
-                out.cut(Mark.Finished)
+                if (!goodbye(buf, out, wire.normal)) return
                 m.dequeue()
                 m.saidGoodbye()
                 m.record(End.WeFinished)
                 m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
-                phase = Phase.Finished
                 return
             }
             if (op is ListOp && op.standing(brokerFor(op)) === Standing.Unwanted) {
@@ -726,6 +742,7 @@ internal class MqttMachine<C>(
     private fun next(now: Nanos): Next =
         when (phase) {
             Phase.Aborting -> Next.abort(abortWith)
+            Phase.OweDisconnect, Phase.Finished -> if (now.raw >= leaveBy) Next.abort(abortWith) else Next.wakeAt(Nanos(leaveBy))
             Phase.AwaitConnAck ->
                 if (now.raw >= connAckBy) {
                     m.record(End.Lost(LossKind.HandshakeUnanswered)) // the broker never answered CONNECT
@@ -744,8 +761,7 @@ internal class MqttMachine<C>(
                     pingOutstanding -> Next.wakeAt(Nanos(pingAnswerBy))
                     else -> Next.wakeAt(Nanos(lastWrite + keepAlive))
                 }
-            Phase.Finished -> if (replacedBy != 0L) Next.wakeAt(Nanos(replacedBy)) else Next.Idle
-            Phase.OweConnect, Phase.OweDisconnect -> Next.Idle
+            else -> Next.Idle
         }
 
     override fun probe(now: Nanos) {
@@ -786,6 +802,8 @@ internal class MqttMachine<C>(
     }
 
     private companion object {
+        /** Nothing more is read, and the host drops what still comes until the server closes: input left unread would make our close a cut. */
+        val DONE_READING = Want.stop(EndCode.None)
         const val NANOS_PER_SECOND = 1_000_000_000L
         const val PING_BYTES = 2
         const val UNSPECIFIED_ERROR = 0x80

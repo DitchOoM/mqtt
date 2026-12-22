@@ -77,7 +77,8 @@ internal fun <C : Any> existingClient(
                 override fun linkEnded() = Unit
             }
         val limits = Limits.Default.withMaxMessageBytes(maxMessageBytes.bytes)
-        machines = MqttMachines(proto.wire(0, SessionStart.Clean, 16), limits, inbound, 15.seconds, memory = BufferFactory.Default)
+        machines =
+            MqttMachines(proto.wire(0, SessionStart.Clean, 16), limits, inbound, 15.seconds, 5.seconds, memory = BufferFactory.Default)
         val driven = Session(machines, limits, Reconnect.Never).driven
         driven.opened(LinkInfo.ByteStream, LaneWake { }, Nanos(0))
         object : Machine {

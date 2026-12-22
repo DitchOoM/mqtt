@@ -137,6 +137,8 @@ internal class Wire311(
 
     override val forgetting: Forgetting = if (automatic) Forgetting.ByCleanConnect else Forgetting.Never
 
+    override val afterViolation: AfterViolation get() = AfterViolation.JustClose
+
     override val staleSession: StaleSession =
         when (policy) {
             SessionPolicy.Automatic -> StaleSession.Wiped

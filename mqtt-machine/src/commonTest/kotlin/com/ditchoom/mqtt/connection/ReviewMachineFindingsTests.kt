@@ -56,7 +56,7 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.link.lose()
         r.open()
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
-        assertTrue(r.link.isEnded, "a clean start never has a session present")
+        assertTrue(r.link.hasRefused, "a clean start never has a session present")
     }
 
     // ── 6: a QoS 2 message whose link ended mid-handler runs its handler once [QoS 2 owner decision] ──────────────
@@ -181,7 +181,7 @@ class Mqtt5ReviewMachineLimitsTest {
         r.open()
         val (_, id) = r.publish(QoS.ExactlyOnce)
         r.link.feed(V5.connAck(SessionPresent.Present, 0xFFFF))
-        assertTrue(r.link.isEnded, "the client closes the link")
+        assertTrue(r.link.hasRefused, "the client reads no more of the link")
         assertFalse(r.written().contains(pub(Delivery.exactlyOnce(id)).hex()), "no PUBLISH goes out")
     }
 

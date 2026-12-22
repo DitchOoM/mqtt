@@ -179,6 +179,8 @@ internal class Wire5(
 
     override val forgetting: Forgetting = if (leavesSessionOpen) Forgetting.InDisconnect else Forgetting.Never
 
+    override val afterViolation: AfterViolation get() = AfterViolation.SayWhy
+
     override val staleSession: StaleSession get() = StaleSession.Refused
 
     override fun outlivesLink(start: SessionStart): Boolean = grantedExpiry !== SessionExpiry.EndsWithConnection

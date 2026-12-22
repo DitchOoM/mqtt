@@ -32,6 +32,15 @@ internal enum class Forgetting {
     ByCleanConnect,
 }
 
+/** What the client does with the link on which the server broke a rule. */
+internal enum class AfterViolation {
+    /** DISCONNECT with the reason, then close (5.0 section 4.13). */
+    SayWhy,
+
+    /** Close (3.1.1 [MQTT-4.8.0-1]): its DISCONNECT has no reason and would say that the end is a clean one. */
+    JustClose,
+}
+
 /** What a client that holds no session does with one the server says is present. */
 internal enum class StaleSession {
     /** The server broke a rule: the link is closed (5.0 [MQTT-3.2.2-4]). */
@@ -73,6 +82,8 @@ internal interface Wire<C> {
      * this to [Forgetting.Never] (close then means "away").
      */
     val forgetting: Forgetting
+
+    val afterViolation: AfterViolation
 
     /** What a CONNACK with Session Present is while this client holds nothing: the session of an earlier process. */
     val staleSession: StaleSession

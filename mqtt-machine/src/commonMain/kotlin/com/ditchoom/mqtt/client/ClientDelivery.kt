@@ -10,6 +10,7 @@ import com.ditchoom.mqtt.client.ClientCore.Companion.EXPECTED
 import com.ditchoom.mqtt.client.ClientCore.Lasts
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.From
+import com.ditchoom.mqtt.connection.HandOut
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Turn
@@ -103,6 +104,7 @@ internal fun <C, X> ClientCore<C, X>.deliver(
     seq: Seq,
     ordered: Boolean,
     found: Int,
+    lasts: Lasts = Lasts.WithTheClient,
 ) {
     val bytes = kept.onlyRun()
     val layout = wire.inbound(bytes)
@@ -130,6 +132,8 @@ internal fun <C, X> ClientCore<C, X>.deliver(
     d.length = bytes.remaining()
     d.primary = d
     d.abandoned.store(0)
+    // What ends with this client is not repeated by a later one, and its handler may be what another one waits for.
+    if (ordered && machines.keepsMessages && lasts == Lasts.WithTheSession) d.handOut.counted() else d.handOut.always()
     d.pending.store(n)
     for (i in 0 until n) {
         val r = matched[i]!!
@@ -141,7 +145,7 @@ internal fun <C, X> ClientCore<C, X>.deliver(
                 // A reader's own view (ReadView) re-points at the primary's bytes: no slice per extra reader.
                 deliveries.take().also { it.primary = d }
             }
-        if (!r.offer(entry)) finish(entry, failed = false)
+        if (!r.offer(entry)) drop(entry)
     }
 }
 
@@ -182,7 +186,13 @@ private fun <C, X> ClientCore<C, X>.carriedBefore(
     return false
 }
 
-/** One handler is done with [entry]; the last one releases the bytes and settles the place. Any thread. */
+/** [entry]'s handler is gone: it lets go of the message unhandled. Any thread. */
+internal fun <C, X> ClientCore<C, X>.drop(entry: Delivery) {
+    entry.primary.handOut.dropped(machines.handlers)
+    finish(entry, failed = false)
+}
+
+/** One handler is done with [entry]; the last one releases the bytes and settles the place, unless it was withheld from them. Any thread. */
 internal fun <C, X> ClientCore<C, X>.finish(
     entry: Delivery,
     failed: Boolean,
@@ -197,13 +207,16 @@ internal fun <C, X> ClientCore<C, X>.finish(
     val seq = p.seq
     val ordered = p.ordered
     val how = if (p.abandoned.load() != 0) Settlement.Abandoned else Settlement.Done
+    val ended = p.handOut.end()
     p.bytes = ReadBuffer.EMPTY_BUFFER
     val resolved = p.topic
     p.topic = InboundTopic.InFrame
     if (resolved is InboundTopic.Resolved) resolved.release()
     p.kept.end { byteSegmentsOf(it).close() }
     deliveries.give(p)
-    if (ordered) machines.places.settle(seq, how)
+    if (ordered && ended != HandOut.Ended.Withheld) machines.places.settle(seq, how)
+    // After the settle: whoever waits for the handlers finds the place settled.
+    if (ended == HandOut.Ended.Handled) machines.handlers.end()
     if (roomWanted.load() != 0) readerCame()
 }
 

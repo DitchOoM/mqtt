@@ -146,9 +146,11 @@ class StoreReviewFindings5Test : StoreReviewFindingsTests<DisconnectReason>(V5) 
             val a = asked()
             a.pubRec(a.message)
             a.pubRec(a.question)
-            a.s.rig.link.lose()
+            a.s.rig.link
+                .lose()
             a.s.rig.step()
-            a.s.rig.clock.advance(60_000_000_000)
+            a.s.rig.clock
+                .advance(60_000_000_000)
             a.s.rig.reconnect(SessionPresent.Present)
             a.s.answers()
             assertEquals(a.pubRels(a.question, a.message), a.s.rig.packets())

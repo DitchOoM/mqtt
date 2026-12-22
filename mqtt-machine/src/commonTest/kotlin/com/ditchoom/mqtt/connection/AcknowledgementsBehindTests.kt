@@ -26,7 +26,11 @@ abstract class AcknowledgementsBehindTests<C : Any> internal constructor(
         rig.link.room(0)
         for (id in 1..4) {
             rig.link.feed(q1(id))
-            rig.settle(rig.inbound.ordered.last().first)
+            rig.settle(
+                rig.inbound.ordered
+                    .last()
+                    .first,
+            )
         }
         assertEquals("", rig.written())
         return rig
@@ -38,7 +42,11 @@ abstract class AcknowledgementsBehindTests<C : Any> internal constructor(
         rig.link.room(1 shl 16)
         assertEquals(acks(1..4), rig.written())
         rig.link.feed(q1(5))
-        rig.settle(rig.inbound.ordered.last().first)
+        rig.settle(
+            rig.inbound.ordered
+                .last()
+                .first,
+        )
         assertEquals(acks(5..5), rig.written(), "the window is free again")
     }
 }

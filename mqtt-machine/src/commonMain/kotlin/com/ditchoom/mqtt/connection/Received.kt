@@ -240,6 +240,7 @@ internal class Received(
     // ── handing over what waited ────────────────────────────────────────────────────────────────────────────────────
 
     private fun offerWaiting() {
+        if (m.handlers.isClosed) return
         if (waiting.isNotEmpty() && (offer == Offer.Now || m.inbound.readersChanged())) handOver()
     }
 
@@ -371,6 +372,9 @@ internal class Received(
         pubRecsCount++
     }
 
+    /** Whether a PUBREC waits for its note, and the store works on. */
+    val owesPubRec: Boolean get() = pubRecsCount > 0 && !records.isStopped
+
     /** PUBREL for [id]. True when PUBCOMP may leave now; else it leaves once the store knows that the identifier can name a new message. */
     fun serverLetGo(id: Int): Boolean {
         if (entryOf[id] == 0L) return true
@@ -413,7 +417,7 @@ internal class Received(
     }
 
     /** What handlers finished since the last pass, of messages whose place is gone. */
-    private fun handled() {
+    fun handled() {
         // QoS 2 handlers that outlived their link: the server's repetition is answered without them.
         for (o in m.places.orphans()) {
             if (o.isNoted || !o.isDone) continue

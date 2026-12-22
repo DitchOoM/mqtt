@@ -236,6 +236,12 @@ internal class Ledger(
         received.sessionOver()
     }
 
+    /** What handlers finished since the session was over, in a commit of its own. */
+    fun handledAfterTheEnd() {
+        received.handled()
+        records.endOfPass()
+    }
+
     private fun left(entry: Long) {
         val outcome = (leaving[entry]?.recording as? Recording.Leaving)?.outcome ?: return
         left(entry, outcome)

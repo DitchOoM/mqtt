@@ -108,6 +108,9 @@ internal interface Inbound {
     /** As [restoredIsOver], of one that was given up before a link ran it: its place is free when this pass has ended. */
     fun restoredIsGivenUp() = Unit
 
+    /** The session closes, and the last handler that was at work is done. Any thread. */
+    fun handlersQuiet() = Unit
+
     /** A pass of the lane is over, on a link or without one. */
     fun passEnded() = Unit
 }

@@ -87,6 +87,9 @@ internal class MqttMachine<C>(
     private var pingAnswerBy = 0L
     private var pingOwed = false
 
+    // When DISCONNECT leaves at the latest, while it waits for handlers ([waitsForHandlers]).
+    private var disconnectBy = Long.MAX_VALUE
+
     private var resend: List<MqttOp> = emptyList()
     private var resendAt = 0
 
@@ -350,6 +353,8 @@ internal class MqttMachine<C>(
             wire.writeConnect(buf, m.atServer.connectStart)
             connectOwed = false
         }
+        // Read first: what the handlers that are done settled is acknowledged in this pass then.
+        val isQuiet = m.handlers.isQuiet
         if (keeping is Keeping.InStore) keeping.ledger.pass(this)
         do {
             inbox.retire(now)
@@ -397,6 +402,7 @@ internal class MqttMachine<C>(
         while (!resending && m.sends.queued > 0) {
             val op = m.sends.peekQueued()
             if (op is DisconnectOp) {
+                if (waitsForHandlers(isQuiet, now)) break
                 if (!word.say(buf, out)) return
                 phase = Phase.Finished
                 m.sends.dequeue()
@@ -451,6 +457,20 @@ internal class MqttMachine<C>(
         }
     }
 
+    /**
+     * Whether DISCONNECT waits: a handler began and is not done, or its PUBREC waits for the store. Without it the server would send the
+     * message again, and at QoS 2 the next run would not know that it was handled. Never longer than [Handlers.disconnectBy].
+     */
+    private fun waitsForHandlers(
+        isQuiet: Boolean,
+        now: Nanos,
+    ): Boolean {
+        val by = m.handlers.disconnectBy.raw
+        val waits = keeping is Keeping.InStore && now.raw < by && (!isQuiet || keeping.ledger.received.owesPubRec)
+        disconnectBy = if (waits) by else Long.MAX_VALUE
+        return waits
+    }
+
     override val hasRoom: Boolean get() = inbox.hasRoom
 
     override fun receivedBy(
@@ -473,18 +493,27 @@ internal class MqttMachine<C>(
                 } else {
                     Next.wakeAt(Nanos(connAckBy))
                 }
-            Phase.Live ->
-                when {
-                    keepAlive == 0L -> Next.Idle
-                    pingOutstanding && now.raw >= pingAnswerBy -> {
-                        m.record(End.Lost(LossKind.KeepAliveUnanswered))
-                        phase = Phase.Aborting
-                        Next.abort(abortWith)
-                    }
-                    pingOutstanding -> Next.wakeAt(Nanos(pingAnswerBy))
-                    else -> Next.wakeAt(Nanos(lastWrite + keepAlive))
-                }
+            Phase.Live -> live(now).let { if (disconnectBy == Long.MAX_VALUE) it else sooner(it, disconnectBy) }
             else -> Next.Idle
+        }
+
+    /** [next], and a wake at [by] at the latest. */
+    private fun sooner(
+        next: Next,
+        by: Long,
+    ): Next = next.fold({ Next.wakeAt(Nanos(by)) }, { Next.wakeAt(Nanos(minOf(it.raw, by))) }, { next }, { next })
+
+    /** Of a link that is Live: what the keep alive waits for. */
+    private fun live(now: Nanos): Next =
+        when {
+            keepAlive == 0L -> Next.Idle
+            pingOutstanding && now.raw >= pingAnswerBy -> {
+                m.record(End.Lost(LossKind.KeepAliveUnanswered))
+                phase = Phase.Aborting
+                Next.abort(abortWith)
+            }
+            pingOutstanding -> Next.wakeAt(Nanos(pingAnswerBy))
+            else -> Next.wakeAt(Nanos(lastWrite + keepAlive))
         }
 
     override fun probe(now: Nanos) {

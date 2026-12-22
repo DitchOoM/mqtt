@@ -8,6 +8,7 @@ import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.connection.HandOut
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.InboundView
 import com.ditchoom.outcome.End
@@ -184,6 +185,9 @@ internal class Delivery : Pooled {
     var primary: Delivery = this
     val pending = AtomicInt(0)
     val abandoned = AtomicInt(0)
+
+    /** Whether its handlers get it; on the primary only. */
+    val handOut = HandOut()
 }
 
 /**
@@ -354,6 +358,10 @@ internal class Route(
             core.finish(d, failed = false)
             return
         }
+        if (!primary.handOut.begins(core.machines.handlers)) {
+            core.finish(d, failed = false)
+            return
+        }
         // The view's block answers whether the handler failed: nothing the block sets is captured from outside it.
         val failed =
             try {
@@ -399,7 +407,7 @@ internal class Route(
                 while (true) {
                     val d = handoff.poll() ?: break
                     if (!d.primary.ordered) atMostOnceQueued.addAndFetch(-1)
-                    core.finish(d, failed = false)
+                    core.drop(d)
                 }
             } finally {
                 handoff.unclaim()

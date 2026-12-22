@@ -28,6 +28,7 @@ import com.ditchoom.mqtt.store.Noted
 import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.mqtt.v5.DisconnectReason
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -177,6 +178,19 @@ abstract class SessionCrashTests<C : Any> internal constructor(
         val handled = ArrayList<String>()
     }
 
+    /** What the application does besides: how long its handler takes, and when it closes the client. */
+    private class Doing(
+        val handler: Handler = Handler.Quick,
+        val closesAt: Int = Int.MAX_VALUE,
+    )
+
+    private enum class Handler {
+        Quick,
+
+        /** It returns some passes after it began. */
+        Slow,
+    }
+
     private suspend fun TestScope.process(
         disk: InMemoryRecords,
         life: Lifetime,
@@ -185,15 +199,18 @@ abstract class SessionCrashTests<C : Any> internal constructor(
         qos: QoS,
         subscribesAt: Int,
         publishes: Map<Int, String>,
+        doing: Doing = Doing(),
     ) {
         val s = StoredClient.open(proto, this, disk, around = { DiskOf(life, it) })
         s.rig.start()
         val inbox = ArrayDeque<ReadBuffer>()
+        val atWork = ArrayDeque<CompletableDeferred<Unit>>()
 
         fun subscribe() {
             backgroundScope.launch {
                 s.rig.mqtt.subscribe(TopicFilter.of("t"), qos) {
                     readEach {
+                        if (doing.handler == Handler.Slow) CompletableDeferred<Unit>().also { done -> atWork += done }.await()
                         if (life.moment()) {
                             app.handled +=
                                 it.payload
@@ -205,8 +222,19 @@ abstract class SessionCrashTests<C : Any> internal constructor(
                 }
             }
         }
-        repeat(60) { pass ->
+        repeat(90) { pass ->
             if (pass == subscribesAt) subscribe()
+            if (pass == doing.closesAt) s.rig.mqtt.close()
+            if (pass % 3 == 0) atWork.removeFirstOrNull()?.complete(Unit)
+            s.rig.step()
+            if (s.rig.closed != null) {
+                // The program goes on for a while: what its handlers still do is done, whether the client heard of it or not.
+                while (atWork.isNotEmpty()) {
+                    atWork.removeFirst().complete(Unit)
+                    s.rig.step()
+                }
+                return
+            }
             if (pass == CONNECTS_AT) {
                 s.rig.step()
                 s.rig.link = s.rig.transport.open()
@@ -220,13 +248,15 @@ abstract class SessionCrashTests<C : Any> internal constructor(
                 broker.publish(it)
                 inbox += broker.more()
             }
+            if (pass > CONNECTS_AT && s.rig.link.isEnded) inbox.clear()
             while (inbox.isNotEmpty()) s.rig.feed(inbox.removeFirst())
             s.rig.step()
             s.settle { life.moment() }
             if (pass >= CONNECTS_AT) {
                 for (packet in s.rig.packets()) {
                     if (!life.moment()) return
-                    inbox += broker.take(packet)
+                    // DISCONNECT: the broker ends the link, and keeps the session.
+                    if (packet[0] == 'e') s.rig.link.finish() else inbox += broker.take(packet)
                 }
             }
             if (life.isOver) return
@@ -247,7 +277,7 @@ abstract class SessionCrashTests<C : Any> internal constructor(
             val broker = BookBroker(proto, qos)
             val app = App()
             val life = Lifetime(at)
-            process(disk, life, broker, app, qos, 0, mapOf(8 to "a", 9 to "b", 12 to "c"))
+            process(disk, life, broker, app, qos, 0, FIRST)
             if (at == Int.MAX_VALUE) {
                 moments = life.moments
             } else {
@@ -259,6 +289,58 @@ abstract class SessionCrashTests<C : Any> internal constructor(
             at = ++endsAt
         }
     }
+
+    /** The first process closes its client at pass [closesAt], with a slow handler; the second goes on. */
+    private suspend fun TestScope.closed(
+        qos: QoS,
+        closesAt: Int,
+        life: Lifetime,
+    ): Pair<BookBroker<C>, App> {
+        val disk = InMemoryRecords()
+        val broker = BookBroker(proto, qos)
+        val app = App()
+        process(disk, life, broker, app, qos, 0, FIRST, Doing(Handler.Slow, closesAt))
+        broker.publish("d")
+        process(disk, Lifetime(Int.MAX_VALUE), broker, app, qos, 0, mapOf(9 to "e"))
+        return broker to app
+    }
+
+    /** Whenever the client is closed: a message whose handler began is not handled again, and none is lost. */
+    @Test
+    fun aCloseAtAnyPassRepeatsAndLosesNothingAtQos2() =
+        runTest {
+            for (closesAt in 0..CLOSES_UNTIL) {
+                val (broker, app) = closed(QoS.ExactlyOnce, closesAt, Lifetime(Int.MAX_VALUE))
+                assertEquals(broker.owed, app.handled, "closed at pass $closesAt")
+            }
+        }
+
+    @Test
+    fun aCloseAtAnyPassLosesNothingAtQos1() =
+        runTest {
+            for (closesAt in 0..CLOSES_UNTIL) {
+                val (broker, app) = closed(QoS.AtLeastOnce, closesAt, Lifetime(Int.MAX_VALUE))
+                assertEquals(emptyList(), broker.owed - app.handled.toSet(), "closed at pass $closesAt")
+            }
+        }
+
+    /** The process ends at every moment of a close that waits for its handler: only what was handled and not noted yet may come again. */
+    @Test
+    fun aProcessThatEndsWhileItClosesLosesNothingAndRepeatsAtMostTheOneItHandledLast() =
+        runTest {
+            var moments = 0
+            var endsAt = 0
+            var at = Int.MAX_VALUE
+            while (endsAt <= moments) {
+                val life = Lifetime(at)
+                val (broker, app) = closed(QoS.ExactlyOnce, CLOSES_BUSY, life)
+                if (at == Int.MAX_VALUE) moments = life.moments
+                assertEquals(broker.owed.toSet(), app.handled.toSet(), "ended at moment $at of $moments")
+                val twice = app.handled.size - app.handled.toSet().size
+                assertEquals(true, twice <= 1, "ended at moment $at of $moments: ${app.handled}")
+                at = ++endsAt
+            }
+        }
 
     @Test
     fun nothingIsLostAtQos1() = runs(QoS.AtLeastOnce, secondSubscribesAt = 0)
@@ -275,6 +357,13 @@ abstract class SessionCrashTests<C : Any> internal constructor(
 
     private companion object {
         const val CONNECTS_AT = 2
+        val FIRST = mapOf(8 to "a", 9 to "b", 12 to "c")
+
+        /** Every message of [FIRST] is handled by then, slow as the handler is. */
+        const val CLOSES_UNTIL = 30
+
+        /** One message is with the handler, and another waits for it. */
+        const val CLOSES_BUSY = 13
     }
 }
 

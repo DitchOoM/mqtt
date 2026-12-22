@@ -46,6 +46,8 @@ Describe your messages as an interface and the build writes the calls; see the g
   `NoClientId`, `OverLimits`. Nothing is dialled. There is no fallback: to go on without the session, connect again without a store.
 - A received message goes to its handler first and is acknowledged after it. It is stored only when nobody has subscribed yet in this run, or when
   more than three quarters of the window are unacknowledged. QoS 1 writes nothing otherwise; QoS 2 writes its packet identifier.
+- `close()` with a store hands over no further message and gives the handlers at work half of `closeWithin` before DISCONNECT, so that a later run
+  does not repeat what they handled. A QoS 2 message is handled twice only when the process ends, or the limit passes, while its handler runs.
 - Questions (`Mqtt5.request`) are not kept. A 5.0 client with a store accepts no Topic Aliases.
 - `StoreIsFull(limit)` and `StoreIsStopped(why)`: why a publish or a subscribe was not taken.
 - Facts for the observer: `MqttMessagesUnread`, `MqttSessionLost`, `MqttStoredPublishFailed`, `MqttStoreFull`, `MqttStoreStopped`, `MqttStoreRepaired`.
@@ -58,6 +60,7 @@ Describe your messages as an interface and the build writes the calls; see the g
 ### Fixed (QoS 2)
 - A message queued behind a busy handler when its link was lost was acknowledged and never handled. With or without a store.
 - PUBRELs leave in the order of the PUBRECs ([MQTT-4.6.0-4]); they left by identifier.
+- Acknowledgements were lost and others sent twice when the server read nothing while more than a window of messages was handled.
 - After a failed PUBREC (0x80) the identifier names a new message, also with DUP ([MQTT-4.3.3-9]).
 
 ### Added: request and response (MQTT 5.0 §4.10, on `Mqtt5` only)

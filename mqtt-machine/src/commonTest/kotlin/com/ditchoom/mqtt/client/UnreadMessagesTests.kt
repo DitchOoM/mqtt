@@ -197,6 +197,8 @@ abstract class UnreadMessagesTests<C : Any> internal constructor(
             s.rig.packets()
             s.rig.mqtt.close()
             s.answers()
+            s.rig.transport.advance(MqttSettings.Default.closeWithin.inWholeNanoseconds / 2)
+            s.answers()
             assertEquals(listOf("e000"), s.rig.packets(), "DISCONNECT and no UNSUBSCRIBE")
             assertEquals(listOf("a", "b", "c"), s.texts())
             val next = StoredClient.open(proto, this, disk)

@@ -48,7 +48,12 @@ import kotlin.concurrent.Volatile
  *
  * **A store** keeps the session: the QoS 1 and 2 publishes that are not finished, the subscriptions, and the received messages nobody
  * could handle yet. The next client with the same store, broker and client id goes on where this one stopped, however it ended.
- * - `close()` means "away": the broker keeps the session and queues for it.
+ * - `close()` means "away": the broker keeps the session and queues for it. No further message is handed to a handler, the next run gets
+ *   those that waited; a handler that began has half of `closeWithin` ([MqttSettings]) before DISCONNECT leaves, and all of it before the
+ *   client is over.
+ * - **A QoS 2 message is handled once, across runs, with one exception:** the process ends, or the client is cut or its close's limit
+ *   passes, after a handler began and before "handled" is stored. Then the next run handles the message again, because nobody knows how far
+ *   the handler came. What must not happen twice belongs into one transaction with a key of the message, on the application's side.
  * - A publish is stored before it is sent. [PublishResult.NotSent] still means that it never leaves; [PublishResult.StillStored] is the
  *   answer when a later run may send it.
  * - A received message whose handler is ready goes straight to it and is acknowledged when the handler is done, as without a store:

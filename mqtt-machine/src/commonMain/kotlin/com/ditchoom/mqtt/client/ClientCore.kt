@@ -28,6 +28,7 @@ import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.StoredOverLimit
 import com.ditchoom.mqtt.connection.Turn
 import com.ditchoom.mqtt.connection.Wire
+import com.ditchoom.mqtt.connection.after
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -44,16 +45,23 @@ import com.ditchoom.sansio.call.Session
 import com.ditchoom.sansio.call.SessionStates
 import com.ditchoom.sansio.call.rules
 import com.ditchoom.sansio.tell
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -300,10 +308,13 @@ internal abstract class ClientCore<C, X>(
                     null
                 }
             var last: End = End.WeFinished
+            var forHandlers = Duration.ZERO
             val extra = beside(this)
             try {
                 val closed = session.runOn(dialled(this))
                 last = closed.last.asEnd()
+                // Nobody asked for a close if the plan gave up: its handlers have as long as at a close.
+                forHandlers = settings.closeWithin
                 tell(sessionAfter(closed.last))
                 closed
             } catch (e: Throwable) {
@@ -312,6 +323,7 @@ internal abstract class ClientCore<C, X>(
                 tell(sessionLeft(if (e is CancellationException) WhyRemains.Cut else WhyRemains.Failed(last)))
                 throw e
             } finally {
+                closeHandlers(if (closeAsk.load() is CloseAsk.Asked) settings.closeWithin else forHandlers)
                 machines.sessionOver(last)
                 val over = book.takeAll()
                 for (r in over.routes) {
@@ -334,6 +346,8 @@ internal abstract class ClientCore<C, X>(
                 for (op in owed.takeAll()) book.left(op.key, op.leaving)
                 sweep()
                 over(last)
+                // After a throw of our own on the lane nothing more is asked of it.
+                if (last !is End.Threw) withContext(NonCancellable) { lastHandlers() }
                 helper?.cancel()
                 extra?.cancel()
             }
@@ -372,6 +386,44 @@ internal abstract class ClientCore<C, X>(
     }
 
     private val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
+
+    // When the client is over whatever its handlers do ([lastHandlers]): the strictest close counts.
+    private val handlersUntil = MutableStateFlow(Long.MAX_VALUE)
+
+    // Complete once no handler is at work and none can begin.
+    private val handlersOver = CompletableDeferred<Unit>()
+
+    override fun handlersQuiet() {
+        handlersOver.complete(Unit)
+    }
+
+    /** With a store no further message is handed to a handler from now on, and those that began have [within] to finish. */
+    private fun closeHandlers(within: Duration) {
+        if (!machines.keepsMessages) return
+        val now = transport.clock.now()
+        handlersUntil.update { minOf(it, now.after(within)) }
+        machines.handlers.close(now, within)
+    }
+
+    /**
+     * The handlers that are still at work when the lane is over (the link was lost, or none was there to wait on, or DISCONNECT did not wait
+     * any longer): what they handled within the close's limit is stored before the store is closed.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun lastHandlers() {
+        if (!machines.keepsMessages) return
+        if (!machines.handlers.isQuiet) {
+            coroutineScope {
+                val limit = launch { handlersUntil.mapLatest { transport.clock.waitUntil(Nanos(it)) }.first() }
+                select {
+                    handlersOver.onAwait { }
+                    limit.onJoin { }
+                }
+                limit.cancel()
+            }
+        }
+        machines.handledAfterTheEnd()
+    }
 
     /** Whether close was not asked yet. */
     private fun isOpen(): Boolean = closeAsk.load() === CloseAsk.NotYet
@@ -433,6 +485,7 @@ internal abstract class ClientCore<C, X>(
 
     fun close(within: Duration = settings.closeWithin) {
         closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Asked(transport.clock.now(), within))
+        closeHandlers(within)
         session.close(within, EndCode.None)
         // No link, so no goodbye and nothing to wait for: the dial in progress is abandoned. (A link not yet answered by CONNACK has a
         // machine: it keeps its limit.)
@@ -523,9 +576,9 @@ internal abstract class ClientCore<C, X>(
             if (n == 0 && from == From.Waiting) n = catchAllOr(EXPECTED)
             if (n == EXPECTED || !takes(n, from)) return Reception.Waits
         }
-        val reception = if (endsWithTheClient(n)) Reception.TakenForNow else Reception.Taken
-        deliver(kept, topic, carries, seq, ordered = true, n)
-        return reception
+        val lasts = if (endsWithTheClient(n)) Lasts.WithTheClient else Lasts.WithTheSession
+        deliver(kept, topic, carries, seq, ordered = true, n, lasts)
+        return if (lasts == Lasts.WithTheClient) Reception.TakenForNow else Reception.Taken
     }
 
     // The delivery of each place by its slot, for [packetOf]; it may have ended, and be another message's by now. Lane only.

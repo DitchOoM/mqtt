@@ -266,7 +266,8 @@ public abstract class Mqtt internal constructor() {
     /**
      * Ends this one client early, without ending its owner: a graceful end that does not wait. DISCONNECT, then no reconnect;
      * the link is aborted if it is still up after the settings' `closeWithin` (the owner's graceful end uses the nearer of that and
-     * its own limit, and waits). The client then leaves the owner; watch [state] for `Closed`. There is no immediate form: cut a
+     * its own limit, and waits). With a store ([MqttStore]) DISCONNECT waits for handlers that are at work, at most half of that time, and
+     * no other message is handed over. The client then leaves the owner; watch [state] for `Closed`. There is no immediate form: cut a
      * client with the owner's `shutdown(Shutdown.Immediate)`, or cancel the block form.
      */
     public fun close(): Unit = core.close()
@@ -612,7 +613,7 @@ internal class Core5(
 }
 
 /** As [Clock.sleepUntil], and a cancelled caller leaves at once whatever the clock does. */
-private suspend fun Clock.waitUntil(time: Nanos): Unit =
+internal suspend fun Clock.waitUntil(time: Nanos): Unit =
     suspendCancellableCoroutine { waiter ->
         suspend { sleepUntil(time) }.startCoroutine(Continuation(waiter.context) { waiter.resumeWith(it) })
     }

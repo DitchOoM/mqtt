@@ -86,6 +86,13 @@ internal class MqttMachines<C>(
     /** The places of what the server sends. */
     internal val places = Places(this)
 
+    /** The handlers at work on received messages: a session without a store does not count them. */
+    internal val handlers =
+        Handlers {
+            session.laneWake.wake()
+            inbound.handlersQuiet()
+        }
+
     /** What this side sends. */
     internal val sends = SendQueue(this)
 
@@ -280,6 +287,12 @@ internal class MqttMachines<C>(
         stillStoredFor = last
         val keeping = keeping
         if (keeping is Keeping.InStore) keeping.ledger.sessionOver()
+    }
+
+    /** The session is over, and handlers that outlived its lane may be done since: that is stored, so that no later run repeats them. Nobody else uses the lane any more. */
+    internal fun handledAfterTheEnd() {
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.handledAfterTheEnd()
     }
 
     override fun machine(

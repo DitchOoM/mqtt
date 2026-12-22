@@ -5,47 +5,46 @@ plugins {
 val mqttVersion: String by project
 val mavenRepoPath: String by project
 
+/** `codecs`: the modules without a dependency on socket; `client`: the two with one, which have fewer Apple targets. */
+val modules: String by project
+val codecs = modules == "codecs"
+
 repositories {
     maven(url = uri(file(mavenRepoPath)))
     mavenCentral()
 }
 
+// The targets each group declares in this repository (`appleTargets(...)` in its build files).
 kotlin {
-    // JVM & JS
     jvm()
     js {
         browser()
         nodejs()
     }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs {
+        browser()
+        nodejs()
+    }
 
-    // Linux
     linuxX64()
     linuxArm64()
 
-    // Apple – macOS
     macosArm64()
-    macosX64()
-
-    // Apple – iOS
     iosArm64()
     iosSimulatorArm64()
-    iosX64()
-
-    // Apple – tvOS
     tvosArm64()
     tvosSimulatorArm64()
-    tvosX64()
-
-    // Apple – watchOS
-    watchosDeviceArm64()
     watchosSimulatorArm64()
-    watchosX64()
+    if (codecs) {
+        iosX64()
+        watchosDeviceArm64()
+    }
 
     sourceSets {
         commonMain.dependencies {
-            implementation("com.ditchoom:mqtt-core:$mqttVersion")
-            implementation("com.ditchoom:mqtt-4-models:$mqttVersion")
-            implementation("com.ditchoom:mqtt-5-models:$mqttVersion")
+            val names = if (codecs) listOf("mqtt-core", "mqtt-v311", "mqtt-v5", "mqtt-wire") else listOf("mqtt-machine", "mqtt-testkit")
+            for (name in names) implementation("com.ditchoom:$name:$mqttVersion")
         }
     }
 }

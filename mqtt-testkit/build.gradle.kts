@@ -1,3 +1,7 @@
+import com.ditchoom.gradle.AppleTarget
+import com.ditchoom.gradle.appleTargets
+import com.ditchoom.gradle.karma
+
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.library")
@@ -24,7 +28,7 @@ kotlin {
     }
     js {
         browser {
-            testTask { useMocha { timeout = "120s" } }
+            testTask { karma() }
         }
         nodejs {
             testTask { useMocha { timeout = "120s" } }
@@ -33,21 +37,22 @@ kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs {
         browser {
-            testTask { useMocha { timeout = "120s" } }
+            testTask { karma() }
         }
         nodejs {
             testTask { useMocha { timeout = "120s" } }
         }
     }
 
-    if (nativeHost == com.ditchoom.gradle.NativeHost.Apple) {
-        macosArm64()
-        iosArm64()
-        iosSimulatorArm64()
-        tvosArm64()
-        tvosSimulatorArm64()
-        watchosSimulatorArm64()
-    }
+    appleTargets(
+        this,
+        AppleTarget.MacosArm64,
+        AppleTarget.IosArm64,
+        AppleTarget.IosSimulatorArm64,
+        AppleTarget.TvosArm64,
+        AppleTarget.TvosSimulatorArm64,
+        AppleTarget.WatchosSimulatorArm64,
+    )
 
     if (nativeHost == com.ditchoom.gradle.NativeHost.LinuxX64) {
         linuxX64()

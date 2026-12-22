@@ -1,9 +1,8 @@
 name: "Extra platforms"
 
 # Hosts and targets the main Linux and Apple builds do not cover: arm64 Linux (JVM and JS on an
-# arm64 JDK and Node; Kotlin/Native has no linux arm64 host), x86_64 macOS (the macosX64 native
-# target), and the wasmJs targets. There is no Windows leg because
-# mqtt declares no mingw target.
+# arm64 JDK and Node; Kotlin/Native has no linux arm64 host) and the wasmJs targets. There is no
+# Windows and no Intel Mac leg because mqtt declares no mingw and no macosX64 target.
 
 on:
   workflow_call:
@@ -36,9 +35,6 @@ jobs:
           - name: "Linux arm64 / JVM / JS"
             runner: ubuntu-24.04-arm
             tasks: jvmTest jsNodeTest
-          - name: "macOS x86_64 / macosX64"
-            runner: macos-15-intel
-            tasks: macosX64Test
           - name: "Linux / wasmJs (node + browser)"
             runner: ubuntu-24.04
             tasks: wasmJsNodeTest wasmJsBrowserTest

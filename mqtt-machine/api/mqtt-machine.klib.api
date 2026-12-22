@@ -83,12 +83,24 @@ final enum class com.ditchoom.mqtt.client/Retraction : kotlin/Enum<com.ditchoom.
     final fun values(): kotlin/Array<com.ditchoom.mqtt.client/Retraction> // com.ditchoom.mqtt.client/Retraction.values|values#static(){}[0]
 }
 
+abstract fun interface <#A: in kotlin/Any?, #B: in kotlin/Any?> com.ditchoom.mqtt.client/LevelsSink { // com.ditchoom.mqtt.client/LevelsSink|null[0]
+    abstract suspend fun take(#A, #B) // com.ditchoom.mqtt.client/LevelsSink.take|take(1:0;1:1){}[0]
+}
+
+abstract fun interface <#A: in kotlin/Any?> com.ditchoom.mqtt.client/MessageSink { // com.ditchoom.mqtt.client/MessageSink|null[0]
+    abstract suspend fun take(#A) // com.ditchoom.mqtt.client/MessageSink.take|take(1:0){}[0]
+}
+
 abstract fun interface <#A: kotlin/Any> com.ditchoom.mqtt.client/LevelReader { // com.ditchoom.mqtt.client/LevelReader|null[0]
     abstract fun read(com.ditchoom.mqtt.client/TopicLevels, com.ditchoom.mqtt.client/LevelBox<#A>): com.ditchoom.mqtt.client/LevelRead // com.ditchoom.mqtt.client/LevelReader.read|read(com.ditchoom.mqtt.client.TopicLevels;com.ditchoom.mqtt.client.LevelBox<1:0>){}[0]
 }
 
 abstract fun interface com.ditchoom.mqtt.client/UnmatchedHandler { // com.ditchoom.mqtt.client/UnmatchedHandler|null[0]
     abstract suspend fun unmatched(com.ditchoom.mqtt.client/MqttMessage) // com.ditchoom.mqtt.client/UnmatchedHandler.unmatched|unmatched(com.ditchoom.mqtt.client.MqttMessage){}[0]
+}
+
+abstract fun interface com.ditchoom.mqtt.client/UnreadableSink { // com.ditchoom.mqtt.client/UnreadableSink|null[0]
+    abstract suspend fun take(com.ditchoom.mqtt.client/Unreadable) // com.ditchoom.mqtt.client/UnreadableSink.take|take(com.ditchoom.mqtt.client.Unreadable){}[0]
 }
 
 abstract fun interface com.ditchoom.mqtt.store/MqttStoreEngineFactory { // com.ditchoom.mqtt.store/MqttStoreEngineFactory|null[0]
@@ -106,8 +118,8 @@ abstract interface <#A: out kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.mqtt.
         abstract fun <get-unreadable>(): kotlin/Long // com.ditchoom.mqtt.client/IncomingFrom.unreadable.<get-unreadable>|<get-unreadable>(){}[0]
 
     abstract suspend fun <#A1: kotlin/Any?> read(kotlin.coroutines/SuspendFunction2<#A, #B, #A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.mqtt.client/IncomingFrom.read|read(kotlin.coroutines.SuspendFunction2<1:0,1:1,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun readEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Unreadable, kotlin/Unit>, kotlin.coroutines/SuspendFunction2<#A, #B, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/IncomingFrom.readEach|readEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Unreadable,kotlin.Unit>;kotlin.coroutines.SuspendFunction2<1:0,1:1,kotlin.Unit>){}[0]
-    abstract suspend fun readEach(kotlin.coroutines/SuspendFunction2<#A, #B, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/IncomingFrom.readEach|readEach(kotlin.coroutines.SuspendFunction2<1:0,1:1,kotlin.Unit>){}[0]
+    abstract suspend fun collect(com.ditchoom.mqtt.client/LevelsSink<#A, #B>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/IncomingFrom.collect|collect(com.ditchoom.mqtt.client.LevelsSink<1:0,1:1>){}[0]
+    abstract suspend fun collect(com.ditchoom.mqtt.client/UnreadableSink, com.ditchoom.mqtt.client/LevelsSink<#A, #B>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/IncomingFrom.collect|collect(com.ditchoom.mqtt.client.UnreadableSink;com.ditchoom.mqtt.client.LevelsSink<1:0,1:1>){}[0]
 }
 
 abstract interface <#A: out kotlin/Any?> com.ditchoom.mqtt.client/Incoming { // com.ditchoom.mqtt.client/Incoming|null[0]
@@ -117,8 +129,8 @@ abstract interface <#A: out kotlin/Any?> com.ditchoom.mqtt.client/Incoming { // 
         abstract fun <get-unreadable>(): kotlin/Long // com.ditchoom.mqtt.client/Incoming.unreadable.<get-unreadable>|<get-unreadable>(){}[0]
 
     abstract suspend fun <#A1: kotlin/Any?> read(kotlin.coroutines/SuspendFunction1<#A, #A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.mqtt.client/Incoming.read|read(kotlin.coroutines.SuspendFunction1<1:0,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun readEach(kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/Incoming.readEach|readEach(kotlin.coroutines.SuspendFunction1<1:0,kotlin.Unit>){}[0]
-    abstract suspend fun readEach(kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Unreadable, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/Incoming.readEach|readEach(kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Unreadable,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<1:0,kotlin.Unit>){}[0]
+    abstract suspend fun collect(com.ditchoom.mqtt.client/MessageSink<#A>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/Incoming.collect|collect(com.ditchoom.mqtt.client.MessageSink<1:0>){}[0]
+    abstract suspend fun collect(com.ditchoom.mqtt.client/UnreadableSink, com.ditchoom.mqtt.client/MessageSink<#A>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/Incoming.collect|collect(com.ditchoom.mqtt.client.UnreadableSink;com.ditchoom.mqtt.client.MessageSink<1:0>){}[0]
 }
 
 abstract interface com.ditchoom.mqtt.client/MqttSubscription : com.ditchoom.sansio.call/ReceiveStream<com.ditchoom.mqtt.client/MqttMessage> { // com.ditchoom.mqtt.client/MqttSubscription|null[0]
@@ -1535,5 +1547,9 @@ final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.cli
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt5(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ...): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt.client/Mqtt5> // com.ditchoom.mqtt.client/connectMqtt5|connectMqtt5@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Mqtt, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.mqtt.client/connectMqtt|connectMqtt@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Mqtt,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.mqtt.client/connectMqtt5(com.ditchoom.sansio/Transport, com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.transport/OnThrow = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Mqtt5, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.mqtt.client/connectMqtt5|connectMqtt5@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.transport.OnThrow;kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Mqtt5,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.mqtt.client/IncomingFrom<#A, #B>).com.ditchoom.mqtt.client/readEach(crossinline kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Unreadable, kotlin/Unit>, crossinline kotlin.coroutines/SuspendFunction2<#A, #B, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/readEach|readEach@com.ditchoom.mqtt.client.IncomingFrom<0:0,0:1>(kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Unreadable,kotlin.Unit>;kotlin.coroutines.SuspendFunction2<0:0,0:1,kotlin.Unit>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.mqtt.client/IncomingFrom<#A, #B>).com.ditchoom.mqtt.client/readEach(crossinline kotlin.coroutines/SuspendFunction2<#A, #B, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/readEach|readEach@com.ditchoom.mqtt.client.IncomingFrom<0:0,0:1>(kotlin.coroutines.SuspendFunction2<0:0,0:1,kotlin.Unit>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.mqtt.client/Incoming<#A>).com.ditchoom.mqtt.client/readEach(crossinline kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/readEach|readEach@com.ditchoom.mqtt.client.Incoming<0:0>(kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.mqtt.client/Incoming<#A>).com.ditchoom.mqtt.client/readEach(crossinline kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Unreadable, kotlin/Unit>, crossinline kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/readEach|readEach@com.ditchoom.mqtt.client.Incoming<0:0>(kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Unreadable,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.mqtt.client/MqttSubscription).com.ditchoom.mqtt.client/readEach(crossinline kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>, crossinline kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/readEach|readEach@com.ditchoom.mqtt.client.MqttSubscription(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>;kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.mqtt.client/MqttSubscription).com.ditchoom.mqtt.client/readEach(crossinline kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>, crossinline kotlin.coroutines/SuspendFunction1<com.ditchoom.mqtt.client/Unreadable, kotlin/Unit>, crossinline kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.mqtt.client/readEach|readEach@com.ditchoom.mqtt.client.MqttSubscription(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>;kotlin.coroutines.SuspendFunction1<com.ditchoom.mqtt.client.Unreadable,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]

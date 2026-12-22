@@ -120,6 +120,17 @@ jobs:
           path: /tmp/maven-local
           retention-days: 1
 
+      - name: Checkout the check of what the metadata names
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # Every target a root module names is published with its klib, and every published target is named. No target is listed here.
+      - name: Compare the metadata with what is published
+        run: bash .github/scripts/check-published-targets.sh /tmp/maven-local com/ditchoom mqtt-
+
       - name: Validate artifacts
         run: |
           version="${RESOLVED_VERSION}"
@@ -127,42 +138,6 @@ jobs:
           BASE="/tmp/maven-local/com/ditchoom"
 
           echo "=== Validating v${version} Merged Artifacts ==="
-          echo ""
-
-          PLATFORMS="jvm js linuxx64 linuxarm64 macosarm64 macosx64 iosarm64 iossimulatorarm64"
-
-          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-testkit mqtt-wire; do
-            echo "--- ${module} module metadata ---"
-            MODULE_FILE="${BASE}/${module}/${version}/${module}-${version}.module"
-            if [ ! -f "$MODULE_FILE" ]; then
-              echo "FAIL: ${MODULE_FILE} not found"
-              FAILED=true
-              continue
-            fi
-            for platform in $PLATFORMS; do
-              if grep -q "$platform" "$MODULE_FILE"; then
-                echo "  $platform variant present"
-              else
-                echo "  FAIL: ${platform} variant not found in ${module} metadata"
-                FAILED=true
-              fi
-            done
-            echo ""
-          done
-
-          # Apple klibs
-          echo "--- Apple klibs ---"
-          for module in mqtt-core mqtt-v311 mqtt-v5 mqtt-machine mqtt-testkit mqtt-wire; do
-            for target in macosarm64 macosx64 iosarm64 iossimulatorarm64; do
-              KLIB=$(find "${BASE}/${module}-${target}" -name "${module}-${target}-${version}.klib" 2>/dev/null | head -1)
-              if [ -z "$KLIB" ]; then
-                echo "FAIL: ${module} ${target} klib not found"
-                FAILED=true
-              else
-                echo "  ${module} ${target} klib present"
-              fi
-            done
-          done
           echo ""
 
           echo "--- Signing Coverage Check ---"
@@ -237,9 +212,19 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
-      - name: Validate with Gradle resolution
+      - name: Resolve the codecs from the merged metadata, on every target
+        run: >-
+          gradle -p .ci/validate-resolution resolveAll -Pmodules=codecs
+          -PmqttVersion=${{ env.RESOLVED_VERSION }} -PmavenRepoPath=/tmp/maven-local --no-daemon
+
+      # The client pulls in socket, which can be resolved on every target only once its version is on Maven Central: always so for a release.
+      - name: Resolve the client from the merged metadata, on every target
         run: |
-          gradle -p .ci/validate-resolution resolveAll \
-            -PmqttVersion=${{ env.RESOLVED_VERSION }} \
-            -PmavenRepoPath=/tmp/maven-local \
-            --no-daemon
+          set -euo pipefail
+          socket=$(sed -n 's/^sansio = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
+          if ! curl -sfIo /dev/null "https://repo1.maven.org/maven2/com/ditchoom/sans-io/$socket/sans-io-$socket.pom"; then
+            echo "::notice::mqtt-machine and mqtt-testkit are not resolved: socket $socket is not on Maven Central yet"
+            exit 0
+          fi
+          gradle -p .ci/validate-resolution resolveAll -Pmodules=client \
+            -PmqttVersion=${{ env.RESOLVED_VERSION }} -PmavenRepoPath=/tmp/maven-local --no-daemon

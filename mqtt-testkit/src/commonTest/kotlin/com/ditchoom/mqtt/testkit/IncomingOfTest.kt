@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.testkit
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.client.Incoming
 import com.ditchoom.mqtt.client.Unreadable
+import com.ditchoom.mqtt.client.readEach
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

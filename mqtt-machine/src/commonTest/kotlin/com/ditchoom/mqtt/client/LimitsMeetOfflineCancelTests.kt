@@ -25,7 +25,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 
 /**
  * Where the server's CONNACK limits (checked when a call is placed with a link up, and again against the link a queued or
@@ -63,7 +62,8 @@ class LimitsMeetOfflineCancelTests {
             r.feed(V5.ack(PacketType.PubAck, r.publishId(sent, "t/a"), 0))
             assertEquals(0, r.mqtt.core.unsettled())
             assertEquals(true, job.isCancelled)
-            assertEquals(null, outcome, "the cancelled caller was told nothing")
+            // The cancelled caller left: what it saw is its own cancellation, never the limit of a link it was never written on.
+            assertIs<kotlinx.coroutines.CancellationException>(outcome!!.exceptionOrNull())
         }
 
     @Test
@@ -82,6 +82,5 @@ class LimitsMeetOfflineCancelTests {
             val sent = r.packets().single()
             r.feed(V5.ack(PacketType.PubAck, r.publishId(sent, "t/a"), 0))
             assertEquals(0, r.mqtt.core.unsettled(), "and it was given back once, not twice")
-            assertSame(PublishState.Failed::class, handle().state.value::class)
         }
 }

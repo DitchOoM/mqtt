@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.Delivery
@@ -322,7 +323,7 @@ private fun sample(qos: QoS): Delivery =
     }
 
 internal fun bytes(write: (WriteBuffer) -> Unit): ReadBuffer {
-    val b = BufferFactory.Default.allocate((1 shl 12).bytes)
+    val b = BufferFactory.managed().allocate((1 shl 12).bytes)
     write(b)
     b.resetForRead()
     return b
@@ -345,6 +346,12 @@ internal class RecordingInbound : Inbound {
     /** The topic of every delivery, in arrival order. */
     val topics = ArrayList<InboundTopic>()
 
+    /**
+     * The name a resolved topic alias stood for when each delivery arrived (null for a name in the frame). A topic is the delivery's
+     * only until its call returns, unless a holder retains it: a later remapping gives the memory back, so tests read the name now.
+     */
+    val resolvedNames = ArrayList<String?>()
+
     /** The Subscription Identifiers each delivery was handed, as the machine's one walk found them (null: [IDS_UNKNOWN]). */
     val carried = ArrayList<List<Int>?>()
 
@@ -360,6 +367,7 @@ internal class RecordingInbound : Inbound {
         record(carries)
         atMostOnce += kept.onlyRun().hex()
         topics += topic
+        resolvedNames += (topic as? InboundTopic.Resolved)?.name?.text()
         kept.close()
     }
 
@@ -372,6 +380,7 @@ internal class RecordingInbound : Inbound {
         record(carries)
         ordered += seq to kept.onlyRun().hex()
         topics += topic
+        resolvedNames += (topic as? InboundTopic.Resolved)?.name?.text()
         kept.close()
     }
 

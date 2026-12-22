@@ -12,6 +12,8 @@ import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.ClientRig.Companion.payload
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.connection.bytes
+import com.ditchoom.mqtt.v5.Interval
+import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.ReceiveMaximum
 import com.ditchoom.mqtt.wire.ConnAckProperties
@@ -91,5 +93,26 @@ class ReviewLimitsFindingsTests {
             assertEquals(1, r.packets().size, "A is written, B waits for the quota")
             assertEquals(Retraction.TakenBack, b().takeBack(), "B was never written")
             assertEquals(Retraction.TooLate, a().takeBack(), "A is out")
+        }
+
+    // ── suspicion: the Message Expiry clock starts when the client accepts the message (decision pinned) ───────────
+
+    @Test
+    fun theTimeACallerWaitsForAPlaceDoesNotCountAgainstTheMessagesExpiry() =
+        runTest {
+            val settings = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
+            val r = ClientRig(V5, this, settings)
+            r.live(connAck = connAck(none))
+            r.mqtt.publishTracked(topic, payload("one"), QoS.AtLeastOnce, Retain.NotRetained)
+            r.step()
+            val first = r.packets().single()
+            val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
+            backgroundScope.launch { (r.mqtt as Mqtt5).publish(topic, payload("two"), QoS.AtLeastOnce, Retain.NotRetained, PublishState.Queued, expiring) }
+            r.step()
+            r.clock.advance(60_000_000_000) // the second caller waits a minute for a place: it is not the client's message yet
+            r.step()
+            r.feed(V5.ack(PacketType.PubAck, r.publishId(first, "rv/t"), 0))
+            val second = r.packets().single()
+            assertTrue(second.contains("020000000a"), "written with its whole 10 seconds: $second")
         }
 }

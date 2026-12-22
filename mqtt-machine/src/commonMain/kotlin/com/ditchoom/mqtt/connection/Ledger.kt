@@ -84,6 +84,8 @@ internal class Ledger(
 
     val isStopped: Boolean get() = records.isStopped
 
+    fun age(message: StoredSession.Message) = records.age(message.at)
+
     fun whyStopped() = records.whyStopped()
 
     fun endOfPass() = records.endOfPass()

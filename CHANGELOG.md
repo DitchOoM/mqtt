@@ -152,6 +152,8 @@ files before; the probe's allow-list is now empty and fails on any). The typed 5
     empty itself. A store that fails stops for good (`StoreState.Stopped`) and nothing falls back to memory.
   - `InMemoryStore`, with `StoreBounds`. `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
   - `MqttStoreStopped`: the fact an observer is told once when a session's store stops.
+  - `PublishResult.StillStored(why)`: this session did not send the message, and the store has it or may have it. Do not publish it again;
+    open the session again and it goes out. Every `when` over `PublishResult` has one more case (a client without a store never answers it).
 - New module `mqtt-testkit`: `ClientContract` (over a `ClientEngineFactory`) and `StoreEngineContract` (over a
   `StoreMediumFactory`: the storage under the store, which the suite fails, fills and cuts off at every step).
   Not yet: `BrokerContract` (it needs the server connection machine and the broker core, plan steps 2 and 4).

@@ -43,6 +43,7 @@ import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
@@ -102,6 +103,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
         disk: InMemoryRecords = InMemoryRecords(),
         memory: BufferFactory = BufferFactory.managed(),
         bounds: StoreBounds = StoreBounds.Unbounded,
+        settings: MqttSettings = MqttSettings.Default,
     ): Stored {
         val waiting = ArrayDeque<Pair<Place, Settlement>>()
         val settler =
@@ -113,7 +115,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
         val told = ArrayList<MqttStoreStopped>()
         val watch = Watch.of(Observer { if (it is MqttStoreStopped) told += it }, InlineDrains)
         val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, watch, Where.Session("client"), engine.session())
-        return Stored(ClientRig(proto, scope, records = records), records, engine, waiting, told)
+        return Stored(ClientRig(proto, scope, settings, records = records), records, engine, waiting, told)
     }
 
     private fun PublishHandle.result(): PublishResult.Unacked = assertIs<PublishState.Ended.Failed>(state.value).result
@@ -167,6 +169,36 @@ abstract class StoredClientTests<C : Any> internal constructor(
                         .toString()
                 },
             )
+        }
+
+    /** What an earlier process left holds places as any message does, and gives them back. */
+    @Test
+    fun storedMessagesCountAgainstTheLimitUntilTheyAreOver() =
+        runTest {
+            val disk = InMemoryRecords()
+            val first = stored(this, disk)
+            first.rig.start()
+            first.publish("a", Confirmed.AtLeastOnce)
+            val two = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 2))
+            val second = stored(this, disk, settings = two)
+            second.rig.start()
+            assertEquals(
+                1,
+                second.rig.mqtt.core
+                    .unsettled(),
+            )
+            assertTrue(second.publish("b", Confirmed.AtLeastOnce).isOpen())
+            assertIs<PublishQueueFull>(assertIs<PublishResult.NotSent>(second.publish("c", Confirmed.AtLeastOnce).result()).why)
+            second.answers()
+            second.rig.reconnect(SessionPresent.Present)
+            for (packet in second.rig.packets()) second.rig.feed(proto.ack(PacketType.PubAck, second.rig.publishId(packet, "t"), 0))
+            second.answers()
+            assertEquals(
+                0,
+                second.rig.mqtt.core
+                    .unsettled(),
+            )
+            assertEquals(emptyList(), second.engine.packets())
         }
 
     // ── NotSent stays true ──────────────────────────────────────────────────────────────────────────────────────────
@@ -393,6 +425,40 @@ private class SlowEngine(
 class StoredClient311Test : StoredClientTests<Unit>(V311)
 
 class StoredClient5Test : StoredClientTests<DisconnectReason>(V5) {
+    @Test
+    fun anExpiryIntervalGoesOnWhileNoProgramRuns() =
+        runTest {
+            val disk = InMemoryRecords()
+
+            suspend fun client(wallMillis: Long): ClientRig<DisconnectReason> {
+                lateinit var records: Records.In
+                val opening =
+                    InMemoryStore(BufferFactory.managed(), StoreBounds.Unbounded, Int.MAX_VALUE, disk).open {
+                        p,
+                        how,
+                        ->
+                        records.settle(p, how)
+                    }
+                val engine = assertIs<StoreOpening.Opened>(opening).engine
+                records = Records.In(engine, STORE_KEY, { StoredAt(wallMillis) }, Watch.Off, Where.Session("client"), engine.session())
+                return ClientRig(V5, this, records = records).also { it.start() }
+            }
+            val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
+            val first = client(1_000)
+            (first.mqtt as Mqtt5).core.publishTracked(
+                TopicName.of("t"),
+                payload("a"),
+                com.ditchoom.mqtt.QoS.AtLeastOnce,
+                com.ditchoom.mqtt.Retain.NotRetained,
+                expiring,
+            )
+            first.step()
+            val second = client(5_000)
+            second.reconnect(SessionPresent.Present)
+            val sent = second.packets().single()
+            assertTrue("0200000006" in sent, "6 of its 10 seconds are left: $sent")
+        }
+
     /** A message whose lifetime ends while it waits is not sent, and that is said once it cannot come back. */
     @Test
     fun anExpiredMessageIsNotSentOnlyOnceTheStoreLetGoOfIt() =

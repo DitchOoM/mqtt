@@ -576,6 +576,7 @@ public final class com/ditchoom/mqtt/client/PublishResult$Companion {
 	public final fun notSent (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/mqtt/client/PublishResult;
 	public final fun refused (Lcom/ditchoom/outcome/WireCode;)Lcom/ditchoom/mqtt/client/PublishResult;
 	public final fun sentNoAck (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/mqtt/client/PublishResult;
+	public final fun stillStored (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/mqtt/client/PublishResult;
 }
 
 public final class com/ditchoom/mqtt/client/PublishResult$NotSent : com/ditchoom/mqtt/client/PublishResult$Unacked {
@@ -593,6 +594,13 @@ public final class com/ditchoom/mqtt/client/PublishResult$Refused : com/ditchoom
 }
 
 public final class com/ditchoom/mqtt/client/PublishResult$SentNoAck : com/ditchoom/mqtt/client/PublishResult$Unacked {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/PublishResult$StillStored : com/ditchoom/mqtt/client/PublishResult$Unacked {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I

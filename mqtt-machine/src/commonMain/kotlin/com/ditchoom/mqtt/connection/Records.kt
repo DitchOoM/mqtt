@@ -28,6 +28,8 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Where a PUBLISH of ours is in the store. */
 internal sealed interface Recording {
@@ -157,6 +159,9 @@ internal sealed interface Records {
                 else -> Settle.Settled
             }
         }
+
+        /** How long ago [at] was, on the wall clock; a clock that went back since makes it now. */
+        fun age(at: StoredAt): Duration = (clock.now().epochMillis - at.epochMillis).coerceAtLeast(0).milliseconds
 
         val isStopped: Boolean get() = engine.state is StoreState.Stopped
 

@@ -610,11 +610,21 @@ sealed interface com.ditchoom.mqtt.client/PublishResult { // com.ditchoom.mqtt.c
         final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishResult.SentNoAck.toString|toString(){}[0]
     }
 
+    final class StillStored : com.ditchoom.mqtt.client/PublishResult.Unacked { // com.ditchoom.mqtt.client/PublishResult.StillStored|null[0]
+        final val why // com.ditchoom.mqtt.client/PublishResult.StillStored.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/Failure // com.ditchoom.mqtt.client/PublishResult.StillStored.why.<get-why>|<get-why>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.client/PublishResult.StillStored.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.client/PublishResult.StillStored.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.mqtt.client/PublishResult.StillStored.toString|toString(){}[0]
+    }
+
     final object Companion { // com.ditchoom.mqtt.client/PublishResult.Companion|null[0]
         final fun acked(com.ditchoom.mqtt.client/AckReason): com.ditchoom.mqtt.client/PublishResult // com.ditchoom.mqtt.client/PublishResult.Companion.acked|acked(com.ditchoom.mqtt.client.AckReason){}[0]
         final fun notSent(com.ditchoom.outcome/Failure): com.ditchoom.mqtt.client/PublishResult // com.ditchoom.mqtt.client/PublishResult.Companion.notSent|notSent(com.ditchoom.outcome.Failure){}[0]
         final fun refused(com.ditchoom.outcome/WireCode): com.ditchoom.mqtt.client/PublishResult // com.ditchoom.mqtt.client/PublishResult.Companion.refused|refused(com.ditchoom.outcome.WireCode){}[0]
         final fun sentNoAck(com.ditchoom.outcome/Failure): com.ditchoom.mqtt.client/PublishResult // com.ditchoom.mqtt.client/PublishResult.Companion.sentNoAck|sentNoAck(com.ditchoom.outcome.Failure){}[0]
+        final fun stillStored(com.ditchoom.outcome/Failure): com.ditchoom.mqtt.client/PublishResult // com.ditchoom.mqtt.client/PublishResult.Companion.stillStored|stillStored(com.ditchoom.outcome.Failure){}[0]
     }
 }
 

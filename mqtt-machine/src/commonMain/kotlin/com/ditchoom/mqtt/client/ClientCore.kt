@@ -34,6 +34,7 @@ import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.SessionAtBroker
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
+import com.ditchoom.mqtt.connection.StoredOverLimit
 import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Turn
 import com.ditchoom.mqtt.connection.Wire
@@ -133,6 +134,16 @@ internal abstract class ClientCore<C, X>(
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
+
+    init {
+        // What an earlier process left has places already.
+        repeat(machines.stored.outbound.size) {
+            if (!places.tryAcquire()) throw StoredOverLimit(machines.stored.outbound.size, settings.limits.maxInFlightOps - CONTROL_PLACES)
+        }
+    }
+
+    override fun restoredIsOver() = owed.release()
+
     internal val answers = PublishAnswers(wire.reasons)
     private val made = Made<ClientPublish>()
     private val publishes = Pool { ClientPublish(this).also { made.add(it) } }

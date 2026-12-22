@@ -22,6 +22,7 @@ import com.ditchoom.sansio.Settlement
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
 
 /**
  * How an MQTT operation got on: a milestone (Written, Acked, Received, Completed) or how it failed (Refused with the
@@ -166,6 +167,7 @@ internal sealed class MqttOp(
     }
 
     final override fun run(now: Nanos) {
+        if (this is RestoredPublish) placedBefore(now)
         if (machines.ran(this)) ran()
     }
 
@@ -355,12 +357,22 @@ internal class RestoredPublish(
     machines: MqttMachines<*>,
     private val stored: StoredPublish,
     qos: QoS,
+    /** How long it was in the store before this process. */
+    private val age: Duration,
 ) : PublishOp(machines, stored, qos) {
+    /** Its Message Expiry Interval went on while no process ran. */
+    fun placedBefore(now: Nanos) {
+        placedAt = now.raw - age.inWholeNanoseconds
+    }
+
     override fun settled(outcome: OpResult) = Unit
 
     override fun ended(end: Failure) = Unit
 
-    override fun released() = stored.free()
+    override fun released() {
+        stored.free()
+        machines.inbound.restoredIsOver()
+    }
 }
 
 /**

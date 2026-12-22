@@ -68,6 +68,9 @@ internal interface Inbound {
     /** The link ended: places not yet retired are dropped (their messages are redelivered on a resumed session). */
     fun linkEnded()
 
+    /** A message an earlier process left in the store is over, and its place is free. */
+    fun restoredIsOver() = Unit
+
     /** A pass of the lane is over, on a link or without one. */
     fun passEnded() = Unit
 }
@@ -135,7 +138,7 @@ internal class MqttMachines<C>(
     }
 
     /** What an earlier process left in the store. */
-    private val stored: StoredSession = if (records is Records.In) records.stored else StoredSession.Empty
+    internal val stored: StoredSession = if (records is Records.In) records.stored else StoredSession.Empty
 
     // ── outbound, across links (lane) ───────────────────────────────────────────────────────────────────────────────
 
@@ -487,7 +490,7 @@ internal class MqttMachines<C>(
         accepted = Accepted.Once
         connectStart = SessionStart.Resume
         keeping.ledger.restore(stored.inbound)
-        restore(session, stored.outbound)
+        restore(session, stored.outbound, keeping.ledger)
     }
 
     /**
@@ -497,11 +500,12 @@ internal class MqttMachines<C>(
     private fun restore(
         session: Session,
         outbound: List<StoredSession.Message>,
+        ledger: Ledger,
     ) {
         val waiting = HashMap<Int, RestoredPublish>()
         for (message in outbound) {
             val delivery = delivery(message.packet)
-            val op = RestoredPublish(this, wire.stored(message.packet), delivery.qos)
+            val op = RestoredPublish(this, wire.stored(message.packet), delivery.qos, ledger.age(message))
             op.entry = message.entry
             op.recording = Recording.Stored
             op.stage = if (message.progress == StoredSession.Progress.Noted) PublishOp.Stage.Released else PublishOp.Stage.Sent

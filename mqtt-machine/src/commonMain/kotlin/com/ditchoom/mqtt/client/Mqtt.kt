@@ -162,7 +162,7 @@ public abstract class Mqtt internal constructor() {
         retain: Retain = Retain.NotRetained,
     ): Qos0PublishResult = encoded(topic, value, codec, QoS.AtMostOnce, retain, Until.Written).unconfirmed()
 
-    private suspend fun <T> encoded(
+    private suspend inline fun <T> encoded(
         topic: TopicName,
         value: T,
         codec: Encoder<T>,

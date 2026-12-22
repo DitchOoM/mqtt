@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt.client
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.BufferOverflowException
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
@@ -84,7 +84,7 @@ internal class EncodeOverflow(
 ) : RuntimeException(cause)
 
 /** The first capacity for [size]: exact when exact, else the likely size (at least 1 byte, so that doubling grows). */
-internal fun initialCapacity(size: WireSize): Int =
+internal inline fun initialCapacity(size: WireSize): Int =
     maxOf(
         1,
         size.fold(

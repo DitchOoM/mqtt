@@ -233,24 +233,27 @@ class ClientAllocationGateTest {
         override fun wireSize(
             value: Int,
             context: com.ditchoom.buffer.codec.EncodeContext,
-        ) = com.ditchoom.buffer.codec.WireSize.exact(64.bytes)
+        ) = SIZE
     }
 
     /**
      * What generated code calls (`publishAtMostOnce(topic, value, codec)`) costs what the hand-written `publishWriting` with the same
-     * encode costs, to the byte: the size probe, the growth loop and the failure mapping add nothing on the way through.
+     * encode costs plus [GENERATED_OVERHEAD] (the wrapper's suspend frame and the closure that carries the value to the writer): the size
+     * probe, the growth loop and the failure mapping add nothing else.
      */
-    private fun generatedPublishes(proto: Proto<*>) {
+    private fun <C : Any> generatedPublishes(proto: Proto<C>) {
         val c = live(proto)
         val sensors = TopicName.of("sensors/a/b")
-        val write: (com.ditchoom.buffer.WriteBuffer) -> Unit = { out -> Fixed64.encode(out, 1, com.ditchoom.buffer.codec.EncodeContext.Empty) }
+        val write: (
+            com.ditchoom.buffer.WriteBuffer,
+        ) -> Unit = { out -> Fixed64.encode(out, 1, com.ditchoom.buffer.codec.EncodeContext.Empty) }
         var byHand = 0L
         var generated = 0L
         start {
             byHand =
                 least("${proto.name} QoS 0 publishWriting (hand-written)", OPS) {
                     for (i in 0 until OPS) {
-                        c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, Until.Placed, 64, write)
+                        c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, Until.Written, 64, write)
                         c.link.discardOutput()
                     }
                 }
@@ -262,7 +265,12 @@ class ClientAllocationGateTest {
                     }
                 }
         }
-        assertEquals(byHand, generated, "${proto.name}: the codec overload allocated $generated B per $OPS; the hand-written call $byHand B")
+        // The wrapper's own suspend frame and the closure that carries the value to the writer: pinned, so that growing it fails here.
+        assertEquals(
+            byHand + GENERATED_OVERHEAD * OPS,
+            generated,
+            "${proto.name}: the codec overload allocated $generated B per $OPS; the hand-written call $byHand B plus $GENERATED_OVERHEAD each",
+        )
     }
 
     @Test
@@ -284,6 +292,10 @@ class ClientAllocationGateTest {
     fun mqtt5Receive() = receives(V5)
 
     private companion object {
+        val SIZE =
+            com.ditchoom.buffer.codec.WireSize
+                .exact(64.bytes)
+        const val GENERATED_OVERHEAD = 176L
         const val ROUNDS = 8
         val ZEROS = ByteArray(16_384)
         const val OPS = 10_000

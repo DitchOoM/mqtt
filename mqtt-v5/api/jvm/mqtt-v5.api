@@ -238,12 +238,14 @@ public final class com/ditchoom/mqtt/v5/Mqtt5Connect {
 	public final fun getCredentials ()Lcom/ditchoom/mqtt/v5/Mqtt5Credentials;
 	public final fun getKeepAlive-Z3OZQAo ()I
 	public final fun getProperties ()Lcom/ditchoom/mqtt/v5/ConnectProperties;
+	public final fun getReplyTopic ()Lcom/ditchoom/mqtt/v5/ReplyTopic;
 	public final fun getSessionPolicy ()Lcom/ditchoom/mqtt/SessionPolicy$WithoutState;
 	public final fun getWill ()Lcom/ditchoom/mqtt/v5/Mqtt5Will;
 	public fun toString ()Ljava/lang/String;
 	public final fun withCredentials (Lcom/ditchoom/mqtt/v5/Mqtt5Credentials;)Lcom/ditchoom/mqtt/v5/Mqtt5Connect;
 	public final fun withKeepAlive-fAXGQ3k (I)Lcom/ditchoom/mqtt/v5/Mqtt5Connect;
 	public final fun withProperties (Lcom/ditchoom/mqtt/v5/ConnectProperties;)Lcom/ditchoom/mqtt/v5/Mqtt5Connect;
+	public final fun withReplyTopic (Lcom/ditchoom/mqtt/v5/ReplyTopic;)Lcom/ditchoom/mqtt/v5/Mqtt5Connect;
 	public final fun withSessionPolicy (Lcom/ditchoom/mqtt/SessionPolicy$WithoutState;)Lcom/ditchoom/mqtt/v5/Mqtt5Connect;
 	public final fun withWill (Lcom/ditchoom/mqtt/v5/Mqtt5Will;)Lcom/ditchoom/mqtt/v5/Mqtt5Connect;
 }
@@ -819,6 +821,20 @@ public final class com/ditchoom/mqtt/v5/ReceiveMaximum$Companion {
 	public final fun getDefault-sDkKd7Y ()I
 	public final fun of-GMaF4ec (I)I
 	public final fun wire-GMaF4ec (I)I
+}
+
+public abstract interface class com/ditchoom/mqtt/v5/ReplyTopic {
+}
+
+public final class com/ditchoom/mqtt/v5/ReplyTopic$At : com/ditchoom/mqtt/v5/ReplyTopic {
+	public fun <init> (Lcom/ditchoom/mqtt/TopicName;)V
+	public final fun getTopic ()Lcom/ditchoom/mqtt/TopicName;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/v5/ReplyTopic$Automatic : com/ditchoom/mqtt/v5/ReplyTopic {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReplyTopic$Automatic;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/v5/ResponseInformationRequest : java/lang/Enum {

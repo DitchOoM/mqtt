@@ -61,7 +61,37 @@ final class <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/IncomingScript { // com.
     final fun unreadable(com.ditchoom.buffer/ReadBuffer, com.ditchoom.outcome/Failure = ...) // com.ditchoom.mqtt.testkit/IncomingScript.unreadable|unreadable(com.ditchoom.buffer.ReadBuffer;com.ditchoom.outcome.Failure){}[0]
 }
 
+final class com.ditchoom.mqtt.testkit/MqttPeer : com.ditchoom.testkit.app/AppPeer { // com.ditchoom.mqtt.testkit/MqttPeer|null[0]
+    final fun claim(kotlin.collections/List<com.ditchoom.sansio/Where.Session>, kotlin.collections/List<kotlin/String>): kotlin.collections/List<com.ditchoom.sansio/RecordedConnection> // com.ditchoom.mqtt.testkit/MqttPeer.claim|claim(kotlin.collections.List<com.ditchoom.sansio.Where.Session>;kotlin.collections.List<kotlin.String>){}[0]
+    final fun describe(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.buffer/BufferFactory): kotlin.collections/List<kotlin/String> // com.ditchoom.mqtt.testkit/MqttPeer.describe|describe(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.buffer.BufferFactory){}[0]
+    final fun plays(kotlin/String): kotlin/Boolean // com.ditchoom.mqtt.testkit/MqttPeer.plays|plays(kotlin.String){}[0]
+    final fun start(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.testkit.app/AppReplay) // com.ditchoom.mqtt.testkit/MqttPeer.start|start(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.testkit.app.AppReplay){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.testkit/MqttPeer.toString|toString(){}[0]
+    final suspend fun scrub(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.sansio/Secrets, com.ditchoom.buffer/BufferFactory): com.ditchoom.testkit.app/PeerScrub // com.ditchoom.mqtt.testkit/MqttPeer.scrub|scrub(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.sansio.Secrets;com.ditchoom.buffer.BufferFactory){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.testkit/MqttPeer.Companion|null[0]
+        final fun of(com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ...): com.ditchoom.mqtt.testkit/MqttPeer // com.ditchoom.mqtt.testkit/MqttPeer.Companion.of|of(com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings){}[0]
+        final fun of(com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ...): com.ditchoom.mqtt.testkit/MqttPeer // com.ditchoom.mqtt.testkit/MqttPeer.Companion.of|of(com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings){}[0]
+    }
+}
+
+final val com.ditchoom.mqtt.testkit/mqttSettings // com.ditchoom.mqtt.testkit/mqttSettings|@com.ditchoom.testkit.app.AppRun{}mqttSettings[0]
+    final fun (com.ditchoom.testkit.app/AppRun).<get-mqttSettings>(): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.testkit/mqttSettings.<get-mqttSettings>|<get-mqttSettings>@com.ditchoom.testkit.app.AppRun(){}[0]
+
+final fun (com.ditchoom.testkit.app/AppRun).com.ditchoom.mqtt.testkit/recording(com.ditchoom.mqtt.client/MqttSettings): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.testkit/recording|recording@com.ditchoom.testkit.app.AppRun(com.ditchoom.mqtt.client.MqttSettings){}[0]
 final fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.mqtt.testkit/incomingFromOf(com.ditchoom.mqtt/QoS = ..., kotlin/Function1<com.ditchoom.mqtt.testkit/IncomingScript<kotlin/Pair<#A, #B>>, kotlin/Unit>): com.ditchoom.mqtt.client/IncomingFrom<#A, #B> // com.ditchoom.mqtt.testkit/incomingFromOf|incomingFromOf(com.ditchoom.mqtt.QoS;kotlin.Function1<com.ditchoom.mqtt.testkit.IncomingScript<kotlin.Pair<0:0,0:1>>,kotlin.Unit>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.mqtt.testkit/incomingFromOf(kotlin/Array<out kotlin/Pair<#A, #B>>..., com.ditchoom.mqtt/QoS = ...): com.ditchoom.mqtt.client/IncomingFrom<#A, #B> // com.ditchoom.mqtt.testkit/incomingFromOf|incomingFromOf(kotlin.Array<out|kotlin.Pair<0:0,0:1>>...;com.ditchoom.mqtt.QoS){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final fun <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/incomingOf(com.ditchoom.mqtt/QoS = ..., kotlin/Function1<com.ditchoom.mqtt.testkit/IncomingScript<#A>, kotlin/Unit>): com.ditchoom.mqtt.client/Incoming<#A> // com.ditchoom.mqtt.testkit/incomingOf|incomingOf(com.ditchoom.mqtt.QoS;kotlin.Function1<com.ditchoom.mqtt.testkit.IncomingScript<0:0>,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final fun <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/incomingOf(kotlin/Array<out #A>..., com.ditchoom.mqtt/QoS = ...): com.ditchoom.mqtt.client/Incoming<#A> // com.ditchoom.mqtt.testkit/incomingOf|incomingOf(kotlin.Array<out|0:0>...;com.ditchoom.mqtt.QoS){0§<kotlin.Any?>}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.mqtt.testkit/mqttRecordedTest(com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.sansio/RealBytesOnCi = ..., kotlin.coroutines/SuspendFunction2<kotlinx.coroutines.test/TestScope, com.ditchoom.mqtt.client/MqttSettings, kotlin/Unit>) // com.ditchoom.mqtt.testkit/mqttRecordedTest|mqttRecordedTest(com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.sansio.RealBytesOnCi;kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.test.TestScope,com.ditchoom.mqtt.client.MqttSettings,kotlin.Unit>){}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.mqtt.testkit/mqttRecordedTest(com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.sansio/RealBytesOnCi = ..., kotlin.coroutines/SuspendFunction2<kotlinx.coroutines.test/TestScope, com.ditchoom.mqtt.client/MqttSettings, kotlin/Unit>) // com.ditchoom.mqtt.testkit/mqttRecordedTest|mqttRecordedTest(com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.sansio.RealBytesOnCi;kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.test.TestScope,com.ditchoom.mqtt.client.MqttSettings,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun com.ditchoom.mqtt.testkit/mqttRecordedTest(com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.sansio/RealBytesOnCi = ..., kotlin.coroutines/SuspendFunction2<kotlinx.coroutines.test/TestScope, com.ditchoom.mqtt.client/MqttSettings, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit/mqttRecordedTest|mqttRecordedTest(com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.sansio.RealBytesOnCi;kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.test.TestScope,com.ditchoom.mqtt.client.MqttSettings,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun com.ditchoom.mqtt.testkit/mqttRecordedTest(com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ..., com.ditchoom.sansio/RealBytesOnCi = ..., kotlin.coroutines/SuspendFunction2<kotlinx.coroutines.test/TestScope, com.ditchoom.mqtt.client/MqttSettings, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit/mqttRecordedTest|mqttRecordedTest(com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings;com.ditchoom.sansio.RealBytesOnCi;kotlin.coroutines.SuspendFunction2<kotlinx.coroutines.test.TestScope,com.ditchoom.mqtt.client.MqttSettings,kotlin.Unit>){}[0]

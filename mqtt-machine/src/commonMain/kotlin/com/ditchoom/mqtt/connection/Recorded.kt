@@ -32,7 +32,7 @@ internal sealed interface LaneEvents {
         val replaying: Replaying.On,
         private val session: () -> Where.Session,
     ) : LaneEvents {
-        private val lane: LayerLane by lazy(LazyThreadSafetyMode.PUBLICATION) { replaying.lane(session(), LAYER) }
+        val lane: LayerLane by lazy(LazyThreadSafetyMode.PUBLICATION) { replaying.lane(session(), LAYER) }
 
         override fun standing(
             op: ListOp,
@@ -44,18 +44,14 @@ internal sealed interface LaneEvents {
         override fun isUnread(op: ListOp): Boolean = super.isUnread(op).also { if (it) lane.tell(UNREAD, op.seq.raw) }
     }
 
-    /** A replay's: the answers the recorded lane got for each place, in order. */
+    /**
+     * A replay's: the answers the recorded lane got for each place, in order. What it answers is told to [kept] again, the replay's own
+     * recording: a file made from that (a scrubbed one, a shorter one) has it too.
+     */
     class Again : LaneEvents {
         private val standings = HashMap<Long, ArrayDeque<Standing>>()
-
         private val unread = HashSet<Long>()
-
-        /** Nobody reads the filter of the operation at [place] any more. */
-        fun left(place: Long) {
-            unread.add(place)
-        }
-
-        override fun isUnread(op: ListOp): Boolean = unread.remove(op.seq.raw)
+        var kept: LaneEvents = Off
 
         fun hear(event: CallParts) {
             standings
@@ -63,10 +59,36 @@ internal sealed interface LaneEvents {
                 .addLast(if (event.number(1) == WANTED) Standing.Wanted else Standing.Unwanted)
         }
 
+        /** Nobody reads the filter of the operation at [place] any more. */
+        fun left(place: Long) {
+            unread.add(place)
+        }
+
         override fun standing(
             op: ListOp,
             broker: SessionAtBroker,
-        ): Standing = standings[op.seq.raw]?.removeFirstOrNull() ?: op.standing(broker)
+        ): Standing = (standings[op.seq.raw]?.removeFirstOrNull() ?: op.standing(broker)).also { tell(STANDING, op, it) }
+
+        override fun takenBack(op: MqttOp) = kept.takenBack(op)
+
+        override fun isUnread(op: ListOp): Boolean = unread.remove(op.seq.raw).also { if (it) tell(UNREAD, op) }
+
+        private fun tell(
+            event: String,
+            op: MqttOp,
+        ) {
+            val on = kept
+            if (on is On) on.lane.tell(event, op.seq.raw)
+        }
+
+        private fun tell(
+            event: String,
+            op: MqttOp,
+            standing: Standing,
+        ) {
+            val on = kept
+            if (on is On) on.lane.tell(event, op.seq.raw, if (standing === Standing.Wanted) WANTED else UNWANTED)
+        }
     }
 
     companion object {

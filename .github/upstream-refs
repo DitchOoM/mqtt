@@ -2,4 +2,4 @@
 # on Maven Central yet: "<library> <version> <ref>". A line applies only while the catalog pins
 # that exact version, so it goes stale harmlessly once the release ships; delete it then.
 socket 5.0.0-a7local-pp 2f98c91bf503f88c4399918138cbf93b09303ba6
-socket 5.0.0-mqoff2-SNAPSHOT db0700fbbaa75d20b22f210f65e99a6018c958f1
+socket 5.0.0-mqreplay4-SNAPSHOT 4c4cfa7f548f3a8f1da4996faba0972a6755e307

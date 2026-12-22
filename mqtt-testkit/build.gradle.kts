@@ -69,6 +69,8 @@ kotlin {
             api(project(":mqtt-machine"))
             implementation(project(":mqtt-wire"))
             api(libs.sans.io.testkit)
+            // recordApp, appReplayTest and recordedTest: the peer of an MQTT client is served on their network.
+            api(libs.testkit)
             // The suites carry kotlin.test's @Test, as sans-io-testkit's do: the consumer's test runtime runs them.
             api(kotlin("test"))
             api(libs.kotlinx.coroutines.test)

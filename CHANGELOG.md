@@ -24,6 +24,12 @@ Every call answers a closed list of cases that never throws. One line per type t
 | `subscribe(filter, qos)` and `subscribe(request)` without a block, answering `CallResult<MqttSubscription>` (you called `unsubscribe()` yourself) | `subscribe(filter, qos, atLeast) { ... }`: the block has the subscription, leaving it unsubscribes, and the call answers `SubscribeResult` (`Acked(granted, value)` / `Refused` / `GrantedTooLow` / `NotSubscribed`). To keep a subscription as long as a screen or a service lives, run the call in that scope |
 | the fact `MqttSessionForgotten`, told only when the broker was made to forget | the fact `MqttSessionLeft(outcome)`, told however the client ended: `ForgetOutcome.Forgotten` or `MayRemain(why)`; `Level.Warning` when a session may be left behind unasked |
 
+### Added: recording and replay
+See the guide "Recording & Replay".
+- `MqttSettings.withReplay(recorder)` keeps everything a client went through; `MqttProtocol(connect, settings)` plays it on the test kit, for 3.1.1 and 5.0. The user name, the password and authentication data are never in a recording.
+- `mqtt-testkit`: `mqttRecordedTest` leaves the recording of a failing test and prints the line that plays it; `MqttPeer` lets `recordApp` and `appReplayTest` test an app against a recorded broker.
+- Closing a client while it is still connecting ends it at once.
+
 ### Added: generated MQTT APIs (`mqtt-ksp`, on `api-ksp`)
 Describe your messages as an interface and the build writes the calls; see the guide "Generated APIs" (every block of it is compiled).
 - `@MqttApi`, `@Publish(topic, qos)`, `@Subscribe(topic, qos)`, `@Request(topic, qos)` and `@TopicLevel` (a method parameter that fills a `{level}` of the topic). `SensorApi(mqtt)` makes the API; the payload is exactly the message.

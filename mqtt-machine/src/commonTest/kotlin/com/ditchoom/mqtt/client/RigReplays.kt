@@ -1,7 +1,13 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.sansio.RealBytesOnCi
+import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.encode
 import com.ditchoom.sansio.testkit.ReplayResult
 import com.ditchoom.sansio.testkit.play
+import com.ditchoom.testkit.app.AppFiles
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 
@@ -15,9 +21,24 @@ internal object RigReplays {
         rig: ClientRig<*>,
     ) {
         test.coroutineContext.job.invokeOnCompletion { failure ->
-            if (failure == null) assertReplays(rig)
+            if (failure == null) assertReplays(rig) else keep(rig, failure)
             rig.recorder.release()
         }
+    }
+
+    private var kept = 0
+
+    /** The test failed: its recording is written, and what plays it is printed. The data of these tests is made up, so CI may have it. */
+    @OptIn(RecordsRealBytes::class)
+    private fun keep(
+        rig: ClientRig<*>,
+        failure: Throwable,
+    ) {
+        val file = rig.recorder.recording().encode(BufferFactory.managed(), rig.protocol.name, RealBytesOnCi.Allow)
+        val path = "${AppFiles.Disk.rawDirectory}/client-${++kept}.replay.recording"
+        val where = if (AppFiles.Disk.write(path, file)) path else "not written: this platform has no files"
+        println("REPLAY of \"${failure.message.orEmpty().lineSequence().first()}\": $where")
+        println("  play it with: replayTest(recordingFile(\"$path\"), ${rig.protocol.name}'s MqttProtocol(/* the rig's CONNECT and settings */))")
     }
 
     fun assertReplays(rig: ClientRig<*>) {

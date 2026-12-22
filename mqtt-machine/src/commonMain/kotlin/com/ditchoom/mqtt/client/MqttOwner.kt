@@ -21,6 +21,7 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
+import com.ditchoom.transport.Pumped
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -118,6 +119,7 @@ public class MqttUnfinished internal constructor(
 }
 
 /** Takes [mqtt] onto this owner and starts its pump: what both `connectMqtt` forms do; tests use it for a client they built themselves. */
+@OptIn(InternalSocketApi::class)
 internal suspend fun <M : Mqtt> ConnectionScope.open(
     mqtt: M,
     onThrow: OnThrow,
@@ -126,7 +128,9 @@ internal suspend fun <M : Mqtt> ConnectionScope.open(
     refusal()?.let { return Outcome.failed(it) }
     val owned = OwnedMqtt(mqtt, LinkNames.next("mqtt"), onThrow)
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
-    owned.start(this, place, pump)
+    // A test's network says where its clients run: on the dispatcher that its virtual time steps.
+    val transport = mqtt.core.transport
+    owned.start(this, place, if (transport is Pumped) transport.pumpedOn(pump) else pump)
     return Outcome.ok(owned)
 }
 

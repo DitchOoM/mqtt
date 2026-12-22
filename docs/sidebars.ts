@@ -23,6 +23,7 @@ const sidebars: SidebarsConfig = {
         'recipes/quality-of-service',
         'recipes/reconnection-and-high-availability',
         'recipes/transports',
+        'recipes/recording-and-replay',
       ],
     },
     {

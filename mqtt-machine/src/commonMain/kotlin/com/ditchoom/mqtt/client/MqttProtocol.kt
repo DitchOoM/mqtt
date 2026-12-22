@@ -120,6 +120,7 @@ internal class MqttReplays<C>(
     private val events = LaneEvents.Again()
     private val published = HashMap<Long, ReplayedPublish>()
     private lateinit var clock: Clock
+    private lateinit var session: Session
 
     override val limits: Limits = settings.limits
     override val reconnect: Reconnect = settings.reconnect
@@ -132,7 +133,10 @@ internal class MqttReplays<C>(
 
     override fun transport(to: Transport): Transport {
         clock = to.clock
-        return machines.transport(to).also { machines.recall(events) }
+        val on = machines.transport(to)
+        events.kept = machines.saving
+        machines.recall(events)
+        return on
     }
 
     override fun machine(
@@ -164,17 +168,15 @@ internal class MqttReplays<C>(
         how: Settlement,
     ): Settle = machines.settle(seq, how)
 
-    override fun replay(
-        call: CallParts,
-        reply: Reply<Any>,
-    ): Op = throw IllegalStateException("an MQTT call is placed in its session")
+    override fun replayedIn(session: Session) {
+        this.session = session
+        machines.serve(session)
+    }
 
     override fun replay(
-        session: Session,
         call: CallParts,
         reply: Reply<Any>,
     ): Op {
-        machines.serve(session)
         val turn = Turn.entries[call.number(SavedCall.TURN).toInt()]
         val op: MqttOp =
             when (call.kind) {

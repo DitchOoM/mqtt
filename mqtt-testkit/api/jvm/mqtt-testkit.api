@@ -15,6 +15,35 @@ public final class com/ditchoom/mqtt/testkit/IncomingScript {
 	public static synthetic fun unreadable$default (Lcom/ditchoom/mqtt/testkit/IncomingScript;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)V
 }
 
+public final class com/ditchoom/mqtt/testkit/MqttPeer : com/ditchoom/testkit/app/AppPeer {
+	public static final field Companion Lcom/ditchoom/mqtt/testkit/MqttPeer$Companion;
+	public fun claim (Ljava/util/List;Ljava/util/List;)Ljava/util/List;
+	public fun describe (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;)Ljava/util/List;
+	public fun plays (Ljava/lang/String;)Z
+	public fun scrub (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun start (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/testkit/app/AppReplay;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/testkit/MqttPeer$Companion {
+	public final fun of (Lcom/ditchoom/mqtt/v311/Mqtt311Connect;Lcom/ditchoom/mqtt/client/MqttSettings;)Lcom/ditchoom/mqtt/testkit/MqttPeer;
+	public final fun of (Lcom/ditchoom/mqtt/v5/Mqtt5Connect;Lcom/ditchoom/mqtt/client/MqttSettings;)Lcom/ditchoom/mqtt/testkit/MqttPeer;
+	public static synthetic fun of$default (Lcom/ditchoom/mqtt/testkit/MqttPeer$Companion;Lcom/ditchoom/mqtt/v311/Mqtt311Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILjava/lang/Object;)Lcom/ditchoom/mqtt/testkit/MqttPeer;
+	public static synthetic fun of$default (Lcom/ditchoom/mqtt/testkit/MqttPeer$Companion;Lcom/ditchoom/mqtt/v5/Mqtt5Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILjava/lang/Object;)Lcom/ditchoom/mqtt/testkit/MqttPeer;
+}
+
+public final class com/ditchoom/mqtt/testkit/MqttPeerKt {
+	public static final fun getMqttSettings (Lcom/ditchoom/testkit/app/AppRun;)Lcom/ditchoom/mqtt/client/MqttSettings;
+	public static final fun recording (Lcom/ditchoom/testkit/app/AppRun;Lcom/ditchoom/mqtt/client/MqttSettings;)Lcom/ditchoom/mqtt/client/MqttSettings;
+}
+
+public final class com/ditchoom/mqtt/testkit/MqttRecordedTestKt {
+	public static final fun mqttRecordedTest-fgQph40 (Lcom/ditchoom/mqtt/v311/Mqtt311Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILkotlin/jvm/functions/Function3;)V
+	public static final fun mqttRecordedTest-fgQph40 (Lcom/ditchoom/mqtt/v5/Mqtt5Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILkotlin/jvm/functions/Function3;)V
+	public static synthetic fun mqttRecordedTest-fgQph40$default (Lcom/ditchoom/mqtt/v311/Mqtt311Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
+	public static synthetic fun mqttRecordedTest-fgQph40$default (Lcom/ditchoom/mqtt/v5/Mqtt5Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
+}
+
 public abstract class com/ditchoom/mqtt/testkit/contract/ClientContract : com/ditchoom/sansio/testkit/ContractSuite {
 	public fun <init> (Lcom/ditchoom/mqtt/ProtocolVersion;Lcom/ditchoom/mqtt/testkit/contract/ClientEngineFactory;)V
 	public final fun acknowledgementsLeaveInArrivalOrder ()V

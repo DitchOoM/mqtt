@@ -70,8 +70,12 @@ jobs:
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Mosquitto for the broker tests
+        if: contains(matrix.tasks, 'jvmTest')
+        uses: ./.github/actions/mosquitto
+
       - name: Test
-        run: ./gradlew ${{ matrix.tasks }}
+        run: ./gradlew ${{ matrix.tasks }} ${MQTT_BROKER:+-PmqttBroker="$MQTT_BROKER"}
 
       - name: Upload reports
         if: failure()

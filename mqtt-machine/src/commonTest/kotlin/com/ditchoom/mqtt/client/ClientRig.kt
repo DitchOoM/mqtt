@@ -56,6 +56,8 @@ internal class ClientRig<C : Any>(
     /** What a test changes in the 5.0 CONNECT the rig made. */
     connect5: (Mqtt5Connect) -> Mqtt5Connect = { it },
     drains: DrainStart = InlineDrains,
+    /** The first half of a 5.0 client's Correlation Data, so a test can name a response that is not this client's. */
+    correlation: Long = CORRELATION,
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
@@ -74,6 +76,7 @@ internal class ClientRig<C : Any>(
                 ),
                 settings,
                 drains,
+                correlation,
             )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
@@ -87,6 +90,7 @@ internal class ClientRig<C : Any>(
                 ),
                 settings,
                 drains,
+                correlation,
             )
         }
     val owner = TestOwner(scope, clock)
@@ -210,6 +214,8 @@ internal class ClientRig<C : Any>(
     ): String = proto.ack(type, id, reason).hex()
 
     companion object {
+        const val CORRELATION = 0x1122334455667788L
+
         fun q1(id: Int) = Delivery.atLeastOnce(PacketId.of(id))
 
         fun q2(id: Int) = Delivery.exactlyOnce(PacketId.of(id))

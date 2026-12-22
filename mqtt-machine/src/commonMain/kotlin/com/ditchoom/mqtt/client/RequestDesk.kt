@@ -361,7 +361,8 @@ internal class RequestDesk(
     }
 
     /** Why the reply topic's subscription is gone, from how its stream ended. */
-    private fun whyLost(end: End): Failure = if (end is End.PeerReset) (end.code as? WireCode)?.let { ReplyTopicRefused(it) } ?: end else end
+    private fun whyLost(end: End): Failure =
+        if (end is End.PeerReset) (end.code as? WireCode)?.let { ReplyTopicRefused(it) } ?: end else end
 
     private companion object {
         const val CORRELATION_BYTES = 2 * Long.SIZE_BYTES

@@ -64,6 +64,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
+import kotlin.concurrent.Volatile
 import com.ditchoom.mqtt.v5.ConnectProperties as ConnectSettings
 import com.ditchoom.mqtt.v5.Mqtt5Connect as Connect5
 import com.ditchoom.mqtt.v5.Mqtt5Subscription as Subscription5
@@ -75,7 +76,6 @@ import com.ditchoom.mqtt.wire.Mqtt5Subscription as WireSubscription5
 import com.ditchoom.mqtt.wire.PublishProperties as WirePublishProperties
 import com.ditchoom.mqtt.wire.SubscribeProperties as WireSubscribeProperties
 import com.ditchoom.mqtt.wire.WillProperties as WireWillProperties
-import kotlin.concurrent.Volatile
 
 /** MQTT 5.0 over the generated codecs. Its end code is the DISCONNECT reason; our window is the Receive Maximum. */
 internal class Wire5(

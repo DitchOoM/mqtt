@@ -215,4 +215,9 @@ public sealed interface Qos0RespondResult {
 }
 
 /** The end of [this] request. */
-internal suspend fun <T> OpenRequest<T>.await(): RequestResult<T> = (state.first { it is RequestState.Ended } as RequestState.Ended<T>).result
+internal suspend fun <T> OpenRequest<T>.await(): RequestResult<T> =
+    (
+        state.first {
+            it is RequestState.Ended
+        } as RequestState.Ended<T>
+    ).result

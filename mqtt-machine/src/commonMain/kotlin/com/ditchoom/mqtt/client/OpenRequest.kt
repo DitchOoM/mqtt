@@ -156,7 +156,7 @@ internal class OpenRequest<T>(
         when (val s = shown.value) {
             is RequestState.Open.Acked -> true
             RequestState.Open.Written -> qos == QoS.AtMostOnce
-                RequestState.Open.Queued, RequestState.Open.Sending, is RequestState.Ended -> false
+            RequestState.Open.Queued, RequestState.Open.Sending, is RequestState.Ended -> false
         }
 
     /** The session that held the reply subscription is gone at the broker, and a response sent to it with it. Lane. */

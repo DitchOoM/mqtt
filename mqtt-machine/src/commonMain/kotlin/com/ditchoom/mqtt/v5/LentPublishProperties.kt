@@ -25,7 +25,16 @@ public value class LentPublishProperties internal constructor(
     private val message: MqttMessage,
 ) {
     public val payloadFormat: PayloadFormat
-        get() = find(PAYLOAD_FORMAT, { PayloadFormat.Unspecified }) { input, at, _ -> if (input[at].toInt() == 1) PayloadFormat.Utf8 else PayloadFormat.Unspecified }
+        get() =
+            find(PAYLOAD_FORMAT, { PayloadFormat.Unspecified }) { input, at, _ ->
+                if (input[at].toInt() ==
+                    1
+                ) {
+                    PayloadFormat.Utf8
+                } else {
+                    PayloadFormat.Unspecified
+                }
+            }
 
     /** What was left of the message's lifetime when the server sent it (§3.3.2.3.3). */
     public val messageExpiry: Interval
@@ -57,7 +66,7 @@ public value class LentPublishProperties internal constructor(
 
     /**
      * Runs [present] with the Correlation Data, lent: the received bytes from its position to its limit, valid inside [present] only.
-     * [absent] when the message has none. Copies and allocates nothing.
+     * [absent] when the message has none. Nothing is copied.
      */
     public fun <R> correlationData(
         absent: () -> R,

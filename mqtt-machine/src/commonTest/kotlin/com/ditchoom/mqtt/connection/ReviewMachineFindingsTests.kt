@@ -182,4 +182,23 @@ class Mqtt5ReviewMachineLimitsTest {
         r.link.feed(proto.connAck(SessionPresent.Present, 1))
         assertFalse(r.written().contains(pub(Delivery.AtMostOnce).hex()), "C is not written on the next link")
     }
+
+    // ── suspicion: a resend stalled on quota must not stop the keep alive (the wake time stayed in the past) ────
+
+    @Test
+    fun aResendStalledOnReceiveMaximumStillPingsAtTheKeepAliveAndTheNextWakeIsAhead() {
+        val r = Rig(proto, keepAlive = 10, start = SessionStart.Resume)
+        r.live()
+        r.publish(QoS.ExactlyOnce)
+        r.publish(QoS.ExactlyOnce)
+        r.written()
+        r.link.lose()
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 1))
+        r.written()
+        r.link.advance(10_000_000_000)
+        assertEquals(proto.pingReq().hex(), r.written(), "PINGREQ goes out although a resend waits for quota")
+        val next = r.link.flush()
+        assertTrue(next.fold({ false }, { it.raw > r.clock.now().raw }, { false }, { false }), "the next wake is ahead of now, not already past: $next")
+    }
 }

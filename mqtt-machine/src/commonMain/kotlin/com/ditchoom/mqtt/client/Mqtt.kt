@@ -19,6 +19,7 @@ import com.ditchoom.mqtt.connection.Publish311
 import com.ditchoom.mqtt.connection.Publish5
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.Records
+import com.ditchoom.mqtt.connection.StateLives
 import com.ditchoom.mqtt.connection.Subscribe311
 import com.ditchoom.mqtt.connection.Subscribe5
 import com.ditchoom.mqtt.connection.Turn
@@ -524,7 +525,7 @@ internal class Core5(
     records: Records,
 ) : ClientCore<DisconnectReason, PublishProperties>(
         transport,
-        Wire5(announced(connect, settings), records.lives),
+        Wire5(announced(connect, settings, records.lives), records.lives),
         settings,
         drains,
         records,
@@ -586,10 +587,15 @@ internal class Core5(
         fun announced(
             connect: Mqtt5Connect,
             settings: MqttSettings,
+            lives: StateLives,
         ): Mqtt5Connect {
-            val asked = connect.properties.receiveMaximum.value
+            val asked = connect.properties
             val held = settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)
-            return if (asked <= held) connect else connect.withProperties(connect.properties.withReceiveMaximum(ReceiveMaximum.of(held)))
+            var announced = asked
+            if (asked.receiveMaximum.value > held) announced = announced.withReceiveMaximum(ReceiveMaximum.of(held))
+            // A stored message is read again when no link is there to say what its Topic Alias stood for: it must hold its own topic.
+            if (lives == StateLives.InStore && asked.topicAliasMaximum > 0) announced = announced.withTopicAliasMaximum(0)
+            return if (announced === asked) connect else connect.withProperties(announced)
         }
     }
 }

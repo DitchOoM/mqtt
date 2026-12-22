@@ -128,13 +128,6 @@ internal class InFlightOverIds(
     override val message: String get() = "at most ${MqttMachines.MAX_IN_FLIGHT} operations in flight, not $asked"
 }
 
-/** A session that keeps its messages accepts no Topic Alias, and this one announced [maximum]. */
-internal class AliasesWithStore(
-    val maximum: Int,
-) : IllegalArgumentException() {
-    override val message: String get() = "a stored message must hold its own topic, but $maximum Topic Aliases were announced"
-}
-
 /** The store holds [asked] unfinished messages of ours under identifiers that [allowed] operations in flight do not reach. */
 internal class StoredOverLimit(
     val asked: Int,
@@ -177,11 +170,6 @@ internal class MqttMachines<C>(
         }
 
     internal val keepsMessages: Boolean get() = keeping is Keeping.InStore
-
-    init {
-        // A stored PUBLISH is read again when no link is there to say what its Topic Alias stood for.
-        if (keeping is Keeping.InStore && wire.topicAliasMaximum > 0) throw AliasesWithStore(wire.topicAliasMaximum)
-    }
 
     /** What an earlier process left in the store. */
     internal val stored: StoredSession = if (records is Records.In) records.stored else StoredSession.Empty

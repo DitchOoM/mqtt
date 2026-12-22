@@ -19,6 +19,7 @@ import com.ditchoom.mqtt.connection.packets
 import com.ditchoom.mqtt.store.InMemoryRecords
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.testkit.LiveBuffers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -284,6 +285,42 @@ abstract class UnreadMessagesTests<C : Any> internal constructor(
             s.answers()
             assertEquals(listOf("a", "b", "c", "d", "e"), got)
             assertEquals(emptyList(), s.engine.packets())
+        }
+
+    /** Unread, being read, stored away and not sent: whatever a client with a store holds, it gives back when it is over. */
+    @Test
+    fun aClientThatIsOverHoldsNoMemory() =
+        runTest {
+            val disk = left("a", "b", settings = window(4))
+            repeat(2) { round ->
+                val memory = LiveBuffers()
+                val s = StoredClient.open(proto, this, disk, settings = window(4), clientMemory = memory)
+                s.rig.start()
+                s.publish("offline")
+                s.answers()
+                s.rig.reconnect(SessionPresent.Present)
+                val busy = CompletableDeferred<Unit>()
+                val reader =
+                    backgroundScope.launch {
+                        s.rig.mqtt.subscribe(
+                            TopicFilter.of("other"),
+                            QoS.ExactlyOnce,
+                        ) { readEach { busy.await() } }
+                    }
+                s.grants()
+                for (i in 1..9) {
+                    s.rig.publishIn(q1(i + 10 * round), if (i % 3 == 0) "t" else "other", "$i")
+                    s.answers()
+                }
+                s.rig.mqtt.close()
+                s.answers()
+                s.rig.link.finish()
+                s.answers()
+                busy.complete(Unit)
+                reader.join()
+                s.answers()
+                memory.assertNoneLive()
+            }
         }
 }
 

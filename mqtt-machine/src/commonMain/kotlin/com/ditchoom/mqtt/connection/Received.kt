@@ -81,8 +81,8 @@ internal class Received(
 
     // ── places: messages the server answers for ─────────────────────────────────────────────────────────────────────
 
-    // By slot: a share of the packet of each place whose handler may still be stored away, 0 for none.
-    private val shares = LongArray(window)
+    // By slot: the number plus one of each place whose message a handler has and that may be stored away; 0 for none.
+    private val handed = LongArray(window)
 
     // By slot: the place's number plus one, once its handler is done. Any thread.
     private val finished = AtomicLongArray(window)
@@ -193,17 +193,13 @@ internal class Received(
         carries: CarriedIds,
     ) {
         offerWaiting()
-        val share = kept.share()
         when (m.inbound.ordered(seq, kept, topic, carries, From.Link)) {
-            Reception.Taken -> shares[slot(seq.raw)] = handleOf(share)
-            Reception.TakenForNow -> share.close()
+            Reception.Taken -> handed[slot(seq.raw)] = seq.raw + 1
+            Reception.TakenForNow -> Unit
             Reception.Waits -> {
-                share.close()
-                val own = m.memory.allocate(kept.size)
-                own.write(kept.onlyRun())
-                own.resetForRead()
+                val own = PacketCopy.of(kept, m.memory)
                 kept.close()
-                val w = Waiting(byteSegmentsOfChunk(own), id, qos, Where.AtPlace(seq))
+                val w = Waiting(own.packet, id, qos, Where.AtPlace(seq))
                 waiting += w
                 unstored++
                 val _ = store(w, seq)
@@ -266,9 +262,8 @@ internal class Received(
         seq: Seq,
         w: Waiting,
     ): Reception {
-        val share = w.packet.share()
         val reception = m.handOver(seq, w.packet)
-        if (reception == Reception.Taken) shares[slot(seq.raw)] = handleOf(share) else share.close()
+        if (reception == Reception.Taken) handed[slot(seq.raw)] = seq.raw + 1
         if (reception != Reception.Waits) unstored--
         return reception
     }
@@ -296,13 +291,13 @@ internal class Received(
         if (tooMany <= 0 || records.isStopped) return
         for (seq in m.places.headSeq until m.places.headSeq + tooMany) {
             val at = slot(seq)
-            if (finished.loadAt(at) == seq + 1 || shares[at] == 0L) continue
+            if (finished.loadAt(at) == seq + 1 || handed[at] != seq + 1) continue
             if (!records.hasRoomFor(1)) return
-            val packet = byteSegmentsOf(shares[at])
-            val entry = records.arrived(packet.share())
+            val copy = m.inbound.packetOf(Seq(seq))
+            if (copy !is PacketCopy.Of) continue
+            val entry = records.arrived(copy.packet)
             if (entry < 0) return
-            packet.close()
-            shares[at] = 0L
+            handed[at] = 0L
             val payload = m.places.placeOf(seq)
             moving[entry] = Moving(Seq(seq), payload and 0xFFFF, (payload ushr 16) and 3)
         }
@@ -486,25 +481,10 @@ internal class Received(
 
     fun linkEnded() {
         unhanded.clear()
-        closeShares()
+        handed.fill(0L)
         pubRecsCount = 0
         notesDone = 0
         toComplete.clear()
-    }
-
-    private fun closeShares() {
-        for (i in shares.indices) {
-            if (shares[i] != 0L) byteSegmentsOf(shares[i]).close()
-            shares[i] = 0L
-        }
-    }
-
-    /** Place [seq] is retired: nothing of it is stored away any more. */
-    fun retired(seq: Long) {
-        val at = slot(seq)
-        if (shares[at] == 0L) return
-        byteSegmentsOf(shares[at]).close()
-        shares[at] = 0L
     }
 
     /** The server kept nothing of the session: it names none of the identifiers any more. */
@@ -567,7 +547,6 @@ internal class Received(
         tellUnread(UnreadWhen.Closed)
         for (w in waiting) w.packet.close()
         waiting = ArrayList()
-        closeShares()
     }
 
     private companion object {

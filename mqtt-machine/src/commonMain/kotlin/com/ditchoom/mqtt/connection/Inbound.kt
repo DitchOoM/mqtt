@@ -1,10 +1,12 @@
-@file:OptIn(MqttEngineApi::class)
+@file:OptIn(MqttEngineApi::class, InternalBufferApi::class)
 
 package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.LentTopicName
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -67,6 +69,9 @@ internal interface Inbound {
         from: From,
     ): Reception
 
+    /** A copy of the packet that holds place [seq], unless its handler is done with it. */
+    fun packetOf(seq: Seq): PacketCopy = PacketCopy.Gone
+
     /** Whether something that waits may be taken now: a subscription came, began to read, or has room again. */
     fun readersChanged(): Boolean = false
 
@@ -105,6 +110,29 @@ internal interface Inbound {
 
     /** A pass of the lane is over, on a link or without one. */
     fun passEnded() = Unit
+}
+
+/** A received packet copied into memory of its own, to be stored. */
+internal sealed interface PacketCopy {
+    class Of(
+        val packet: ByteSegments,
+    ) : PacketCopy
+
+    /** Its handler is done with it. */
+    object Gone : PacketCopy
+
+    companion object {
+        fun of(
+            kept: ByteSegments,
+            memory: BufferFactory,
+        ): Of {
+            val copy = memory.allocate(kept.size)
+            // By index: a handler may be reading the same bytes, by a cursor of its own.
+            kept.forEachRun { run -> for (i in run.position() until run.limit()) copy.writeByte(run[i]) }
+            copy.resetForRead()
+            return Of(byteSegmentsOfChunk(copy))
+        }
+    }
 }
 
 /** Where a message that is handed over comes from. */

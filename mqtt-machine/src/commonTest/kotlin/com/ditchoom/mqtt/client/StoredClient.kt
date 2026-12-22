@@ -87,6 +87,7 @@ internal class StoredClient<C : Any> private constructor(
             bounds: StoreBounds = StoreBounds.Unbounded,
             settings: MqttSettings = MqttSettings.Default,
             around: (MqttStoreEngine) -> MqttStoreEngine = { it },
+            clientMemory: BufferFactory = BufferFactory.managed(),
         ): StoredClient<C> {
             val waiting = ArrayDeque<Pair<Place, Settlement>>()
             val settler =
@@ -99,8 +100,8 @@ internal class StoredClient<C : Any> private constructor(
             // What the session itself tells (its state) comes from a thread of its own; everything of MQTT's is told on the test's.
             val observer = Observer { if (it is Fact && it !is SessionObserved) facts += it }
             val watch = Watch.of(observer, InlineDrains)
-            val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, watch, Where.Session("client"), engine.session())
-            val rig = ClientRig(proto, scope, settings.withObserver(observer), automatic = true, records = records)
+            val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, watch, Where.Session("client"), engine.session(clientMemory))
+            val rig = ClientRig(proto, scope, settings.withObserver(observer), automatic = true, memory = clientMemory, records = records)
             return StoredClient(rig, records, engine, waiting, facts)
         }
     }

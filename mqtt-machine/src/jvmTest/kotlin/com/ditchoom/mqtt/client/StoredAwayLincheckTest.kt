@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.Keeping
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.MqttMachines
+import com.ditchoom.mqtt.connection.PacketCopy
 import com.ditchoom.mqtt.connection.Reception
 import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.STORE_KEY
@@ -125,6 +126,9 @@ internal class StoredAwayModel {
             from: From,
         ) = Reception.Taken
 
+        override fun packetOf(seq: Seq): PacketCopy =
+            PacketCopy.Of(byteSegmentsOfChunk(V311.publish(Delivery.AtMostOnce, "t", "m") as PlatformBuffer))
+
         override fun connected(resumed: Boolean) = Unit
 
         override fun linkEnded() = Unit
@@ -181,7 +185,6 @@ internal class StoredAwayModel {
         shelf.places.clear()
         ledger.pass(StoreAnswers.NoLink)
         return machines.places.ring.retire { payload, how ->
-            ledger.received.retired(machines.places.headSeq)
             machines.places.retired((payload and 0xFFFF).toInt(), how)
         }
     }

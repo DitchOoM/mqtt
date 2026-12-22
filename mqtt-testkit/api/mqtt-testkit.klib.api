@@ -80,6 +80,12 @@ abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.d
     final fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself|aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself(){}[0]
 
     // Targets: [apple]
+    final fun aFullStoreTakesTheSmallRecords() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFullStoreTakesTheSmallRecords|aFullStoreTakesTheSmallRecords(){}[0]
+
+    // Targets: [apple]
+    final fun aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater|aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater(){}[0]
+
+    // Targets: [apple]
     final fun aNoteForAnEntryThatIsNotStoredChangesNothing() // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aNoteForAnEntryThatIsNotStoredChangesNothing|aNoteForAnEntryThatIsNotStoredChangesNothing(){}[0]
 
     // Targets: [apple]
@@ -123,6 +129,12 @@ abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.d
 
     // Targets: [js, wasmJs]
     final fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself|aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aFullStoreTakesTheSmallRecords(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aFullStoreTakesTheSmallRecords|aFullStoreTakesTheSmallRecords(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater|aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aNoteForAnEntryThatIsNotStoredChangesNothing(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.aNoteForAnEntryThatIsNotStoredChangesNothing|aNoteForAnEntryThatIsNotStoredChangesNothing(){}[0]

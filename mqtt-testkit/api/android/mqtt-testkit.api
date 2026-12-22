@@ -39,6 +39,8 @@ public abstract class com/ditchoom/mqtt/testkit/contract/StoreEngineContract {
 	public final fun aCrashWhileOpeningLosesNothing ()V
 	public final fun aFailedStorageStopsTheStoreForGoodAndNothingUnstoredIsCalledStored ()V
 	public final fun aFullStoreTakesNoMessageLosesNoneAndCanEmptyItself ()V
+	public final fun aFullStoreTakesTheSmallRecords ()V
+	public final fun aMessageIsReplayedWithItsKeyAndWhetherItWasToLeaveLater ()V
 	public final fun aNoteForAnEntryThatIsNotStoredChangesNothing ()V
 	public final fun aQos2MessageIsNeitherLostNorRepeatedByACrashAtAnyStep ()V
 	public final fun aQueueIsLookedAtWhileItIsUsed ()V

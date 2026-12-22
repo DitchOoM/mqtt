@@ -37,6 +37,29 @@ Describe your messages as an interface and the build writes the calls; see the g
 - `InvalidTopicLevel(level)`: a text level holding `/`, `+` or `#` is `NotSent`, checked when sending.
 - The opt-ins `MqttGeneratedApi` (what only generated code calls) and, in `mqtt-core`, `MqttCodecInternals` now also cover `LentTopicName.levelCount`, `levelAt` and `TopicLevelText`.
 
+### Added: a client keeps its session in a store
+- `connectMqtt(..., store = MqttStore.inMemory(broker))` and `connectMqtt5`: the next client with the same store, broker and client id goes on where
+  this one stopped: its unfinished QoS 1/2 publishes, its subscriptions, the messages nobody could handle yet. `MqttStore.None` is the default.
+  Engines for files, IndexedDB and SQLite come as modules of their own and plug in as `MqttStore.Kept(broker, factory)`.
+- With a store `close()` means "away": the broker keeps the session and queues for it, as long as the subscription's block still ran.
+- A store that cannot be opened is refused as `MqttStoreRefused(why)`: `InUse`, `Damaged`, `NewerFormat`, `StorageFailed`, `OtherVersion`,
+  `NoClientId`, `OverLimits`. Nothing is dialled. There is no fallback: to go on without the session, connect again without a store.
+- A received message goes to its handler first and is acknowledged after it. It is stored only when nobody has subscribed yet in this run, or when
+  more than three quarters of the window are unacknowledged. QoS 1 writes nothing otherwise; QoS 2 writes its packet identifier.
+- Questions (`Mqtt5.request`) are not kept. A 5.0 client with a store accepts no Topic Aliases.
+- `StoreIsFull(limit)` and `StoreIsStopped(why)`: why a publish or a subscribe was not taken.
+- Facts for the observer: `MqttMessagesUnread`, `MqttSessionLost`, `MqttStoredPublishFailed`, `MqttStoreFull`, `MqttStoreStopped`, `MqttStoreRepaired`.
+
+### Added: `MessageKey`, a publish the application finds again
+- `publish(..., key = MessageKey.of(OrderKey(7, 4711), OrderKeyCodec))` or `MessageKey("text")`; `outgoing(key)` finds it, also after a restart, and
+  `takeBack()` takes it back while it cannot have left. At most 256 bytes, equal by its bytes, never sent, stored unencrypted: no secrets.
+- `outgoing()`, `outgoingCount` and `outgoingBytes` include what an earlier run left (`Origin.BeforeRestart`).
+
+### Fixed (QoS 2)
+- A message queued behind a busy handler when its link was lost was acknowledged and never handled. With or without a store.
+- PUBRELs leave in the order of the PUBRECs ([MQTT-4.6.0-4]); they left by identifier.
+- After a failed PUBREC (0x80) the identifier names a new message, also with DUP ([MQTT-4.3.3-9]).
+
 ### Added: request and response (MQTT 5.0 §4.10, on `Mqtt5` only)
 - `request(topic, payload, qos, decode)`, `requestAtMostOnce(...)` and `requestTracked(...)` publish a question and answer with its response. The first
   one subscribes to the client's one reply topic (`clients/<client id>/replies`, or below the server's Response Information, or
@@ -142,7 +165,7 @@ files before; the probe's allow-list is now empty and fails on any). The typed 5
 ### Added (third-party engines, M16)
 - `@MqttEngineApi` (`com.ditchoom.mqtt.connection`): a `RequiresOptIn(ERROR)` marker over the engine contracts. Implementing one needs
   `@OptIn(MqttEngineApi::class)`; an application that only connects never meets it.
-- `com.ditchoom.mqtt.store`, the contract of a store for sessions and messages; no store is connected to the client yet:
+- `com.ditchoom.mqtt.store`, the contract of a store for sessions and messages:
   - `MqttStoreEngineFactory.open` suspends and answers `StoreOpening`: `Opened(engine, tail)` or `Refused(why)` (`InUse`, `NewerFormat`,
     `Damaged`, `StorageFailed`). A store has one owner at a time.
   - `MqttStoreEngine` keeps entries (`EntryKind`: a message or a subscription) under an `EntryNumber` the session chooses, and notes what

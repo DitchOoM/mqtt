@@ -107,7 +107,9 @@ class ReviewLimitsFindingsTests {
             r.step()
             val first = r.packets().single()
             val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
-            backgroundScope.launch { (r.mqtt as Mqtt5).publish(topic, payload("two"), QoS.AtLeastOnce, Retain.NotRetained, PublishState.Queued, expiring) }
+            backgroundScope.launch {
+                (r.mqtt as Mqtt5).publish(topic, payload("two"), QoS.AtLeastOnce, Retain.NotRetained, PublishState.Queued, expiring)
+            }
             r.step()
             r.clock.advance(60_000_000_000) // the second caller waits a minute for a place: it is not the client's message yet
             r.step()

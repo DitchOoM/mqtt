@@ -199,7 +199,8 @@ class Mqtt5ReviewMachineLimitsTest {
         r.link.advance(10_000_000_000)
         assertEquals(proto.pingReq().hex(), r.written(), "PINGREQ goes out although a resend waits for quota")
         val next = r.link.flush()
-        assertTrue(next.fold({ false }, { it.raw > r.clock.now().raw }, { false }, { false }), "the next wake is ahead of now, not already past: $next")
+        val ahead = next.fold({ false }, { it.raw > r.clock.now().raw }, { false }, { false })
+        assertTrue(ahead, "the next wake is ahead of now, not already past: $next")
     }
 
     // ── suspicion: an op acked while its resend waits, then reused, must not be written as a resend ────────────

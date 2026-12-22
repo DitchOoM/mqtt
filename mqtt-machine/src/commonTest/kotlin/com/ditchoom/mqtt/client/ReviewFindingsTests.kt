@@ -1,0 +1,60 @@
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.ClientRig.Companion.QOS1
+import com.ditchoom.mqtt.client.ClientRig.Companion.payload
+import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.sansio.Limits
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/** One test per traced finding of the review of c8a0f5b (mqtt-review-c8a0f5b-2026-12-21.md), each red before its fix. */
+@OptIn(ExperimentalCoroutinesApi::class)
+abstract class ReviewFindingsTests<C : Any> internal constructor(
+    private val proto: Proto<C>,
+) {
+    private val topic = TopicName.of("rv/t")
+
+    private fun hexOf(text: String) = text.encodeToByteArray().joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+    private fun onePlace() = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
+
+    // ── 1: a cancelled publishTracked gave its op back twice ────────────────────────────────────────────────────────
+
+    @Test
+    fun aCancelledTrackedPublishGivesItsOpBackOnceSoTwoLaterOnesDoNotShareIt() =
+        runTest {
+            val r = ClientRig(proto, this, onePlace())
+            r.live()
+            r.mqtt.publishTracked(topic, payload("m1"), QOS1, Retain.NotRetained)
+            r.step()
+            val first = r.packets().single()
+            val cancelled = launch { r.mqtt.publishTracked(topic, payload("m2"), QOS1, Retain.NotRetained) }
+            r.step()
+            cancelled.cancel()
+            r.step()
+            r.feed(proto.ack(PacketType.PubAck, r.publishId(first, "rv/t"), 0))
+            r.mqtt.publishTracked(topic, payload("mA"), QOS1, Retain.NotRetained)
+            r.step()
+            val a = r.packets().single()
+            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("BBBB"), QOS1, Retain.NotRetained) }
+            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("CCCC"), QOS1, Retain.NotRetained) }
+            r.step()
+            r.feed(proto.ack(PacketType.PubAck, r.publishId(a, "rv/t"), 0))
+            r.step()
+            val next = r.packets().single()
+            assertTrue(next.contains(hexOf("BBBB")), "the next message is B, as it was published: $next")
+        }
+}
+
+class Mqtt311ReviewFindingsTest : ReviewFindingsTests<Unit>(V311)
+
+class Mqtt5ReviewFindingsTest : ReviewFindingsTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5)

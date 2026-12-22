@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.testkit
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.client.Incoming
+import com.ditchoom.mqtt.client.IncomingFrom
 import com.ditchoom.mqtt.client.UndecodablePayload
 import com.ditchoom.mqtt.client.Unreadable
 import com.ditchoom.outcome.End
@@ -90,4 +91,39 @@ private class ScriptedIncoming<T>(
         }
         return Outcome.failed(End.WeFinished)
     }
+}
+
+/**
+ * An [IncomingFrom] that delivers [messages] (each with the levels of its topic) in order and then ends as if its reader had left: test a
+ * handler of `IncomingFrom<Levels, Message>` without a broker.
+ *
+ * ```
+ * handler.run(incomingFromOf(SensorId(7) to Alert("hot"), SensorId(9) to Alert("cold")))
+ * ```
+ */
+public fun <L, T> incomingFromOf(
+    vararg messages: Pair<L, T>,
+    granted: QoS = QoS.AtLeastOnce,
+): IncomingFrom<L, T> = ScriptedIncomingFrom(ScriptedIncoming(granted, messages.map { Scripted.Message(it) }))
+
+/** As above with unreadable messages between the readable ones. */
+public fun <L, T> incomingFromOf(
+    granted: QoS = QoS.AtLeastOnce,
+    script: IncomingScript<Pair<L, T>>.() -> Unit,
+): IncomingFrom<L, T> = ScriptedIncomingFrom(ScriptedIncoming(granted, IncomingScript<Pair<L, T>>().apply(script).items))
+
+private class ScriptedIncomingFrom<L, T>(
+    private val inner: Incoming<Pair<L, T>>,
+) : IncomingFrom<L, T> {
+    override val granted: QoS get() = inner.granted
+    override val unreadable: Long get() = inner.unreadable
+
+    override suspend fun readEach(each: suspend (L, T) -> Unit): End = inner.readEach { each(it.first, it.second) }
+
+    override suspend fun readEach(
+        unreadable: suspend (Unreadable) -> Unit,
+        each: suspend (L, T) -> Unit,
+    ): End = inner.readEach(unreadable) { each(it.first, it.second) }
+
+    override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R> = inner.read { block(it.first, it.second) }
 }

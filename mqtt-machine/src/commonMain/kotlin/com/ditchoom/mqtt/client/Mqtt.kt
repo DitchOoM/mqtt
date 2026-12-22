@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -129,6 +130,42 @@ public abstract class Mqtt internal constructor() {
         payload: ReadBuffer,
         retain: Retain = Retain.NotRetained,
     ): Qos0PublishResult = core.publish(topic, payload, QoS.AtMostOnce, retain, Until.Written).unconfirmed()
+
+    /**
+     * As [publish], where the client encodes [value] with [codec] straight into the memory of the message (its own buffer factory, given back
+     * when the message is done, and also when [codec] throws or the publish is [PublishResult.NotSent]): no buffer of the caller's to free.
+     * A codec that throws is [PublishResult.NotSent] with [EncodingFailed]; nothing was sent. A size that is not exact is allocated at its
+     * likely size ([com.ditchoom.buffer.codec.WireSize.likely], its maximum when it has one), and a value that does not fit is an [EncodingFailed] too.
+     */
+    public suspend fun <T> publish(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        qos: Confirmed,
+        retain: Retain = Retain.NotRetained,
+    ): PublishResult =
+        try {
+            core.publishWriting(topic, qos.qos, retain, Until.Answered, capacityOf(codec, value)) { out ->
+                encodeInto(codec, value, out)
+            }.confirmed()
+        } catch (failed: EncodingFailure) {
+            PublishResult.notSent(EncodingFailed(failed.cause))
+        }
+
+    /** As [publishAtMostOnce], encoding as [publish] above does. */
+    public suspend fun <T> publishAtMostOnce(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        retain: Retain = Retain.NotRetained,
+    ): Qos0PublishResult =
+        try {
+            core.publishWriting(topic, QoS.AtMostOnce, retain, Until.Written, capacityOf(codec, value)) { out ->
+                encodeInto(codec, value, out)
+            }.unconfirmed()
+        } catch (failed: EncodingFailure) {
+            Qos0PublishResult.notSent(EncodingFailed(failed.cause))
+        }
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(

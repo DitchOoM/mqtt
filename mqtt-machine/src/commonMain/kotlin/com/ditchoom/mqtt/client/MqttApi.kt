@@ -1,6 +1,9 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -57,6 +60,43 @@ public class InvalidTopicLevel(
     public val level: String,
 ) : Rejected {
     override fun toString(): String = "Failure/Rejected/InvalidTopicLevel($level)"
+}
+
+/** The codec threw while encoding the message: [cause] says what. Nothing was sent. */
+public class EncodingFailed(
+    public val cause: Throwable,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/EncodingFailed(${cause::class.simpleName}: ${cause.message})"
+}
+
+/** [codec]'s throw, carried out of the queue's write step so that only an encode failure is turned into [EncodingFailed]. */
+internal class EncodingFailure(
+    override val cause: Throwable,
+) : RuntimeException(cause)
+
+internal fun <T> capacityOf(
+    codec: Encoder<T>,
+    value: T,
+): Int =
+    codec.wireSize(value, EncodeContext.Empty).fold(
+        exact = { it.inWholeBytes.toInt() },
+        atLeast = { _, likely -> likely.inWholeBytes.toInt() },
+        atMost = { max, _ -> max.inWholeBytes.toInt() },
+        between = { _, max, _ -> max.inWholeBytes.toInt() },
+    )
+
+internal fun <T> encodeInto(
+    codec: Encoder<T>,
+    value: T,
+    out: WriteBuffer,
+) {
+    try {
+        codec.encode(out, value, EncodeContext.Empty)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (thrown: Throwable) {
+        throw EncodingFailure(thrown)
+    }
 }
 
 /**

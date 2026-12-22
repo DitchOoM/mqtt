@@ -221,6 +221,7 @@ internal class MqttMachine<C>(
             // The server kept nothing: our sent publishes are gone (3.0.0's SessionDiscarded), and so is its record of
             // what we handled. Subscriptions are asked again.
             m.handled.clear()
+            m.forgetOrphans()
             resend = waiting.filterIsInstance<ListOp>()
             for (op in waiting) {
                 if (op is PublishOp) m.finish(op, MqttOutcome.of(MqttOutcome.SESSION_DISCARDED, 0))
@@ -307,6 +308,7 @@ internal class MqttMachine<C>(
 
     private fun released(id: Int) {
         m.handled[id] = HandledRecord.NONE
+        m.forgetOrphan(id)
         pubComps.add(id)
     }
 
@@ -386,9 +388,14 @@ internal class MqttMachine<C>(
         val qos = delivery.qos.level
         when (m.handled[id]) {
             HandledRecord.IN_PROGRESS -> {
-                // The server sent it again while it is still being handled: its acknowledgement is already owed.
-                kept.close()
-                return true
+                // The server sent it again while it is still being handled. Its acknowledgement is already owed, unless the link the
+                // handler started on is gone: then the handler's settle answers this redelivery (see [Orphan]).
+                val orphan = m.orphan(id)
+                if (orphan == null) {
+                    kept.close()
+                    return true
+                }
+                return adopt(orphan, kept, payload(id, qos), now)
             }
             HandledRecord.DONE, HandledRecord.ABANDONED -> {
                 if (delivery.duplicate) {
@@ -406,6 +413,34 @@ internal class MqttMachine<C>(
         return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
             m.handled[id] = HandledRecord.IN_PROGRESS
             m.inbound.ordered(seq, kept, topic, carries)
+            true
+        }
+    }
+
+    /**
+     * A redelivery of QoS 2 message [orphan]: its handler started on an earlier link and has not finished (or finished since).
+     * The handler does not run again. A place is reserved for the redelivery, which the handler's settle answers; when it has
+     * settled already, the redelivery is acknowledged from that.
+     */
+    private fun adopt(
+        orphan: Orphan,
+        kept: ByteSegments,
+        payload: Long,
+        now: Nanos,
+    ): Boolean {
+        if (Orphan.isLinked(orphan.state.load())) {
+            // This link's redelivery already waits for it.
+            kept.close()
+            return true
+        }
+        return m.ring.reserve(payload, now, { false }) { seq ->
+            kept.close()
+            val seen = orphan.state.load()
+            if (seen != Orphan.OPEN || !orphan.state.compareAndSet(seen, Orphan.linked(seq.raw))) {
+                // The handler finished first: answer from what it said.
+                val how = if (orphan.state.load() == Orphan.ABANDONED) Settlement.Abandoned else Settlement.Done
+                m.ring.settle(seq, how)
+            }
             true
         }
     }
@@ -669,6 +704,8 @@ internal class MqttMachine<C>(
         m.ring.retire { payload, how ->
             val id = (payload and 0xFFFF).toInt()
             val abandoned = how == Settlement.Abandoned
+            m.headSeq++
+            m.forgetOrphan(id)
             m.handled[id] = if (abandoned) HandledRecord.ABANDONED else HandledRecord.DONE
             val reason = if (abandoned) UNSPECIFIED_ERROR else 0
             acks[(acksHead + acksCount) % acks.size] = payload.toInt() or (reason shl 18)
@@ -724,15 +761,27 @@ internal class MqttMachine<C>(
         m.inbound.linkEnded()
         m.dropQueuedAtMostOnce()
         // Unretired places are dropped: a handled one is recorded (its redelivery is acknowledged from the record), an
-        // open one is forgotten (its redelivery runs the handler again). Late settles answer Superseded.
+        // open QoS 1 one is forgotten (its redelivery runs the handler again, at least once), an open QoS 2 one is kept as an
+        // orphan: its handler runs once, and its late settle answers the redelivery (see [Orphan]).
         m.ring.reset { payload, was ->
             val id = (payload and 0xFFFF).toInt()
-            m.handled[id] =
-                when (was) {
-                    Unretired.Done -> HandledRecord.DONE
-                    Unretired.Abandoned -> HandledRecord.ABANDONED
-                    else -> HandledRecord.NONE
+            val seq = m.headSeq++
+            val orphan = m.orphan(id)
+            if (was == Unretired.Done || was == Unretired.Abandoned) {
+                m.handled[id] = if (was == Unretired.Done) HandledRecord.DONE else HandledRecord.ABANDONED
+                if (orphan != null) m.forgetOrphan(id)
+            } else if (((payload ushr 16) and 3).toInt() == QoS.ExactlyOnce.level) {
+                m.handled[id] = HandledRecord.IN_PROGRESS
+                if (orphan == null) {
+                    m.orphaned(id, seq)
+                } else {
+                    // The redelivery's place was dropped too: the orphan waits for its handler again.
+                    val seen = orphan.state.load()
+                    if (Orphan.isLinked(seen)) orphan.state.compareAndSet(seen, Orphan.OPEN)
                 }
+            } else {
+                m.handled[id] = HandledRecord.NONE
+            }
         }
         while (heldCount > 0) {
             byteSegmentsOf(held[heldHead]).close()

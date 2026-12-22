@@ -18,6 +18,7 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.time.Duration
@@ -156,11 +157,70 @@ internal class MqttMachines<C>(
     private val lagCount = AtomicLong(0)
     private val lagSince = AtomicLong(0)
 
-    /** A handler finished with place [seq]: [Settlement.Done], or [Settlement.Abandoned] (acknowledged with a failure). Any thread. */
+    /**
+     * A handler finished with place [seq]: [Settlement.Done], or [Settlement.Abandoned] (acknowledged with a failure). Any thread.
+     * A QoS 2 place dropped with its link is still answered: see [Orphan].
+     */
     fun settle(
         seq: Seq,
         how: Settlement,
-    ): Settle = ring.settle(seq, how)
+    ): Settle {
+        val settled = ring.settle(seq, how)
+        return if (settled == Settle.Superseded) settleOrphan(seq.raw, how) else settled
+    }
+
+    // ── QoS 2 handlers that outlived their link ─────────────────────────────────────────────────────────────────────
+
+    /** Written on the lane only (copy on write), read from any thread. */
+    @Volatile private var orphans: Array<Orphan> = NO_ORPHANS
+
+    /** The number the ring gives the next place it retires or drops: it counts from 0, in order. Lane only. */
+    internal var headSeq = 0L
+
+    internal fun orphan(id: Int): Orphan? {
+        for (o in orphans) if (o.id == id) return o
+        return null
+    }
+
+    /** Lane: [id]'s QoS 2 place [old] was dropped with its link while its handler still ran. */
+    internal fun orphaned(
+        id: Int,
+        old: Long,
+    ) {
+        orphans = orphans + Orphan(id, old)
+    }
+
+    /** Lane: nothing is owed for [id] any more. */
+    internal fun forgetOrphan(id: Int) {
+        val at = orphans.indexOfFirst { it.id == id }
+        if (at >= 0) orphans = Array(orphans.size - 1) { i -> orphans[if (i < at) i else i + 1] }
+    }
+
+    internal fun forgetOrphans() {
+        orphans = NO_ORPHANS
+    }
+
+    private fun settleOrphan(
+        old: Long,
+        how: Settlement,
+    ): Settle {
+        val o = orphans.firstOrNull { it.old == old } ?: return Settle.Superseded
+        while (true) {
+            val s = o.state.load()
+            when (Orphan.kind(s)) {
+                Orphan.OPEN ->
+                    if (o.state.compareAndSet(s, if (how == Settlement.Done) Orphan.DONE else Orphan.ABANDONED)) return Settle.Settled
+                Orphan.DONE, Orphan.ABANDONED -> return Settle.AlreadySettled
+                else -> {
+                    // The redelivery's place answers for it. When that place was just dropped with another link, the lane puts the
+                    // orphan back to open next: look again.
+                    val settled = ring.settle(Seq(Orphan.place(s)), how)
+                    if (settled != Settle.Superseded) return settled
+                    if (orphans.none { it === o }) return Settle.Superseded
+                }
+            }
+        }
+    }
 
     /**
      * How far handlers are behind: [none] when every delivered QoS 1/2 message is acknowledged, else [behind] with how
@@ -314,6 +374,8 @@ internal class MqttMachines<C>(
     }
 
     companion object {
+        private val NO_ORPHANS = arrayOf<Orphan>()
+
         /** Packet identifiers are 1 to 65535; the table's size is a power of two at least the bound. */
         const val MAX_IN_FLIGHT: Int = 1 shl 15
     }

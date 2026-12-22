@@ -130,6 +130,42 @@ class PoolDrainModel {
     }
 }
 
+/**
+ * The op pool under cancellation, as `ClientCore.acquirePlace` uses it: a publish takes an op, waits for a place, and gives the
+ * op back on every way out, once. A caller cancelled while it waits must not give its op back a second time (two later
+ * publishes would share it): [Pool.give] refuses a second give, which fails the run, and no op is held by two publishes at once.
+ */
+class PublishPoolCancellationModel {
+    private class Item : Pooled {
+        override var nextFree: Pooled? = null
+        override val inPool = kotlin.concurrent.atomics.AtomicInt(0)
+        val held = AtomicBoolean(false)
+    }
+
+    private val places = kotlinx.coroutines.sync.Semaphore(1)
+    private val pool = Pool { Item() }
+
+    init {
+        repeat(2) { pool.give(Item()) }
+    }
+
+    @Operation(cancellableOnSuspension = true)
+    suspend fun publish() {
+        val op = pool.take()
+        check(op.held.compareAndSet(false, true)) { "two publishes hold one op" }
+        try {
+            places.acquire()
+        } catch (e: Throwable) {
+            op.held.set(false)
+            pool.give(op)
+            throw e
+        }
+        op.held.set(false)
+        pool.give(op)
+        places.release()
+    }
+}
+
 private fun options() =
     ModelCheckingOptions()
         .iterations(60)
@@ -159,4 +195,9 @@ class PoolLincheckTest {
 class PoolDrainLincheckTest {
     @Test
     fun noObjectIsFreedWhileATakerHoldsIt() = options().threads(3).check(PoolDrainModel::class.java)
+}
+
+class PublishPoolCancellationLincheckTest {
+    @Test
+    fun aCancelledPublishGivesItsOpBackOnceAndNoOpIsHeldTwice() = options().threads(3).check(PublishPoolCancellationModel::class.java)
 }

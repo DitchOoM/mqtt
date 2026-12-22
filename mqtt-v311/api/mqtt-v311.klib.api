@@ -186,8 +186,8 @@ final class com.ditchoom.mqtt.v311/Mqtt311Connect { // com.ditchoom.mqtt.v311/Mq
         final fun <get-credentials>(): com.ditchoom.mqtt.v311/Mqtt311Credentials // com.ditchoom.mqtt.v311/Mqtt311Connect.credentials.<get-credentials>|<get-credentials>(){}[0]
     final val keepAlive // com.ditchoom.mqtt.v311/Mqtt311Connect.keepAlive|{}keepAlive[0]
         final fun <get-keepAlive>(): com.ditchoom.mqtt/KeepAlive // com.ditchoom.mqtt.v311/Mqtt311Connect.keepAlive.<get-keepAlive>|<get-keepAlive>(){}[0]
-    final val sessionStart // com.ditchoom.mqtt.v311/Mqtt311Connect.sessionStart|{}sessionStart[0]
-        final fun <get-sessionStart>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt.v311/Mqtt311Connect.sessionStart.<get-sessionStart>|<get-sessionStart>(){}[0]
+    final val sessionPolicy // com.ditchoom.mqtt.v311/Mqtt311Connect.sessionPolicy|{}sessionPolicy[0]
+        final fun <get-sessionPolicy>(): com.ditchoom.mqtt/SessionPolicy // com.ditchoom.mqtt.v311/Mqtt311Connect.sessionPolicy.<get-sessionPolicy>|<get-sessionPolicy>(){}[0]
     final val will // com.ditchoom.mqtt.v311/Mqtt311Connect.will|{}will[0]
         final fun <get-will>(): com.ditchoom.mqtt.v311/Mqtt311Will // com.ditchoom.mqtt.v311/Mqtt311Connect.will.<get-will>|<get-will>(){}[0]
 

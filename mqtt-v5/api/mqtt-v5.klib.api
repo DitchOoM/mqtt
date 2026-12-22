@@ -708,8 +708,8 @@ final class com.ditchoom.mqtt.v5/Mqtt5Connect { // com.ditchoom.mqtt.v5/Mqtt5Con
         final fun <get-keepAlive>(): com.ditchoom.mqtt/KeepAlive // com.ditchoom.mqtt.v5/Mqtt5Connect.keepAlive.<get-keepAlive>|<get-keepAlive>(){}[0]
     final val properties // com.ditchoom.mqtt.v5/Mqtt5Connect.properties|{}properties[0]
         final fun <get-properties>(): com.ditchoom.mqtt.v5/ConnectProperties // com.ditchoom.mqtt.v5/Mqtt5Connect.properties.<get-properties>|<get-properties>(){}[0]
-    final val sessionStart // com.ditchoom.mqtt.v5/Mqtt5Connect.sessionStart|{}sessionStart[0]
-        final fun <get-sessionStart>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt.v5/Mqtt5Connect.sessionStart.<get-sessionStart>|<get-sessionStart>(){}[0]
+    final val sessionPolicy // com.ditchoom.mqtt.v5/Mqtt5Connect.sessionPolicy|{}sessionPolicy[0]
+        final fun <get-sessionPolicy>(): com.ditchoom.mqtt/SessionPolicy // com.ditchoom.mqtt.v5/Mqtt5Connect.sessionPolicy.<get-sessionPolicy>|<get-sessionPolicy>(){}[0]
     final val will // com.ditchoom.mqtt.v5/Mqtt5Connect.will|{}will[0]
         final fun <get-will>(): com.ditchoom.mqtt.v5/Mqtt5Will // com.ditchoom.mqtt.v5/Mqtt5Connect.will.<get-will>|<get-will>(){}[0]
 

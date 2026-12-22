@@ -238,7 +238,7 @@ public final class com/ditchoom/mqtt/v5/Mqtt5Connect {
 	public final fun getCredentials ()Lcom/ditchoom/mqtt/v5/Mqtt5Credentials;
 	public final fun getKeepAlive-Z3OZQAo ()I
 	public final fun getProperties ()Lcom/ditchoom/mqtt/v5/ConnectProperties;
-	public final fun getSessionStart ()Lcom/ditchoom/mqtt/SessionStart;
+	public final fun getSessionPolicy ()Lcom/ditchoom/mqtt/SessionPolicy;
 	public final fun getWill ()Lcom/ditchoom/mqtt/v5/Mqtt5Will;
 	public fun toString ()Ljava/lang/String;
 	public final fun withCredentials (Lcom/ditchoom/mqtt/v5/Mqtt5Credentials;)Lcom/ditchoom/mqtt/v5/Mqtt5Connect;

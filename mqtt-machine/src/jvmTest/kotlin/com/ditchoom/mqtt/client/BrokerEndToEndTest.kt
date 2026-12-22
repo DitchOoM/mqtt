@@ -91,7 +91,10 @@ class BrokerEndToEndTest {
         }
     }
 
-    private fun transport() = BrokerAddress.required("BrokerEndToEndTest").let { TcpConnection.transport(Dial(it.first, it.second), TransportConfig.Default) }
+    private fun transport() =
+        BrokerAddress.required("BrokerEndToEndTest").let {
+            TcpConnection.transport(Dial(it.first, it.second), TransportConfig.Default)
+        }
 
     @Test
     fun mqtt311() = run("311") { connectMqtt(transport(), Mqtt311Connect(it).withKeepAlive(KeepAlive.seconds(30))) }

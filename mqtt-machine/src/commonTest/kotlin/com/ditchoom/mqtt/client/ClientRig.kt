@@ -22,7 +22,9 @@ import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.call.CallResult
@@ -53,6 +55,7 @@ internal class ClientRig<C : Any>(
     connect311: (Mqtt311Connect) -> Mqtt311Connect = { it },
     /** What a test changes in the 5.0 CONNECT the rig made. */
     connect5: (Mqtt5Connect) -> Mqtt5Connect = { it },
+    drains: DrainStart = InlineDrains,
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
@@ -60,7 +63,7 @@ internal class ClientRig<C : Any>(
     val mqtt: Mqtt =
         if (proto === V311) {
             val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
-            Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings)
+            Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings, drains)
         } else if (automatic) {
             Mqtt5(
                 dialled,
@@ -70,6 +73,7 @@ internal class ClientRig<C : Any>(
                         .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
                 ),
                 settings,
+                drains,
             )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
@@ -82,6 +86,7 @@ internal class ClientRig<C : Any>(
                         .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
                 ),
                 settings,
+                drains,
             )
         }
     val owner = TestOwner(scope, clock)
@@ -172,7 +177,7 @@ internal class ClientRig<C : Any>(
     }
 
     /** Subscribes to [request] and answers its SUBACK granting it. */
-    suspend fun subscribed(request: MqttSubscribe): MqttSubscription = subscribed(request) { mqtt.subscribe(it) }
+    suspend fun subscribed(request: MqttSubscribe): MqttSubscription = subscribed(request) { mqtt.core.subscribe(it) }
 
     /** As [subscribed], with 5.0 subscription [options] (the client must be a [Mqtt5]). */
     suspend fun subscribed(
@@ -230,4 +235,9 @@ internal fun <T> kotlinx.coroutines.CoroutineScope.launchAnswer(block: suspend (
     var result: Result<T>? = null
     launch { result = runCatching { block() } }
     return { (result ?: throw AssertionError("still waiting")).getOrThrow() }
+}
+
+/** The observer's delivery job, run where the test can see it: the facts of a step are told when the step returns. */
+internal object InlineDrains : DrainStart {
+    override fun start(lane: ObserverLane) = lane.drain()
 }

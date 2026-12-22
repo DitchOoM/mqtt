@@ -10,10 +10,7 @@ import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.bytes
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,19 +27,7 @@ import kotlin.test.assertTrue
 class Mqtt311SessionDefaultTests {
     private val cleanBit = 0b10
     private val seen = ArrayList<Observed>()
-    private val told = CompletableDeferred<Unit>()
-
-    // The observer is called on its own delivery job, so the tests wait for it to be handed the one MqttSessionLeft.
-    private val observer =
-        Observer {
-            seen += it
-            if (it is MqttSessionLeft) told.complete(Unit)
-        }
-
-    private suspend fun awaitForgotten(): List<MqttSessionLeft> {
-        withContext(Dispatchers.Default) { told.await() }
-        return forgotten()
-    }
+    private val observer = Observer { seen += it }
 
     private fun flags(connect: String) = connect.substring(18, 20).toInt(16)
 
@@ -122,7 +107,7 @@ class Mqtt311SessionDefaultTests {
             assertEquals("e000", forget.writtenHex().replace(Regex("\\|[A-Za-z]+\\|"), ""))
             forget.finish()
             r.step()
-            assertEquals(ForgetOutcome.Forgotten, awaitForgotten().single().outcome)
+            assertEquals(ForgetOutcome.Forgotten, forgotten().single().outcome)
         }
 
     @Test
@@ -134,7 +119,7 @@ class Mqtt311SessionDefaultTests {
             r.step()
             r.mqtt.close()
             r.step()
-            assertEquals(ForgetOutcome.MayRemain(WhyRemains.NoLink), awaitForgotten().single().outcome)
+            assertEquals(ForgetOutcome.MayRemain(WhyRemains.NoLink), forgotten().single().outcome)
             assertEquals(1, r.transport.dials, "nothing dialled for it")
         }
 

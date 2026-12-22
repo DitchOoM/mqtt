@@ -3,8 +3,8 @@ package com.ditchoom.mqtt.testkit
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.client.Incoming
-import com.ditchoom.mqtt.client.Unreadable
 import com.ditchoom.mqtt.client.UndecodablePayload
+import com.ditchoom.mqtt.client.Unreadable
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -66,8 +66,7 @@ private class ScriptedIncoming<T>(
     override var unreadable: Long = 0
         private set
 
-    override suspend fun readEach(each: suspend (T) -> Unit): End =
-        readEach({ unreadable += 1 }, each)
+    override suspend fun readEach(each: suspend (T) -> Unit): End = readEach({ unreadable += 1 }, each)
 
     override suspend fun readEach(
         unreadable: suspend (Unreadable) -> Unit,

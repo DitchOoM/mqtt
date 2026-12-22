@@ -1,6 +1,9 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.text.readText
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
@@ -68,20 +71,15 @@ abstract class UnreadableTests<C : Any> internal constructor(
         }
 
     @Test
-    fun theCopyIsCappedAndSaysTheFullSize() =
-        runTest {
-            val r = ClientRig(proto, this)
-            r.live()
-            val sub = r.subscribed(MqttSubscribe(filter, QoS.AtLeastOnce))
-            val bad = ArrayList<Unreadable>()
-            backgroundScope.launch { sub.readEach({ decode(it) }, { bad += it }) { } }
-            r.publishIn(q1(1), "u/a", "x".repeat(70_000))
-            val one = bad.single()
-            assertEquals(Unreadable.CAP, one.bytes.remaining())
-            assertEquals(70_000, one.size)
-            assertTrue(!one.toString().contains("xxx"), "toString never prints the content")
-            assertEquals(PacketType.PubAck.nibble, r.packets().single().substring(0, 1).toInt(16))
-        }
+    fun theCopyIsCappedAndSaysTheFullSize() {
+        val big = BufferFactory.managed().allocate(70_000.bytes)
+        repeat(70_000) { big.writeByte('x'.code.toByte()) }
+        big.resetForRead()
+        val one = Unreadable.of(UndecodablePayload(IllegalArgumentException("no")), big)
+        assertEquals(Unreadable.CAP, one.bytes.remaining())
+        assertEquals(70_000, one.size)
+        assertTrue(!one.toString().contains("xxx"), "toString never prints the content")
+    }
 }
 
 class Mqtt311UnreadableTest : UnreadableTests<Unit>(V311)

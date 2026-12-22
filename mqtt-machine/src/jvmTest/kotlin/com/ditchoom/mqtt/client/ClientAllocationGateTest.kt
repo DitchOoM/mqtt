@@ -184,7 +184,11 @@ class ClientAllocationGateTest {
         val c = live(proto)
         val loop = Loop()
         suspend {
-            val sub = c.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce)).fold({ it }, { error("refused $it") })
+            val sub =
+                c.mqtt.core
+                    .subscribe(
+                        MqttSubscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce),
+                    ).fold({ it }, { error("refused $it") })
             sub.readEach { sink += it.payload.remaining() }
         }.startCoroutine(Continuation(loop) { it.getOrThrow() })
         loop.drain()

@@ -23,7 +23,7 @@ internal class QueuedPublish {
 
     fun publish() {
         val block: suspend () -> Unit = {
-            core.publish(TopicName.of("t/a"), ClientRig.payload("hello"), QoS.AtLeastOnce, Retain.NotRetained, PublishState.Queued)
+            core.publish(TopicName.of("t/a"), ClientRig.payload("hello"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed)
         }
         block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
     }

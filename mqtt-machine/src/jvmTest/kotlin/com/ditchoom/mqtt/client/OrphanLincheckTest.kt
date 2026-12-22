@@ -4,13 +4,13 @@ import com.ditchoom.mqtt.connection.Orphan
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
-import org.jetbrains.lincheck.LincheckAssertionError
 
 /**
  * The orphan of a QoS 2 message, model checked: its handler settles from any thread (`settle`), the lane adopts a redelivery's

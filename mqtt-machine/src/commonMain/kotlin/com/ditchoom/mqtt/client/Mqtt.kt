@@ -33,6 +33,7 @@ import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.SessionClosed
@@ -208,7 +209,8 @@ internal fun Mqtt(
     transport: Transport,
     connect: Mqtt311Connect,
     settings: MqttSettings,
-): Mqtt = Mqtt311Client(Core311(transport, connect, settings))
+    drains: DrainStart = ObserverDrains,
+): Mqtt = Mqtt311Client(Core311(transport, connect, settings, drains))
 
 /** An MQTT 3.1.1 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
 internal fun Mqtt(
@@ -275,7 +277,8 @@ internal fun Mqtt5(
     transport: Transport,
     connect: Mqtt5Connect,
     settings: MqttSettings,
-): Mqtt5 = Mqtt5(Core5(transport, connect, settings))
+    drains: DrainStart = ObserverDrains,
+): Mqtt5 = Mqtt5(Core5(transport, connect, settings, drains))
 
 /** An MQTT 5.0 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
 internal fun Mqtt5(
@@ -287,7 +290,8 @@ internal class Core311(
     transport: Transport,
     private val connect: Mqtt311Connect,
     settings: MqttSettings,
-) : ClientCore<Unit, Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings) {
+    drains: DrainStart = ObserverDrains,
+) : ClientCore<Unit, Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings, drains) {
     override val plain: Unit get() = Unit
 
     private val shown = MutableStateFlow<MqttConnection>(MqttConnection.NotConnected)
@@ -305,7 +309,7 @@ internal class Core311(
     // broker drops the session that client id held.
     override suspend fun forgetByCleanConnect(until: Nanos): ForgetOutcome {
         val clean = connect.withSessionPolicy(SessionPolicy.AlwaysClean).withWill(Mqtt311Will.None)
-        val once = Core311(transport, clean, settings.withReconnect(Reconnect.Never))
+        val once = Core311(transport, clean, settings.withReconnect(Reconnect.Never), drains)
         return coroutineScope {
             val run = async { once.run() }
             val goodbye =
@@ -352,7 +356,8 @@ internal class Core5(
     transport: Transport,
     connect: Mqtt5Connect,
     settings: MqttSettings,
-) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings) {
+    drains: DrainStart = ObserverDrains,
+) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings, drains) {
     override val plain: PublishProperties get() = PublishProperties.None
 
     override fun newBody(): PublishBody =

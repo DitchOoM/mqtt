@@ -1,3 +1,16 @@
+public final class com/ditchoom/mqtt/testkit/IncomingOfKt {
+	public static final fun incomingOf (Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/Incoming;
+	public static final fun incomingOf ([Ljava/lang/Object;Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/client/Incoming;
+	public static synthetic fun incomingOf$default (Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/Incoming;
+	public static synthetic fun incomingOf$default ([Ljava/lang/Object;Lcom/ditchoom/mqtt/QoS;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/Incoming;
+}
+
+public final class com/ditchoom/mqtt/testkit/IncomingScript {
+	public final fun message (Ljava/lang/Object;)V
+	public final fun unreadable (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/outcome/Failure;)V
+	public static synthetic fun unreadable$default (Lcom/ditchoom/mqtt/testkit/IncomingScript;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)V
+}
+
 public abstract class com/ditchoom/mqtt/testkit/contract/ClientContract : com/ditchoom/sansio/testkit/ContractSuite {
 	public fun <init> (Lcom/ditchoom/mqtt/ProtocolVersion;Lcom/ditchoom/mqtt/testkit/contract/ClientEngineFactory;)V
 	public final fun acknowledgementsLeaveInArrivalOrder ()V

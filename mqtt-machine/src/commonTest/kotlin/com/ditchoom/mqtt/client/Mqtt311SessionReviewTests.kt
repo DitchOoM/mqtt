@@ -67,7 +67,7 @@ class Mqtt311SessionReviewTests {
             val wipe = r.transport.open()
             assertEquals(CLEAN, wipe.takeFlags())
             r.answer(wipe, SessionPresent.Present)
-            assertEquals(PacketType.ConnAck, assertIs<UnexpectedPacket>(r.closed?.last).type)
+            assertIs<SessionPresentAfterCleanStart>(r.closed?.last)
             assertEquals(2, r.transport.dials)
         }
 

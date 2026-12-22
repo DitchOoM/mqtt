@@ -320,6 +320,7 @@ private class Player<C : Any>(
         when (failure) {
             is ConnectRefused -> "ConnectRefused"
             is UnexpectedPacket -> "UnexpectedPacket(${failure.type})"
+            SessionPresentAfterCleanStart -> "SessionPresentAfterCleanStart"
             is End.Lost -> "Lost"
             OfflineNow -> "the dial's failure"
             else -> failure.toString()

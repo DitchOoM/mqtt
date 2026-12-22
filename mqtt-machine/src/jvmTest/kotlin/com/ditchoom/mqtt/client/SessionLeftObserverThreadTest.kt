@@ -22,7 +22,7 @@ class SessionLeftObserverThreadTest {
             val closer = Thread.currentThread()
             val told = CompletableDeferred<Thread>()
             val observer = Observer { if (it is MqttSessionLeft) told.complete(Thread.currentThread()) }
-            val r = ClientRig(V311, this, MqttSettings.Default.withObserver(observer), automatic = true)
+            val r = ClientRig(V311, this, MqttSettings.Default.withObserver(observer), automatic = true, drains = ObserverDrains)
             r.live()
             r.link.lose()
             r.step()

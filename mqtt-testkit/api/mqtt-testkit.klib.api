@@ -55,3 +55,11 @@ abstract class com.ditchoom.mqtt.testkit.contract/StoreEngineContract { // com.d
     // Targets: [js, wasmJs]
     final fun recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.mqtt.testkit.contract/StoreEngineContract.recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother|recoverReplaysASessionsRecordsInAppendOrderAndNothingOfAnother(){}[0]
 }
+
+final class <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/IncomingScript { // com.ditchoom.mqtt.testkit/IncomingScript|null[0]
+    final fun message(#A) // com.ditchoom.mqtt.testkit/IncomingScript.message|message(1:0){}[0]
+    final fun unreadable(com.ditchoom.buffer/ReadBuffer, com.ditchoom.outcome/Failure = ...) // com.ditchoom.mqtt.testkit/IncomingScript.unreadable|unreadable(com.ditchoom.buffer.ReadBuffer;com.ditchoom.outcome.Failure){}[0]
+}
+
+final fun <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/incomingOf(com.ditchoom.mqtt/QoS = ..., kotlin/Function1<com.ditchoom.mqtt.testkit/IncomingScript<#A>, kotlin/Unit>): com.ditchoom.mqtt.client/Incoming<#A> // com.ditchoom.mqtt.testkit/incomingOf|incomingOf(com.ditchoom.mqtt.QoS;kotlin.Function1<com.ditchoom.mqtt.testkit.IncomingScript<0:0>,kotlin.Unit>){0§<kotlin.Any?>}[0]
+final fun <#A: kotlin/Any?> com.ditchoom.mqtt.testkit/incomingOf(kotlin/Array<out #A>..., com.ditchoom.mqtt/QoS = ...): com.ditchoom.mqtt.client/Incoming<#A> // com.ditchoom.mqtt.testkit/incomingOf|incomingOf(kotlin.Array<out|0:0>...;com.ditchoom.mqtt.QoS){0§<kotlin.Any?>}[0]

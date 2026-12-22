@@ -40,7 +40,11 @@ class BrokerSessionTest {
         runBlocking(Dispatchers.Default) { block("$name-${System.nanoTime()}") }
     }
 
-    private fun transport() = TcpConnection.transport(Dial(BrokerAddress.required("BrokerSessionTest").first, BrokerAddress.required("BrokerSessionTest").second), TransportConfig.Default)
+    private fun transport() =
+        TcpConnection.transport(
+            Dial(BrokerAddress.required("BrokerSessionTest").first, BrokerAddress.required("BrokerSessionTest").second),
+            TransportConfig.Default,
+        )
 
     /** One client on an owner of its own; what the observer was told of its session. */
     private inner class Client(
@@ -129,14 +133,13 @@ class BrokerSessionTest {
             val will = Mqtt311Will.Message(gone, "will".toReadBuffer(), QoS.AtLeastOnce, Retain.Retained)
             v311(id) { it.withWill(will) }.session(graceful)
             v311("$id-reader").session(graceful) { reader ->
-                val sub = reader.subscribe(TopicFilter.of("$id/#"), QoS.AtLeastOnce).fold({ it }, { error("$it") })
-                // A retained Will would come before this message, which is published after the SUBACK.
-                reader.publish(TopicName.of("$id/after"), "x".toReadBuffer(), QoS.AtLeastOnce)
-                var first = ""
-                sub.readEach {
-                    first = it.topic.toString()
-                    sub.unsubscribe()
-                }
+                val got =
+                    reader.subscribe(TopicFilter.of("$id/#"), QoS.AtLeastOnce) {
+                        // A retained Will would come before this message, which is published after the SUBACK.
+                        reader.publish(TopicName.of("$id/after"), "x".toReadBuffer(), Confirmed.AtLeastOnce)
+                        read { it.topic.toString() }.fold({ it }, { error("$it") })
+                    }
+                val first = (got as SubscribeResult.Acked).value
                 assertEquals("$id/after", first)
             }
         }

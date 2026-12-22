@@ -2,14 +2,6 @@
 
 package com.ditchoom.mqtt.client
 
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineName
-import com.ditchoom.sansio.tell
-import com.ditchoom.sansio.Watch
-import com.ditchoom.sansio.ObserverLane
-import com.ditchoom.sansio.DrainStart
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -43,22 +35,30 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Session
 import com.ditchoom.sansio.call.SessionStates
 import com.ditchoom.sansio.call.rules
+import com.ditchoom.sansio.tell
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -94,6 +94,8 @@ internal abstract class ClientCore<C, X>(
     internal val transport: Transport,
     internal val wire: Wire<C>,
     internal val settings: MqttSettings,
+    /** What starts the job that hands facts to the observer: off the caller's thread by default; a test rig drains where it can see it. */
+    internal val drains: DrainStart = ObserverDrains,
 ) : com.ditchoom.mqtt.connection.Inbound {
     init {
         if (settings.limits.maxInFlightOps <= CONTROL_PLACES) throw InFlightTooFew(settings.limits.maxInFlightOps)
@@ -371,7 +373,7 @@ internal abstract class ClientCore<C, X>(
         when (end) {
             AtEnd.None -> Unit
             // The observer's contract: facts reach it on its own delivery job, never on this coroutine's thread.
-            is AtEnd.Told -> Watch.of(settings.peer.observer, ObserverDrains).tell { MqttSessionLeft(end.outcome, where) }
+            is AtEnd.Told -> Watch.of(settings.peer.observer, drains).tell { MqttSessionLeft(end.outcome, where) }
         }
     }
 
@@ -1593,7 +1595,7 @@ internal class PublishAnswers(
 }
 
 /** Drains an observer's lane on [Dispatchers.Default]: never inline in the offering call; what the observer throws reaches that thread's uncaught route. */
-private object ObserverDrains : DrainStart {
+internal object ObserverDrains : DrainStart {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("mqtt-observer"))
 
     override fun start(lane: ObserverLane) {

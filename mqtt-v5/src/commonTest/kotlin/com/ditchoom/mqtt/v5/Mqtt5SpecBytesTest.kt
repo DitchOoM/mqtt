@@ -5,7 +5,6 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -23,6 +22,7 @@ class Mqtt5SpecBytesTest {
         val connect =
             Mqtt5Connect("c")
                 .withKeepAlive(KeepAlive.seconds(10))
+                .withSessionPolicy(SessionPolicy.AlwaysClean)
                 .withCredentials(Mqtt5Credentials.UsernameAndPassword("u", bytesOf("p")))
                 .withProperties(ConnectProperties.Default.withSessionExpiry(Interval.seconds(10)))
         assertContentEquals(wire, encodeAny(connect))

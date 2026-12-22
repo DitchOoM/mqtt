@@ -183,24 +183,36 @@ internal class MqttMachine<C>(
     ) {
         val ack = wire.connAck(bytes)
         if (!ack.accepted) {
+            m.refused()
             m.record(wire.refusal(ack.reason))
             abort()
             return
         }
         // Session Present = 1 needs a session of ours to be present: a Clean Start = 1 CONNECT keeps none ([MQTT-3.2.2-1]), and a client
         // that never had an accepted link holds none ([MQTT-3.2.2-4]). The broker's claim is a violation, and the next CONNECT is clean.
-        // 3.1.1's default asks for a kept session from the start, so there a session present on the first link is what an earlier
-        // process left behind, not a broken rule: nothing of it is read or acknowledged (this link says DISCONNECT now, and the
-        // input after this CONNACK is not looked at), and the next link is the clean one that wipes it.
+        // 3.1.1 asks for a kept session from the start, so there a session present on the first link is what an earlier process left
+        // behind, not a broken rule. The app takes it over by its policy, or it is wiped: then nothing of it is read or acknowledged
+        // (this link says DISCONNECT now, and the input after this CONNACK is not looked at), and the next link is the clean one.
         if (ack.sessionPresent) {
-            val stale = m.connectStart == SessionStart.Resume && m.accepted == MqttMachines.Accepted.Never
-            if (stale || m.connectStart == SessionStart.Clean) {
-                m.startOver()
-                if (stale && wire.wipesStaleSession) return replaceLink()
-                return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+            val present =
+                when {
+                    m.connectStart == SessionStart.Clean -> StaleSession.Refused
+                    m.accepted == MqttMachines.Accepted.Never -> wire.staleSession
+                    else -> StaleSession.TakenOver
+                }
+            when (present) {
+                StaleSession.TakenOver -> Unit
+                StaleSession.Wiped -> {
+                    m.startOver()
+                    return replaceLink()
+                }
+                StaleSession.Refused -> {
+                    m.startOver()
+                    return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+                }
             }
         }
-        val wipedStale = m.connectStart == SessionStart.Clean && wire.wipesStaleSession
+        val wipedStale = m.connectStart == SessionStart.Clean && wire.staleSession == StaleSession.Wiped
         m.accept()
         // The clean link that wiped the stale session ends with its connection: it is replaced at once by the one that keeps it.
         if (wipedStale) return replaceLink()
@@ -466,6 +478,7 @@ internal class MqttMachine<C>(
             Phase.OweConnect -> {
                 if (buf.remaining() < wire.connectSize(m.connectStart)) return Next.Idle
                 wire.writeConnect(buf, m.connectStart)
+                m.connecting()
                 lastWrite = now.raw
                 connAckBy = now.after(m.connAckWithin)
                 phase = Phase.AwaitConnAck
@@ -553,6 +566,7 @@ internal class MqttMachine<C>(
                 wire.writeDisconnect(buf, wire.normal)
                 out.cut(Mark.Finished)
                 m.dequeue()
+                m.saidGoodbye()
                 m.record(End.WeFinished)
                 m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 phase = Phase.Finished

@@ -58,13 +58,16 @@ public final class com/ditchoom/mqtt/client/FilterHeldWithOtherOptions : com/dit
 public abstract interface class com/ditchoom/mqtt/client/ForgetOutcome {
 }
 
-public final class com/ditchoom/mqtt/client/ForgetOutcome$NotTold : com/ditchoom/mqtt/client/ForgetOutcome {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/client/ForgetOutcome$NotTold;
+public final class com/ditchoom/mqtt/client/ForgetOutcome$Forgotten : com/ditchoom/mqtt/client/ForgetOutcome {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/ForgetOutcome$Forgotten;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/client/ForgetOutcome$Told : com/ditchoom/mqtt/client/ForgetOutcome {
-	public static final field INSTANCE Lcom/ditchoom/mqtt/client/ForgetOutcome$Told;
+public final class com/ditchoom/mqtt/client/ForgetOutcome$MayRemain : com/ditchoom/mqtt/client/ForgetOutcome {
+	public fun <init> (Lcom/ditchoom/mqtt/client/WhyRemains;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/mqtt/client/WhyRemains;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -157,7 +160,7 @@ public final class com/ditchoom/mqtt/client/MilestoneOutOfReach : java/lang/Ille
 public abstract class com/ditchoom/mqtt/client/Mqtt {
 	public final fun close ()V
 	public final fun delivery (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
-	public final fun getConnection ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getConnection ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getHandlerFailures ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getOutgoingBytes ()J
 	public final fun getOutgoingCount ()I
@@ -175,11 +178,15 @@ public abstract class com/ditchoom/mqtt/client/Mqtt {
 }
 
 public final class com/ditchoom/mqtt/client/Mqtt5 : com/ditchoom/mqtt/client/Mqtt {
+	public fun getConnection ()Lkotlinx/coroutines/flow/StateFlow;
 	public synthetic fun getCore$com_ditchoom_mqtt_machine_release ()Lcom/ditchoom/mqtt/client/ClientCore;
 	public final fun publish (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/client/Milestone;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun subscribe (Lcom/ditchoom/mqtt/client/MqttSubscribe;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun subscribe-tZeFe_U (Lcom/ditchoom/mqtt/client/MqttSubscribe;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/Mqtt5Connection : com/ditchoom/mqtt/client/MqttConnection {
 }
 
 public final class com/ditchoom/mqtt/client/MqttConformance : com/ditchoom/sansio/Conformance {
@@ -206,7 +213,7 @@ public final class com/ditchoom/mqtt/client/MqttConnection$Connected311 : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/client/MqttConnection$Connected5 : com/ditchoom/mqtt/client/MqttConnection$Connected {
+public final class com/ditchoom/mqtt/client/MqttConnection$Connected5 : com/ditchoom/mqtt/client/Mqtt5Connection, com/ditchoom/mqtt/client/MqttConnection$Connected {
 	public fun <init> (Lcom/ditchoom/mqtt/client/BrokerSession;Lcom/ditchoom/mqtt/client/SessionExpiry;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getExpiry ()Lcom/ditchoom/mqtt/client/SessionExpiry;
@@ -215,7 +222,7 @@ public final class com/ditchoom/mqtt/client/MqttConnection$Connected5 : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/client/MqttConnection$NotConnected : com/ditchoom/mqtt/client/MqttConnection {
+public final class com/ditchoom/mqtt/client/MqttConnection$NotConnected : com/ditchoom/mqtt/client/Mqtt5Connection {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/MqttConnection$NotConnected;
 	public fun toString ()Ljava/lang/String;
 }
@@ -842,6 +849,37 @@ public final class com/ditchoom/mqtt/client/Unmatched$To : com/ditchoom/mqtt/cli
 
 public abstract interface class com/ditchoom/mqtt/client/UnmatchedHandler {
 	public abstract fun unmatched (Lcom/ditchoom/mqtt/client/MqttMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/WhyRemains {
+}
+
+public final class com/ditchoom/mqtt/client/WhyRemains$Cut : com/ditchoom/mqtt/client/WhyRemains {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/WhyRemains$Cut;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/WhyRemains$Failed : com/ditchoom/mqtt/client/WhyRemains {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLast ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/WhyRemains$KeptAsAsked : com/ditchoom/mqtt/client/WhyRemains {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/WhyRemains$KeptAsAsked;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/WhyRemains$NoLink : com/ditchoom/mqtt/client/WhyRemains {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/WhyRemains$NoLink;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/WhyRemains$NotInTime : com/ditchoom/mqtt/client/WhyRemains {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/WhyRemains$NotInTime;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/client/WildcardsNotAvailable : com/ditchoom/mqtt/client/MqttRejected {

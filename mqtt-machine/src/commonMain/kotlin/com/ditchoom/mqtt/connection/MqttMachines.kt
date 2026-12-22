@@ -128,15 +128,58 @@ internal class MqttMachines<C>(
     /** A link was accepted: the session is as the CONNACK said, and the next CONNECT asks as configured. */
     internal fun accept() {
         accepted = Accepted.Once
+        atBroker = if (wire.outlivesLink(connectStart)) AtBroker.MayHold else AtBroker.Nothing
         connectStart = wire.laterStart
     }
 
     /** A CONNACK said Session Present for a session we do not hold: the next CONNECT starts clean ([MQTT-3.2.2-4]). */
     internal fun startOver() {
+        atBroker = AtBroker.MayHold
         connectStart = SessionStart.Clean
     }
 
     internal enum class Accepted { Never, Once }
+
+    /** What the broker holds of this client id once the link is gone, as far as this client can know. */
+    internal enum class AtBroker {
+        Nothing,
+
+        /** A CONNECT that asked for a session to be kept was written, or a CONNACK said that one is present. */
+        MayHold,
+
+        /** As [MayHold], and an orderly DISCONNECT said to keep it no longer (5.0, Session Expiry Interval 0). */
+        ToldToForget,
+    }
+
+    internal var atBroker: AtBroker = AtBroker.Nothing
+        private set
+    private var beforeConnect: AtBroker = AtBroker.Nothing
+
+    /** Whether the last link that came up ended with our DISCONNECT. */
+    internal enum class Goodbye { NotSaid, Said }
+
+    internal var goodbye: Goodbye = Goodbye.NotSaid
+        private set
+
+    /** The CONNECT is written: from here on the broker may have it, CONNACK or not. */
+    internal fun connecting() {
+        beforeConnect = atBroker
+        if (wire.outlivesLink(connectStart)) atBroker = AtBroker.MayHold
+    }
+
+    /** A CONNACK refused the CONNECT: it made no session, and what there was before it is unchanged. */
+    internal fun refused() {
+        atBroker = beforeConnect
+    }
+
+    /** Our orderly DISCONNECT is written on a link that was accepted. */
+    internal fun saidGoodbye() {
+        goodbye = Goodbye.Said
+        if (atBroker == AtBroker.MayHold && wire.forgetting == Forgetting.InDisconnect) atBroker = AtBroker.ToldToForget
+    }
+
+    /** Whether the broker may hold a session because this client asked, by its own choice, for one that is kept. */
+    internal fun keptAsAsked(): Boolean = wire.forgetting == Forgetting.Never && wire.outlivesLink(wire.laterStart)
 
     /** Whether the link that ended last is to be replaced at once by the next one of the same connect. */
     internal enum class Link { Final, Replaced }
@@ -148,11 +191,13 @@ internal class MqttMachines<C>(
     /** The link that is up ends here, and the next one of the same connect takes its place ([OneConnect]). */
     internal fun replaceLink() {
         link = Link.Replaced
+        goodbye = Goodbye.Said
     }
 
     /** The dial that ended with [end] made no link that reached a machine of ours: [end] is why, not how an earlier link of the connect ended. */
     internal fun notReached(end: Failure) {
         verdict = Verdict.Set(fromLink(end))
+        goodbye = Goodbye.NotSaid
         this.link = Link.Final
     }
 
@@ -364,6 +409,7 @@ internal class MqttMachines<C>(
         }
         verdict = Verdict.Unset
         this.link = Link.Final
+        goodbye = Goodbye.NotSaid
         return MqttMachine(this)
     }
 

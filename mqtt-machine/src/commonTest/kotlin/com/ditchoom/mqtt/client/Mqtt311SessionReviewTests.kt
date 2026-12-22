@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.V311
@@ -138,7 +139,7 @@ class Mqtt311SessionReviewTests {
             assertEquals(CLEAN, r.transport.open().takeFlags())
         }
 
-    /** Close asked while the wipe is under way: no further link of it is dialled for the session. */
+    /** Close asked while the wipe is under way: the wipe goes no further, and the clean connection of close does its work. */
     @Test
     fun aCloseDuringTheWipeEndsInOrder() =
         runTest {
@@ -147,7 +148,25 @@ class Mqtt311SessionReviewTests {
             val first = r.transport.open()
             r.mqtt.close()
             r.answer(first, SessionPresent.Present)
+            val clean = r.transport.open()
+            assertEquals(CLEAN, clean.takeFlags())
+            r.answer(clean, SessionPresent.Absent)
+            clean.finish()
+            r.step()
             assertEquals(End.WeFinished, r.closed?.last)
+            assertEquals(2, r.transport.dials)
+        }
+
+    /** 3.1.1 sections 3.1.2.4 and 3.2.2.2: a kept session the app asked for is taken over, with what the broker queued for it. */
+    @Test
+    fun alwaysResumeTakesOverTheSessionOfAnEarlierProcessAndWhatItQueued() =
+        runTest {
+            val r = rig { it.withSessionPolicy(SessionPolicy.AlwaysResume) }
+            r.live(SessionPresent.Present)
+            assertEquals(BrokerSession.Kept, assertIs<MqttConnection.Connected>(r.mqtt.connection.value).session)
+            r.publishIn(ClientRig.q1(7).redelivered(), "t/a", "queued")
+            assertEquals(listOf(r.ack(PacketType.PubAck, 7)), r.packets(), "acknowledged, as any message no subscription matches")
+            assertEquals(1L, r.mqtt.unmatched)
         }
 
     private val will = Mqtt311Will.Message(TopicName.of("gone"), ClientRig.payload("bye"), QoS.AtMostOnce, Retain.NotRetained)

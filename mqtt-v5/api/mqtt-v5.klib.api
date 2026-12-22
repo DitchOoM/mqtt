@@ -709,7 +709,7 @@ final class com.ditchoom.mqtt.v5/Mqtt5Connect { // com.ditchoom.mqtt.v5/Mqtt5Con
     final val properties // com.ditchoom.mqtt.v5/Mqtt5Connect.properties|{}properties[0]
         final fun <get-properties>(): com.ditchoom.mqtt.v5/ConnectProperties // com.ditchoom.mqtt.v5/Mqtt5Connect.properties.<get-properties>|<get-properties>(){}[0]
     final val sessionPolicy // com.ditchoom.mqtt.v5/Mqtt5Connect.sessionPolicy|{}sessionPolicy[0]
-        final fun <get-sessionPolicy>(): com.ditchoom.mqtt/SessionPolicy // com.ditchoom.mqtt.v5/Mqtt5Connect.sessionPolicy.<get-sessionPolicy>|<get-sessionPolicy>(){}[0]
+        final fun <get-sessionPolicy>(): com.ditchoom.mqtt/SessionPolicy.WithoutState // com.ditchoom.mqtt.v5/Mqtt5Connect.sessionPolicy.<get-sessionPolicy>|<get-sessionPolicy>(){}[0]
     final val will // com.ditchoom.mqtt.v5/Mqtt5Connect.will|{}will[0]
         final fun <get-will>(): com.ditchoom.mqtt.v5/Mqtt5Will // com.ditchoom.mqtt.v5/Mqtt5Connect.will.<get-will>|<get-will>(){}[0]
 
@@ -717,7 +717,7 @@ final class com.ditchoom.mqtt.v5/Mqtt5Connect { // com.ditchoom.mqtt.v5/Mqtt5Con
     final fun withCredentials(com.ditchoom.mqtt.v5/Mqtt5Credentials): com.ditchoom.mqtt.v5/Mqtt5Connect // com.ditchoom.mqtt.v5/Mqtt5Connect.withCredentials|withCredentials(com.ditchoom.mqtt.v5.Mqtt5Credentials){}[0]
     final fun withKeepAlive(com.ditchoom.mqtt/KeepAlive): com.ditchoom.mqtt.v5/Mqtt5Connect // com.ditchoom.mqtt.v5/Mqtt5Connect.withKeepAlive|withKeepAlive(com.ditchoom.mqtt.KeepAlive){}[0]
     final fun withProperties(com.ditchoom.mqtt.v5/ConnectProperties): com.ditchoom.mqtt.v5/Mqtt5Connect // com.ditchoom.mqtt.v5/Mqtt5Connect.withProperties|withProperties(com.ditchoom.mqtt.v5.ConnectProperties){}[0]
-    final fun withSessionStart(com.ditchoom.mqtt/SessionStart): com.ditchoom.mqtt.v5/Mqtt5Connect // com.ditchoom.mqtt.v5/Mqtt5Connect.withSessionStart|withSessionStart(com.ditchoom.mqtt.SessionStart){}[0]
+    final fun withSessionPolicy(com.ditchoom.mqtt/SessionPolicy.WithoutState): com.ditchoom.mqtt.v5/Mqtt5Connect // com.ditchoom.mqtt.v5/Mqtt5Connect.withSessionPolicy|withSessionPolicy(com.ditchoom.mqtt.SessionPolicy.WithoutState){}[0]
     final fun withWill(com.ditchoom.mqtt.v5/Mqtt5Will): com.ditchoom.mqtt.v5/Mqtt5Connect // com.ditchoom.mqtt.v5/Mqtt5Connect.withWill|withWill(com.ditchoom.mqtt.v5.Mqtt5Will){}[0]
 
     final object Companion // com.ditchoom.mqtt.v5/Mqtt5Connect.Companion|null[0]

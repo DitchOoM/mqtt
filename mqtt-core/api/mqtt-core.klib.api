@@ -465,40 +465,18 @@ sealed interface com.ditchoom.mqtt/EncodeRefusal { // com.ditchoom.mqtt/EncodeRe
 }
 
 sealed interface com.ditchoom.mqtt/SessionPolicy { // com.ditchoom.mqtt/SessionPolicy|null[0]
-    abstract val first // com.ditchoom.mqtt/SessionPolicy.first|{}first[0]
-        abstract fun <get-first>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.first.<get-first>|<get-first>(){}[0]
-    abstract val later // com.ditchoom.mqtt/SessionPolicy.later|{}later[0]
-        abstract fun <get-later>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.later.<get-later>|<get-later>(){}[0]
+    sealed interface WithoutState : com.ditchoom.mqtt/SessionPolicy // com.ditchoom.mqtt/SessionPolicy.WithoutState|null[0]
 
-    final object AlwaysClean : com.ditchoom.mqtt/SessionPolicy { // com.ditchoom.mqtt/SessionPolicy.AlwaysClean|null[0]
-        final val first // com.ditchoom.mqtt/SessionPolicy.AlwaysClean.first|{}first[0]
-            final fun <get-first>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.AlwaysClean.first.<get-first>|<get-first>(){}[0]
-        final val later // com.ditchoom.mqtt/SessionPolicy.AlwaysClean.later|{}later[0]
-            final fun <get-later>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.AlwaysClean.later.<get-later>|<get-later>(){}[0]
-
+    final object AlwaysClean : com.ditchoom.mqtt/SessionPolicy.WithoutState { // com.ditchoom.mqtt/SessionPolicy.AlwaysClean|null[0]
         final fun toString(): kotlin/String // com.ditchoom.mqtt/SessionPolicy.AlwaysClean.toString|toString(){}[0]
     }
 
     final object AlwaysResume : com.ditchoom.mqtt/SessionPolicy { // com.ditchoom.mqtt/SessionPolicy.AlwaysResume|null[0]
-        final val first // com.ditchoom.mqtt/SessionPolicy.AlwaysResume.first|{}first[0]
-            final fun <get-first>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.AlwaysResume.first.<get-first>|<get-first>(){}[0]
-        final val later // com.ditchoom.mqtt/SessionPolicy.AlwaysResume.later|{}later[0]
-            final fun <get-later>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.AlwaysResume.later.<get-later>|<get-later>(){}[0]
-
         final fun toString(): kotlin/String // com.ditchoom.mqtt/SessionPolicy.AlwaysResume.toString|toString(){}[0]
     }
 
-    final object Automatic : com.ditchoom.mqtt/SessionPolicy { // com.ditchoom.mqtt/SessionPolicy.Automatic|null[0]
-        final val first // com.ditchoom.mqtt/SessionPolicy.Automatic.first|{}first[0]
-            final fun <get-first>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.Automatic.first.<get-first>|<get-first>(){}[0]
-        final val later // com.ditchoom.mqtt/SessionPolicy.Automatic.later|{}later[0]
-            final fun <get-later>(): com.ditchoom.mqtt/SessionStart // com.ditchoom.mqtt/SessionPolicy.Automatic.later.<get-later>|<get-later>(){}[0]
-
+    final object Automatic : com.ditchoom.mqtt/SessionPolicy.WithoutState { // com.ditchoom.mqtt/SessionPolicy.Automatic|null[0]
         final fun toString(): kotlin/String // com.ditchoom.mqtt/SessionPolicy.Automatic.toString|toString(){}[0]
-    }
-
-    final object Companion { // com.ditchoom.mqtt/SessionPolicy.Companion|null[0]
-        final fun always(com.ditchoom.mqtt/SessionStart): com.ditchoom.mqtt/SessionPolicy // com.ditchoom.mqtt/SessionPolicy.Companion.always|always(com.ditchoom.mqtt.SessionStart){}[0]
     }
 }
 

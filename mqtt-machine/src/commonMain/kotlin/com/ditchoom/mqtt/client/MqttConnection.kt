@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
@@ -61,7 +62,7 @@ public sealed interface SessionExpiry {
 /** The state of a client's link to its broker, with what the broker said about the session when the link came up. */
 public sealed interface MqttConnection {
     /** No link is accepted now: before the first CONNACK, while the plan redials, and after the end. */
-    public object NotConnected : MqttConnection {
+    public object NotConnected : Mqtt5Connection {
         override fun toString(): String = "MqttConnection.NotConnected"
     }
 
@@ -86,7 +87,8 @@ public sealed interface MqttConnection {
     public class Connected5(
         override val session: BrokerSession,
         public val expiry: SessionExpiry,
-    ) : Connected {
+    ) : Connected,
+        Mqtt5Connection {
         override fun equals(other: Any?): Boolean = other is Connected5 && other.session == session && other.expiry == expiry
 
         override fun hashCode(): Int = 31 * session.hashCode() + expiry.hashCode()
@@ -95,28 +97,79 @@ public sealed interface MqttConnection {
     }
 }
 
-/** Whether the broker was told to forget the session when the client closed. */
+/** A [MqttConnection] as a 5.0 client has it: [MqttConnection.NotConnected] or [MqttConnection.Connected5]. */
+public sealed interface Mqtt5Connection : MqttConnection
+
+/** What became of the session at the broker when this client ended. */
 public sealed interface ForgetOutcome {
-    /** The broker was told: 5.0 by the DISCONNECT's Session Expiry Interval 0 (not observed here), 3.1.1 by a short clean connection that said DISCONNECT. */
-    public object Told : ForgetOutcome {
-        override fun toString(): String = "ForgetOutcome.Told"
+    /**
+     * The broker was made to drop it: on 5.0 our DISCONNECT with Session Expiry Interval 0 was written on the accepted link; on 3.1.1
+     * a short clean connection was accepted and ended with our DISCONNECT.
+     */
+    public object Forgotten : ForgetOutcome {
+        override fun toString(): String = "ForgetOutcome.Forgotten"
     }
 
-    /** It was not (the link was gone when close was asked, no time was left, or the broker did not answer): the session stays until the broker drops it. */
-    public object NotTold : ForgetOutcome {
-        override fun toString(): String = "ForgetOutcome.NotTold"
+    /** The broker may still keep it, and queue QoS 1 and 2 messages for it, until its own limit removes it: [why]. */
+    public class MayRemain(
+        public val why: WhyRemains,
+    ) : ForgetOutcome {
+        override fun equals(other: Any?): Boolean = other is MayRemain && other.why == why
+
+        override fun hashCode(): Int = why.hashCode()
+
+        override fun toString(): String = "ForgetOutcome.MayRemain($why)"
+    }
+}
+
+/** Why a session may still be at the broker after its client ended. */
+public sealed interface WhyRemains {
+    /** The app asked for a session that is kept: its own session policy or Session Expiry Interval. */
+    public object KeptAsAsked : WhyRemains {
+        override fun toString(): String = "WhyRemains.KeptAsAsked"
+    }
+
+    /** No link was up to say it on when the client was closed. */
+    public object NoLink : WhyRemains {
+        override fun toString(): String = "WhyRemains.NoLink"
+    }
+
+    /** The close's limit was over before the broker was told. */
+    public object NotInTime : WhyRemains {
+        override fun toString(): String = "WhyRemains.NotInTime"
+    }
+
+    /** The client was cut, not closed: an immediate end leaves no time to say anything. */
+    public object Cut : WhyRemains {
+        override fun toString(): String = "WhyRemains.Cut"
+    }
+
+    /** The client's last link, or 3.1.1's clean connection at close, ended with [last] before the broker was told. */
+    public class Failed(
+        public val last: Failure,
+    ) : WhyRemains {
+        override fun equals(other: Any?): Boolean = other is Failed && other.last == last
+
+        override fun hashCode(): Int = last.hashCode()
+
+        override fun toString(): String = "WhyRemains.Failed($last)"
     }
 }
 
 /**
- * What a 3.1.1 client's close did about the session it held at the broker: told to the observer after the close.
- * [Level.Info] when told, [Level.Warning] when not.
+ * What became of the session this client had at the broker, told to the observer once the client is over, however it ended. Not told
+ * when there was none to forget. [Level.Info] when it is [ForgetOutcome.Forgotten] or was kept as asked, else [Level.Warning].
  */
 public class MqttSessionForgotten internal constructor(
     public val outcome: ForgetOutcome,
     override val at: Where,
 ) : Fact() {
-    override val level: Level get() = if (outcome === ForgetOutcome.Told) Level.Info else Level.Warning
+    override val level: Level
+        get() =
+            when (val o = outcome) {
+                ForgetOutcome.Forgotten -> Level.Info
+                is ForgetOutcome.MayRemain -> if (o.why === WhyRemains.KeptAsAsked) Level.Info else Level.Warning
+            }
 
     override fun write(out: FactWriter) = out.put("outcome", Shown(outcome.toString()))
 }

@@ -7,9 +7,10 @@ import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
-import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.Publish311
 import com.ditchoom.mqtt.connection.Publish5
 import com.ditchoom.mqtt.connection.PublishBody
@@ -30,6 +31,8 @@ import com.ditchoom.mqtt.v5.ReceiveMaximum
 import com.ditchoom.mqtt.v5.SubscribeProperties
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.mqtt.v5.UserProperties
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.SessionClosed
@@ -37,14 +40,19 @@ import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.startCoroutine
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * An MQTT client: one session (one client id at one broker) over any sans-io [Transport] (TCP, TLS, WebSocket, QUIC
@@ -75,7 +83,7 @@ public abstract class Mqtt internal constructor() {
      * Whether a link is accepted, and what the broker holds of the session when it came up ([BrokerSession.Kept] or
      * [BrokerSession.Fresh]: Session Present). A subscription never reports missed messages; a lost session shows here.
      */
-    public val connection: StateFlow<MqttConnection> get() = core.connection
+    public abstract val connection: StateFlow<MqttConnection>
 
     /**
      * The QoS 1/2 publishes that are not finished, each as it was when read: topic, QoS, payload size, since when it waits (the
@@ -214,6 +222,8 @@ internal fun Mqtt(
 private class Mqtt311Client(
     override val core: Core311,
 ) : Mqtt() {
+    override val connection: StateFlow<MqttConnection> get() = core.connection
+
     override suspend fun run(): SessionClosed = core.run()
 
     override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> = core.subscribe(request)
@@ -228,6 +238,9 @@ private class Mqtt311Client(
 public class Mqtt5 internal constructor(
     override val core: Core5,
 ) : Mqtt() {
+    /** As [Mqtt.connection], with 5.0's session expiry on a link that is up. */
+    override val connection: StateFlow<Mqtt5Connection> get() = core.connection
+
     override suspend fun run(): SessionClosed = core.run()
 
     override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> = core.subscribe(request)
@@ -275,25 +288,46 @@ internal class Core311(
 ) : ClientCore<Unit, Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings) {
     override val plain: Unit get() = Unit
 
-    // 3.1.1 cannot lower a session's expiry in DISCONNECT: a short clean connection, once connected, says DISCONNECT, and the
+    private val shown = MutableStateFlow<MqttConnection>(MqttConnection.NotConnected)
+    override val connection: StateFlow<MqttConnection> get() = shown
+
+    override fun showConnected(session: BrokerSession) {
+        shown.value = MqttConnection.Connected311(session)
+    }
+
+    override fun showNotConnected() {
+        shown.value = MqttConnection.NotConnected
+    }
+
+    // 3.1.1 cannot lower a session's expiry in DISCONNECT: a short clean connection, once accepted, says DISCONNECT, and the
     // broker drops the session that client id held.
-    override suspend fun forgetByCleanConnect(remaining: Duration): Boolean {
-        val once =
-            Core311(
-                transport,
-                connect.withSessionStart(SessionStart.Clean).withWill(Mqtt311Will.None),
-                settings.withReconnect(Reconnect.Never),
-            )
-        return withTimeoutOrNull(remaining) {
-            coroutineScope {
-                val run = launch { once.run() }
-                once.states.state.first { it is SessionState.Live || it is SessionState.Closed }
-                val live = once.states.state.value is SessionState.Live
-                if (live) once.close(remaining)
-                run.join()
-                live
-            }
-        } ?: false
+    override suspend fun forgetByCleanConnect(until: Nanos): ForgetOutcome {
+        val clean = connect.withSessionPolicy(SessionPolicy.AlwaysClean).withWill(Mqtt311Will.None)
+        val once = Core311(transport, clean, settings.withReconnect(Reconnect.Never))
+        return coroutineScope {
+            val run = async { once.run() }
+            val goodbye =
+                launch {
+                    once.connection.first { it is MqttConnection.Connected }
+                    once.close((until.raw - transport.clock.now().raw).coerceAtLeast(0).nanoseconds)
+                }
+            val limit = launch { transport.clock.waitUntil(until) }
+            val outcome =
+                select {
+                    run.onAwait { closed ->
+                        if (closed.last === End.WeFinished && once.machines.goodbye == MqttMachines.Goodbye.Said) {
+                            ForgetOutcome.Forgotten
+                        } else {
+                            ForgetOutcome.MayRemain(WhyRemains.Failed(closed.last))
+                        }
+                    }
+                    limit.onJoin { ForgetOutcome.MayRemain(WhyRemains.NotInTime) }
+                }
+            goodbye.cancel()
+            limit.cancel()
+            run.cancel()
+            outcome
+        }
     }
 
     override fun newBody(): PublishBody = Publish311(PLACEHOLDER, ReadBuffer.EMPTY_BUFFER, Retain.NotRetained, Delivery.AtMostOnce)
@@ -306,8 +340,6 @@ internal class Core311(
         retain: Retain,
         extras: Unit,
     ) = (body as Publish311).reset(topic, payload, retain, sizing(qos))
-
-    override fun connectedAs(session: BrokerSession): MqttConnection.Connected = MqttConnection.Connected311(session)
 
     override fun subscribeBody(held: Held) = Subscribe311(listOf(Mqtt311Subscription(held.filter, held.qos)))
 
@@ -333,8 +365,16 @@ internal class Core5(
         extras: PublishProperties,
     ) = (body as Publish5).reset(topic, payload, retain, extras, sizing(qos))
 
-    override fun connectedAs(session: BrokerSession): MqttConnection.Connected =
-        MqttConnection.Connected5(session, (wire as Wire5).grantedExpiry)
+    private val shown = MutableStateFlow<Mqtt5Connection>(MqttConnection.NotConnected)
+    override val connection: StateFlow<Mqtt5Connection> get() = shown
+
+    override fun showConnected(session: BrokerSession) {
+        shown.value = MqttConnection.Connected5(session, (wire as Wire5).grantedExpiry)
+    }
+
+    override fun showNotConnected() {
+        shown.value = MqttConnection.NotConnected
+    }
 
     // The held options are the 5.0 options byte (Mqtt5.subscribe's), built back into the codec's value.
     @OptIn(MqttCodecInternals::class)
@@ -359,6 +399,12 @@ internal class Core5(
         }
     }
 }
+
+/** As [Clock.sleepUntil], and a cancelled caller leaves at once whatever the clock does. */
+private suspend fun Clock.waitUntil(time: Nanos): Unit =
+    suspendCancellableCoroutine { waiter ->
+        suspend { sleepUntil(time) }.startCoroutine(Continuation(waiter.context) { waiter.resumeWith(it) })
+    }
 
 private val PLACEHOLDER = TopicName.of("-")
 private const val MAX_WINDOW = 0xFFFF

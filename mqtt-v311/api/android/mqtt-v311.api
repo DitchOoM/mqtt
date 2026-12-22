@@ -88,7 +88,7 @@ public final class com/ditchoom/mqtt/v311/Mqtt311Connect {
 	public fun toString ()Ljava/lang/String;
 	public final fun withCredentials (Lcom/ditchoom/mqtt/v311/Mqtt311Credentials;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
 	public final fun withKeepAlive-fAXGQ3k (I)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
-	public final fun withSessionStart (Lcom/ditchoom/mqtt/SessionStart;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
+	public final fun withSessionPolicy (Lcom/ditchoom/mqtt/SessionPolicy;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
 	public final fun withWill (Lcom/ditchoom/mqtt/v311/Mqtt311Will;)Lcom/ditchoom/mqtt/v311/Mqtt311Connect;
 }
 

@@ -131,13 +131,21 @@ internal class Wire311(
 
     override fun connectSize(start: SessionStart): Int = asks(start).size
 
-    override val firstStart: SessionStart = if (automatic) SessionStart.Resume else policy.first
+    override val firstStart: SessionStart = if (policy === SessionPolicy.AlwaysClean) SessionStart.Clean else SessionStart.Resume
 
-    override val laterStart: SessionStart = if (automatic) SessionStart.Resume else policy.later
+    override val laterStart: SessionStart get() = firstStart
 
     override val forgetting: Forgetting = if (automatic) Forgetting.ByCleanConnect else Forgetting.Never
 
-    override val wipesStaleSession: Boolean get() = automatic
+    override val staleSession: StaleSession =
+        when (policy) {
+            SessionPolicy.Automatic -> StaleSession.Wiped
+            SessionPolicy.AlwaysResume -> StaleSession.TakenOver
+            SessionPolicy.AlwaysClean -> StaleSession.Refused
+        }
+
+    // Clean Session = 1 ends the session with its connection (section 3.1.2.4).
+    override fun outlivesLink(start: SessionStart): Boolean = start == SessionStart.Resume
 
     override fun writeConnect(
         out: WriteBuffer,

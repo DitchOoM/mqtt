@@ -107,7 +107,7 @@ class Mqtt311SessionDefaultTests {
             assertEquals("e000", forget.writtenHex().replace(Regex("\\|[A-Za-z]+\\|"), ""))
             forget.finish()
             r.step()
-            assertEquals(ForgetOutcome.Told, forgotten().single().outcome)
+            assertEquals(ForgetOutcome.Forgotten, forgotten().single().outcome)
         }
 
     @Test
@@ -119,12 +119,12 @@ class Mqtt311SessionDefaultTests {
             r.step()
             r.mqtt.close()
             r.step()
-            assertEquals(ForgetOutcome.NotTold, forgotten().single().outcome)
+            assertEquals(ForgetOutcome.MayRemain(WhyRemains.NoLink), forgotten().single().outcome)
             assertEquals(1, r.transport.dials, "nothing dialled for it")
         }
 
     @Test
-    fun aSessionStartTheAppChoseTurnsAllOfItOff() =
+    fun aSessionTheAppChoseToKeepStaysAndTheObserverIsTold() =
         runTest {
             val r = ClientRig(V311, this, settings(), start = SessionStart.Resume)
             r.live()
@@ -134,7 +134,7 @@ class Mqtt311SessionDefaultTests {
             assertEquals(listOf("e000"), r.packets())
             r.link.finish()
             r.step()
-            assertEquals(emptyList(), forgotten())
+            assertEquals(ForgetOutcome.MayRemain(WhyRemains.KeptAsAsked), forgotten().single().outcome)
             assertEquals(1, r.transport.dials)
         }
 }

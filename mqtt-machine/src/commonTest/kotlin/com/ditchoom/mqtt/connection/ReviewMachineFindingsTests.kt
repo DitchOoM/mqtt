@@ -50,27 +50,6 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
     private val cleanStartBit = 0x02
 
     @Test
-    fun aSessionPresentOnAClientThatNeverHadAnAcceptedLinkClosesTheLinkAndSendsNothing() {
-        val r = Rig(proto, start = SessionStart.Resume)
-        r.open()
-        val (_, id) = r.publish(QoS.ExactlyOnce)
-        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
-        assertTrue(r.link.isEnded, "the client closes the link")
-        assertFalse(r.written().contains(pub(Delivery.exactlyOnce(id)).hex()), "no PUBLISH goes out")
-    }
-
-    @Test
-    fun theConnectAfterThatViolationIsCleanAndTheOneAfterAnAcceptedLinkIsAsConfigured() {
-        val r = Rig(proto, start = SessionStart.Resume)
-        r.open()
-        r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
-        assertEquals(cleanStartBit, connectFlags(r.openRaw()) and cleanStartBit, "Clean Start = 1 after the violation")
-        r.link.feed(proto.connAck(SessionPresent.Absent, 0xFFFF))
-        r.link.lose()
-        assertEquals(0, connectFlags(r.openRaw()) and cleanStartBit, "back to the configured Clean Start = 0")
-    }
-
-    @Test
     fun aSessionPresentAfterACleanStartConnectClosesTheLinkEvenOnAClientThatHasLived() {
         val r = Rig(proto, start = SessionStart.Clean)
         r.live()
@@ -191,6 +170,32 @@ class Mqtt5ReviewMachineFindingsTest : ReviewMachineFindingsTests<com.ditchoom.m
 
 /** The findings that need 5.0's Receive Maximum (3.1.1 has no such limit). */
 class Mqtt5ReviewMachineLimitsTest {
+    /** The CONNECT flags byte of a CONNECT with a 1-byte remaining length. */
+    private fun connectFlags(hex: String) = hex.substring(18, 20).toInt(16)
+
+    private val cleanStartBit = 0x02
+
+    @Test
+    fun aSessionPresentOnAClientThatNeverHadAnAcceptedLinkClosesTheLinkAndSendsNothing() {
+        val r = Rig(V5, start = SessionStart.Resume)
+        r.open()
+        val (_, id) = r.publish(QoS.ExactlyOnce)
+        r.link.feed(V5.connAck(SessionPresent.Present, 0xFFFF))
+        assertTrue(r.link.isEnded, "the client closes the link")
+        assertFalse(r.written().contains(pub(Delivery.exactlyOnce(id)).hex()), "no PUBLISH goes out")
+    }
+
+    @Test
+    fun theConnectAfterThatViolationIsCleanAndTheOneAfterAnAcceptedLinkIsAsConfigured() {
+        val r = Rig(V5, start = SessionStart.Resume)
+        r.open()
+        r.link.feed(V5.connAck(SessionPresent.Present, 0xFFFF))
+        assertEquals(cleanStartBit, connectFlags(r.openRaw()) and cleanStartBit, "Clean Start = 1 after the violation")
+        r.link.feed(V5.connAck(SessionPresent.Absent, 0xFFFF))
+        r.link.lose()
+        assertEquals(0, connectFlags(r.openRaw()) and cleanStartBit, "back to the configured Clean Start = 0")
+    }
+
     private val proto = V5
 
     private fun pub(delivery: Delivery) = proto.publish(delivery, "t/a", "p")

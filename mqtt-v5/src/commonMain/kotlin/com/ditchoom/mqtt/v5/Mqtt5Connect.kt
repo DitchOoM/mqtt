@@ -8,7 +8,6 @@ import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPolicy
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
 
 /** The Will of a 5.0 CONNECT (§3.1.2.5, §3.1.3.2). */
@@ -62,7 +61,7 @@ sealed interface Mqtt5Credentials {
 class Mqtt5Connect private constructor(
     val clientId: String,
     val keepAlive: KeepAlive,
-    val sessionPolicy: SessionPolicy,
+    val sessionPolicy: SessionPolicy.WithoutState,
     val will: Mqtt5Will,
     val credentials: Mqtt5Credentials,
     val properties: ConnectProperties,
@@ -78,8 +77,8 @@ class Mqtt5Connect private constructor(
 
     fun withKeepAlive(v: KeepAlive) = Mqtt5Connect(clientId, v, sessionPolicy, will, credentials, properties)
 
-    /** Sends [v] on every CONNECT: what the app chose always wins over the default ([SessionPolicy.Automatic]). */
-    fun withSessionStart(v: SessionStart) = Mqtt5Connect(clientId, keepAlive, SessionPolicy.always(v), will, credentials, properties)
+    /** What the CONNECTs ask of the session. */
+    fun withSessionPolicy(v: SessionPolicy.WithoutState) = Mqtt5Connect(clientId, keepAlive, v, will, credentials, properties)
 
     fun withWill(v: Mqtt5Will) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, v, credentials, properties)
 

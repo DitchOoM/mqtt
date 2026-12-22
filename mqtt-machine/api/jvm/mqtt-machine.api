@@ -195,8 +195,13 @@ public abstract class com/ditchoom/mqtt/client/Mqtt {
 public final class com/ditchoom/mqtt/client/Mqtt5 : com/ditchoom/mqtt/client/Mqtt {
 	public fun getConnection ()Lkotlinx/coroutines/flow/StateFlow;
 	public synthetic fun getCore$com_ditchoom_mqtt_machine ()Lcom/ditchoom/mqtt/client/ClientCore;
+	public final fun getStrayResponses ()J
 	public final fun publish (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun publishAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/Retain;Lcom/ditchoom/mqtt/v5/PublishProperties;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun request (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun requestAtMostOnce (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun requestOf (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/client/ReceivedRequest;
+	public final fun requestTracked (Lcom/ditchoom/mqtt/TopicName;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/RequestHandle;
 	public final fun subscribe-aRQrgTg (Lcom/ditchoom/mqtt/client/MqttSubscribe;ILcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun subscribe-aRQrgTg$default (Lcom/ditchoom/mqtt/client/Mqtt5;Lcom/ditchoom/mqtt/client/MqttSubscribe;ILcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
@@ -348,6 +353,12 @@ public abstract interface class com/ditchoom/mqtt/client/MqttViolation : com/dit
 public final class com/ditchoom/mqtt/client/MqttViolation$DefaultImpls {
 	public static fun getAt-Sj986dQ (Lcom/ditchoom/mqtt/client/MqttViolation;)I
 	public static fun getEvidence (Lcom/ditchoom/mqtt/client/MqttViolation;)Lcom/ditchoom/outcome/Evidence;
+}
+
+public final class com/ditchoom/mqtt/client/NoReplyTopic : com/ditchoom/mqtt/client/MqttRejected {
+	public fun <init> (Lcom/ditchoom/mqtt/client/ReplyTopicSource;)V
+	public final fun getFrom ()Lcom/ditchoom/mqtt/client/ReplyTopicSource;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/client/NotAcked : com/ditchoom/mqtt/client/MqttUnavailable {
@@ -610,6 +621,31 @@ public final class com/ditchoom/mqtt/client/Qos0RequestResult$Unreadable : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/mqtt/client/Qos0RespondResult {
+	public static final field Companion Lcom/ditchoom/mqtt/client/Qos0RespondResult$Companion;
+}
+
+public final class com/ditchoom/mqtt/client/Qos0RespondResult$AlreadyAnswered : com/ditchoom/mqtt/client/Qos0RespondResult {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/Qos0RespondResult$AlreadyAnswered;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/Qos0RespondResult$Companion {
+	public final fun notSent (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/mqtt/client/Qos0RespondResult;
+}
+
+public final class com/ditchoom/mqtt/client/Qos0RespondResult$NotSent : com/ditchoom/mqtt/client/Qos0RespondResult {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/Qos0RespondResult$Sent : com/ditchoom/mqtt/client/Qos0RespondResult {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/Qos0RespondResult$Sent;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/QosAboveServerMaximum : com/ditchoom/mqtt/client/MqttRejected {
 	public fun <init> (Lcom/ditchoom/mqtt/QoS;Lcom/ditchoom/mqtt/QoS;)V
 	public final fun getMaximum ()Lcom/ditchoom/mqtt/QoS;
@@ -625,6 +661,42 @@ public final class com/ditchoom/mqtt/client/ReceiveMaximumExceeded : com/ditchoo
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public final fun getWindow ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/ReceivedRequest {
+}
+
+public final class com/ditchoom/mqtt/client/ReceivedRequest$Answerable : com/ditchoom/mqtt/client/ReceivedRequest {
+	public final fun respond (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/mqtt/client/Confirmed;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun respondAtMostOnce (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/ReceivedRequest$NoResponseTopic : com/ditchoom/mqtt/client/ReceivedRequest {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/ReceivedRequest$NoResponseTopic;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/ReplyTopicRefused : com/ditchoom/mqtt/client/MqttUnavailable {
+	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/ReplyTopicSource : java/lang/Enum {
+	public static final field ClientId Lcom/ditchoom/mqtt/client/ReplyTopicSource;
+	public static final field Named Lcom/ditchoom/mqtt/client/ReplyTopicSource;
+	public static final field ResponseInformation Lcom/ditchoom/mqtt/client/ReplyTopicSource;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/client/ReplyTopicSource;
+	public static fun values ()[Lcom/ditchoom/mqtt/client/ReplyTopicSource;
+}
+
+public final class com/ditchoom/mqtt/client/RequestHandle {
+	public final fun await (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun takeBack ()Lcom/ditchoom/mqtt/client/Retraction;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -689,6 +761,37 @@ public final class com/ditchoom/mqtt/client/RequestResult$Unreadable : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/mqtt/client/RequestState {
+}
+
+public final class com/ditchoom/mqtt/client/RequestState$Ended : com/ditchoom/mqtt/client/RequestState {
+	public final fun getResult ()Lcom/ditchoom/mqtt/client/RequestResult;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/RequestState$Open : com/ditchoom/mqtt/client/RequestState {
+}
+
+public final class com/ditchoom/mqtt/client/RequestState$Open$Acked : com/ditchoom/mqtt/client/RequestState$Open {
+	public final fun getReason ()Lcom/ditchoom/mqtt/client/AckReason;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/RequestState$Open$Queued : com/ditchoom/mqtt/client/RequestState$Open {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/RequestState$Open$Queued;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/RequestState$Open$Sending : com/ditchoom/mqtt/client/RequestState$Open {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/RequestState$Open$Sending;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/RequestState$Open$Written : com/ditchoom/mqtt/client/RequestState$Open {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/RequestState$Open$Written;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/ReservedAckCode : com/ditchoom/mqtt/client/MqttViolation {
 	public fun <init> (Lcom/ditchoom/mqtt/PacketType;I)V
 	public fun getAt-Sj986dQ ()I
@@ -698,6 +801,51 @@ public final class com/ditchoom/mqtt/client/ReservedAckCode : com/ditchoom/mqtt/
 	public final fun getRaw ()I
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public final fun getType ()Lcom/ditchoom/mqtt/PacketType;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/RespondResult {
+	public static final field Companion Lcom/ditchoom/mqtt/client/RespondResult$Companion;
+}
+
+public final class com/ditchoom/mqtt/client/RespondResult$Acked : com/ditchoom/mqtt/client/RespondResult {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lcom/ditchoom/mqtt/client/AckReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/RespondResult$AlreadyAnswered : com/ditchoom/mqtt/client/RespondResult {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/RespondResult$AlreadyAnswered;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/RespondResult$Companion {
+	public final fun acked (Lcom/ditchoom/mqtt/client/AckReason;)Lcom/ditchoom/mqtt/client/RespondResult;
+	public final fun getAlreadyAnswered ()Lcom/ditchoom/mqtt/client/RespondResult;
+	public final fun notSent (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/mqtt/client/RespondResult;
+	public final fun refused (Lcom/ditchoom/outcome/WireCode;)Lcom/ditchoom/mqtt/client/RespondResult;
+	public final fun sentNoAck (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/mqtt/client/RespondResult;
+}
+
+public final class com/ditchoom/mqtt/client/RespondResult$NotSent : com/ditchoom/mqtt/client/RespondResult {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/RespondResult$Refused : com/ditchoom/mqtt/client/RespondResult {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/RespondResult$SentNoAck : com/ditchoom/mqtt/client/RespondResult {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1058,6 +1206,29 @@ public final class com/ditchoom/mqtt/store/RecoveredRecord {
 	public fun <init> (Lcom/ditchoom/mqtt/store/RecordKind;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun getKind ()Lcom/ditchoom/mqtt/store/RecordKind;
+}
+
+public final class com/ditchoom/mqtt/v5/LentPublishProperties {
+	public static final synthetic fun box-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/v5/LentPublishProperties;
+	public static final fun copied-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/v5/PublishProperties;
+	public static final fun correlationData-impl (Lcom/ditchoom/mqtt/client/MqttMessage;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/mqtt/client/MqttMessage;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/mqtt/client/MqttMessage;Lcom/ditchoom/mqtt/client/MqttMessage;)Z
+	public static final fun getContentType-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/TextProperty;
+	public static final fun getMessageExpiry-tf4LbCQ (Lcom/ditchoom/mqtt/client/MqttMessage;)J
+	public static final fun getPayloadFormat-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/v5/PayloadFormat;
+	public static final fun getResponseTopic-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/TextProperty;
+	public static final fun getUserProperties-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/v5/UserProperties;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/mqtt/client/MqttMessage;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/mqtt/client/MqttMessage;
+}
+
+public final class com/ditchoom/mqtt/v5/LentPublishPropertiesKt {
+	public static final fun getProperties5 (Lcom/ditchoom/mqtt/client/MqttMessage;)Lcom/ditchoom/mqtt/client/MqttMessage;
 }
 
 public final class com/ditchoom/mqtt/v5/ReasonViewsKt {

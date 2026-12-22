@@ -504,11 +504,12 @@ internal class MqttMachine<C>(
                 continue
             }
             // §4.9.0-2: the link's quota bounds the PUBLISHes of earlier links too, which wait for acknowledgements.
-            if (op is PublishOp && op.stage == PublishOp.Stage.Sent && unacked >= quota) return
+            if (op is PublishOp && op.stage == PublishOp.Stage.Sent && unacked >= quota) break
             if (!write(buf, op, redelivery = true)) return
             resendAt++
             lastWrite = now.raw
         }
+        // The PUBRELs of this link's PUBRECs go even while a resend waits for quota: they are what frees it.
         while (pubRels.size > 0) {
             if (buf.remaining() < wire.ackSize(0)) return
             val id = pubRels.first()
@@ -516,7 +517,9 @@ internal class MqttMachine<C>(
             pubRels.remove(id)
             lastWrite = now.raw
         }
-        while (m.queued > 0) {
+        // Operations queued after the resends wait for them (§4.4.0-1: original order), the keep alive does not.
+        val resending = resendAt < resend.size
+        while (!resending && m.queued > 0) {
             val op = m.peekQueued()
             if (op is DisconnectOp) {
                 if (buf.remaining() < wire.disconnectSize(wire.normal)) return

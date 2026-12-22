@@ -220,6 +220,57 @@ class ClientAllocationGateTest {
         assertTrue(small <= WAKES * WAKE_BOUND, "${proto.name}: a wake cost ${small / WAKES} B (bound $WAKE_BOUND)")
     }
 
+    /** A value of a fixed size 64: the encode of the generated call and the hand-written one are the same bytes. */
+    private object Fixed64 : com.ditchoom.buffer.codec.Encoder<Int> {
+        override fun encode(
+            buffer: com.ditchoom.buffer.WriteBuffer,
+            value: Int,
+            context: com.ditchoom.buffer.codec.EncodeContext,
+        ) {
+            buffer.writeBytes(ZEROS, 0, 64)
+        }
+
+        override fun wireSize(
+            value: Int,
+            context: com.ditchoom.buffer.codec.EncodeContext,
+        ) = com.ditchoom.buffer.codec.WireSize.exact(64.bytes)
+    }
+
+    /**
+     * What generated code calls (`publishAtMostOnce(topic, value, codec)`) costs what the hand-written `publishWriting` with the same
+     * encode costs, to the byte: the size probe, the growth loop and the failure mapping add nothing on the way through.
+     */
+    private fun generatedPublishes(proto: Proto<*>) {
+        val c = live(proto)
+        val sensors = TopicName.of("sensors/a/b")
+        val write: (com.ditchoom.buffer.WriteBuffer) -> Unit = { out -> Fixed64.encode(out, 1, com.ditchoom.buffer.codec.EncodeContext.Empty) }
+        var byHand = 0L
+        var generated = 0L
+        start {
+            byHand =
+                least("${proto.name} QoS 0 publishWriting (hand-written)", OPS) {
+                    for (i in 0 until OPS) {
+                        c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, Until.Placed, 64, write)
+                        c.link.discardOutput()
+                    }
+                }
+            generated =
+                least("${proto.name} QoS 0 publishAtMostOnce(topic, value, codec) (what generated code calls)", OPS) {
+                    for (i in 0 until OPS) {
+                        c.mqtt.publishAtMostOnce(sensors, 1, Fixed64)
+                        c.link.discardOutput()
+                    }
+                }
+        }
+        assertEquals(byHand, generated, "${proto.name}: the codec overload allocated $generated B per $OPS; the hand-written call $byHand B")
+    }
+
+    @Test
+    fun mqtt311GeneratedPublish() = generatedPublishes(V311)
+
+    @Test
+    fun mqtt5GeneratedPublish() = generatedPublishes(V5)
+
     @Test
     fun mqtt311Publish() = publishes(V311)
 

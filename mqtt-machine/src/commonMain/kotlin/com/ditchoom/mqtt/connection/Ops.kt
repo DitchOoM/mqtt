@@ -11,6 +11,7 @@ import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Due
@@ -374,7 +375,17 @@ internal class RestoredPublish(
         placedAt = now.raw - age.inWholeNanoseconds
     }
 
-    override fun settled(outcome: OpResult) = Unit
+    /** The topic it is published to. */
+    val topic: TopicName = machines.topicOf(stored.packet)
+
+    // A QoS 2 message a link's limits refuse keeps its identifier and is told now ([Stage.Held]); its end later says nothing new.
+    override fun milestone(outcome: MqttOutcome) {
+        if (outcome.kind == MqttOutcome.RESEND_OVER_LIMIT) machines.inbound.restoredEnded(this, outcome)
+    }
+
+    override fun settled(outcome: OpResult) {
+        if (stage != Stage.Held) machines.inbound.restoredEnded(this, MqttOutcome.of(outcome))
+    }
 
     override fun ended(end: Failure) = Unit
 

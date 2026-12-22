@@ -214,12 +214,16 @@ abstract class MachineCrashTests<C : Any> internal constructor(
         }
     }
 
+    /** What the broker still knows of the session when a process connects. */
+    private enum class Knows { Nothing, TheSession }
+
     private suspend fun run(
         disk: InMemoryRecords,
         life: Life,
         broker: ScriptedBroker<C>,
         app: App,
         qos: QoS,
+        knows: Knows = Knows.TheSession,
     ) {
         lateinit var records: Records.In
         val store = InMemoryStore(BufferFactory.managed(), StoreBounds.Unbounded, Int.MAX_VALUE, disk)
@@ -235,7 +239,7 @@ abstract class MachineCrashTests<C : Any> internal constructor(
         val rig = Rig(proto, records = records, start = SessionStart.Resume)
         val present =
             if (rig.machines.connectStart == SessionStart.Resume &&
-                life.isSecond
+                life.isSecond && knows == Knows.TheSession
             ) {
                 SessionPresent.Present
             } else {
@@ -337,6 +341,43 @@ abstract class MachineCrashTests<C : Any> internal constructor(
         val moments = survives(qos, Int.MAX_VALUE, "no crash")
         for (at in 1..moments) survives(qos, at, "ended at moment $at of $moments")
     }
+
+    /**
+     * The first process ends at one moment, the broker loses the session, the second process ends at one moment too, and a third finishes:
+     * a message may arrive twice, and none is lost. Of the first process every third moment, of the second each one.
+     */
+    @Test
+    fun nothingIsLostWhenTheBrokerForgetsTheSessionAndTheNextProcessEndsToo() =
+        runTest {
+            var first = 1
+            while (true) {
+                var second = 1
+                var moments: Int
+                do {
+                    val disk = InMemoryRecords()
+                    val broker = ScriptedBroker(proto, QoS.ExactlyOnce)
+                    val app = App()
+                    val one = Life(first)
+                    try {
+                        run(disk, one, broker, app, QoS.ExactlyOnce)
+                        return@runTest
+                    } catch (_: Dead) {
+                    }
+                    val two = Life(second, isSecond = true)
+                    try {
+                        run(disk, two, broker, app, QoS.ExactlyOnce, Knows.Nothing)
+                    } catch (_: Dead) {
+                        run(disk, Life(Int.MAX_VALUE, isSecond = true), broker, app, QoS.ExactlyOnce)
+                    }
+                    moments = two.moments
+                    val at = "ended at moment $first, forgotten, ended at moment $second"
+                    assertEquals(ScriptedBroker.SENT, broker.delivered.distinct().sorted(), "$at: what the broker delivered of ours")
+                    assertEquals(ScriptedBroker.RECEIVED, app.handed.distinct().sorted(), "$at: what the application got")
+                    second++
+                } while (second <= moments)
+                first += 3
+            }
+        }
 
     @Test
     fun qos2SurvivesACrashAtEveryMoment() = runTest { everyMoment(QoS.ExactlyOnce) }

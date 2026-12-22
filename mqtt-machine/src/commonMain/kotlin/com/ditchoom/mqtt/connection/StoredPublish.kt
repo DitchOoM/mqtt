@@ -7,7 +7,7 @@ import com.ditchoom.mqtt.Retain
 
 /** One of our PUBLISHes as a store gave it back: [packet] is the whole packet, written again as it is but for DUP and what is left of its expiry. */
 internal class StoredPublish(
-    private val packet: PlatformBuffer,
+    val packet: PlatformBuffer,
     view: InboundView,
     override val topicAlias: Int,
     private val expiry: ExpiryAt,

@@ -75,6 +75,34 @@ public class MqttMessagesUnread internal constructor(
     }
 }
 
+/**
+ * The server does not know the session that the store kept: it expired, or the server lost it. What the server had queued for this client is
+ * gone. [sentAgain] messages of an earlier run are published again as new ones; each may arrive a second time, and none is lost.
+ * The subscriptions the store kept are asked for again. Told once for each session lost.
+ */
+public class MqttSessionLost internal constructor(
+    public val sentAgain: Int,
+    override val at: Where,
+) : Fact() {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) = out.put("sentAgain", sentAgain.toLong())
+}
+
+/**
+ * A message that an earlier run left in the store ended without the server taking it, with [result]: the server refused it, its Message
+ * Expiry Interval was over, or it is over what this server takes. Nobody waits for it, so the observer is told.
+ */
+public class MqttStoredPublishFailed internal constructor(
+    public val topic: TopicName,
+    public val result: PublishResult.Unacked,
+    override val at: Where,
+) : Fact() {
+    override val level: Level get() = Level.Problem
+
+    override fun write(out: FactWriter) = out.put("result", Shown(result.toString()))
+}
+
 /** The store does not do its part: it did not take a publish, or it stopped before it could let go of one. */
 internal class StoreUnavailable(
     val why: Append.Refused,

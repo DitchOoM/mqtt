@@ -91,6 +91,12 @@ internal interface Inbound {
     /** The link ended: places not yet retired are dropped (their messages are redelivered on a resumed session). */
     fun linkEnded()
 
+    /** [op], a message an earlier process left in the store, ended as [outcome]. Its bytes are given back already. */
+    fun restoredEnded(
+        op: RestoredPublish,
+        outcome: MqttOutcome,
+    ) = Unit
+
     /** A message an earlier process left in the store is over, and its place is free. */
     fun restoredIsOver() = Unit
 
@@ -626,9 +632,11 @@ internal class MqttMachines<C>(
     internal fun holdBack(kept: ByteSegments): Boolean = inbound.holdBack(kept, read(kept))
 
     /** The topic [kept] was published to, copied. */
+    internal fun topicOf(kept: ByteSegments): TopicName = topicOf(kept.onlyRun())
+
+    /** The topic of the whole PUBLISH at [packet]'s position, copied. */
     @OptIn(MqttCodecInternals::class)
-    internal fun topicOf(kept: ByteSegments): TopicName {
-        val packet = kept.onlyRun()
+    internal fun topicOf(packet: ReadBuffer): TopicName {
         wire.peek(packet, Int.MAX_VALUE)
         val view = wire.inbound(packet)
         return LentTopicName.open(packet, packet.position() + view.topicOffset, view.topicLength).owned()
@@ -823,8 +831,14 @@ internal class MqttMachines<C>(
         if (session.settle(op.seq, outcome.outcome()) != Settle.Settled) op.left(outcome)
     }
 
-    /** The server started a fresh session: [restored], which an earlier process may have sent and nobody waits for, goes out as a new message. Lane only. */
+    /**
+     * The server started a fresh session: [restored], messages of an earlier process that nobody waits for, go out as new ones before
+     * everything that waits, in the order they had. Also one the server had said it has (PUBREC): it may have dropped it with the
+     * session. So each may arrive twice, and none is lost; the observer is told once. Lane only.
+     */
     internal fun sendAnew(restored: List<RestoredPublish>) {
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.lostSession(restored)
         for (op in restored.asReversed()) {
             op.stage = PublishOp.Stage.Queued
             queueHead = (queueHead + queue.size - 1) % queue.size

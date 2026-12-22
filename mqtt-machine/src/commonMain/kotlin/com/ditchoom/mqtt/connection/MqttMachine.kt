@@ -253,14 +253,14 @@ internal class MqttMachine<C>(
             // what we handled. Subscriptions are asked again.
             m.serverForgot()
             resend = waiting.filterIsInstance<ListOp>()
-            val restored = waiting.filterIsInstance<RestoredPublish>().filter { it.stage == PublishOp.Stage.Sent }
-            m.sendAnew(restored)
             for (op in waiting) {
-                if (op is PublishOp && op !in restored) m.finish(op, MqttOutcome.of(MqttOutcome.SESSION_DISCARDED, 0))
+                if (op is PublishOp && op !is RestoredPublish) m.finish(op, MqttOutcome.of(MqttOutcome.SESSION_DISCARDED, 0))
             }
+            m.sendAnew(waiting.filterIsInstance<RestoredPublish>())
         }
         resend = stillWanted(resend)
         resendAt = 0
+        if (keeping is Keeping.InStore) keeping.ledger.accepted()
         m.inbound.connected(ack.sessionPresent)
     }
 

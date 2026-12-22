@@ -34,6 +34,7 @@ import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.Reception
 import com.ditchoom.mqtt.connection.Recording
 import com.ditchoom.mqtt.connection.Records
+import com.ditchoom.mqtt.connection.RestoredPublish
 import com.ditchoom.mqtt.connection.SessionAtBroker
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
@@ -1087,6 +1088,33 @@ internal abstract class ClientCore<C, X>(
         }
     }
 
+    /** How [op], settled as [o], ended without the server's yes; null when it did not. */
+    internal fun overOf(
+        op: PublishOp,
+        o: MqttOutcome,
+    ): PublishAnswer.Over? =
+        when (o.kind) {
+            MqttOutcome.WRITTEN, MqttOutcome.ACKED, MqttOutcome.COMPLETED -> null
+            MqttOutcome.REFUSED -> PublishAnswer.BrokerSaidNo(wire.reasons.publishRefusal(o.reason))
+            MqttOutcome.OVER_LIMIT -> PublishAnswer.NeverLeft(publishOverLimit(o.over, o.limit, op, o.kind))
+            // Written on an earlier link, and now over what the new link allows: it may have arrived.
+            MqttOutcome.RESEND_OVER_LIMIT -> PublishAnswer.MayHaveArrived(publishOverLimit(o.over, o.limit, op, o.kind))
+            MqttOutcome.NOT_SENT_OFFLINE -> offlineNow
+            MqttOutcome.NOT_SENT_EXPIRED -> PublishAnswer.NeverLeft(MessageExpired)
+            MqttOutcome.NOT_SENT_TAKEN_BACK -> PublishAnswer.NeverLeft(PublishTakenBack)
+            MqttOutcome.NOT_STORED -> PublishAnswer.NeverLeft(op.notStored())
+            MqttOutcome.STILL_STORED -> PublishAnswer.InTheStore(machines.whyStillStored())
+            else -> PublishAnswer.MayHaveArrived(SessionDiscarded)
+        }
+
+    override fun restoredEnded(
+        op: RestoredPublish,
+        outcome: MqttOutcome,
+    ) {
+        val over = overOf(op, outcome) ?: return
+        Watch.of(settings.peer.observer, drains).tell { MqttStoredPublishFailed(op.topic, over.unacked(), where) }
+    }
+
     /** The failure of [op], over [over] which the server limited to [limit]; [kind] says whether it was written before. */
     internal fun publishOverLimit(
         over: OverLimit,
@@ -1931,20 +1959,7 @@ internal class ClientPublish(
     private fun tell(o: MqttOutcome) {
         // After PUBREC the caller was answered Acked: an end without PUBCOMP is "not completed", not a failure to publish.
         val acked = qos == QoS.ExactlyOnce && stage == Stage.Released
-        val over: PublishAnswer.Over? =
-            when (o.kind) {
-                MqttOutcome.WRITTEN, MqttOutcome.ACKED, MqttOutcome.COMPLETED -> null
-                MqttOutcome.REFUSED -> PublishAnswer.BrokerSaidNo(core.wire.reasons.publishRefusal(o.reason))
-                MqttOutcome.OVER_LIMIT -> PublishAnswer.NeverLeft(core.publishOverLimit(o.over, o.limit, this, o.kind))
-                // Written on an earlier link, and now over what the new link allows: it may have arrived.
-                MqttOutcome.RESEND_OVER_LIMIT -> PublishAnswer.MayHaveArrived(core.publishOverLimit(o.over, o.limit, this, o.kind))
-                MqttOutcome.NOT_SENT_OFFLINE -> core.offlineNow
-                MqttOutcome.NOT_SENT_EXPIRED -> PublishAnswer.NeverLeft(MessageExpired)
-                MqttOutcome.NOT_SENT_TAKEN_BACK -> PublishAnswer.NeverLeft(PublishTakenBack)
-                MqttOutcome.NOT_STORED -> PublishAnswer.NeverLeft(notStored())
-                MqttOutcome.STILL_STORED -> PublishAnswer.InTheStore(core.machines.whyStillStored())
-                else -> PublishAnswer.MayHaveArrived(SessionDiscarded)
-            }
+        val over = core.overOf(this, o)
         when {
             over == null -> {
                 tracker?.moved(

@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.mqtt.client.MqttSessionLost
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.sansio.Session
@@ -64,6 +65,7 @@ internal class Ledger(
     /** Knows again what an earlier process left of the session itself. */
     fun restore(session: StoredSession) {
         if (session.beginning is StoredSession.Beginning.Accepted) beginning = Beginning.Stored
+        loss = Loss.OfAnEarlierRun
         for (s in session.subscriptions) subscriptions[s.what.filter.toString()] = Filed(s.entry, Records.In.NO_ENTRY)
         received.restore(session)
     }
@@ -110,6 +112,41 @@ internal class Ledger(
     fun serverHas(op: PublishOp) {
         op.recording = Recording.Pending
         toRelease.add(op.packetId)
+    }
+
+    // What the next fresh session of the server means: until the first link is accepted, that it forgot what an earlier process began.
+    private enum class Loss { OfAnEarlierRun, OfThisRun }
+
+    private var loss = Loss.OfThisRun
+
+    /** A link is accepted: the session at the server is this run's from here on. */
+    fun accepted() {
+        loss = Loss.OfThisRun
+    }
+
+    /** The server forgot the session, and [again] go out as new messages. */
+    fun lostSession(again: List<RestoredPublish>) {
+        for (op in again) if (op.stage == PublishOp.Stage.Released) storeAnew(op)
+        if (again.isNotEmpty() || loss == Loss.OfAnEarlierRun) records.tell(MqttSessionLost(again.size, records.at))
+    }
+
+    /**
+     * The store has noted that the server has [op]'s message, which is not so any more: a process that ends now would only say PUBREL to
+     * a server that knows of no message. It is stored again without that note, and the first entry is over behind it.
+     */
+    private fun storeAnew(op: RestoredPublish) {
+        toRelease.remove(op.packetId)
+        val before = op.entry
+        op.entry = Records.In.NO_ENTRY
+        val answer = records.store(op, EntryKind.OutboundPublish, op.packet(m.memory))
+        if (answer === Recording.Pending) {
+            op.recording = answer
+            records.note(before, EntryNote.Over)
+        } else {
+            // No room to say it better: it is sent all the same.
+            op.entry = before
+            op.recording = Recording.Stored
+        }
     }
 
     /** [op] is over, however it ended: nobody waits for that to be stored. */

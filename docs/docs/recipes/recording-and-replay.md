@@ -82,8 +82,9 @@ A 5.0 `request` picks new Correlation Data on every run, so the recorded respons
 
 - **Topics and payloads, whole.** Treat a file like the data in it. `recordApp(..., secrets = Secrets.of("token-771"))` replaces the
   secrets you name, in topics and payloads, by `x` of the same length.
-- **Never the user name, the password or 5.0 authentication data.** `x` stands in their place, also in the checksums. Their length can be
-  seen. Any credentials of the same length play the file.
+- **Never the user name, the password or 5.0 authentication data.** `x` stands in their place, also in the checksums. **Their
+  length stays visible, so do not record with a password whose length alone helps to guess it.** Any credentials of the same length play the
+  file. Over WebSocket the recording has the MQTT packets, and nothing of the WebSocket's handshake or frames.
 - **Not the second connection of a 3.1.1 close**, which only tells the broker to forget the session.
 
 To record without the test kit, give the client a recorder: `MqttSettings.Default.withReplay(Recorder(16.MiB, WhenFull.Stop))`. Without it

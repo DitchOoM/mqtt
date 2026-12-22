@@ -505,14 +505,14 @@ internal class MqttMachines<C>(
 
     // ── messages that wait, link or no link (lane) ──────────────────────────────────────────────────────────────────
 
-    // Set by a caller that took back a message the lane had taken in, and read at the end of every pass.
+    // Set by a caller that took back a message, or left a SUBSCRIBE, the lane may have taken in; read at the end of every pass.
     private val takenBack = AtomicInt(0)
 
     // The earliest expiry among the messages this looks after; Long.MAX_VALUE when none has one.
     private var lookAt = Long.MAX_VALUE
 
-    /** Any thread: a message in the lane's queue was taken back; the caller wakes the lane next. */
-    internal fun tookBack() = takenBack.store(1)
+    /** Any thread: something in the lane's queue may not be wanted any more; the caller wakes the lane next. */
+    internal fun lookAgain() = takenBack.store(1)
 
     private fun lookAgainAt(time: Long) {
         if (time < lookAt) lookAt = time
@@ -603,6 +603,10 @@ internal class MqttMachines<C>(
 
     private fun lookAfterQueued(now: Nanos) =
         keepQueued { op ->
+            if (op is ListOp && !op.sent && op.standing(SessionAtBroker.Kept) === Standing.Unwanted) {
+                finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+                return@keepQueued false
+            }
             if (op !is PublishOp || op.stage != PublishOp.Stage.Queued) return@keepQueued true
             if ((op.isTakenBack() || isExpired(op, now)) && !claimed(op, now)) return@keepQueued false
             lookAgainAt(expiryOf(op))

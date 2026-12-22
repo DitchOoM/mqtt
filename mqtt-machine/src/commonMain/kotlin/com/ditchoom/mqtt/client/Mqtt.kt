@@ -374,7 +374,7 @@ public class Mqtt5 internal constructor(
         decode: (ReadBuffer) -> T,
     ): RequestResult<T> =
         growing(core, topic, qos.qos, question, codec, { why -> RequestResult.notSent(why) }) { capacity ->
-            core.requests.request(topic, qos.qos, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
+            core.requests.request(topic, core.draftEncoding(capacity, question, codec), qos.qos, decode)
         }
 
     /** As [requestAtMostOnce], encoding the question as [request] above does. */
@@ -386,7 +386,7 @@ public class Mqtt5 internal constructor(
     ): Qos0RequestResult<T> {
         if (!core.machines.online()) return Qos0RequestResult.notSent(OfflineNow)
         return growing(core, topic, QoS.AtMostOnce, question, codec, { why -> RequestResult.notSent(why) }) { capacity ->
-            core.requests.request(topic, QoS.AtMostOnce, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
+            core.requests.request(topic, core.draftEncoding(capacity, question, codec), QoS.AtMostOnce, decode)
         }.unconfirmed()
     }
 
@@ -399,7 +399,7 @@ public class Mqtt5 internal constructor(
         decode: (ReadBuffer) -> T,
     ): RequestHandle<T> =
         growing(core, topic, qos.qos, question, codec, { why -> RequestHandle.notSent<T>(why) }) { capacity ->
-            core.requests.tracked(topic, qos.qos, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
+            core.requests.tracked(topic, core.draftEncoding(capacity, question, codec), qos.qos, decode)
         }
 
     /** Messages on the reply topic that no open request asked for: late, repeated, or not for this client. Each was acknowledged and ignored. */

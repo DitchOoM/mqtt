@@ -119,7 +119,10 @@ public sealed interface ReceivedRequest {
     public class Answerable internal constructor(
         private val responder: Responder,
     ) : ReceivedRequest {
-        /** Publishes [payload] (copied, as [Mqtt.publish] does) to the Response Topic with the request's Correlation Data. */
+        /**
+         * Publishes [payload] (copied, as [Mqtt.publish] does) to the Response Topic with the request's Correlation Data. Cancelled before the
+         * response is in the queue, nothing is sent and the request may be responded to again; after that, the response goes on and is the answer.
+         */
         public suspend fun respond(
             payload: ReadBuffer,
             qos: Confirmed,
@@ -178,7 +181,10 @@ public sealed interface RespondResult {
         override fun toString(): String = "RespondResult.NotSent($why)"
     }
 
-    /** This request has its response, or one is being sent now. Nothing was sent for this call, and no later one will be. */
+    /**
+     * This request has its response, or another call is giving it now. Nothing was sent for this call. If that other response is never sent
+     * (it ends [NotSent], its caller left before it had a place in the queue, or it was taken back), the request may be responded to again.
+     */
     public object AlreadyAnswered : RespondResult {
         override fun toString(): String = "RespondResult.AlreadyAnswered"
     }

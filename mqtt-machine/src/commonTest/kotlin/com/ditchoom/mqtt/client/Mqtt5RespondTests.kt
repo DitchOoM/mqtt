@@ -275,7 +275,8 @@ class Mqtt5RespondTests {
                 val first = backgroundScope.launch { f.asked.respond(payload("first"), Confirmed.AtLeastOnce) }
                 f.r.rig.step()
                 if (cancelFirst) first.cancel()
-                f.r.rig.link.feed(V5.ack(PacketType.PubAck, f.holderId, 0))
+                f.r.rig.link
+                    .feed(V5.ack(PacketType.PubAck, f.holderId, 0))
                 first.cancel()
                 f.r.rig.step()
                 f.respondsNow(this)

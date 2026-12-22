@@ -38,6 +38,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -113,21 +114,21 @@ internal class RequestDesk(
         payload: ReadBuffer,
         qos: QoS,
         decode: (ReadBuffer) -> T,
-    ): RequestResult<T> = request(topic, qos, decode) { core.draft(payload) }
+    ): RequestResult<T> = request(topic, core.draft(payload), qos, decode)
 
-    /** As above, the question drafted by [drafting] (which gives its memory back itself when it throws). */
+    /** As above, the question [drafted] already: a value, not a function that makes it, which would be one more object per request. */
     suspend fun <T> request(
         topic: TopicName,
+        drafted: ClientCore.Drafted,
         qos: QoS,
         decode: (ReadBuffer) -> T,
-        drafting: () -> ClientCore.Drafted,
     ): RequestResult<T> {
-        val request = OpenRequest(numbers.incrementAndFetch(), qos, decode, open)
         val draft =
-            when (val made = drafting()) {
-                is ClientCore.Drafted.No -> return RequestResult.notSent(made.why)
-                is ClientCore.Draft -> made
+            when (drafted) {
+                is ClientCore.Drafted.No -> return RequestResult.notSent(drafted.why)
+                is ClientCore.Draft -> drafted
             }
+        val request = OpenRequest(numbers.incrementAndFetch(), qos, decode, open)
         try {
             if (!placeNow(request, draft, topic)) place(request, draft, topic)
             return request.await()
@@ -141,21 +142,21 @@ internal class RequestDesk(
         payload: ReadBuffer,
         qos: QoS,
         decode: (ReadBuffer) -> T,
-    ): RequestHandle<T> = tracked(topic, qos, decode) { core.draft(payload) }
+    ): RequestHandle<T> = tracked(topic, core.draft(payload), qos, decode)
 
-    /** As above, the question drafted by [drafting]. */
+    /** As above, the question [drafted] already. */
     fun <T> tracked(
         topic: TopicName,
+        drafted: ClientCore.Drafted,
         qos: QoS,
         decode: (ReadBuffer) -> T,
-        drafting: () -> ClientCore.Drafted,
     ): RequestHandle<T> {
         val request = OpenRequest(numbers.incrementAndFetch(), qos, decode, open)
-        when (val made = drafting()) {
-            is ClientCore.Drafted.No -> request.end(RequestResult.notSent(made.why))
+        when (drafted) {
+            is ClientCore.Drafted.No -> request.end(RequestResult.notSent(drafted.why))
             is ClientCore.Draft ->
-                if (!placeNow(request, made, topic)) {
-                    val place = Work.Place(request, made, topic)
+                if (!placeNow(request, drafted, topic)) {
+                    val place = Work.Place(request, drafted, topic)
                     if (work.trySend(place).isFailure) drop(place)
                 }
         }
@@ -484,51 +485,85 @@ internal class Responder(
 ) {
     private val properties = PublishProperties.None.withCorrelationData(correlation)
 
-    private enum class Turned { Unanswered, Answered }
+    /** Whose turn it is to answer. */
+    private sealed interface Turn {
+        /** Nobody's: the request is unanswered. */
+        object Open : Turn
 
-    private val turned = AtomicReference(Turned.Unanswered)
+        /**
+         * One response's, which is followed to its end, with or without its caller: if nothing of it was sent the turn is given back, by this
+         * response only and once. [Placing]: it waits for its place in the queue, and a caller that leaves now takes it along.
+         */
+        class Of(
+            private val turn: AtomicReference<Turn>,
+        ) : Turn,
+            PublishTracker,
+            PlacementClaim {
+            private enum class Where { Placing, Placed }
+
+            @Volatile private var where = Where.Placing
+
+            override fun placed(
+                from: Retractable,
+                generation: Long,
+            ): Boolean {
+                where = Where.Placed
+                return true
+            }
+
+            override fun moved(to: PublishState) {
+                if (to is PublishState.Ended.Failed && to.result is PublishResult.NotSent) giveBack()
+            }
+
+            fun giveBack() {
+                val _ = turn.compareAndSet(this, Open)
+            }
+
+            /** Its caller left. A response in the queue goes on, and is the answer. */
+            fun callerLeft() {
+                if (where == Where.Placing) giveBack()
+            }
+        }
+    }
+
+    private val turn = AtomicReference<Turn>(Turn.Open)
 
     suspend fun respond(
         payload: ReadBuffer,
         qos: Confirmed,
     ): RespondResult {
-        if (!claim()) return RespondResult.AlreadyAnswered
-        return when (val r = published(payload, qos.qos, Until.Answered).confirmed()) {
+        val mine = Turn.Of(turn)
+        if (!turn.compareAndSet(Turn.Open, mine)) return RespondResult.AlreadyAnswered
+        return when (val r = published(mine, payload, qos.qos, Until.Answered).confirmed()) {
             is PublishResult.Acked -> RespondResult.acked(r.reason)
             is PublishResult.Refused -> RespondResult.refused(r.code)
             is PublishResult.SentNoAck -> RespondResult.sentNoAck(r.why)
-            is PublishResult.NotSent -> {
-                turned.store(Turned.Unanswered)
-                RespondResult.notSent(r.why)
-            }
+            is PublishResult.NotSent -> RespondResult.notSent(r.why)
         }
     }
 
     suspend fun respondAtMostOnce(payload: ReadBuffer): Qos0RespondResult {
-        if (!claim()) return Qos0RespondResult.AlreadyAnswered
-        return when (val r = published(payload, QoS.AtMostOnce, Until.Written).unconfirmed()) {
+        val mine = Turn.Of(turn)
+        if (!turn.compareAndSet(Turn.Open, mine)) return Qos0RespondResult.AlreadyAnswered
+        return when (val r = published(mine, payload, QoS.AtMostOnce, Until.Written).unconfirmed()) {
             Qos0PublishResult.Sent -> Qos0RespondResult.Sent
-            is Qos0PublishResult.NotSent -> {
-                turned.store(Turned.Unanswered)
-                Qos0RespondResult.notSent(r.why)
-            }
+            is Qos0PublishResult.NotSent -> Qos0RespondResult.notSent(r.why)
         }
     }
 
-    private fun claim(): Boolean = turned.compareAndSet(Turned.Unanswered, Turned.Answered)
-
     private suspend fun published(
+        mine: Turn.Of,
         payload: ReadBuffer,
         qos: QoS,
         until: Until,
     ): PublishAnswer =
         try {
-            core.publish(topic, payload, qos, Retain.NotRetained, until, properties)
+            core.publishFollowed(topic, payload, qos, until, properties, mine, mine)
         } catch (left: CancellationException) {
-            // The caller left; the response is in the queue and goes on: this request has its answer.
+            mine.callerLeft()
             throw left
         } catch (thrown: Throwable) {
-            turned.store(Turned.Unanswered)
+            mine.giveBack()
             throw thrown
         }
 

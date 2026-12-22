@@ -126,6 +126,9 @@ internal sealed class MqttOp(
 
     internal val seq: Seq get() = Seq(place)
 
+    /** Whether a link's pass took it in (its [run]). Lane only. */
+    internal val isRan: Boolean get() = ranAt != 0L
+
     /** The packet identifier this place carries: the session's slot for it, plus one. */
     internal var packetId: Int = 0
         private set
@@ -228,6 +231,22 @@ internal abstract class PublishOp(
     /** The writer's side, before the first write: true when this message is the session's to write, false when it was taken back. */
     internal fun claimForWrite(): Boolean = claim.forWrite()
 
+    // The newest use that is in the session's queue: only ever raised, since the thread that placed a use may say so after the next one began.
+    private val submitted = AtomicLong(-1)
+
+    /** Use [generation] is in the session's queue: from now on its take-back asks the session to give it up. */
+    internal fun isSubmitted(generation: Long) {
+        while (true) {
+            val now = submitted.load()
+            if (now >= generation || submitted.compareAndSet(now, generation)) return
+        }
+    }
+
+    internal fun wasSubmitted(generation: Long): Boolean = submitted.load() >= generation
+
+    /** Whether use [generation] was taken back, and the session is not done with it. */
+    internal fun isTakenBack(generation: Long): Boolean = claim.isTakenBack(generation)
+
     /** Whether the caller took this use back already; the claim itself is made later, just before the write. */
     internal fun isTakenBack(): Boolean = claim.isTakenBack()
 
@@ -320,8 +339,15 @@ internal abstract class ListOp(
      * the broker kept of [broker]. An UNSUBSCRIBE is worth nothing to a broker that lost the session (3.1.1 3.1.2.4, 5.0 4.1:
      * its subscriptions are in the session state). A SUBSCRIBE decides by who still reads its filter ([ClientCore]).
      */
+
     open fun standing(broker: SessionAtBroker): Standing =
         if (body.type == PacketType.Unsubscribe && broker == SessionAtBroker.Lost) Standing.Unwanted else Standing.Wanted
+
+    /** While no link is up and none has run it: one nobody wants is settled now ([MqttOutcome.WITHDRAWN]), and its place is free. */
+    final override fun offline(now: Nanos): Due {
+        if (standing(SessionAtBroker.Kept) === Standing.Unwanted) machines.finish(this, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+        return Due.Never
+    }
 
     /** The server's code per entry, once answered. */
     var codes: IntArray = NoCodes
@@ -370,6 +396,9 @@ internal class WriteClaim {
 
     /** Whether this use was taken back already (a read; nothing is decided). */
     fun isTakenBack(): Boolean = (word.load() and 3L).toInt() == TAKEN_BACK
+
+    /** Whether use [generation] is this one, taken back and not over yet (a read; nothing is decided). */
+    fun isTakenBack(generation: Long): Boolean = word.load() == ((generation shl 2) or TAKEN_BACK.toLong())
 
     /** The caller's side: true when use [generation] was still waiting, and is now taken back. */
     fun forTakeBack(generation: Long): Boolean {

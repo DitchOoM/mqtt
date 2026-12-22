@@ -639,13 +639,14 @@ internal abstract class ClientCore<C, X>(
         return Draft(op, op.owned.copyOf(payload))
     }
 
-    /** As [draft], for a caller that writes the message itself into the queue's own memory ([capacity] bytes of room): [write] throws, [op] is given back. */
-    internal fun draftWriting(
+    /** As [draft], the message being [value] encoded by [codec] into the queue's own memory ([capacity] bytes of room), as [publishEncoding] does. */
+    internal fun <T> draftEncoding(
         capacity: Int,
-        write: (WriteBuffer) -> Unit,
+        value: T,
+        codec: Encoder<T>,
     ): Drafted {
         val op = publishes.take()
-        val view = written(op, capacity, write)
+        val view = writtenEncoded(op, capacity, value, codec)
         admit(op, view.remaining().toLong())?.let { return Drafted.No(it.why) }
         return Draft(op, view)
     }
@@ -862,6 +863,51 @@ internal abstract class ClientCore<C, X>(
         }
     }
 
+    /**
+     * As [publish], followed by [tracker] to its end also when its caller leaves, and [claim] is told just before it is placed. Whatever ends
+     * it unsent once it was placed is told to [tracker]; what refuses it before that is only answered, or thrown.
+     */
+    internal suspend fun publishFollowed(
+        topic: TopicName,
+        payload: ReadBuffer,
+        qos: QoS,
+        until: Until,
+        extras: X,
+        tracker: PublishTracker,
+        claim: PlacementClaim,
+    ): PublishAnswer {
+        val answer = followed(topic, payload, qos, until, extras, tracker, claim)
+        if (answer is PublishAnswer.Over) tracker.moved(PublishState.Ended.Failed(answer.unacked()))
+        return answer
+    }
+
+    private suspend fun followed(
+        topic: TopicName,
+        payload: ReadBuffer,
+        qos: QoS,
+        until: Until,
+        extras: X,
+        tracker: PublishTracker,
+        claim: PlacementClaim,
+    ): PublishAnswer {
+        if (qos == QoS.AtMostOnce && !machines.online()) return offlineNow
+        val op = publishes.take()
+        prepare(op, topic, op.owned.copyOf(payload), qos, Retain.NotRetained, extras)?.let { return it }
+        acquirePlace(op)?.let { return it }
+        return suspendCancellableCoroutine { waiter ->
+            op.waiter = waiter
+            op.until = until
+            op.tracker = tracker
+            val _ = claim.placed(op, op.generation())
+            val ended = place(op)
+            if (ended != null) {
+                // Told here too: a caller that left in this moment does not hear the answer.
+                tracker.moved(PublishState.Ended.Failed(ended.unacked()))
+                waiter.resume(ended)
+            }
+        }
+    }
+
     /** [op] never got a place: its bytes are not counted any more and it goes back to the pool. */
     private fun discard(op: ClientPublish) {
         releaseHeld(op)
@@ -895,11 +941,44 @@ internal abstract class ClientCore<C, X>(
         op: ClientPublish,
         generation: Long,
     ) {
+        // Not in the session's queue yet: whoever places it sees the take-back and comes here ([place]). Asked earlier, the session would
+        // free its slot without telling the lane, and nobody would give the caller's place back.
+        if (!op.wasSubmitted(generation)) return
         val at = op.seq
         // Still that use after its place was read: the place is not the next use's.
         if (op.generation() != generation || session.cancelQueued(at) == QueuedCancel.Cancelled) return
-        machines.tookBack()
+        machines.lookAgain()
         session.laneWake.wake()
+    }
+
+    // SUBSCRIBEs whose caller left before they were written, as far as it knew: the lane looks at each at the end of its next pass.
+    private val leavers = AtomicReference<List<AwaitedSubscribe>>(emptyList())
+
+    /** [op]'s caller left. Any thread. */
+    internal fun subscriberLeft(op: AwaitedSubscribe) {
+        while (true) {
+            val now = leavers.load()
+            if (leavers.compareAndSet(now, now + op)) break
+        }
+        machines.lookAgain()
+        session.laneWake.wake()
+    }
+
+    /**
+     * Lane: a SUBSCRIBE no link has run, whose caller left and whose filter nobody else reads, is given up now, as a message taken back is.
+     * One that a link took in is the machines' to look after; one that was written keeps its place until the broker is asked again.
+     */
+    private fun giveUpUnread() {
+        if (leavers.load().isEmpty()) return
+        for (op in leavers.exchange(emptyList())) {
+            if (op.isRan || op.standing(SessionAtBroker.Kept) !== Standing.Unwanted) continue
+            val _ = session.cancelQueued(op.seq)
+        }
+    }
+
+    /** Lane: the session gave up a SUBSCRIBE ([giveUpUnread]): its place goes back with this pass's. */
+    internal fun placeGivenUp() {
+        givenUp++
     }
 
     // The places of messages the session gave up in this pass. Lane only.
@@ -915,6 +994,7 @@ internal abstract class ClientCore<C, X>(
 
     // The session frees the slot of a message it gave up after telling it so, and a caller let in before that would find no slot free.
     override fun passEnded() {
+        giveUpUnread()
         while (givenUp > 0) {
             givenUp--
             owed.release()
@@ -947,8 +1027,12 @@ internal abstract class ClientCore<C, X>(
             recycle(op)
             PublishAnswer.NeverLeft(end)
         }) { seq ->
+            val generation = op.generation()
             op.placed(session, seq)
             session.submit(seq)
+            op.isSubmitted(generation)
+            // Taken back since it was offered to be: see [letGo].
+            if (op.isTakenBack(generation)) letGo(op, generation)
             null
         }
     }
@@ -1135,6 +1219,7 @@ internal abstract class ClientCore<C, X>(
                 }) { seq ->
                     op.placed(session, seq)
                     session.submit(seq)
+                    op.submitted()
                 }
             }
         owed.release()
@@ -1695,8 +1780,11 @@ internal abstract class Awaited(
 ) : ListOp(core.machines, body) {
     var waiter: CancellableContinuation<CallResult<IntArray>>? = null
 
-    /** The caller left while waiting. */
+    /** The caller left while waiting. Any thread, also before it is in the session's queue. */
     open fun callerLeft() = Unit
+
+    /** It is in the session's queue. On the thread that placed it. */
+    open fun submitted() = Unit
 
     final override fun ended(end: Failure) {
         failed(end)
@@ -1727,7 +1815,34 @@ internal class AwaitedSubscribe(
     private val key: String,
     private val asking: Stage.Asking,
 ) : Awaited(core, body) {
-    override fun callerLeft() = core.callerLeft(route)
+    private enum class Caller { Waits, Left }
+
+    private enum class Queue { NotYet, In }
+
+    @Volatile private var caller = Caller.Waits
+
+    @Volatile private var queue = Queue.NotYet
+
+    // Each writes its own word first and then reads the other's: the second of the two tells the lane, which may only give up what the
+    // session has in its queue.
+    override fun callerLeft() {
+        core.callerLeft(route)
+        caller = Caller.Left
+        if (queue == Queue.In) core.subscriberLeft(this)
+    }
+
+    override fun submitted() {
+        queue = Queue.In
+        if (caller == Caller.Left) core.subscriberLeft(this)
+    }
+
+    /** Lane: given up before any link ran it ([ClientCore.giveUpUnread] settled its filter): what is left is what its waiter held. */
+    override fun cancelled(now: Nanos) {
+        waiter = null
+        asking.ask.complete(AskResult.Withdrawn)
+        core.sweep()
+        core.placeGivenUp()
+    }
 
     override fun standing(broker: SessionAtBroker): Standing = core.subscribeStanding(key, asking, sent, broker)
 

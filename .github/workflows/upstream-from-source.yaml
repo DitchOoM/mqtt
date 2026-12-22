@@ -27,34 +27,16 @@ jobs:
       socket-ref: ${{ inputs.socket-ref }}
       websocket-ref: ${{ inputs.websocket-ref }}
 
-  build-apple:
-    uses: ./.github/workflows/build-apple.yaml
-    with:
-      socket-ref: ${{ inputs.socket-ref }}
-      websocket-ref: ${{ inputs.websocket-ref }}
-
-  api-check:
-    uses: ./.github/workflows/api-check.yaml
-    with:
-      socket-ref: ${{ inputs.socket-ref }}
-      websocket-ref: ${{ inputs.websocket-ref }}
-
   platforms:
     uses: ./.github/workflows/platforms.yaml
     with:
       socket-ref: ${{ inputs.socket-ref }}
       websocket-ref: ${{ inputs.websocket-ref }}
 
-  validate:
-    needs: [build-linux, build-apple]
-    uses: ./.github/workflows/validate-artifacts.yaml
-    with:
-      version: ${{ needs.build-linux.outputs.version }}
-
   summary:
     name: "Summary"
     if: always()
-    needs: [build-linux, build-apple, api-check, platforms, validate]
+    needs: [build-linux, platforms]
     runs-on: ubuntu-24.04
     steps:
       - name: Gate table

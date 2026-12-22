@@ -149,15 +149,18 @@ class ClientAllocationGateTest {
         }
         assertEquals(codec, writing, "${proto.name}: publishWriting allocated $writing B per $OPS; the codec's write alone $codec B")
         // Speed, both ways (not asserted: a machine's speed is not a gate): copy in, and write in place.
-        repeat(3) { timed(c, sensors, payload, fill) }
+        for (size in intArrayOf(64, 1_024, 16_384)) repeat(3) { timed(c, sensors, size) }
     }
 
     private fun timed(
         c: Live,
         sensors: TopicName,
-        payload: PlatformBuffer,
-        fill: (com.ditchoom.buffer.WriteBuffer) -> Unit,
+        size: Int,
     ) {
+        val payload = BufferFactory.Default.allocate(size.bytes)
+        payload.writeBytes(ZEROS, 0, size)
+        payload.resetForRead()
+        val fill: (com.ditchoom.buffer.WriteBuffer) -> Unit = { out -> out.writeBytes(ZEROS, 0, size) }
         var copy = 0L
         var place = 0L
         start {
@@ -169,12 +172,12 @@ class ClientAllocationGateTest {
             copy = System.nanoTime() - t0
             val t1 = System.nanoTime()
             for (i in 0 until OPS) {
-                c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued, 64, fill)
+                c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued, size, fill)
                 c.link.discardOutput()
             }
             place = System.nanoTime() - t1
         }
-        println("TIME 64 B QoS 0: publish (copy in) ${copy / OPS} ns/op, publishWriting (in place) ${place / OPS} ns/op")
+        println("TIME $size B QoS 0: publish (copy in) ${copy / OPS} ns/op, publishWriting (in place) ${place / OPS} ns/op")
     }
 
     private fun <C : Any> receives(proto: Proto<C>) {
@@ -227,7 +230,7 @@ class ClientAllocationGateTest {
 
     private companion object {
         const val ROUNDS = 8
-        val ZEROS = ByteArray(64)
+        val ZEROS = ByteArray(16_384)
         const val OPS = 10_000
         const val BATCH = 64
         const val WAKES = 100

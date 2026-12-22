@@ -11,6 +11,7 @@ import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.mqtt.MqttDecodeException
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.client.InvalidTopicAlias
 import com.ditchoom.mqtt.client.LateDuplicateAck
 import com.ditchoom.mqtt.client.MalformedPacket
@@ -187,6 +188,13 @@ internal class MqttMachine<C>(
             abort()
             return
         }
+        // [MQTT-3.2.2-4]: Session Present = 1 needs a session of ours to be present. A client that never had an accepted
+        // link holds none, and a Clean Start = 1 CONNECT keeps none: the broker's claim is a violation. The next CONNECT is clean.
+        if (ack.sessionPresent && (m.accepted == MqttMachines.Accepted.Never || m.connectStart == SessionStart.Clean)) {
+            m.startOver()
+            return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+        }
+        m.accept()
         connectOwed = phase == Phase.OweConnect
         phase = Phase.Live
         keepAlive = ack.keepAlive(wire.keepAliveSeconds) * NANOS_PER_SECOND
@@ -436,7 +444,7 @@ internal class MqttMachine<C>(
         when (phase) {
             Phase.OweConnect -> {
                 if (buf.remaining() < wire.connectSize()) return Next.Idle
-                wire.writeConnect(buf)
+                wire.writeConnect(buf, m.connectStart)
                 lastWrite = now.raw
                 connAckBy = now.after(m.connAckWithin)
                 phase = Phase.AwaitConnAck
@@ -460,7 +468,7 @@ internal class MqttMachine<C>(
     ) {
         if (connectOwed) {
             if (buf.remaining() < wire.connectSize()) return
-            wire.writeConnect(buf)
+            wire.writeConnect(buf, m.connectStart)
             connectOwed = false
         }
         retire(now)

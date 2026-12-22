@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.connection
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -111,6 +112,29 @@ internal class MqttMachines<C>(
 
     /** The link is Live (its CONNACK was accepted) or is not (it is ending or ended). Lane only. */
     internal fun linkLive(live: Boolean) = linkUp.store(if (live) 1 else 0)
+
+    // ── what the broker may hold of this client (lane) ──────────────────────────────────────────────────────────────
+
+    /** Whether a link of this client was ever accepted: until one was, this client holds no state a broker could be keeping for it. */
+    internal var accepted: Accepted = Accepted.Never
+        private set
+
+    /** The Clean Start the next CONNECT asks for: the configured one, [SessionStart.Clean] after a CONNACK that contradicted what we hold. */
+    internal var connectStart: SessionStart = wire.sessionStart
+        private set
+
+    /** A link was accepted: the session is as the CONNACK said, and the next CONNECT asks as configured. */
+    internal fun accept() {
+        accepted = Accepted.Once
+        connectStart = wire.sessionStart
+    }
+
+    /** A CONNACK said Session Present for a session we do not hold: the next CONNECT starts clean ([MQTT-3.2.2-4]). */
+    internal fun startOver() {
+        connectStart = SessionStart.Clean
+    }
+
+    internal enum class Accepted { Never, Once }
 
     // ── inbound, across links (lane) ────────────────────────────────────────────────────────────────────────────────
     internal lateinit var ring: OrderedRing

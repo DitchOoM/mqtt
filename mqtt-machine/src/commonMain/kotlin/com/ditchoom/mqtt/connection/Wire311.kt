@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TextProperty
@@ -80,11 +81,16 @@ internal class Wire311(
             Mqtt311Credentials.None, is Mqtt311Credentials.Username -> BinaryProperty.Absent
             is Mqtt311Credentials.UsernameAndPassword -> BinaryProperty.Present(c.password)
         }
-    private val flags: Connect311Flags =
-        when (val w = connect.will) {
-            Mqtt311Will.None -> Connect311Flags.of(connect.sessionStart, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
-            is Mqtt311Will.Message -> Connect311Flags.of(connect.sessionStart, willTopic, w.qos, w.retain, username, password)
+    private val configuredWill = connect.will
+
+    private fun flagsFor(start: SessionStart): Connect311Flags =
+        when (val w = configuredWill) {
+            Mqtt311Will.None -> Connect311Flags.of(start, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
+            is Mqtt311Will.Message -> Connect311Flags.of(start, willTopic, w.qos, w.retain, username, password)
         }
+
+    private val flags: Connect311Flags = flagsFor(connect.sessionStart)
+    private val cleanFlags: Connect311Flags = flagsFor(SessionStart.Clean)
 
     private val connectBytes = Mqtt311Connect.wireSize(flags, clientId, willTopic, willPayload, username, password)
 
@@ -101,13 +107,17 @@ internal class Wire311(
 
     override fun connectSize(): Int = connectBytes
 
-    override fun writeConnect(out: WriteBuffer) =
-        Mqtt311Connect.encodeInto(
+    override val sessionStart: SessionStart = connect.sessionStart
+
+    override fun writeConnect(
+        out: WriteBuffer,
+        start: SessionStart,
+    ) = Mqtt311Connect.encodeInto(
             out,
             ProtocolNameLength.Four,
             ProtocolName.Mqtt,
             ProtocolLevel311.V311,
-            flags,
+            if (start == SessionStart.Clean) cleanFlags else flags,
             keepAlive,
             clientId,
             willTopic,

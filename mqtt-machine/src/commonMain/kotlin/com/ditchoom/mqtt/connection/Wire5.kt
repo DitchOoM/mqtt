@@ -14,6 +14,7 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TextProperty
@@ -111,11 +112,16 @@ internal class Wire5(
             is Mqtt5Credentials.Password -> BinaryProperty.Present(c.password)
             is Mqtt5Credentials.UsernameAndPassword -> BinaryProperty.Present(c.password)
         }
-    private val flags: ConnectFlags =
-        when (val w = connect.will) {
-            Mqtt5Will.None -> ConnectFlags.of(connect.sessionStart, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
-            is Mqtt5Will.Message -> ConnectFlags.of(connect.sessionStart, willTopic, w.qos, w.retain, username, password)
+    private val configuredWill = connect.will
+
+    private fun flagsFor(start: SessionStart): ConnectFlags =
+        when (val w = configuredWill) {
+            Mqtt5Will.None -> ConnectFlags.of(start, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
+            is Mqtt5Will.Message -> ConnectFlags.of(start, willTopic, w.qos, w.retain, username, password)
         }
+
+    private val flags: ConnectFlags = flagsFor(connect.sessionStart)
+    private val cleanFlags: ConnectFlags = flagsFor(SessionStart.Clean)
 
     private var connectBytes = connectSizeOf()
 
@@ -143,13 +149,17 @@ internal class Wire5(
 
     override fun connectSize(): Int = connectBytes
 
-    override fun writeConnect(out: WriteBuffer) =
-        Mqtt5Connect.encodeInto(
+    override val sessionStart: SessionStart = connect.sessionStart
+
+    override fun writeConnect(
+        out: WriteBuffer,
+        start: SessionStart,
+    ) = Mqtt5Connect.encodeInto(
             out,
             ProtocolNameLength.Four,
             ProtocolName.Mqtt,
             ProtocolLevel.V5,
-            flags,
+            if (start == SessionStart.Clean) cleanFlags else flags,
             keepAlive,
             properties,
             clientId,

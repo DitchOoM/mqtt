@@ -31,6 +31,13 @@ Every call answers a closed list of cases that never throws. One line per type t
 - `requestOf(message)` is the answering side: `ReceivedRequest.Answerable.respond(...)`, once.
 - `MqttMessage.properties5`: the properties a received message was published with, lent, and `copied()`.
 
+### Changed (queued messages while no link is up)
+- **Everything happens when it happens, not when the next link comes.** A message taken back while offline frees its place at once (before, only its
+  bytes). A message whose Message Expiry Interval ends while it waits is `NotSent(MessageExpired)` at that time, offline or behind a full window.
+- **Written, not acknowledged, and then offline:** when its interval ends the caller is told `SentNoAck(MessageExpired)`. The session still sends the
+  packet again when the broker kept the session ([MQTT-4.4.0-1]).
+- **A packet sent again carries what is left of its interval** (§3.3.2.3.3), 0 when it is over. Before, it carried the value of its first write.
+
 ### Fixed (3.1.1: the Will while a stale session is wiped)
 - The link that found an old session said DISCONNECT and was then reset. The reset could overtake the DISCONNECT, and the server then published the
   client's Will (§3.1.2.5). The link now ends in order and is reset only when the server does not close it within `connAckWithin`.

@@ -1,6 +1,6 @@
 plugins {
     id("org.jetbrains.kotlin.jvm")
-    alias(libs.plugins.ktlint)
+    id("org.jlleitschuh.gradle.ktlint")
 }
 
 // :mqtt-ksp: the MQTT front end of api-ksp. It reads an interface marked @MqttApi, whose methods carry @Publish, @Subscribe or @Request, and writes

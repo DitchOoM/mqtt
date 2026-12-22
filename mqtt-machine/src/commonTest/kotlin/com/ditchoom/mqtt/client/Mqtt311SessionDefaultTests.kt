@@ -27,7 +27,9 @@ import kotlin.test.assertTrue
 class Mqtt311SessionDefaultTests {
     private val cleanBit = 0b10
     private val seen = ArrayList<Observed>()
-    private val observer = Observer { seen += it }
+
+    // Only the fact the rig drains where the test is: the session's own facts come from another thread and would race the list.
+    private val observer = Observer { if (it is MqttSessionLeft) seen += it }
 
     private fun flags(connect: String) = connect.substring(18, 20).toInt(16)
 

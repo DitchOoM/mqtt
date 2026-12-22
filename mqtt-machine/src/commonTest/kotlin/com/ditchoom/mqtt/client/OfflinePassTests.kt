@@ -252,6 +252,35 @@ class Mqtt5OfflineExpiryTests {
             assertSame(MessageExpired, assertIs<PublishResult.SentNoAck>(written()).why)
         }
 
+    /** The network monitor says that there is no network: the client dials at its slowest pace, and the queue lives on meanwhile. */
+    @Test
+    fun theQueueLivesOnWhileTheNetworkSaysOfflineAndIsSentWhenItSaysOtherwise() =
+        runTest {
+            val r = ClientRig(V5, this)
+            r.live()
+            r.link.lose()
+            r.step()
+            r.transport.redial.offline()
+            r.step()
+            val expires = backgroundScope.launchAnswer { r.expiring(10) }
+            val stays = backgroundScope.launchAnswer { r.expiring(1_000) }
+            r.step()
+            val takenBack = r.mqtt.publishTracked(topic, payload("back"), Confirmed.AtLeastOnce)
+            r.step()
+            assertEquals(Retraction.TakenBack, takenBack.takeBack())
+            r.pass(10)
+            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(expires()).why)
+            assertEquals(1, r.mqtt.core.unsettled(), "one is left, and only its place is taken")
+            assertEquals(0, r.transport.waiting, "nothing is dialled: there is no network")
+            r.transport.redial.dialNow()
+            r.pass(1)
+            r.reconnect(SessionPresent.Present)
+            val sent = r.packets().single()
+            assertTrue(sent.contains("02000003dd"), "989 of its 1,000 seconds are left: $sent")
+            r.feed(V5.ack(PacketType.PubAck, r.publishId(sent, "off/t"), 0))
+            assertIs<PublishResult.Acked>(stays())
+        }
+
     @Test
     fun aResentMessageCarriesWhatIsLeftOfItsLifetime() =
         runTest {

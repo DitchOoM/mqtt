@@ -110,4 +110,21 @@ class Mqtt5ReviewMachineLimitsTest {
         r.link.feed(ack(PacketType.PubRec, first.value))
         assertEquals(ack(PacketType.PubRel, first.value).hex(), r.written(), "its PUBREL is not held back by the stalled resend")
     }
+
+    // ── 7: a QoS 0 message the lane took in while online is not kept through a link loss ────────────────────────
+
+    @Test
+    fun aQos0MessageQueuedBehindABlockedQos1IsNotSentOfflineWhenTheLinkIsLost() {
+        val r = Rig(proto, start = SessionStart.Resume)
+        r.live(receiveMaximum = 1)
+        r.publish(QoS.AtLeastOnce) // A: written, takes the one quota
+        r.publish(QoS.AtLeastOnce) // B: blocked on the quota
+        val (c, _) = r.publish(QoS.AtMostOnce) // C: behind B
+        r.written()
+        r.link.lose()
+        assertEquals(MqttOutcome.NOT_SENT_OFFLINE, c.rec.settled?.kind, "C is told it was not sent")
+        r.open()
+        r.link.feed(proto.connAck(SessionPresent.Present, 1))
+        assertFalse(r.written().contains(pub(Delivery.AtMostOnce).hex()), "C is not written on the next link")
+    }
 }

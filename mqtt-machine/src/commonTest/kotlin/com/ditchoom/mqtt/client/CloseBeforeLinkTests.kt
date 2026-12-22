@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  * then its screen closes. Every caller is answered with what is true of it (it never left), the end returns in the time asked for
  * (virtual time: no sleeps), and none of the client's memory stays out.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.transport.InternalSocketApi::class)
 abstract class CloseBeforeLinkTests<C : Any> internal constructor(
     private val proto: Proto<C>,
 ) {

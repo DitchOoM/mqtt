@@ -19,6 +19,7 @@ import com.ditchoom.outcome.EndCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -56,7 +57,7 @@ class AliasTests {
             )
         }
 
-    private fun Rig<*>.resolved(i: Int): String = assertIs<InboundTopic.Resolved>(inbound.topics[i]).name.text()
+    private fun Rig<*>.resolved(i: Int): String = assertNotNull(inbound.resolvedNames[i])
 
     private fun live(maximum: Int): Rig<com.ditchoom.mqtt.v5.DisconnectReason> = Rig(V5, topicAliasMaximum = maximum).also { it.live() }
 

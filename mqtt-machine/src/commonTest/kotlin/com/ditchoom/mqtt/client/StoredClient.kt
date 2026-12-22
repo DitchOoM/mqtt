@@ -22,6 +22,7 @@ import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.SessionObserved
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Watch
@@ -95,7 +96,8 @@ internal class StoredClient<C : Any> private constructor(
                 }
             val engine = around(assertIs<StoreOpening.Opened>(InMemoryStore(memory, bounds, Int.MAX_VALUE, disk).open(settler)).engine)
             val facts = ArrayList<Fact>()
-            val observer = Observer { if (it is Fact) facts += it }
+            // What the session itself tells (its state) comes from a thread of its own; everything of MQTT's is told on the test's.
+            val observer = Observer { if (it is Fact && it !is SessionObserved) facts += it }
             val watch = Watch.of(observer, InlineDrains)
             val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, watch, Where.Session("client"), engine.session())
             val rig = ClientRig(proto, scope, settings.withObserver(observer), automatic = true, records = records)

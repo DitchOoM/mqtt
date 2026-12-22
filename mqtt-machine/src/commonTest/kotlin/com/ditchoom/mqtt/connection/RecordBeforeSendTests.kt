@@ -16,7 +16,8 @@ import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.client.MqttStoreStopped
-import com.ditchoom.mqtt.store.Append
+import com.ditchoom.mqtt.client.StoreIsFull
+import com.ditchoom.mqtt.client.StoreIsStopped
 import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.InMemoryRecords
@@ -251,7 +252,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
             assertEquals(pub(q1(kept.packetId), "kept") + pub(Delivery.AtMostOnce, "q0"), p.rig.written())
             for (op in refused) {
                 assertEquals(MqttOutcome.NOT_STORED, op.rec.settled?.kind)
-                val why = assertIs<Append.Stopped>(assertIs<Recording.Refused>(op.recording).failure().why).why
+                val why = assertIs<StoreIsStopped>(assertIs<Recording.Refused>(op.recording).failure()).why
                 assertSame(p.told.single().why, why, "the observer is told once, each caller the same")
                 assertIs<StoreFailure.StorageFailed>(why)
             }
@@ -285,7 +286,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
             p.publish(QoS.AtLeastOnce)
             val refused = p.publish(QoS.AtLeastOnce)
             assertEquals(MqttOutcome.NOT_STORED, refused.rec.settled?.kind)
-            val limit = assertIs<Append.StoreFull>(assertIs<Recording.Refused>(refused.recording).failure().why).limit
+            val limit = assertIs<StoreIsFull>(assertIs<Recording.Refused>(refused.recording).failure()).limit
             assertEquals(1L to 1L, assertIs<StoreLimit.Entries>(limit).let { it.allowed to it.held })
             assertEquals(emptyList(), p.told, "a full store works on")
             p.engine.note(STORE_KEY, EntryNumber(2), EntryNote.Over, Place(Long.MAX_VALUE))

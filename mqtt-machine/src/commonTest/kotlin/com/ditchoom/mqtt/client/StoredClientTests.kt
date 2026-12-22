@@ -218,7 +218,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             s.answers()
             assertIs<PublishResult.StillStored>(taken.result())
             val why = assertIs<PublishResult.NotSent>(refused.result()).why
-            assertIs<Append.Stopped>(assertIs<StoreUnavailable>(why).why)
+            assertIs<StoreIsStopped>(why)
             assertEquals(1, s.told.size)
         }
 
@@ -230,7 +230,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             s.publish("a")
             val refused = s.publish("b")
             val why: Failure = assertIs<PublishResult.NotSent>(refused.result()).why
-            assertIs<Append.StoreFull>(assertIs<StoreUnavailable>(why).why)
+            assertIs<StoreIsFull>(why)
         }
 
     /** Close waits for nothing: what the store has, or may have, is said to be there, and nothing is erased. */

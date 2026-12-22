@@ -146,6 +146,6 @@ class RequestsWithAStoreTests {
             assertIs<RequestState.Open>(one.state.value)
             val two = s.ask(Confirmed.ExactlyOnce)
             s.answers()
-            assertIs<StoreUnavailable>(assertIs<RequestResult.NotSent>(two.result()).why)
+            assertIs<StoreIsStopped>(assertIs<RequestResult.NotSent>(two.result()).why)
         }
 }

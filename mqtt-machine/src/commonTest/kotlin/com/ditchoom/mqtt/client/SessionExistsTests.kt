@@ -221,7 +221,7 @@ abstract class SessionExistsTests<C : Any> internal constructor(
             s.rig.live()
             val answer = backgroundScope.launchAnswer { s.rig.mqtt.subscribe(filter, QoS.AtLeastOnce) { awaitCancellation() } }
             s.answers()
-            assertIs<StoreUnavailable>(assertIs<SubscribeResult.NotSubscribed>(answer()).why)
+            assertIs<StoreIsStopped>(assertIs<SubscribeResult.NotSubscribed>(answer()).why)
             assertEquals(emptyList(), s.rig.packets())
         }
 

@@ -1,10 +1,6 @@
-@file:OptIn(MqttEngineApi::class)
-
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.TopicName
-import com.ditchoom.mqtt.connection.MqttEngineApi
-import com.ditchoom.mqtt.store.Append
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.mqtt.store.StoreLimit
 import com.ditchoom.sansio.Fact
@@ -17,7 +13,6 @@ import com.ditchoom.sansio.Where
  * The session's store stopped, for good, because of [why]. Told once. From now on every QoS 1/2 publish that is not stored yet is
  * answered with it and not sent; QoS 0, which is never stored, goes on. Nothing is kept in memory instead.
  */
-@MqttEngineApi
 public class MqttStoreStopped internal constructor(
     public val why: StoreFailure.AtWork,
     override val at: Where,
@@ -31,7 +26,6 @@ public class MqttStoreStopped internal constructor(
  * The session's store has no room for a received message, for [limit]. Told once until it takes one again. Nothing is lost: the message
  * is not acknowledged, and the server keeps it; but the server sends at most its window of such messages, for every topic together.
  */
-@MqttEngineApi
 public class MqttStoreFull internal constructor(
     public val limit: StoreLimit,
     override val at: Where,
@@ -103,9 +97,12 @@ public class MqttStoredPublishFailed internal constructor(
     override fun write(out: FactWriter) = out.put("result", Shown(result.toString()))
 }
 
-/** The store does not do its part: it did not take a publish, or it stopped before it could let go of one. */
-internal class StoreUnavailable(
-    val why: Append.Refused,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/StoreUnavailable($why)"
+/** A crash had left the store with an unfinished end of [bytes] bytes, never reported as stored, and it was cut off when the client opened. */
+public class MqttStoreRepaired internal constructor(
+    public val bytes: Long,
+    override val at: Where,
+) : Fact() {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) = out.put("bytes", bytes)
 }

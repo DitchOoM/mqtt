@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
@@ -50,6 +51,9 @@ import kotlin.time.Duration
  * [com.ditchoom.transport.ScopeEnded] when this owner began to end, so nothing was dialled. [onThrow] is what a throw out of the
  * block form's block does, unless the open says otherwise.
  *
+ * [store] is where the session is kept beyond this client ([MqttStore.None]: nowhere). With one, this suspends until the store is open
+ * and what it held is read, and answers [MqttStoreRefused] when that is refused.
+ *
  * Ending: a graceful end sends DISCONNECT (3.1.1 and 5.0 §3.14) and waits for the link to close, within the end's limit and the
  * settings' `closeWithin`; an immediate end cuts the link, so a publish not yet acknowledged is cut with it and is told in the
  * report as [MqttUnfinished].
@@ -67,7 +71,11 @@ public suspend fun ConnectionScope.connectMqtt(
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
-): Outcome<Mqtt> = open(Mqtt(transport, connect, settings), onThrow, pump).fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
+    store: MqttStore = MqttStore.None,
+): Outcome<Mqtt> =
+    openStored(store, connect.clientId, ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
+        Mqtt(transport, connect, settings, records = records)
+    }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
 
 /** As [connectMqtt] for an MQTT 5.0 session, answering an [Mqtt5]. */
 public suspend fun ConnectionScope.connectMqtt5(
@@ -76,7 +84,11 @@ public suspend fun ConnectionScope.connectMqtt5(
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
-): Outcome<Mqtt5> = open(Mqtt5(transport, connect, settings), onThrow, pump).fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
+    store: MqttStore = MqttStore.None,
+): Outcome<Mqtt5> =
+    openStored(store, connect.clientId, ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
+        Mqtt5(transport, connect, settings, records = records)
+    }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
 
 /**
  * [connectMqtt] on this owner, then [block] with the client as its receiver. When [block] ends the client ends: gracefully after
@@ -90,8 +102,12 @@ public suspend fun <R> ConnectionScope.connectMqtt(
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
+    store: MqttStore = MqttStore.None,
     block: suspend Mqtt.() -> R,
-): Outcome<R> = open(Mqtt(transport, connect, settings), onThrow, pump).ran(block)
+): Outcome<R> =
+    openStored(store, connect.clientId, ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
+        Mqtt(transport, connect, settings, records = records)
+    }.ran(block)
 
 /** As the block form of [connectMqtt] for an MQTT 5.0 session. */
 public suspend fun <R> ConnectionScope.connectMqtt5(
@@ -100,8 +116,12 @@ public suspend fun <R> ConnectionScope.connectMqtt5(
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
+    store: MqttStore = MqttStore.None,
     block: suspend Mqtt5.() -> R,
-): Outcome<R> = open(Mqtt5(transport, connect, settings), onThrow, pump).ran(block)
+): Outcome<R> =
+    openStored(store, connect.clientId, ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
+        Mqtt5(transport, connect, settings, records = records)
+    }.ran(block)
 
 /**
  * What an MQTT client left when its owner's end cut it: [unsettled] operations (publishes not yet at their milestone,
@@ -122,9 +142,10 @@ internal suspend fun <M : Mqtt> ConnectionScope.open(
     mqtt: M,
     onThrow: OnThrow,
     pump: CoroutineDispatcher,
+    store: OpenStore = OpenStore.None,
 ): Outcome<OwnedMqtt<M>> {
     refusal()?.let { return Outcome.failed(it) }
-    val owned = OwnedMqtt(mqtt, LinkNames.next("mqtt"), onThrow)
+    val owned = OwnedMqtt(mqtt, LinkNames.next("mqtt"), onThrow, store)
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
     owned.start(this, place, pump)
     return Outcome.ok(owned)
@@ -166,6 +187,7 @@ internal class OwnedMqtt<M : Mqtt>(
     val mqtt: M,
     override val at: Where.Link,
     override val onThrow: OnThrow,
+    private val store: OpenStore = OpenStore.None,
 ) : Owned {
     private val core: ClientCore<*, *> get() = mqtt.core
 
@@ -188,8 +210,15 @@ internal class OwnedMqtt<M : Mqtt>(
         placed.store(Held(owner, place))
         val job =
             CoroutineScope(SupervisorJob() + pump + CoroutineName(at.name)).launch(start = CoroutineStart.UNDISPATCHED) {
+                // Whoever waits for the client to be over may open its store at once: so that is let go of first.
                 try {
-                    over.complete(mqtt.run())
+                    val closed =
+                        try {
+                            mqtt.run()
+                        } finally {
+                            store.close()
+                        }
+                    over.complete(closed)
                 } catch (e: CancellationException) {
                     over.complete(SessionClosed(End.WeFinished))
                     throw e

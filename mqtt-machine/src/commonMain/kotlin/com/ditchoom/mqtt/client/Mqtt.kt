@@ -211,7 +211,8 @@ public abstract class Mqtt internal constructor() {
 
     /**
      * Subscribes to [filter] at [qos] and runs [block] over the subscription once the broker granted it, at least [atLeast]. Leaving
-     * [block] (returning, throwing or cancelling) unsubscribes. [SubscribeResult.GrantedTooLow] is decided before [block] runs, and
+     * [block] (returning, throwing or cancelling) unsubscribes, also in a client with a store: the broker queues for this filter while the
+     * application is away only if the client was closed, or the process ended, while [block] still ran. [SubscribeResult.GrantedTooLow] is decided before [block] runs, and
      * the filter is unsubscribed again then; [SubscribeResult.Refused] and [SubscribeResult.NotSubscribed] never run it either.
      * [MqttSubscription.granted] is readable inside the block.
      */

@@ -12,7 +12,6 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.MqttViolation
-import com.ditchoom.mqtt.client.StoreUnavailable
 import com.ditchoom.mqtt.client.onlyRun
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -658,7 +657,7 @@ internal class MqttMachines<C>(
 
     internal fun whyStillStored(): Failure {
         val keeping = keeping
-        return if (keeping is Keeping.InStore && keeping.ledger.isStopped) StoreUnavailable(keeping.ledger.whyStopped()) else stillStoredFor
+        return if (keeping is Keeping.InStore && keeping.ledger.isStopped) keeping.ledger.whyStopped().failure() else stillStoredFor
     }
 
     /** The session is over with [last]: nothing is told on its lane any more. */

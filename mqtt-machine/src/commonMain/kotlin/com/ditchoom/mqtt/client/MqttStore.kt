@@ -1,0 +1,211 @@
+@file:OptIn(MqttEngineApi::class, InternalIoApi::class, InternalSocketApi::class)
+
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.mqtt.BrokerEndpoint
+import com.ditchoom.mqtt.ClientId
+import com.ditchoom.mqtt.MqttDecodeException
+import com.ditchoom.mqtt.ProtocolVersion
+import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.connection.MqttEngineApi
+import com.ditchoom.mqtt.connection.Records
+import com.ditchoom.mqtt.connection.StoreBrokeItsContract
+import com.ditchoom.mqtt.connection.StoredOverLimit
+import com.ditchoom.mqtt.connection.StoredSession
+import com.ditchoom.mqtt.store.InMemoryStore
+import com.ditchoom.mqtt.store.MqttStoreEngine
+import com.ditchoom.mqtt.store.MqttStoreEngineFactory
+import com.ditchoom.mqtt.store.Place
+import com.ditchoom.mqtt.store.PlaceSettler
+import com.ditchoom.mqtt.store.StoreBounds
+import com.ditchoom.mqtt.store.StoreFailure
+import com.ditchoom.mqtt.store.StoreLimit
+import com.ditchoom.mqtt.store.StoreOpening
+import com.ditchoom.mqtt.store.StoreTail
+import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.tell
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OnThrow
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
+
+/**
+ * Where a client keeps its session: what [connectMqtt] and [connectMqtt5] are given as `store`.
+ *
+ * **[None]**, the default: nothing outlives the client. A message is held, and acknowledged once its handler is done: the broker answers
+ * for it until then. One no subscription matches is dealt with as [MqttSettings.unmatched] says. [Mqtt.close] ends the session at the broker.
+ *
+ * **A store** keeps the session: the QoS 1 and 2 publishes that are not finished, the subscriptions, and the received messages nobody
+ * could handle yet. The next client with the same store, broker and client id goes on where this one stopped, however it ended.
+ * - `close()` means "away": the broker keeps the session and queues for it.
+ * - A publish is stored before it is sent. [PublishResult.NotSent] still means that it never leaves; [PublishResult.StillStored] is the
+ *   answer when a later run may send it.
+ * - A received message whose handler is ready goes straight to it and is acknowledged when the handler is done, as without a store:
+ *   it is not written (at QoS 2 its packet identifier is, for as long as the broker may repeat it). One that cannot be handled now is
+ *   stored and then acknowledged: with a store, acknowledged means "this side has it safely and answers for it".
+ * - The application has not subscribed yet: the message waits, in order, until it does, in this run or a later one, and holds up no other
+ *   topic. The observer hears of it ([MqttMessagesUnread]), and it counts against the store's limit.
+ * - Its handler is behind: once more than three quarters of the window are unacknowledged, the oldest unhandled messages are stored, so
+ *   that one slow handler does not stop every topic (acknowledgements must leave in order). The window is `maxHeldMessages` of
+ *   [MqttSettings.limits], on 5.0 at most the Receive Maximum of CONNECT. A small window is reached soon, and then messages are written
+ *   that a larger one would not write; a window of 1 or 2 is never relieved, so there a slow handler does stop every topic.
+ * - Questions ([Mqtt5.request]) are not kept: whoever waits for the response ends with the process.
+ * - A 5.0 client accepts no Topic Aliases, whatever CONNECT announces.
+ *
+ * One client at a time: a second one is refused ([StoreFailure.InUse]). A store that cannot be opened is a refusal, never a silent start
+ * without one: the application sees [MqttStoreRefused] and decides. To go on without the session, connect again without a store, knowing
+ * that a 5.0 broker then forgets it.
+ */
+public sealed interface MqttStore {
+    /** Nothing outlives the client. */
+    public object None : MqttStore {
+        override fun toString(): String = "MqttStore.None"
+    }
+
+    /** The session of one client id at [broker], in the store [engine] opens. What the modules that bring an engine make. */
+    public class Kept
+        @MqttEngineApi
+        constructor(
+            /** The broker as the application names it: with the client id, it names the session. */
+            public val broker: BrokerEndpoint,
+            internal val engine: MqttStoreEngineFactory,
+        ) : MqttStore {
+            override fun toString(): String = "MqttStore.Kept(${broker.value})"
+        }
+
+    public companion object {
+        /**
+         * A store in memory: it outlives the client, not the process. Hold it as long as the session is to live, and give it to one client
+         * after the other. [bounds] limit what it holds.
+         */
+        @OptIn(MqttEngineApi::class)
+        public fun inMemory(
+            broker: BrokerEndpoint,
+            bounds: StoreBounds = StoreBounds.Default,
+            memory: BufferFactory = BufferFactory.managed(),
+        ): MqttStore = Kept(broker, InMemoryStore(memory, bounds))
+    }
+}
+
+/**
+ * The client was not opened, because its store was not: [why]. Nothing was dialled, and nothing in the store was changed. There is no
+ * fallback to a client without a store: that would lose the session unseen.
+ */
+public class MqttStoreRefused(
+    public val why: StoreFailure.Refusal,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/MqttStoreRefused(why=$why)"
+}
+
+/** The store has no room for the message, for [limit]. It was not sent. */
+public class StoreIsFull(
+    public val limit: StoreLimit,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/StoreIsFull(limit=$limit)"
+}
+
+/** The store stopped, for good, because of [why]: what it cannot keep is not sent. Open the client anew. */
+public class StoreIsStopped(
+    public val why: StoreFailure.AtWork,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/StoreIsStopped(why=$why)"
+}
+
+/** The store a client has open. */
+internal fun interface OpenStore {
+    /** Lets go of it: when this returns, the next client can open it. After the client's lane is over. */
+    suspend fun close()
+
+    companion object {
+        val None = OpenStore { }
+
+        fun of(engine: MqttStoreEngine) = OpenStore { withContext(NonCancellable) { engine.close() } }
+    }
+}
+
+/** The settler an engine is opened with, before there are [records] to settle in. */
+private class Settler : PlaceSettler {
+    @Volatile lateinit var records: Records.In
+
+    override fun settle(
+        place: Place,
+        how: Settlement,
+    ): Settle = records.settle(place, how)
+}
+
+/** Opens [store] for the client [clientId] and makes it with what the store held, or says why not. */
+internal suspend fun <M : Mqtt> ConnectionScope.openStored(
+    store: MqttStore,
+    clientId: String,
+    version: ProtocolVersion,
+    transport: Transport,
+    settings: MqttSettings,
+    onThrow: OnThrow,
+    pump: CoroutineDispatcher,
+    make: (Records) -> M,
+): Outcome<OwnedMqtt<M>> {
+    if (store !is MqttStore.Kept) return open(make(Records.None), onThrow, pump)
+    refusal()?.let { return Outcome.failed(it) }
+    if (clientId.isEmpty()) return refused(StoreFailure.NoClientId)
+    val settler = Settler()
+    val opened =
+        when (val opening = store.engine.open(settler)) {
+            is StoreOpening.Refused -> return refused(opening.why)
+            is StoreOpening.Opened -> opening
+        }
+    var kept = false
+    try {
+        val key = SessionKey(store.broker, ClientId(clientId))
+        val session =
+            when (val read = StoredSession.read(opened.engine, key, transport.memory)) {
+                is StoredSession.Reading.Failed -> return refused(refusal(read.why))
+                is StoredSession.Reading.Read -> read.session
+            }
+        val beginning = session.beginning
+        if (beginning is StoredSession.Beginning.Accepted && beginning.version != version) {
+            session.free()
+            return refused(StoreFailure.OtherVersion(beginning.version, version))
+        }
+        val watch = Watch.of(settings.peer.observer, ObserverDrains)
+        val wall = config.clocks.wall
+        val records =
+            Records.In(opened.engine, key, { StoredAt(wall.now().toEpochMilliseconds()) }, watch, SessionNumbers.next(), session)
+        settler.records = records
+        val tail = opened.tail
+        if (tail is StoreTail.CutOff) watch.tell { MqttStoreRepaired(tail.bytes, records.at) }
+        val mqtt =
+            try {
+                make(records)
+            } catch (over: StoredOverLimit) {
+                session.free()
+                return refused(StoreFailure.OverLimits(over.asked, over.allowed))
+            } catch (bad: MqttDecodeException) {
+                session.free()
+                return refused(StoreFailure.Damaged("a stored message: ${bad.failure}"))
+            }
+        val owned = open(mqtt, onThrow, pump, OpenStore.of(opened.engine))
+        kept = owned.fold({ true }, { false })
+        return owned
+    } finally {
+        if (!kept) withContext(NonCancellable) { opened.engine.close() }
+    }
+}
+
+private fun refused(why: StoreFailure.Refusal): Outcome<Nothing> = Outcome.failed(MqttStoreRefused(why))
+
+private fun refusal(why: StoreFailure): StoreFailure.Refusal =
+    when (why) {
+        is StoreFailure.Refusal -> why
+        StoreFailure.Closed -> StoreFailure.StorageFailed(StoreBrokeItsContract("it was closed while it was opened"))
+    }

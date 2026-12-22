@@ -1,0 +1,361 @@
+@file:OptIn(MqttEngineApi::class, InternalIoApi::class)
+
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.mqtt.BrokerEndpoint
+import com.ditchoom.mqtt.KeepAlive
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionKey
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.ClientRig.Companion.payload
+import com.ditchoom.mqtt.connection.MqttEngineApi
+import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.store.InMemoryStore
+import com.ditchoom.mqtt.store.MqttStoreEngine
+import com.ditchoom.mqtt.store.MqttStoreEngineFactory
+import com.ditchoom.mqtt.store.Recovered
+import com.ditchoom.mqtt.store.StoreFailure
+import com.ditchoom.mqtt.store.StoreOpening
+import com.ditchoom.mqtt.store.StoreTail
+import com.ditchoom.mqtt.store.StoredRecord
+import com.ditchoom.mqtt.v311.Mqtt311Connect
+import com.ditchoom.mqtt.v5.Interval
+import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+/** `connectMqtt5(…, store = …)`: the store as an application gives it, over a virtual clock and a scripted broker. */
+class StoreSettingTests {
+    private val broker = BrokerEndpoint("broker.test:1883")
+    private val topic = TopicName.of("t")
+    private val connect = Mqtt5Connect("setting").withKeepAlive(KeepAlive.seconds(0))
+
+    /** An application on one device: its owner, its network, its calendar. */
+    private inner class App(
+        private val test: TestScope,
+    ) {
+        val clock = VirtualClock()
+
+        /** The network of the client opened last: a dial that an earlier one gave up stays with its own. */
+        var transport = VirtualTransport(clock)
+        val owner = TestOwner(test, clock)
+        var calendar = Instant.fromEpochMilliseconds(1_000_000)
+        val repaired = CompletableDeferred<Long>()
+        private val wall =
+            object : kotlin.time.Clock {
+                override fun now(): Instant = calendar
+            }
+        val scope = ConnectionScope(test.backgroundScope, owner.config.withClocks(Clocks(clock, wall)), OnThrow.Cut)
+
+        fun step() = test.testScheduler.runCurrent()
+
+        suspend fun open(
+            store: MqttStore,
+            connect: Mqtt5Connect = this@StoreSettingTests.connect,
+            limits: Limits = Limits.Default,
+        ): Outcome<Mqtt5> {
+            transport = VirtualTransport(clock)
+            return scope
+                .connectMqtt5(
+                    LeavableDials(transport),
+                    connect,
+                    MqttSettings.Default
+                        .withLimits(
+                            limits,
+                        ).withObserver(Observer { if (it is MqttStoreRepaired) repaired.complete(it.bytes) }),
+                    pump = owner.dispatcher,
+                    store = store,
+                ).also { step() }
+        }
+
+        suspend fun opened(store: MqttStore) = open(store).fold({ it }, { error("not opened: $it") })
+
+        suspend fun refused(
+            store: MqttStore,
+            connect: Mqtt5Connect = this@StoreSettingTests.connect,
+            limits: Limits = Limits.Default,
+        ): StoreFailure.Refusal {
+            val why = open(store, connect, limits).fold({ error("opened") }, { assertIs<MqttStoreRefused>(it).why })
+            assertEquals(0, transport.dials, "nothing is dialled")
+            return why
+        }
+
+        fun link(present: SessionPresent): MachineHarness {
+            val link = transport.open()
+            link.writtenHex()
+            link.feed(V5.connAck(present, 0xFFFF))
+            step()
+            return link
+        }
+    }
+
+    @Test
+    fun oneClientAfterTheOtherGoesOnWithTheSameSession() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            val first = app.opened(store)
+            val handle = first.publishTracked(topic, payload("a"), Confirmed.AtLeastOnce)
+            app.step()
+            first.close()
+            app.step()
+            assertIs<PublishResult.StillStored>(assertIs<PublishState.Ended.Failed>(handle.state.value).result)
+
+            val second = app.opened(store)
+            assertEquals(1, second.core.unsettled())
+            val link = app.link(SessionPresent.Absent)
+            assertEquals("a", StoredClient.letter(link.writtenHex()))
+        }
+
+    @Test
+    fun twoClientsAtOnceAreOneTooMany() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            val first = app.opened(store)
+            assertEquals(StoreFailure.InUse, app.refused(store))
+            first.close()
+            app.step()
+            app.opened(store)
+        }
+
+    /** Whoever waited for a client to be over may open its store in the next line. */
+    @Test
+    fun theStoreIsFreeWhenTheOwnersEndReturns() =
+        runTest {
+            for (how in listOf(Shutdown.Immediate, Shutdown.Graceful(1.seconds))) {
+                val app = App(this)
+                val store = MqttStore.inMemory(broker)
+                app.opened(store)
+                val link = app.link(SessionPresent.Absent)
+                val ended = async { app.scope.shutdown(how) }
+                app.step()
+                if (!link.isEnded) link.finish()
+                app.step()
+                ended.await()
+                assertIs<StoreOpening.Opened>(assertIs<MqttStore.Kept>(store).engine.open { _, _ -> Settle.Settled }, "$how")
+            }
+        }
+
+    /** A store that takes its time to close holds up the end, not the next opening. */
+    @Test
+    fun theBlocksEndWaitsForTheStoreToClose() =
+        runTest {
+            val app = App(this)
+            val written = CompletableDeferred<Unit>()
+            val live = CompletableDeferred<Unit>()
+            val slow =
+                MqttStoreEngineFactory { settler ->
+                    val opened = assertIs<StoreOpening.Opened>(InMemoryStore(BufferFactory.managed()).open(settler))
+                    val engine =
+                        object : MqttStoreEngine by opened.engine {
+                            override suspend fun close() {
+                                written.await()
+                                opened.engine.close()
+                            }
+                        }
+                    StoreOpening.Opened(engine, opened.tail)
+                }
+            val ended =
+                async {
+                    val network = LeavableDials(app.transport)
+                    app.scope.connectMqtt5(
+                        network,
+                        connect,
+                        pump = app.owner.dispatcher,
+                        store = MqttStore.Kept(broker, slow),
+                    ) { live.await() }
+                }
+            app.step()
+            val link = app.link(SessionPresent.Absent)
+            live.complete(Unit)
+            app.step()
+            link.finish()
+            app.step()
+            assertTrue(!ended.isCompleted, "the store is still closing")
+            written.complete(Unit)
+            ended.await()
+        }
+
+    @Test
+    fun everyReasonToRefuseIsSeenAndNothingIsDialled() =
+        runTest {
+            val app = App(this)
+            val reasons =
+                listOf(
+                    StoreFailure.Damaged("segment 3"),
+                    StoreFailure.NewerFormat(2, 1),
+                    StoreFailure.StorageFailed(IllegalStateException("no such directory")),
+                )
+            for (why in reasons) {
+                val refusing = MqttStore.Kept(broker, MqttStoreEngineFactory { StoreOpening.Refused(why) })
+                assertEquals<StoreFailure>(why, app.refused(refusing))
+            }
+            // The application decides to go on without the session.
+            val without = app.opened(MqttStore.None)
+            app.link(SessionPresent.Absent)
+            assertIs<MqttConnection.Connected>(without.connection.value)
+        }
+
+    @Test
+    fun aSessionOfTheOtherVersionIsRefusedAndLeftAsItIs() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            val old =
+                app.scope
+                    .connectMqtt(LeavableDials(app.transport), Mqtt311Connect("setting"), pump = app.owner.dispatcher, store = store)
+                    .fold({ it }, { error("$it") })
+            app.step()
+            val link = app.transport.open()
+            link.feed(V311.connAck(SessionPresent.Absent, 0xFFFF))
+            app.step()
+            old.close()
+            app.step()
+            link.finish()
+            app.step()
+            val why = assertIs<StoreFailure.OtherVersion>(app.refused(store))
+            assertEquals("V311 V5", "${why.stored} ${why.asked}")
+            // The refusal let go of the store.
+            app.scope
+                .connectMqtt(LeavableDials(app.transport), Mqtt311Connect("setting"), pump = app.owner.dispatcher, store = store)
+                .fold({ it }, { error("$it") })
+        }
+
+    @Test
+    fun aClientWithoutANameHasNoSessionToKeep() =
+        runTest {
+            val app = App(this)
+            assertEquals(StoreFailure.NoClientId, app.refused(MqttStore.inMemory(broker), Mqtt5Connect("")))
+        }
+
+    @Test
+    fun moreThanTheLimitsAllowIsRefusedAndNothingIsLost() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            val first = app.opened(store)
+            repeat(5) { first.publishTracked(topic, payload("$it"), Confirmed.AtLeastOnce) }
+            app.step()
+            first.close()
+            app.step()
+            val why = assertIs<StoreFailure.OverLimits>(app.refused(store, limits = Limits.Default.withMaxInFlightOps(4)))
+            assertEquals(5, why.stored)
+            assertEquals(5, app.opened(store).core.unsettled())
+        }
+
+    @Test
+    fun anEndThatWasCutOffIsTold() =
+        runTest {
+            val app = App(this)
+            val torn =
+                MqttStoreEngineFactory { settler ->
+                    StoreOpening.Opened(
+                        assertIs<StoreOpening.Opened>(InMemoryStore(BufferFactory.managed()).open(settler)).engine,
+                        StoreTail.CutOff(17),
+                    )
+                }
+            app.opened(MqttStore.Kept(broker, torn))
+            assertEquals(17, app.repaired.await())
+        }
+
+    /** The calendar goes on while no program runs. */
+    @Test
+    fun anExpiryIntervalIsCountedOnTheCalendarOfTheOwner() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            val first = app.opened(store)
+            val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
+            first.core.publishTracked(topic, payload("a"), QoS.AtLeastOnce, Retain.NotRetained, expiring)
+            app.step()
+            first.close()
+            app.step()
+            app.calendar += 4.seconds
+            app.opened(store)
+            val sent = app.link(SessionPresent.Absent).writtenHex()
+            assertTrue("0200000006" in sent, "6 of its 10 seconds are left: $sent")
+        }
+
+    /** Opening is slow, and its caller leaves: whatever was opened is let go of. */
+    @Test
+    fun aCallerThatLeavesWhileTheSessionIsReadLetsGoOfTheStore() =
+        runTest {
+            val app = App(this)
+            val inner = InMemoryStore(BufferFactory.managed())
+            val reads = CompletableDeferred<Unit>()
+            val slow =
+                MqttStoreEngineFactory { settler ->
+                    val opened = assertIs<StoreOpening.Opened>(inner.open(settler))
+                    val engine =
+                        object : MqttStoreEngine by opened.engine {
+                            override suspend fun recover(
+                                session: SessionKey,
+                                each: (StoredRecord) -> Unit,
+                            ): Recovered {
+                                reads.complete(Unit)
+                                awaitCancellation()
+                            }
+                        }
+                    StoreOpening.Opened(engine, opened.tail)
+                }
+            val caller = backgroundScope.launch { app.open(MqttStore.Kept(broker, slow)) }
+            reads.await()
+            caller.cancel()
+            app.step()
+            assertIs<StoreOpening.Opened>(inner.open { _, _ -> Settle.Settled })
+        }
+
+    /** The acknowledgement of the last run's message ends it for good: a third client finds nothing. */
+    @Test
+    fun whatTheBrokerAcknowledgedIsOver() =
+        runTest {
+            val app = App(this)
+            val store = MqttStore.inMemory(broker)
+            app.opened(store).also {
+                it.publishTracked(topic, payload("a"), Confirmed.AtLeastOnce)
+                app.step()
+                it.close()
+                app.step()
+            }
+            val second = app.opened(store)
+            val link = app.link(SessionPresent.Absent)
+            val publish = link.writtenHex()
+            link.feed(V5.ack(PacketType.PubAck, publish.substring(10, 14).toInt(16), 0))
+            app.step()
+            second.close()
+            app.step()
+            link.finish()
+            app.step()
+            assertEquals(0, app.opened(store).core.unsettled())
+        }
+}

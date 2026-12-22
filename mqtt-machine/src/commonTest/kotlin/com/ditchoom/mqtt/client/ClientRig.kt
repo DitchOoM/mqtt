@@ -233,7 +233,7 @@ internal class ClientRig<C : Any>(
 }
 
 /** [to], whose dials a cancelled session leaves at once, as a real transport's are left: the scripted ones only end when the test ends them. */
-private class LeavableDials(
+internal class LeavableDials(
     private val to: VirtualTransport,
 ) : Transport by to {
     override suspend fun run(session: Driven): Failure =

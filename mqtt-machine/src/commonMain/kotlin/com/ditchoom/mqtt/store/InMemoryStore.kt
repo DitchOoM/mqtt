@@ -8,18 +8,21 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
+import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Settlement
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 
-/** How much an [InMemoryStore] may hold. */
-@MqttEngineApi
+/** How much a store in memory may hold: messages and subscriptions, and their bytes. */
 class StoreBounds(
     val entries: Long,
     val bytes: Long,
 ) {
     companion object {
         val Unbounded: StoreBounds = StoreBounds(Long.MAX_VALUE, Long.MAX_VALUE)
+
+        /** As many bytes as a client may hold of received messages by default ([Limits.maxHeldBytes]: 64 MiB), however many entries. */
+        val Default: StoreBounds = StoreBounds(Long.MAX_VALUE, Limits.Default.maxHeldBytes.inWholeBytes)
     }
 }
 

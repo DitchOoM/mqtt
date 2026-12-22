@@ -73,6 +73,12 @@ internal class StoredSession private constructor(
         val id: Int,
     )
 
+    /** Gives back the packets nobody will restore. */
+    fun free() {
+        for (message in outbound) message.packet.freeNativeMemory()
+        for (message in inbound) message.packet.freeNativeMemory()
+    }
+
     sealed interface Reading {
         class Read(
             val session: StoredSession,

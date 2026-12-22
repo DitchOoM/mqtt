@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.store
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.sansio.Settle
@@ -70,10 +71,15 @@ sealed interface StoreTail {
 }
 
 /** Why a store cannot be opened, or stopped working. */
-@MqttEngineApi
 sealed interface StoreFailure {
-    /** Why [MqttStoreEngineFactory.open] was refused. */
-    sealed interface AtOpen : StoreFailure
+    /** Why a client could not be opened with its store ([com.ditchoom.mqtt.client.MqttStoreRefused]). */
+    sealed interface Refusal : StoreFailure
+
+    /** Why an engine cannot open the store at all. */
+    sealed interface AtOpen : Refusal
+
+    /** The store is well, but this client cannot have this session. Never an engine's answer. */
+    sealed interface OfSession : Refusal
 
     /** Why an open store stopped. It does not start again: close it and open it anew. */
     sealed interface AtWork : StoreFailure
@@ -107,6 +113,25 @@ sealed interface StoreFailure {
 
     /** Its owner closed it. */
     data object Closed : AtWork
+
+    /** The session was begun as MQTT [stored], and the client speaks [asked]: its messages are packets of the other version. */
+    class OtherVersion(
+        val stored: ProtocolVersion,
+        val asked: ProtocolVersion,
+    ) : OfSession {
+        override fun toString(): String = "StoreFailure.OtherVersion(stored=$stored, asked=$asked)"
+    }
+
+    /** CONNECT names no client id: a session that is to be found again needs one. */
+    data object NoClientId : OfSession
+
+    /** [stored] unfinished publishes are stored, and the client's limits allow [allowed] in flight. Open it with a higher `maxInFlightOps`. */
+    class OverLimits(
+        val stored: Int,
+        val allowed: Int,
+    ) : OfSession {
+        override fun toString(): String = "StoreFailure.OverLimits(stored=$stored, allowed=$allowed)"
+    }
 }
 
 /** Whether an open store still takes records. */
@@ -182,7 +207,6 @@ value class StoredAt(
 )
 
 /** Which bound of a store is reached. */
-@MqttEngineApi
 sealed interface StoreLimit {
     class Entries(
         val allowed: Long,

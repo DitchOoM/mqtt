@@ -117,7 +117,7 @@ internal abstract class ClientCore<C, X>(
         if (settings.limits.maxInFlightOps <= CONTROL_PLACES) throw InFlightTooFew(settings.limits.maxInFlightOps)
     }
 
-    internal val where = Where.Session("mqtt#${SessionNumbers.incrementAndFetch()}")
+    internal val where = if (records is Records.In) records.at else SessionNumbers.next()
     internal val states = SessionStates()
 
     /** What the broker holds of the session, once a link is accepted; [MqttConnection.NotConnected] otherwise. Written on the lane. */
@@ -2243,7 +2243,11 @@ internal class ClientDisconnect(
 }
 
 /** The number a session's observed facts name it by (`mqtt#3`), process-wide. */
-private val SessionNumbers = AtomicLong(1)
+internal object SessionNumbers {
+    private val last = AtomicLong(1)
+
+    fun next(): Where.Session = Where.Session("mqtt#${last.incrementAndFetch()}")
+}
 
 /** What a handle that refused its publish at once takes back: nothing. */
 internal object NothingToTakeBack : Retractable {

@@ -7,7 +7,8 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.client.MqttStoreFull
 import com.ditchoom.mqtt.client.MqttStoreStopped
-import com.ditchoom.mqtt.client.StoreUnavailable
+import com.ditchoom.mqtt.client.StoreIsFull
+import com.ditchoom.mqtt.client.StoreIsStopped
 import com.ditchoom.mqtt.store.Append
 import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.EntryNote
@@ -18,6 +19,7 @@ import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.mqtt.store.StoreState
 import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.OrderedRing
@@ -48,7 +50,7 @@ internal sealed interface Recording {
     class Refused(
         private val why: Append.Refused,
     ) : Recording {
-        fun failure() = StoreUnavailable(why)
+        fun failure(): Failure = why.failure()
     }
 
     /** It will not be sent: its end is being stored, and its caller is told [outcome] once it is. */
@@ -56,6 +58,13 @@ internal sealed interface Recording {
         val outcome: MqttOutcome,
     ) : Recording
 }
+
+/** What a caller is told of it. */
+internal fun Append.Refused.failure(): Failure =
+    when (this) {
+        is Append.StoreFull -> StoreIsFull(limit)
+        is Append.Stopped -> StoreIsStopped(why)
+    }
 
 /** The wall clock, for what outlives the process. */
 internal fun interface WallClock {
@@ -109,7 +118,8 @@ internal sealed interface Records {
         private val key: SessionKey,
         private val clock: WallClock,
         private val watch: Watch,
-        private val where: Where,
+        /** What its facts name the session by. */
+        val at: Where.Session,
         /** What the store held for [key] when it was opened. */
         val stored: StoredSession,
     ) : Records {
@@ -327,7 +337,7 @@ internal sealed interface Records {
         private fun stopped(why: StoreFailure.AtWork): Append.Stopped {
             if (stop == Told.NotYet) {
                 stop = Told.Once
-                watch.tell { MqttStoreStopped(why, where) }
+                watch.tell { MqttStoreStopped(why, at) }
             }
             return Append.Stopped(why)
         }
@@ -346,13 +356,11 @@ internal sealed interface Records {
         private fun full(why: Append.StoreFull) {
             if (fullness == Told.Once) return
             fullness = Told.Once
-            watch.tell { MqttStoreFull(why.limit, where) }
+            watch.tell { MqttStoreFull(why.limit, at) }
         }
 
         /** Tells the observer. */
         fun tell(fact: Fact) = watch.tell { fact }
-
-        val at: Where get() = where
 
         fun endOfPass() = engine.endOfPass()
 

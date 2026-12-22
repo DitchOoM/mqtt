@@ -11,6 +11,7 @@ import com.ditchoom.api.ksp.LoopTemplate
 import com.ditchoom.api.ksp.PartCode
 import com.ditchoom.api.ksp.PartLookup
 import com.ditchoom.api.ksp.PartPolicy
+import com.ditchoom.api.ksp.PartRuntime
 import com.ditchoom.api.ksp.PartRule
 import com.ditchoom.api.ksp.RequestCodecs
 import com.ditchoom.api.ksp.RequestCodecsLookup
@@ -26,6 +27,7 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
+import com.squareup.kotlinpoet.AnnotationSpec
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
@@ -60,7 +62,6 @@ private val qosClass = ClassName("com.ditchoom.mqtt", "QoS")
 private val topicName = ClassName("com.ditchoom.mqtt", "TopicName")
 private val topicFilter = ClassName("com.ditchoom.mqtt", "TopicFilter")
 private val decodeContext = ClassName("com.ditchoom.buffer.codec", "DecodeContext")
-private val encode = MemberName("com.ditchoom.buffer.codec", "encodeToPlatformBuffer")
 private val incomingExtension = MemberName(CLIENT, "incoming")
 private val incomingFromExtension = MemberName(CLIENT, "incomingFrom")
 private val orReturn = MemberName("com.ditchoom.outcome", "orReturn")
@@ -411,17 +412,15 @@ internal class MqttFront : FrontEnd<MqttModel> {
     ): FileSpec {
         val api = model.api
         val apiName = api.toClassName()
-        val implName = api.simpleName.asString() + "Mqtt"
+        // A nested interface is named by its enclosing names too: Outer.Api is OuterApi(mqtt), so two of them never meet.
+        val flat = generateSequence<KSClassDeclaration>(api) { it.parentDeclaration as? KSClassDeclaration }.toList().asReversed().joinToString("") { it.simpleName.asString() }
+        val implName = flat + "Mqtt"
         val file = FileSpec.builder(api.packageName.asString(), implName)
-        val code = PartCode(scope = api.simpleName.asString())
-        val rules =
-            model.calls.flatMap { c ->
-                when (c) {
-                    is Call.Publishing -> c.levels.map { it.rule }
-                    is Call.Subscribing -> c.fixed.map { it.rule } + listOfNotNull(c.free)
-                }
-            }
-        if (code.needsHelpers(rules, PartPolicy.Topic)) code.helpers().forEach { file.addFunction(it) }
+        file.addAnnotation(
+            AnnotationSpec.builder(OptIn::class).addMember("%T::class", ClassName(CLIENT, "MqttGeneratedApi")).useSiteTarget(AnnotationSpec.UseSiteTarget.FILE).build(),
+        )
+        // The text helpers are the runtime's, once (mqtt-machine's TopicTexts), not copied into every file.
+        val code = PartCode(runtime = PartRuntime(MemberName(CLIENT, "apiIsDecimal"), MemberName(CLIENT, "apiParseDecimal"), MemberName(CLIENT, "apiIsPartText")))
         val impl = TypeSpec.classBuilder(implName).addModifiers(KModifier.PRIVATE).addSuperinterface(apiName)
         impl.primaryConstructor(FunSpec.constructorBuilder().addParameter("mqtt", mqttClass).build())
         impl.addProperty(com.squareup.kotlinpoet.PropertySpec.builder("mqtt", mqttClass, KModifier.PRIVATE).initializer("mqtt").build())
@@ -437,7 +436,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val visibility = if (Modifier.INTERNAL in api.modifiers) KModifier.INTERNAL else KModifier.PUBLIC
         file.addFunction(
             FunSpec
-                .builder(api.simpleName.asString())
+                .builder(flat)
                 .addModifiers(visibility)
                 .addParameter("mqtt", mqttClass)
                 .returns(apiName)
@@ -505,11 +504,11 @@ internal class MqttFront : FrontEnd<MqttModel> {
         }
         b.addStatement("val topic = %T.parse(%L).%M { return %T.notSent(it) }", topicName, topicText(call.segments, call.levels, code), orReturn, result)
         val message = call.message.name!!.asString()
-        b.addStatement("val bytes = %T.%M(%N)", codecOf(call.codec), encode, message)
+        // The client encodes into its own memory and gives it back; a codec that throws is NotSent(EncodingFailed).
         if (call.delivery == Delivery.AtMostOnce) {
-            b.addStatement("return mqtt.publishAtMostOnce(topic, bytes)")
+            b.addStatement("return mqtt.publishAtMostOnce(topic, %N, %T)", message, codecOf(call.codec))
         } else {
-            b.addStatement("return mqtt.publish(topic, bytes, %T.%N)", confirmed, call.delivery.entry)
+            b.addStatement("return mqtt.publish(topic, %N, %T, %T.%N)", message, codecOf(call.codec), confirmed, call.delivery.entry)
         }
         return b.build()
     }

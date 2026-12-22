@@ -408,12 +408,15 @@ internal abstract class ClientCore<C, X>(
     }
 
     /** Gives back the bytes [op] was counted for, once. */
-    internal fun releaseHeld(
-        op: ClientPublish,
-        bytes: Long = op.heldBytes,
-    ) {
+    internal fun releaseHeld(op: ClientPublish) {
+        val bytes = op.heldBytes
         if (bytes == 0L) return
         op.heldBytes = 0
+        giveBytes(bytes)
+    }
+
+    /** [bytes] leave the queue's count. */
+    internal fun giveBytes(bytes: Long) {
         heldBytes.addAndFetch(-bytes)
     }
 
@@ -497,11 +500,10 @@ internal abstract class ClientCore<C, X>(
     internal fun recycle(op: ClientPublish) {
         op.waiter = null
         op.tracker = null
-        // A message taken back gave its bytes back when it was taken back.
-        if (!op.wasTakenBack()) releaseHeld(op)
+        // A message taken back gave its bytes back when it was taken back: one compare-and-set decides which of the two does.
+        if (!op.claimDone()) releaseHeld(op)
         op.heldBytes = 0
         op.owned.trim()
-        op.claimDone()
         owed.release()
         publishes.give(op)
     }
@@ -1013,7 +1015,7 @@ internal class ClientPublish(
         val bytes = heldBytes
         val handle = tracker
         if (!claimForTakeBack(generation)) return Retraction.TooLate
-        core.releaseHeld(this, bytes)
+        core.giveBytes(bytes)
         handle?.value = PublishState.Failed(PublishNotSent(PublishTakenBack))
         core.wake()
         return Retraction.TakenBack

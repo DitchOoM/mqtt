@@ -177,41 +177,19 @@ internal abstract class PublishOp(
     /** When the caller placed it, on the transport's clock: what its Message Expiry Interval counts from. */
     internal var placedAt: Long = 0
 
-    /**
-     * Who decides whether the session writes this message or its caller takes it back: one word, `generation shl 2 or state`
-     * ([WAITING], [WRITING], [TAKEN_BACK], [DONE]). One compare-and-set decides; the generation keeps a handle of an earlier use
-     * of this pooled op from deciding for the next.
-     */
-    private val claim = AtomicLong(0)
+    /** Who decides whether the session writes this message or its caller takes it back. */
+    private val claim = WriteClaim()
 
-    internal fun generation(): Long = claim.load() ushr 2
+    internal fun generation(): Long = claim.generation()
 
     /** The writer's side, before the first write: true when this message is the session's to write, false when it was taken back. */
-    internal fun claimForWrite(): Boolean {
-        while (true) {
-            val c = claim.load()
-            when ((c and 3L).toInt()) {
-                WAITING -> if (claim.compareAndSet(c, c or WRITING.toLong())) return true
-                WRITING -> return true
-                else -> return false
-            }
-        }
-    }
+    internal fun claimForWrite(): Boolean = claim.forWrite()
 
     /** The caller's side: true when this use ([generation]) was still waiting, and is now taken back. */
-    internal fun claimForTakeBack(generation: Long): Boolean {
-        val waiting = generation shl 2
-        return claim.compareAndSet(waiting, waiting or TAKEN_BACK.toLong())
-    }
+    internal fun claimForTakeBack(generation: Long): Boolean = claim.forTakeBack(generation)
 
-    /** Whether this use was taken back (and so already gave its bytes back). */
-    internal fun wasTakenBack(): Boolean = (claim.load() and 3L).toInt() == TAKEN_BACK
-
-    /** The use is over: nothing can take it back. */
-    internal fun claimDone() {
-        val c = claim.load()
-        claim.store((c and 3L.inv()) or DONE.toLong())
-    }
+    /** The use is over, and nothing can take it back any more. Whether it had been taken back (so its bytes are already given back). */
+    internal fun claimDone(): Boolean = claim.finish()
 
     /** Readies a pooled op for its next use: [body] at [qos], not yet sent. Only while the op holds no place. */
     internal fun reuse(
@@ -223,7 +201,7 @@ internal abstract class PublishOp(
         stage = Stage.Queued
         sentAt = 0
         link = 0
-        claim.store(((claim.load() ushr 2) + 1) shl 2)
+        claim.renew()
     }
 
     internal fun delivery(redelivery: Boolean): Delivery {
@@ -238,13 +216,6 @@ internal abstract class PublishOp(
     }
 
     internal enum class Stage { Queued, Sent, Released }
-
-    private companion object {
-        const val WAITING = 0
-        const val WRITING = 1
-        const val TAKEN_BACK = 2
-        const val DONE = 3
-    }
 }
 
 /**
@@ -312,3 +283,50 @@ internal abstract class ListOp(
 internal abstract class DisconnectOp(
     machines: MqttMachines<*>,
 ) : MqttOp(machines)
+
+/**
+ * One word that decides, for one use of a pooled publish, whether the session writes the message or its caller takes it back:
+ * `generation shl 2 or state` ([WAITING], [WRITING], [TAKEN_BACK], [DONE]). Every decision is one compare-and-set, so exactly one
+ * side wins; the generation keeps a handle of an earlier use from deciding for the next one the op is reused for.
+ */
+internal class WriteClaim {
+    private val word = AtomicLong(0)
+
+    fun generation(): Long = word.load() ushr 2
+
+    /** The writer's side, before a message's first write: true when it is the writer's, false when it was taken back (or is over). */
+    fun forWrite(): Boolean {
+        while (true) {
+            val c = word.load()
+            when ((c and 3L).toInt()) {
+                WAITING -> if (word.compareAndSet(c, c or WRITING.toLong())) return true
+                WRITING -> return true
+                else -> return false
+            }
+        }
+    }
+
+    /** The caller's side: true when use [generation] was still waiting, and is now taken back. */
+    fun forTakeBack(generation: Long): Boolean {
+        val waiting = generation shl 2
+        return word.compareAndSet(waiting, waiting or TAKEN_BACK.toLong())
+    }
+
+    /** The use is over: nothing can take it back any more. Answers whether it had been taken back; one compare-and-set decides it. */
+    fun finish(): Boolean {
+        while (true) {
+            val c = word.load()
+            if (word.compareAndSet(c, (c and 3L.inv()) or DONE.toLong())) return (c and 3L).toInt() == TAKEN_BACK
+        }
+    }
+
+    /** The op's next use begins: a new generation, waiting. */
+    fun renew() = word.store(((word.load() ushr 2) + 1) shl 2)
+
+    private companion object {
+        const val WAITING = 0
+        const val WRITING = 1
+        const val TAKEN_BACK = 2
+        const val DONE = 3
+    }
+}

@@ -74,7 +74,8 @@ public abstract class Mqtt internal constructor() {
 
     /**
      * Publishes [payload] (position to limit; copied once into the client's own memory when the publish is placed: it may be
-     * reused or freed as soon as this returns or suspends, and the position is not moved) and waits for [qos]'s default milestone.
+     * reused or freed as soon as this returns or suspends, and the position is not moved) and waits for [qos]'s default milestone: written (QoS 0), PUBACK (QoS 1), PUBREC (QoS 2: the server has it; the client finishes
+     * PUBREL and PUBCOMP alone, across reconnects, and a tracked publish's handle then moves to [PublishState.Completed]).
      * A QoS 0 publish while no link is up fails at once, [PublishNotSent] of [OfflineNow]; QoS 1/2 are queued.
      */
     public suspend fun publish(
@@ -164,7 +165,7 @@ public abstract class Mqtt internal constructor() {
             when (qos) {
                 QoS.AtMostOnce -> PublishState.Written
                 QoS.AtLeastOnce -> PublishState.Acked
-                QoS.ExactlyOnce -> PublishState.Completed
+                QoS.ExactlyOnce -> PublishState.Received
             }
     }
 }

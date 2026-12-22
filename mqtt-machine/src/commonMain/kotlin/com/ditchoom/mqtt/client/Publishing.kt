@@ -37,12 +37,12 @@ public sealed interface PublishState {
         override fun toString(): String = "Acked"
     }
 
-    /** QoS 2: the server's PUBREC; the message will not be duplicated from here. */
+    /** QoS 2: the server's PUBREC ("I have it"); the message will not be duplicated from here. The default milestone of QoS 2. */
     public object Received : Milestone {
         override fun toString(): String = "Received"
     }
 
-    /** QoS 2: the server's PUBCOMP. The default milestone of QoS 2. */
+    /** QoS 2: the server's PUBCOMP. Seen on a tracked handle after [Received]; the default milestone of QoS 2 is [Received]. */
     public object Completed : Milestone {
         override fun toString(): String = "Completed"
     }

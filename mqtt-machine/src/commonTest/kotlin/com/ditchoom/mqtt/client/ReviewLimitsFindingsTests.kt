@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.client.ClientRig.Companion.payload
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.connection.bytes
 import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.mqtt.v5.ReceiveMaximum
 import com.ditchoom.mqtt.wire.ConnAckProperties
 import com.ditchoom.mqtt.wire.Mqtt5ConnAck
 import com.ditchoom.sansio.Limits
@@ -20,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The findings of the review of c8a0f5b that need a 5.0 server's CONNACK limits, each red before its fix. */
@@ -74,5 +76,20 @@ class ReviewLimitsFindingsTests {
             }
             assertTrue(used.isNotEmpty(), "later messages were written")
             assertTrue(heldId !in used, "id $heldId, which the broker may hold for the first message, is not used again: $used")
+        }
+
+    // ── 9 (the part that needs no change in the session): a message that waits for quota is not claimed yet ─────────
+
+    @Test
+    fun aMessageBlockedOnReceiveMaximumCanStillBeTakenBack() =
+        runTest {
+            val r = ClientRig(V5, this)
+            r.live(connAck = connAck(none.withReceiveMaximum(ReceiveMaximum.of(1))))
+            val a = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("A"), QoS.AtLeastOnce, Retain.NotRetained) }
+            val b = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("B"), QoS.AtLeastOnce, Retain.NotRetained) }
+            r.step()
+            assertEquals(1, r.packets().size, "A is written, B waits for the quota")
+            assertEquals(Retraction.TakenBack, b().takeBack(), "B was never written")
+            assertEquals(Retraction.TooLate, a().takeBack(), "A is out")
         }
 }

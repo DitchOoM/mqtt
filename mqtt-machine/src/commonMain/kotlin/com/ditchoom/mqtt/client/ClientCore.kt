@@ -290,17 +290,53 @@ internal abstract class ClientCore<C, X>(
     ): CallResult<Published> {
         if (!reaches(qos, until)) throw MilestoneOutOfReach(qos, until)
         if (qos == QoS.AtMostOnce && !machines.online()) return answers.offline
+        // As [publish]: not itself suspending when it answers once placed and a place is free now.
+        if (until !== PublishState.Queued || !places.tryAcquire()) {
+            return publishWritingSuspending(topic, qos, retain, until, capacity, extras, write)
+        }
         val op = publishes.take()
-        val view =
+        val refused =
             try {
-                write(op.owned.writer(capacity))
-                op.owned.written()
+                prepare(op, topic, written(op, capacity, write), qos, retain, extras)
             } catch (e: Throwable) {
-                discard(op)
+                owed.release()
                 throw e
             }
-        prepare(op, topic, view, qos, retain, extras)?.let { return CallResult.failed(it) }
+        if (refused != null) {
+            owed.release()
+            return CallResult.failed(refused)
+        }
+        op.until = until
+        return place(op)?.let { CallResult.failed(it) } ?: answers.queued
+    }
+
+    private suspend fun publishWritingSuspending(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        until: Milestone,
+        capacity: Int,
+        extras: X,
+        write: (WriteBuffer) -> Unit,
+    ): CallResult<Published> {
+        val op = publishes.take()
+        prepare(op, topic, written(op, capacity, write), qos, retain, extras)?.let { return CallResult.failed(it) }
         return awaitPlace(op, until)
+    }
+
+    /** What the caller wrote into [op]'s own memory; [op] is given back if the caller's block throws. */
+    private fun written(
+        op: ClientPublish,
+        capacity: Int,
+        write: (WriteBuffer) -> Unit,
+    ): ReadBuffer {
+        try {
+            write(op.owned.writer(capacity))
+            return op.owned.written()
+        } catch (e: Throwable) {
+            discard(op)
+            throw e
+        }
     }
 
     suspend fun publishTracked(

@@ -138,6 +138,38 @@ abstract class EndSessionTests<C : Any> internal constructor(
             ended.await()
         }
 
+    /** No later run asks what was handled: an end for good does not wait for a handler, as [Mqtt.close] does. A drop asked meanwhile is answered. */
+    @Test
+    fun anEndForGoodDoesNotWaitForAHandler() =
+        runTest {
+            val s = StoredClient.open(proto, this)
+            s.rig.live()
+            backgroundScope.launch {
+                s.rig.mqtt.subscribe(TopicFilter.of("t"), QoS.ExactlyOnce) { readEach { awaitCancellation() } }
+            }
+            s.answers()
+            s.rig.feed(proto.subAck(s.rig.listId(s.rig.packets().single { it.startsWith("82") }), QoS.ExactlyOnce))
+            s.answers()
+            s.rig.publishIn(ClientRig.q2(1), "t", "a")
+            s.answers()
+            s.rig.packets()
+            val ended = backgroundScope.async { s.rig.mqtt.endSession() }
+            s.rig.step()
+            val drop =
+                backgroundScope.async {
+                    s.rig.mqtt.kept
+                        .drop(TopicFilter.of("other"))
+                }
+            s.answers()
+            assertTrue(says(s.rig.packets()), "the last word, with the handler still at work")
+            s.rig.link.finish()
+            s.rig.step()
+            if (proto === V311) finishesWithACleanConnection(s.rig)
+            assertIs<SessionEnd.Ended>(ended.await())
+            assertEquals(SessionEnded, assertIs<DropResult.ClientEnded>(drop.await()).why)
+            assertEquals(emptyList(), s.engine.stored())
+        }
+
     /** close() was asked, and endSession() comes from another thread before close() has said so: the session ends for good, and is not closed as away. */
     @Test
     fun anEndThatOvertakesACloseIsTheOneThatCounts() =

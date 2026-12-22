@@ -22,7 +22,7 @@ class LentTopicLevelsTest {
     }
 
     @Test
-    fun levelsAreCountedAndReadWithoutCopying() =
+    fun levelsAreCountedAndReadWithoutCopying() {
         lent("sensors/42/temp") { topic ->
             val text = TopicLevelText()
             assertEquals(3, topic.levelCount())
@@ -32,6 +32,7 @@ class LentTopicLevelsTest {
             assertEquals('4', text[0])
             assertEquals("temp", topic.levelAt(2, text).toString())
         }
+    }
 
     @Test
     fun anEmptyLevelAndASingleLevelAreLevels() {
@@ -44,19 +45,21 @@ class LentTopicLevelsTest {
     }
 
     @Test
-    fun aLevelThatIsNotAsciiReadsAsNoDigitAndDecodesWhole() =
+    fun aLevelThatIsNotAsciiReadsAsNoDigitAndDecodesWhole() {
         lent("caf\u00e9/x") { topic ->
             val text = TopicLevelText()
             topic.levelAt(0, text)
             assertEquals('\uFFFD', text[3])
             assertEquals("caf\u00e9", text.toString())
         }
+    }
 
     @Test
-    fun aLevelThatTheTopicHasNotIsRefused() =
+    fun aLevelThatTheTopicHasNotIsRefused() {
         lent("a/b") { topic ->
             assertFailsWith<IndexOutOfBoundsException> { topic.levelAt(2, TopicLevelText()) }
         }
+    }
 
     @Test
     fun aLevelUsedAfterTheBlockThrows() {

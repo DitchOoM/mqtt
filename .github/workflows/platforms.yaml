@@ -34,10 +34,10 @@ jobs:
         include:
           - name: "Linux arm64 / JVM / JS"
             runner: ubuntu-24.04-arm
-            tasks: jvmTest jsNodeTest
+            tasks: --continue :mqtt-core:jvmTest :mqtt-v311:jvmTest :mqtt-v5:jvmTest :mqtt-wire:jvmTest :mqtt-machine:jvmTest :mqtt-testkit:jvmTest :mqtt-core:jsNodeTest :mqtt-v311:jsNodeTest :mqtt-v5:jsNodeTest :mqtt-wire:jsNodeTest :mqtt-machine:jsNodeTest :mqtt-testkit:jsNodeTest
           - name: "Linux / wasmJs (node + browser)"
             runner: ubuntu-24.04
-            tasks: wasmJsNodeTest wasmJsBrowserTest
+            tasks: --continue :mqtt-core:wasmJsNodeTest :mqtt-v311:wasmJsNodeTest :mqtt-v5:wasmJsNodeTest :mqtt-wire:wasmJsNodeTest :mqtt-machine:wasmJsNodeTest :mqtt-testkit:wasmJsNodeTest :mqtt-core:wasmJsBrowserTest :mqtt-v311:wasmJsBrowserTest :mqtt-v5:wasmJsBrowserTest :mqtt-wire:wasmJsBrowserTest :mqtt-machine:wasmJsBrowserTest :mqtt-testkit:wasmJsBrowserTest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

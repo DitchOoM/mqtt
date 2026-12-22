@@ -71,7 +71,7 @@ internal class Ledger(
 
     // PUBRELs read, and PUBRECs read, whose note is not appended yet.
     private val toComplete = IdSet()
-    private val toRelease = IdSet()
+    private val toRelease = IdQueue()
 
     // Handlers of messages the server does not hold for us any more: their entries are over when they are done.
     @Volatile private var leftovers: List<Orphan> = emptyList()

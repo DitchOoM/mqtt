@@ -10,6 +10,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.mqtt.MqttDecodeException
 import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.client.InvalidTopicAlias
@@ -100,7 +101,7 @@ internal class MqttMachine<C>(
     private var acksHead = 0
     private var acksCount = 0
     private val pubComps = IdSet()
-    private val pubRels = IdSet()
+    private val pubRels = IdQueue()
     private var resend: List<MqttOp> = emptyList()
     private var resendAt = 0
 
@@ -542,8 +543,10 @@ internal class MqttMachine<C>(
             val type = if ((entry ushr 16) and 3 == QoS.AtLeastOnce.level) PacketType.PubAck else PacketType.PubRec
             wire.writeAck(buf, type, entry and 0xFFFF, reason)
             // A PUBACK ends the exchange: the id is free, and a later message under it is new, not a redelivery of this one.
-            // A PUBREC keeps its record until PUBREL.
-            if (type == PacketType.PubAck) m.handled[entry and 0xFFFF] = HandledRecord.NONE
+            // A PUBREC keeps its record until PUBREL, unless it said no: that ends the exchange too ([MQTT-4.3.3-9]; 3.1.1 cannot say it).
+            if (type == PacketType.PubAck || (reason >= UNSPECIFIED_ERROR && wire.version == ProtocolVersion.V5)) {
+                m.handled[entry and 0xFFFF] = HandledRecord.NONE
+            }
             if (keeping is Keeping.InStore) keeping.ledger.acknowledged(entry and 0xFFFF, (entry ushr 16) and 3)
             acksHead = (acksHead + 1) % acks.size
             acksCount--

@@ -45,6 +45,40 @@ internal class IdSet {
     }
 }
 
+/** Packet identifiers in the order they were added, each once: what must leave in the order it came. Grows; allocates only then. */
+internal class IdQueue {
+    private val held = IdSet()
+    private var ids = IntArray(16)
+    private var head = 0
+    val size: Int get() = held.size
+
+    fun add(id: Int) {
+        if (id in held) return
+        if (size == ids.size) {
+            val from = ids
+            ids = IntArray(from.size * 2) { from[(head + it) % from.size] }
+            head = 0
+        }
+        ids[(head + size) % ids.size] = id
+        held.add(id)
+    }
+
+    /** The one added first; call only when [size] is above zero. */
+    fun first(): Int = ids[head]
+
+    fun remove(id: Int) {
+        if (id !in held) return
+        var at = 0
+        while (ids[(head + at) % ids.size] != id) at++
+        while (at > 0) {
+            ids[(head + at) % ids.size] = ids[(head + at - 1) % ids.size]
+            at--
+        }
+        head = (head + 1) % ids.size
+        held.remove(id)
+    }
+}
+
 /**
  * What became of each inbound QoS 1/2 PUBLISH by its packet identifier, two bits each: none, being handled, handled,
  * or abandoned (acknowledged with a failure). A redelivery (DUP) of a handled one is acknowledged from here without

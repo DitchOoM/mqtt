@@ -136,7 +136,7 @@ class ClientAllocationGateTest {
         }
         assertEquals(codec, client, "${proto.name}: a QoS 0 publish allocated $client B per $OPS; the codec's write alone $codec B")
         // The same message, the caller writing the payload straight into the queue's memory (no copy): also nothing beyond the codec.
-        val fill: (com.ditchoom.buffer.WriteBuffer) -> Unit = { out -> out.writeBytes(ZEROS, 0, ZEROS.size) }
+        val fill: (com.ditchoom.buffer.WriteBuffer) -> Unit = { out -> out.writeBytes(ZEROS, 0, 64) }
         var writing = 0L
         start {
             writing =

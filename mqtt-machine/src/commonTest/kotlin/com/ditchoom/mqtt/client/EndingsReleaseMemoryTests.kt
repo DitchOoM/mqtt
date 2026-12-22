@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /**
  * Every way a client can end gives back all the memory it asked its transport for. On the JVM the garbage collector hides a holder; in
@@ -143,3 +144,75 @@ abstract class EndingsReleaseMemoryTests<C : Any> internal constructor(
 class Mqtt311EndingsReleaseMemoryTest : EndingsReleaseMemoryTests<Unit>(V311)
 
 class Mqtt5EndingsReleaseMemoryTest : EndingsReleaseMemoryTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5)
+
+/**
+ * The two 3.1.1 endings that make a second connection: the wipe of a session an earlier process left, and the clean connection that
+ * makes the broker forget the session at close. Scripted as the session tests do; nothing of the client's memory stays out.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class Mqtt311SecondConnectionReleaseMemoryTest {
+    private fun answered(
+        r: ClientRig<Unit>,
+        link: com.ditchoom.sansio.testkit.MachineHarness,
+        present: com.ditchoom.mqtt.SessionPresent,
+    ) {
+        link.writtenHex()
+        link.feed(V311.connAck(present, 0xFFFF))
+        r.step()
+    }
+
+    @Test
+    fun theWipeOfAnEarlierProcessesSession() =
+        runTest {
+            val audit = AuditedMemory(BufferFactory.Default)
+            val r = ClientRig(V311, this, memory = audit, automatic = true)
+            r.start()
+            val first = r.transport.open()
+            answered(r, first, com.ditchoom.mqtt.SessionPresent.Present)
+            first.finish()
+            r.step()
+            val wipe = r.transport.open()
+            answered(r, wipe, com.ditchoom.mqtt.SessionPresent.Absent)
+            wipe.finish()
+            r.step()
+            val kept = r.transport.open()
+            answered(r, kept, com.ditchoom.mqtt.SessionPresent.Absent)
+            r.link = kept
+            r.closeAndEndLink()
+            audit.assertNothingOut("the wipe and the client closed after it")
+        }
+
+    @Test
+    fun theCleanConnectionThatMakesTheBrokerForgetAtClose() =
+        runTest {
+            val audit = AuditedMemory(BufferFactory.Default)
+            val r = ClientRig(V311, this, memory = audit, automatic = true)
+            r.live()
+            r.mqtt.close()
+            r.step()
+            r.link.finish()
+            r.step()
+            val forget = r.transport.open()
+            answered(r, forget, com.ditchoom.mqtt.SessionPresent.Absent)
+            forget.finish()
+            r.step()
+            assertNotNull(r.closed, "the client ended")
+            audit.assertNothingOut("the clean connection at close")
+        }
+
+    private fun AuditedMemory.assertNothingOut(ending: String) =
+        assertEquals(0, live, "$ending left buffers of these sizes out: ${describe()}")
+
+    private fun ClientRig<Unit>.closeAndEndLink() {
+        mqtt.close()
+        step()
+        link.finish()
+        step()
+        val forget = transport.open()
+        forget.writtenHex()
+        forget.feed(V311.connAck(com.ditchoom.mqtt.SessionPresent.Absent, 0xFFFF))
+        step()
+        forget.finish()
+        step()
+    }
+}

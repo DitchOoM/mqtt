@@ -61,16 +61,6 @@ internal class Wire311(
     override val keepAliveSeconds: Int = connect.keepAlive.seconds
     private val keepAlive = connect.keepAlive
     private val clientId = connect.clientId
-    private val willTopic: TextProperty =
-        when (val w = connect.will) {
-            Mqtt311Will.None -> TextProperty.Absent
-            is Mqtt311Will.Message -> TextProperty.Present(w.topic.toString())
-        }
-    private val willPayload: BinaryProperty =
-        when (val w = connect.will) {
-            Mqtt311Will.None -> BinaryProperty.Absent
-            is Mqtt311Will.Message -> BinaryProperty.Present(w.payload)
-        }
     private val username: TextProperty =
         when (val c = connect.credentials) {
             Mqtt311Credentials.None -> TextProperty.Absent
@@ -82,18 +72,51 @@ internal class Wire311(
             Mqtt311Credentials.None, is Mqtt311Credentials.Username -> BinaryProperty.Absent
             is Mqtt311Credentials.UsernameAndPassword -> BinaryProperty.Present(c.password)
         }
-    private val configuredWill = connect.will
 
-    private fun flagsFor(start: SessionStart): Connect311Flags =
-        when (val w = configuredWill) {
-            Mqtt311Will.None -> Connect311Flags.of(start, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
-            is Mqtt311Will.Message -> Connect311Flags.of(start, willTopic, w.qos, w.retain, username, password)
+    // A server refuses Clean Session = 0 from a client without a name (section 3.1.3.1): such a client is always clean, whatever was asked.
+    private val policy = if (connect.clientId.isEmpty()) SessionPolicy.AlwaysClean else connect.sessionPolicy
+
+    // 3.1.1 has only the Clean Session flag, and a clean session ends with its connection. So the default asks for Clean Session = 0
+    // from the first connect (the first outage must keep the session) and wipes what an earlier process left behind when the CONNACK
+    // shows it (Session Present = 1 while this client holds nothing); close() then makes the broker forget with a short clean connect.
+    private val automatic = policy === SessionPolicy.Automatic
+
+    private val kept = connectOf(SessionStart.Resume, connect.will)
+
+    // Under the default a clean CONNECT only wipes: it is not the client's own connection, so it carries no Will a break would publish.
+    private val clean = connectOf(SessionStart.Clean, if (automatic) Mqtt311Will.None else connect.will)
+
+    /** What one CONNECT of this client says of the session and the Will, and its size. */
+    private class Asks(
+        val flags: Connect311Flags,
+        val willTopic: TextProperty,
+        val willPayload: BinaryProperty,
+        val size: Int,
+    )
+
+    private fun connectOf(
+        start: SessionStart,
+        will: Mqtt311Will,
+    ): Asks {
+        val topic: TextProperty
+        val payload: BinaryProperty
+        val flags: Connect311Flags
+        when (will) {
+            Mqtt311Will.None -> {
+                topic = TextProperty.Absent
+                payload = BinaryProperty.Absent
+                flags = Connect311Flags.of(start, topic, QoS.AtMostOnce, Retain.NotRetained, username, password)
+            }
+            is Mqtt311Will.Message -> {
+                topic = TextProperty.Present(will.topic.toString())
+                payload = BinaryProperty.Present(will.payload)
+                flags = Connect311Flags.of(start, topic, will.qos, will.retain, username, password)
+            }
         }
+        return Asks(flags, topic, payload, Mqtt311Connect.wireSize(flags, clientId, topic, payload, username, password))
+    }
 
-    private val flags: Connect311Flags = flagsFor(SessionStart.Resume)
-    private val cleanFlags: Connect311Flags = flagsFor(SessionStart.Clean)
-
-    private val connectBytes = Mqtt311Connect.wireSize(flags, clientId, willTopic, willPayload, username, password)
+    private fun asks(start: SessionStart): Asks = if (start == SessionStart.Clean) clean else kept
 
     override val pastWindow: PastWindow get() = PastWindow.Held
 
@@ -106,16 +129,11 @@ internal class Wire311(
 
     override fun message(nibble: Int): PacketType = Mqtt311Frames.message(nibble)
 
-    override fun connectSize(): Int = connectBytes
+    override fun connectSize(start: SessionStart): Int = asks(start).size
 
-    // 3.1.1 has only the Clean Session flag, and a clean session ends with its connection. So the default asks for Clean Session = 0
-    // from the first connect (the first outage must keep the session) and wipes what an earlier process left behind when the CONNACK
-    // shows it (Session Present = 1 while this client holds nothing); close() then makes the broker forget with a short clean connect.
-    private val automatic = connect.sessionPolicy === SessionPolicy.Automatic
+    override val firstStart: SessionStart = if (automatic) SessionStart.Resume else policy.first
 
-    override val firstStart: SessionStart = if (automatic) SessionStart.Resume else connect.sessionPolicy.first
-
-    override val laterStart: SessionStart = if (automatic) SessionStart.Resume else connect.sessionPolicy.later
+    override val laterStart: SessionStart = if (automatic) SessionStart.Resume else policy.later
 
     override val forgetting: Forgetting = if (automatic) Forgetting.ByCleanConnect else Forgetting.Never
 
@@ -124,19 +142,22 @@ internal class Wire311(
     override fun writeConnect(
         out: WriteBuffer,
         start: SessionStart,
-    ) = Mqtt311Connect.encodeInto(
-        out,
-        ProtocolNameLength.Four,
-        ProtocolName.Mqtt,
-        ProtocolLevel311.V311,
-        if (start == SessionStart.Clean) cleanFlags else flags,
-        keepAlive,
-        clientId,
-        willTopic,
-        willPayload,
-        username,
-        password,
-    )
+    ) {
+        val asks = asks(start)
+        Mqtt311Connect.encodeInto(
+            out,
+            ProtocolNameLength.Four,
+            ProtocolName.Mqtt,
+            ProtocolLevel311.V311,
+            asks.flags,
+            keepAlive,
+            clientId,
+            asks.willTopic,
+            asks.willPayload,
+            username,
+            password,
+        )
+    }
 
     override fun connAck(input: ReadBuffer): ConnAckView {
         val ack = Mqtt311ConnAck.decode(input, header)

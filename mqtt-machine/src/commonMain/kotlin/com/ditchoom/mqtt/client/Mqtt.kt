@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.connection.Wire311
 import com.ditchoom.mqtt.connection.Wire5
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v311.Mqtt311Subscription
+import com.ditchoom.mqtt.v311.Mqtt311Will
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.Mqtt5Subscription
@@ -277,7 +278,7 @@ internal class Core311(
     // 3.1.1 cannot lower a session's expiry in DISCONNECT: a short clean connection, once connected, says DISCONNECT, and the
     // broker drops the session that client id held.
     override suspend fun forgetByCleanConnect(remaining: Duration): Boolean {
-        val once = Core311(transport, connect.withSessionStart(SessionStart.Clean), settings.withReconnect(Reconnect.Never))
+        val once = Core311(transport, connect.withSessionStart(SessionStart.Clean).withWill(Mqtt311Will.None), settings.withReconnect(Reconnect.Never))
         return withTimeoutOrNull(remaining) {
             coroutineScope {
                 val run = launch { once.run() }

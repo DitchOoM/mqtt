@@ -41,29 +41,37 @@ internal class ClientRig<C : Any>(
     automatic: Boolean = false,
     topicAliasMaximum: Int = 0,
     memory: BufferFactory = BufferFactory.managed(),
+    /** What a test changes in the 3.1.1 CONNECT the rig made. */
+    connect311: (Mqtt311Connect) -> Mqtt311Connect = { it },
+    /** What a test changes in the 5.0 CONNECT the rig made. */
+    connect5: (Mqtt5Connect) -> Mqtt5Connect = { it },
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
     val mqtt: Mqtt =
         if (proto === V311) {
             val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
-            Mqtt(transport, if (automatic) connect else connect.withSessionStart(start), settings)
+            Mqtt(transport, connect311(if (automatic) connect else connect.withSessionStart(start)), settings)
         } else if (automatic) {
             Mqtt5(
                 transport,
-                Mqtt5Connect("rig")
-                    .withKeepAlive(KeepAlive.seconds(0))
-                    .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
+                connect5(
+                    Mqtt5Connect("rig")
+                        .withKeepAlive(KeepAlive.seconds(0))
+                        .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
+                ),
                 settings,
             )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
             Mqtt5(
                 transport,
-                Mqtt5Connect("rig")
-                    .withKeepAlive(KeepAlive.seconds(0))
-                    .withSessionStart(start)
-                    .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
+                connect5(
+                    Mqtt5Connect("rig")
+                        .withKeepAlive(KeepAlive.seconds(0))
+                        .withSessionStart(start)
+                        .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
+                ),
                 settings,
             )
         }

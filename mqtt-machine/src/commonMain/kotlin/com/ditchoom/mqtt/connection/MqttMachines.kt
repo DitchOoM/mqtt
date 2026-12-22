@@ -138,6 +138,24 @@ internal class MqttMachines<C>(
 
     internal enum class Accepted { Never, Once }
 
+    /** Whether the link that ended last is to be replaced at once by the next one of the same connect. */
+    internal enum class Link { Final, Replaced }
+
+    /** What becomes of the link that is up, or was up last: [Link.Replaced] once its machine said so. */
+    internal var link: Link = Link.Final
+        private set
+
+    /** The link that is up ends here, and the next one of the same connect takes its place ([OneConnect]). */
+    internal fun replaceLink() {
+        link = Link.Replaced
+    }
+
+    /** The dial that ended with [end] made no link that reached a machine of ours: [end] is why, not how an earlier link of the connect ended. */
+    internal fun notReached(end: Failure) {
+        verdict = Verdict.Set(fromLink(end))
+        this.link = Link.Final
+    }
+
     // ── inbound, across links (lane) ────────────────────────────────────────────────────────────────────────────────
     internal lateinit var ring: OrderedRing
         private set
@@ -345,6 +363,7 @@ internal class MqttMachines<C>(
             ring = OrderedRing(wire.inboundWindow, session.laneWake)
         }
         verdict = Verdict.Unset
+        this.link = Link.Final
         return MqttMachine(this)
     }
 
@@ -428,7 +447,9 @@ internal class MqttMachines<C>(
 
     internal fun stamp(): Long = ++stamps
 
-    private var links = 0
+    /** How many links reached a machine of this session. */
+    internal var links = 0
+        private set
 
     /** The number of the next link's machine: 1, 2, … so a link tells its own quota's holders from an earlier link's. */
     internal fun nextLink(): Int = ++links

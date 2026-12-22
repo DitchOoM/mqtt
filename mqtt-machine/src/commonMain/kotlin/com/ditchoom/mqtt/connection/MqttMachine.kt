@@ -187,15 +187,18 @@ internal class MqttMachine<C>(
             abort()
             return
         }
-        // [MQTT-3.2.2-4]: Session Present = 1 needs a session of ours to be present. A client that never had an accepted
-        // link holds none, and a Clean Start = 1 CONNECT keeps none: the broker's claim is a violation. The next CONNECT is clean.
-        if (ack.sessionPresent && (m.accepted == MqttMachines.Accepted.Never || m.connectStart == SessionStart.Clean)) {
-            m.startOver()
-            // 3.1.1's default asks for a kept session from the start, so a session present on the first link is what an earlier
-            // process left behind, not a broken rule: nothing of it is read or acknowledged (this link says DISCONNECT now, and
-            // the input after this CONNACK is not looked at), and the next link is the clean one that wipes it.
-            if (m.accepted == MqttMachines.Accepted.Never && wire.wipesStaleSession) return replaceLink()
-            return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+        // Session Present = 1 needs a session of ours to be present: a Clean Start = 1 CONNECT keeps none ([MQTT-3.2.2-1]), and a client
+        // that never had an accepted link holds none ([MQTT-3.2.2-4]). The broker's claim is a violation, and the next CONNECT is clean.
+        // 3.1.1's default asks for a kept session from the start, so there a session present on the first link is what an earlier
+        // process left behind, not a broken rule: nothing of it is read or acknowledged (this link says DISCONNECT now, and the
+        // input after this CONNACK is not looked at), and the next link is the clean one that wipes it.
+        if (ack.sessionPresent) {
+            val stale = m.connectStart == SessionStart.Resume && m.accepted == MqttMachines.Accepted.Never
+            if (stale || m.connectStart == SessionStart.Clean) {
+                m.startOver()
+                if (stale && wire.wipesStaleSession) return replaceLink()
+                return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+            }
         }
         val wipedStale = m.connectStart == SessionStart.Clean && wire.wipesStaleSession
         m.accept()
@@ -442,9 +445,10 @@ internal class MqttMachine<C>(
         phase = Phase.Aborting
     }
 
-    /** This link says DISCONNECT and ends as a lost one, so the plan dials again at its first delay. Nothing else is read from it. */
+    /** This link says DISCONNECT and the next one of the same connect takes its place ([OneConnect]). Nothing else is read from it. */
     private fun replaceLink() {
-        m.record(End.Lost(LossKind.Other))
+        m.record(End.WeFinished)
+        m.replaceLink()
         closeReason = wire.normal
         phase = Phase.OweDisconnect
     }
@@ -460,7 +464,7 @@ internal class MqttMachine<C>(
         val buf = out.buffer()
         when (phase) {
             Phase.OweConnect -> {
-                if (buf.remaining() < wire.connectSize()) return Next.Idle
+                if (buf.remaining() < wire.connectSize(m.connectStart)) return Next.Idle
                 wire.writeConnect(buf, m.connectStart)
                 lastWrite = now.raw
                 connAckBy = now.after(m.connAckWithin)
@@ -484,7 +488,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         if (connectOwed) {
-            if (buf.remaining() < wire.connectSize()) return
+            if (buf.remaining() < wire.connectSize(m.connectStart)) return
             wire.writeConnect(buf, m.connectStart)
             connectOwed = false
         }

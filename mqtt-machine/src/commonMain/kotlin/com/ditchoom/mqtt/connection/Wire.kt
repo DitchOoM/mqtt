@@ -48,7 +48,7 @@ internal interface Wire<C> {
     /** What a PUBLISH past [inboundWindow] is. */
     val pastWindow: PastWindow
 
-    fun connectSize(): Int
+    fun connectSize(start: SessionStart): Int
 
     /** The Clean Start the CONNECTs ask for until a link is accepted (and the first one). */
     val firstStart: SessionStart

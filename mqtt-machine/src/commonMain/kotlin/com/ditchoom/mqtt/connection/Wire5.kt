@@ -159,7 +159,7 @@ internal class Wire5(
 
     override fun message(nibble: Int): PacketType = Mqtt5Frames.message(nibble)
 
-    override fun connectSize(): Int = connectBytes
+    override fun connectSize(start: SessionStart): Int = connectBytes
 
     override val firstStart: SessionStart = connect.sessionPolicy.first
 

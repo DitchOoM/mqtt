@@ -236,7 +236,7 @@ internal abstract class ClientCore<C, X>(
                 }
             var last: End = End.WeFinished
             try {
-                val closed = session.runOn(transport)
+                val closed = session.runOn(if (wire.wipesStaleSession) OneConnect(transport, machines, ::isOpen) else transport)
                 last = closed.last.asEnd()
                 if (last === End.WeFinished) forgetIfHeld()
                 closed
@@ -304,6 +304,9 @@ internal abstract class ClientCore<C, X>(
 
     /** Dials once more, clean, and says DISCONNECT, within [remaining]; whether the broker was told. Only 3.1.1 has it. */
     internal open suspend fun forgetByCleanConnect(remaining: Duration): Boolean = false
+
+    /** Whether close was not asked yet. */
+    private fun isOpen(): Boolean = closeAskedAt.load() == NOT_ASKED
 
     fun close(within: Duration = settings.closeWithin) {
         if (closeAskedAt.compareAndSet(NOT_ASKED, transport.clock.now().raw)) {

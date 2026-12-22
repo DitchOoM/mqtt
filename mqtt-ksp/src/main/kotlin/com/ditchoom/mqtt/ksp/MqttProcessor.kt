@@ -514,10 +514,12 @@ internal class MqttFront : FrontEnd<MqttModel> {
                     ),
             )
         val impl = TypeSpec.classBuilder(implName).addModifiers(KModifier.PRIVATE).addSuperinterface(apiName)
-        impl.primaryConstructor(FunSpec.constructorBuilder().addParameter("mqtt", mqttClass).build())
+        // A request is MQTT 5.0's: an interface with one takes the 5.0 client, so the compiler refuses it on 3.1.1.
+        val client = if (model.calls.any { it is Call.Requesting }) mqtt5Class else mqttClass
+        impl.primaryConstructor(FunSpec.constructorBuilder().addParameter("mqtt", client).build())
         impl.addProperty(
             com.squareup.kotlinpoet.PropertySpec
-                .builder("mqtt", mqttClass, KModifier.PRIVATE)
+                .builder("mqtt", client, KModifier.PRIVATE)
                 .initializer("mqtt")
                 .build(),
         )

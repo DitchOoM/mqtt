@@ -110,7 +110,7 @@ class DocumentExamplesTest {
                 "Req.kt" to
                     apiIn(
                         "sample",
-                        """@MqttApi interface Calibrator {
+                        """@com.ditchoom.buffer.codec.annotations.UseCodec(CalibrateReplyCodec::class) @MqttApi interface Calibrator {
                             @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
                             suspend fun calibrate(@TopicLevel id: SensorId, by: Calibration): RequestResult<CalibrateReply>
                             @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
@@ -123,9 +123,9 @@ class DocumentExamplesTest {
             )
         println(built.generated)
         assertEquals(OK, built.result.exitCode, built.result.messages)
-        assertTrue(built.generated.contains("mqtt.request(topic, by, CalibrationCodec, Confirmed.AtLeastOnce"), built.generated)
-        assertTrue(built.generated.contains("mqtt.requestTracked(topic, by, CalibrationCodec"), built.generated)
-        assertTrue(built.generated.contains("mqtt.requestAtMostOnce(topic, by, CalibrationCodec"), built.generated)
+        assertTrue(built.generated.contains("mqtt.request(topic, `by`, CalibrationCodec, Confirmed.AtLeastOnce"), built.generated)
+        assertTrue(built.generated.contains("mqtt.requestTracked(topic, `by`, CalibrationCodec"), built.generated)
+        assertTrue(built.generated.contains("mqtt.requestAtMostOnce(topic, `by`, CalibrationCodec"), built.generated)
         assertTrue(built.generated.contains("fun Calibrator(mqtt: Mqtt5): Calibrator"), built.generated)
     }
 
@@ -136,7 +136,7 @@ class DocumentExamplesTest {
                 "Req.kt" to
                     apiIn(
                         "sample",
-                        """@MqttApi interface Calibrator {
+                        """@com.ditchoom.buffer.codec.annotations.UseCodec(CalibrateReplyCodec::class) @MqttApi interface Calibrator {
                             @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
                             suspend fun calibrate(@TopicLevel id: SensorId, by: Calibration): RequestResult<CalibrateReply>
                         }
@@ -154,7 +154,7 @@ class DocumentExamplesTest {
                 "Req.kt" to
                     apiIn(
                         "sample",
-                        """@MqttApi interface Calibrator {
+                        """@com.ditchoom.buffer.codec.annotations.UseCodec(CalibrateReplyCodec::class) @MqttApi interface Calibrator {
                             @Request("a", qos = QoS.AtMostOnce)
                             fun quick(by: Calibration): RequestHandle<CalibrateReply>
                         }""",

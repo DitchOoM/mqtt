@@ -10,6 +10,7 @@ import com.ditchoom.mqtt.client.RequestRig.Companion.connAck
 import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.mqtt.v5.ReceiveMaximum
 import com.ditchoom.mqtt.v5.ReplyTopic
 import com.ditchoom.mqtt.v5.ResponseInformationRequest
 import com.ditchoom.mqtt.wire.ConnAckProperties
@@ -416,6 +417,30 @@ class Mqtt5RequestTests {
                 r.mqtt.core.requests
                     .openCount(),
             )
+        }
+
+    /** The question waits behind a full window (§4.9) when the server refuses the reply topic: it is taken out of the queue, not asked in vain. */
+    @Test
+    fun aQuestionNotWrittenWhenTheReplyTopicIsRefusedIsNotSent() =
+        runTest {
+            val r = rig(this)
+            r.rig.live()
+            val (first, q) = r.asked()
+            r.respond(q)
+            first()
+            r.rig.link.lose()
+            r.rig.step()
+            r.mqtt.publishTracked(TopicName.of("other"), payload("takes the window"), Confirmed.AtLeastOnce)
+            val waiting = r.ask()
+            r.rig.clock.advance(60_000_000_000)
+            r.rig.step()
+            r.rig.reconnect(connAck = connAck(properties = ConnAckProperties.None.withReceiveMaximum(ReceiveMaximum.of(1))))
+            val written = r.rig.packets()
+            assertEquals(1, written.count { it.startsWith("32") }, "only the publish before it")
+            r.rig.feed(V5.subAckRaw(r.rig.listId(written.single { it.startsWith("82") }), 0x87))
+            val why = assertIs<RequestResult.NotSent>(waiting()).why
+            assertEquals(0x87, assertIs<ReplyTopicRefused>(why).code.wire)
+            assertEquals(1, r.mqtt.outgoingCount, "the publish is the only one left")
         }
 
     // ── handles ─────────────────────────────────────────────────────────────────────────────────────────────────────

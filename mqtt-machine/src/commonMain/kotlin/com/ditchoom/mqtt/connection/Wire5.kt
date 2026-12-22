@@ -63,6 +63,7 @@ import com.ditchoom.outcome.WireCode
 import com.ditchoom.mqtt.v5.ConnectProperties as ConnectSettings
 import com.ditchoom.mqtt.v5.Mqtt5Connect as Connect5
 import com.ditchoom.mqtt.v5.Mqtt5Subscription as Subscription5
+import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.PublishProperties as PublishSettings
 import com.ditchoom.mqtt.v5.SubscribeProperties as SubscribeSettings
 import com.ditchoom.mqtt.v5.WillProperties as WillSettings
@@ -423,6 +424,12 @@ internal class Publish5(
     override var size: Int = Mqtt5Publish.wireSize(delivery, topic.toString(), this.properties, payload.remaining())
         private set
 
+    override var lifetime: Lifetime = lifetimeOf(properties)
+        private set
+
+    // The seconds the next write carries; the lifetime itself until the lane says what is left.
+    private var left: Lifetime = Lifetime.Forever
+
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
         topic: TopicName,
@@ -435,6 +442,8 @@ internal class Publish5(
         size = Mqtt5Publish.wireSize(delivery, topic.toString(), wire, payload.remaining())
         this.properties = wire
         this.topicAlias = properties.topicAlias.fold({ 0 }, { it })
+        this.lifetime = lifetimeOf(properties)
+        this.left = Lifetime.Forever
         this.topic = topic
         this.payload = payload
         this.retain = retain
@@ -443,7 +452,22 @@ internal class Publish5(
     override fun write(
         out: WriteBuffer,
         delivery: Delivery,
-    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), properties, payload)
+    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), carried(), payload)
+
+    override fun remaining(seconds: Long) {
+        left = Lifetime.seconds(seconds)
+    }
+
+    // The properties as written: with the expiry the lane set, when it set one different from the message's own (a message that
+    // waited carries what is left of its lifetime; one written at once carries its own, allocating nothing).
+    private fun carried(): WirePublishProperties =
+        left.fold({ properties }) { now ->
+            lifetime.fold({ properties }) { own -> if (own == now) properties else properties.withMessageExpiry(Interval.seconds(now)) }
+        }
+
+    private companion object {
+        fun lifetimeOf(p: PublishSettings): Lifetime = p.messageExpiry.fold({ Lifetime.Forever }, { Lifetime.seconds(it) })
+    }
 }
 
 /**

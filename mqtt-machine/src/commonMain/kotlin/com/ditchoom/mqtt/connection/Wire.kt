@@ -206,6 +206,12 @@ internal interface PublishBody {
     /** The Topic Alias it carries (§3.3.2.3.4), 0 when none (always on 3.1.1). */
     val topicAlias: Int
 
+    /** How long it may wait before it is stale (5.0 Message Expiry Interval, §3.3.2.3.3); [Lifetime.Forever] on 3.1.1 and when none was set. */
+    val lifetime: Lifetime
+
+    /** What the next [write]s carry as the Message Expiry Interval: the seconds left of [lifetime]. Not for a [Lifetime.Forever] body. */
+    fun remaining(seconds: Long)
+
     fun write(
         out: WriteBuffer,
         delivery: Delivery,

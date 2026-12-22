@@ -5,6 +5,7 @@ import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
@@ -80,8 +81,79 @@ public class Published internal constructor(
 /** A publish followed past its answer: [state] moves through the [PublishState]s, ending in a final one. */
 public class PublishHandle internal constructor(
     public val state: StateFlow<PublishState>,
+    private val from: Retractable,
+    private val generation: Long,
 ) {
+    /**
+     * Takes the message back: [TakeBack.TakenBack] when nothing of it was written (it then fails as [PublishNotSent] with
+     * [PublishTakenBack], its place and its bytes go back), [TakeBack.TooLate] once the session began to write it, or when it is
+     * over. Decided by one compare-and-set against the session's writer: exactly one of the two wins.
+     */
+    public fun takeBack(): TakeBack = from.takeBack(generation)
+
     override fun toString(): String = "PublishHandle(${state.value})"
+}
+
+/** What [PublishHandle.takeBack] did. */
+public enum class TakeBack {
+    /** Nothing of the message was written: it will not be, and it failed as not sent. */
+    TakenBack,
+
+    /** The session began to write it, or it was over: it was left as it was. */
+    TooLate,
+}
+
+/** What a [PublishHandle] takes a message back from. */
+internal interface Retractable {
+    fun takeBack(generation: Long): TakeBack
+}
+
+/**
+ * The publish never left the client: nothing of it was written to any link, so sending it again cannot duplicate it. [why] says
+ * why (the shared reason: [OfflineNow], [PublishQueueFull], [MessageExpired], [PublishTakenBack], or how the session ended).
+ */
+public class PublishNotSent(
+    public val why: Failure,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishNotSent(why=$why)"
+}
+
+/**
+ * The publish was written (to a link that is gone) and no acknowledgement came: it may have arrived, so sending it again may
+ * duplicate it. [why] says why ([SessionDiscarded], [PublishNotResent], or how the session ended).
+ */
+public class PublishSentNoAck(
+    public val why: Failure,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishSentNoAck(why=$why)"
+}
+
+/** A QoS 0 publish while no link is up (before the first CONNACK, between links, or while the link is being replaced): QoS 0 is never queued. */
+public object OfflineNow : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/OfflineNow"
+}
+
+/** A 5.0 message whose Message Expiry Interval ran out while it waited: it was dropped from the queue (§3.3.2.3.3). */
+public object MessageExpired : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/MessageExpired"
+}
+
+/** The caller took the message back with [PublishHandle.takeBack]. */
+public object PublishTakenBack : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishTakenBack"
+}
+
+/**
+ * The publish queue is full: [limit] ([Limit.QueuedSendBytes] for the total bytes, [Limit.InFlightOps] for the messages) allows
+ * [allowed], [held] is in it now and this publish asked for [asked] more (its packet's bytes, or one message). Nothing was queued.
+ */
+public class PublishQueueFull(
+    public val limit: Limit,
+    public val allowed: Long,
+    public val held: Long,
+    public val asked: Long,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishQueueFull(limit=$limit, allowed=$allowed, held=$held, asked=$asked)"
 }
 
 /** What MQTT refused for good: the same call cannot succeed as sent. The one sealed parent under [Rejected] of this module. */

@@ -43,6 +43,18 @@ internal class Pool<T : Pooled>(
         return make()
     }
 
+    /** Hands each free object to [each], emptying the pool: the client has ended, and what they hold is given back. */
+    fun drain(each: (T) -> Unit) {
+        while (true) {
+            val top = head.load() ?: return
+            if (head.compareAndSet(top, top.nextFree)) {
+                top.nextFree = null
+                @Suppress("UNCHECKED_CAST")
+                each(top as T)
+            }
+        }
+    }
+
     fun give(item: T) {
         while (true) {
             val top = head.load()

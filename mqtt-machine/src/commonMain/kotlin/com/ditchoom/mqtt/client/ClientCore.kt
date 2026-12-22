@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
@@ -31,6 +32,7 @@ import com.ditchoom.mqtt.connection.Wire
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -57,6 +59,7 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.addAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
@@ -99,6 +102,11 @@ internal abstract class ClientCore<C, X>(
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
     internal val answers = PublishAnswers(wire.reasons)
     private val publishes = Pool { ClientPublish(this) }
+
+    // The bytes of every message in the queue, counted against Limits.maxQueuedSendBytes.
+    private val heldBytes = AtomicLong(0)
+    internal val offlineNow: Failure = PublishNotSent(OfflineNow)
+    internal val memory: BufferFactory get() = transport.memory
     private val deliveries = Pool { Delivery() }
     private val book = FilterBook()
 
@@ -184,6 +192,7 @@ internal abstract class ClientCore<C, X>(
                 catchAll?.end(last)
                 catchAll?.release()
                 laneEnded = true
+                publishes.drain { it.owned.free() }
                 // No place will be free for these: the session they would have gone on has ended.
                 for (op in owed.takeAll()) book.left(op.key, op.leaving)
                 sweep()
@@ -208,6 +217,9 @@ internal abstract class ClientCore<C, X>(
     /**
      * Not itself suspending: a publish that answers once [PublishState.Queued] with a caller's place free now runs to its
      * answer here, with no coroutine frame; anything else is a tail call to [publishSuspending].
+     *
+     * The queue owns the message from the moment it is placed ([OwnedBytes]): its caller may reuse or free [payload] when this
+     * returns or suspends, or when it is cancelled. A QoS 0 publish while no link is Live fails at once ([OfflineNow]).
      */
     suspend fun publish(
         topic: TopicName,
@@ -218,18 +230,22 @@ internal abstract class ClientCore<C, X>(
         extras: X = plain,
     ): CallResult<Published> {
         if (!reaches(qos, until)) throw MilestoneOutOfReach(qos, until)
+        if (qos == QoS.AtMostOnce && !machines.online()) return answers.offline
         if (until !== PublishState.Queued || !places.tryAcquire()) {
             return publishSuspending(topic, payload, qos, retain, until, extras)
         }
         val op = publishes.take()
-        try {
-            reset(op.body, topic, payload, qos, retain, extras)
-        } catch (e: Throwable) {
+        val refused =
+            try {
+                prepare(op, topic, op.owned.copyOf(payload), qos, retain, extras)
+            } catch (e: Throwable) {
+                owed.release()
+                throw e
+            }
+        if (refused != null) {
             owed.release()
-            publishes.give(op)
-            throw e
+            return CallResult.failed(refused)
         }
-        op.reuse(op.body, qos)
         op.until = until
         return place(op)?.let { CallResult.failed(it) } ?: answers.queued
     }
@@ -242,7 +258,125 @@ internal abstract class ClientCore<C, X>(
         until: Milestone,
         extras: X,
     ): CallResult<Published> {
-        val op = ready(topic, payload, qos, retain, extras)
+        val op = publishes.take()
+        prepare(op, topic, op.owned.copyOf(payload), qos, retain, extras)?.let { return CallResult.failed(it) }
+        return awaitPlace(op, until)
+    }
+
+    /**
+     * As [publish], for a caller that writes the payload itself: [write] gets the queue's own memory for the message (room for
+     * [capacity] bytes), so the payload is written once, straight into it, with no second copy. The generated API uses this.
+     */
+    suspend fun publishWriting(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        until: Milestone,
+        capacity: Int,
+        extras: X = plain,
+        write: (WriteBuffer) -> Unit,
+    ): CallResult<Published> {
+        if (!reaches(qos, until)) throw MilestoneOutOfReach(qos, until)
+        if (qos == QoS.AtMostOnce && !machines.online()) return answers.offline
+        val op = publishes.take()
+        val view =
+            try {
+                write(op.owned.writer(capacity))
+                op.owned.written()
+            } catch (e: Throwable) {
+                discard(op)
+                throw e
+            }
+        prepare(op, topic, view, qos, retain, extras)?.let { return CallResult.failed(it) }
+        return awaitPlace(op, until)
+    }
+
+    suspend fun publishTracked(
+        topic: TopicName,
+        payload: ReadBuffer,
+        qos: QoS,
+        retain: Retain,
+        extras: X = plain,
+    ): PublishHandle {
+        if (qos == QoS.AtMostOnce && !machines.online()) return refusedHandle(offlineNow)
+        val op = publishes.take()
+        prepare(op, topic, op.owned.copyOf(payload), qos, retain, extras)?.let { return refusedHandle(it) }
+        try {
+            acquirePlace(op)?.let { return refusedHandle(it) }
+        } catch (e: Throwable) {
+            discard(op)
+            throw e
+        }
+        val tracker = MutableStateFlow<PublishState>(PublishState.Queued)
+        op.tracker = tracker
+        op.until = PublishState.Queued
+        val generation = op.generation()
+        place(op)?.let { failed -> tracker.value = PublishState.Failed(failed) }
+        return PublishHandle(tracker, op, generation)
+    }
+
+    private fun refusedHandle(why: Failure): PublishHandle = PublishHandle(MutableStateFlow(PublishState.Failed(why)), NothingToTakeBack, 0)
+
+    /**
+     * Sizes [op]'s PUBLISH over [view] (the message's own bytes) and admits it to the queue: its bytes are counted against
+     * [com.ditchoom.sansio.Limits.maxQueuedSendBytes]. Answers the refusal (nothing was queued; [op] is given back), else null.
+     * Throws, with [op] given back, for a topic that cannot be sent.
+     */
+    private fun prepare(
+        op: ClientPublish,
+        topic: TopicName,
+        view: ReadBuffer,
+        qos: QoS,
+        retain: Retain,
+        extras: X,
+    ): Failure? {
+        try {
+            reset(op.body, topic, view, qos, retain, extras)
+        } catch (e: Throwable) {
+            discard(op)
+            throw e
+        }
+        op.reuse(op.body, qos)
+        val size = op.body.size.toLong()
+        val allowed = settings.limits.maxQueuedSendBytes.inWholeBytes
+        while (true) {
+            val held = heldBytes.load()
+            if (held + size > allowed) {
+                discard(op)
+                return PublishNotSent(PublishQueueFull(Limit.QueuedSendBytes, allowed, held, size))
+            }
+            if (heldBytes.compareAndSet(held, held + size)) {
+                op.heldBytes = size
+                return null
+            }
+        }
+    }
+
+    /**
+     * A caller's place for [op]: null when taken. While no link is up a full session refuses at once ([PublishQueueFull] for the
+     * messages); while one is, the call waits for a place (its caller is slowed down by the session's own pace).
+     */
+    private suspend fun acquirePlace(op: ClientPublish): Failure? {
+        if (places.tryAcquire()) return null
+        if (!machines.online()) {
+            val allowed = (settings.limits.maxInFlightOps - CONTROL_PLACES).toLong()
+            discard(op)
+            return PublishNotSent(PublishQueueFull(Limit.InFlightOps, allowed, unsettled().toLong(), 1))
+        }
+        try {
+            places.acquire()
+        } catch (e: Throwable) {
+            discard(op)
+            throw e
+        }
+        return null
+    }
+
+    private suspend fun awaitPlace(
+        op: ClientPublish,
+        until: Milestone,
+    ): CallResult<Published> {
+        acquirePlace(op)?.let { return CallResult.failed(it) }
         if (until === PublishState.Queued) {
             op.until = until
             return place(op)?.let { CallResult.failed(it) } ?: answers.queued
@@ -255,40 +389,25 @@ internal abstract class ClientCore<C, X>(
         }
     }
 
-    suspend fun publishTracked(
-        topic: TopicName,
-        payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-        extras: X = plain,
-    ): PublishHandle {
-        val op = ready(topic, payload, qos, retain, extras)
-        val tracker = MutableStateFlow<PublishState>(PublishState.Queued)
-        op.tracker = tracker
-        op.until = PublishState.Queued
-        place(op)?.let { failed -> tracker.value = PublishState.Failed(failed) }
-        return PublishHandle(tracker)
+    /** [op] never got a place: its bytes are not counted any more and it goes back to the pool. */
+    private fun discard(op: ClientPublish) {
+        releaseHeld(op)
+        op.owned.trim()
+        publishes.give(op)
     }
 
-    /** A pooled op holding this publish, and a caller's place for it. */
-    private suspend fun ready(
-        topic: TopicName,
-        payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-        extras: X,
-    ): ClientPublish {
-        val op = publishes.take()
-        try {
-            reset(op.body, topic, payload, qos, retain, extras)
-            op.reuse(op.body, qos)
-            places.acquire()
-        } catch (e: Throwable) {
-            publishes.give(op)
-            throw e
-        }
-        return op
+    /** Gives back the bytes [op] was counted for, once. */
+    internal fun releaseHeld(
+        op: ClientPublish,
+        bytes: Long = op.heldBytes,
+    ) {
+        if (bytes == 0L) return
+        op.heldBytes = 0
+        heldBytes.addAndFetch(-bytes)
     }
+
+    /** Wakes the lane: something it holds was taken back. */
+    internal fun wake() = session.laneWake.wake()
 
     /**
      * Reserves and submits [op]; answers the failure when the session has ended for good, or when the link that is up says
@@ -296,6 +415,12 @@ internal abstract class ClientCore<C, X>(
      * machine checks it against the limits of the link it is written on.
      */
     private fun place(op: ClientPublish): Failure? {
+        if (op.qos == QoS.AtMostOnce && !machines.online()) {
+            op.waiter = null
+            recycle(op)
+            return offlineNow
+        }
+        op.placedAt = transport.clock.now().raw
         val limits = machines.limitsNow()
         val over = limits.overForPublish(op.qos, op.body)
         if (over != OverLimit.None) {
@@ -361,6 +486,11 @@ internal abstract class ClientCore<C, X>(
     internal fun recycle(op: ClientPublish) {
         op.waiter = null
         op.tracker = null
+        // A message taken back gave its bytes back when it was taken back.
+        if (!op.wasTakenBack()) releaseHeld(op)
+        op.heldBytes = 0
+        op.owned.trim()
+        op.claimDone()
         owed.release()
         publishes.give(op)
     }
@@ -850,14 +980,32 @@ internal abstract class ClientCore<C, X>(
 internal class ClientPublish(
     private val core: ClientCore<*, *>,
 ) : PublishOp(core.machines, core.newBody(), QoS.AtMostOnce),
-    Pooled {
+    Pooled,
+    Retractable {
     override var nextFree: Pooled? = null
     var waiter: CancellableContinuation<CallResult<Published>>? = null
     var until: Milestone = PublishState.Written
     var tracker: MutableStateFlow<PublishState>? = null
 
+    /** The queue's own bytes of this message: its caller's buffer is not read after the publish was placed. */
+    val owned = OwnedBytes(core.memory)
+
+    /** What this message is counted for against the queue's bytes; 0 once given back. */
+    @Volatile var heldBytes: Long = 0
+
     override fun ran() {
         tracker?.value = PublishState.Sending
+    }
+
+    override fun takeBack(generation: Long): TakeBack {
+        // Read before deciding: once this use is taken back the session may recycle the op at once.
+        val bytes = heldBytes
+        val handle = tracker
+        if (!claimForTakeBack(generation)) return TakeBack.TooLate
+        core.releaseHeld(this, bytes)
+        handle?.value = PublishState.Failed(PublishNotSent(PublishTakenBack))
+        core.wake()
+        return TakeBack.TakenBack
     }
 
     override fun milestone(outcome: MqttOutcome) {
@@ -874,11 +1022,15 @@ internal class ClientPublish(
                 MqttOutcome.ACKED -> PublishState.Acked
                 MqttOutcome.COMPLETED -> PublishState.Completed
                 MqttOutcome.REFUSED -> PublishState.Failed(PublishRefused(core.wire.reasons.publishRefusal(o.reason)))
-                MqttOutcome.OVER_LIMIT, MqttOutcome.RESEND_OVER_LIMIT ->
-                    PublishState.Failed(
-                        core.publishOverLimit(o.over, o.limit, this, o.kind),
-                    )
-                else -> PublishState.Failed(SessionDiscarded)
+                MqttOutcome.OVER_LIMIT ->
+                    PublishState.Failed(core.publishOverLimit(o.over, o.limit, this, o.kind))
+                // Written on an earlier link, and now over what the new link allows: it may have arrived.
+                MqttOutcome.RESEND_OVER_LIMIT ->
+                    PublishState.Failed(PublishSentNoAck(core.publishOverLimit(o.over, o.limit, this, o.kind)))
+                MqttOutcome.NOT_SENT_OFFLINE -> PublishState.Failed(core.offlineNow)
+                MqttOutcome.NOT_SENT_EXPIRED -> PublishState.Failed(PublishNotSent(MessageExpired))
+                MqttOutcome.NOT_SENT_TAKEN_BACK -> PublishState.Failed(PublishNotSent(PublishTakenBack))
+                else -> PublishState.Failed(PublishSentNoAck(SessionDiscarded))
             }
         tracker?.value = state
         if (state is PublishState.Failed) answer(CallResult.failed(state.failure)) else answer(ok(state as Milestone, o.reason))
@@ -886,8 +1038,10 @@ internal class ClientPublish(
     }
 
     override fun ended(end: Failure) {
-        tracker?.value = PublishState.Failed(end)
-        answer(CallResult.failed(end))
+        // The session ended: a message never written is not sent; one written to a link that is gone may have arrived.
+        val failure = if (stage == Stage.Queued) PublishNotSent(end) else PublishSentNoAck(end)
+        tracker?.value = PublishState.Failed(failure)
+        answer(CallResult.failed(failure))
         core.recycle(this)
     }
 
@@ -1052,6 +1206,11 @@ internal class ClientDisconnect(
 /** The number a session's observed facts name it by (`mqtt#3`), process-wide. */
 private val SessionNumbers = AtomicLong(1)
 
+/** What a handle that refused its publish at once takes back: nothing. */
+internal object NothingToTakeBack : Retractable {
+    override fun takeBack(generation: Long): TakeBack = TakeBack.TooLate
+}
+
 /**
  * The answers of a version's publishes, one shared [CallResult] per milestone and success code (the version's
  * [com.ditchoom.mqtt.connection.Reasons.successes]): answering allocates nothing. Any other success-range byte allocates
@@ -1066,6 +1225,9 @@ internal class PublishAnswers(
 
     /** [PublishState.Queued] with the plain success: what a publish placed without waiting answers. */
     val queued: CallResult<Published> = shared[0]
+
+    /** A QoS 0 publish while no link is up. */
+    val offline: CallResult<Published> = CallResult.failed(PublishNotSent(OfflineNow))
 
     fun of(
         milestone: Milestone,

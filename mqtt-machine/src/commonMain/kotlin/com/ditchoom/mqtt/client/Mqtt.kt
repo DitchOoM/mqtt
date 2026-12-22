@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketId
@@ -99,6 +100,19 @@ public abstract class Mqtt internal constructor() {
         qos: QoS,
         retain: Retain,
     ): PublishHandle = core.publishTracked(topic, payload, qos, retain)
+
+    /**
+     * As [publish], where the caller writes the payload itself, straight into the queue's own memory for the message (room for
+     * [capacity] bytes): no second copy. Internal: the generated API uses it.
+     */
+    internal suspend fun publishWriting(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        until: Milestone,
+        capacity: Int,
+        write: (WriteBuffer) -> Unit,
+    ): CallResult<Published> = core.publishWriting(topic, qos, retain, until, capacity, write = write)
 
     /** Subscribes to [filter] at [qos]: the stream once the server granted it. */
     public suspend fun subscribe(

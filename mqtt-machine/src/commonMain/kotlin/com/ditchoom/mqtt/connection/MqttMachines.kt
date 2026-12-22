@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.client.MqttViolation
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -16,6 +17,7 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.time.Duration
 
@@ -100,6 +102,15 @@ internal class MqttMachines<C>(
 
     /** The link is up with [limits] (its CONNACK), or is over ([LinkLimits.None]). Lane only. */
     internal fun linkLimits(limits: LinkLimits) = serverLimits.store(limits.raw)
+
+    // 1 while a link is Live (CONNACK accepted, not yet ending); written on the lane, read from any thread.
+    private val linkUp = AtomicInt(0)
+
+    /** Whether a link is Live now: CONNACK accepted and the link not ending. Before the first CONNACK, between links and while a link is being replaced it is false. Any thread. */
+    internal fun online(): Boolean = linkUp.load() == 1
+
+    /** The link is Live (its CONNACK was accepted) or is not (it is ending or ended). Lane only. */
+    internal fun linkLive(live: Boolean) = linkUp.store(if (live) 1 else 0)
 
     // ── inbound, across links (lane) ────────────────────────────────────────────────────────────────────────────────
     internal lateinit var ring: OrderedRing
@@ -203,13 +214,22 @@ internal class MqttMachines<C>(
 
     // ── operations (lane) ───────────────────────────────────────────────────────────────────────────────────────────
 
-    /** [op] ran: it waits for its first write. */
-    internal fun ran(op: MqttOp) {
+    /**
+     * [op] ran: it waits for its first write. Answers false when it was settled at once instead: a QoS 0 PUBLISH is never queued,
+     * so one the lane takes in while no link is Live (it was placed while a link was, and the link went before the lane saw it)
+     * is settled [MqttOutcome.NOT_SENT_OFFLINE]. A call settled here is not [MqttOp.ran].
+     */
+    internal fun ran(op: MqttOp): Boolean {
         op.ranAt = stamp()
         byId[op.packetId] = op
         used.add(op.packetId)
+        if (op is PublishOp && op.qos == QoS.AtMostOnce && !online()) {
+            finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
+            return false
+        }
         queue[(queueHead + queued) % queue.size] = op
         queued++
+        return true
     }
 
     /** The op holding [id], or null for a free identifier or one past the table (a peer may name any 16-bit value). */

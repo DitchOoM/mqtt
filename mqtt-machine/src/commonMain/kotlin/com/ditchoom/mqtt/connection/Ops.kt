@@ -9,6 +9,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Seq
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.jvm.JvmInline
 
 /**
@@ -47,6 +48,15 @@ internal value class MqttOutcome(
         /** A SUBSCRIBE or UNSUBSCRIBE nobody wants any more, settled by the lane without being (re)written: nothing for the broker to answer. */
         const val WITHDRAWN = 10
 
+        /** A PUBLISH never written, settled by the lane because no link was up: QoS 0 is never queued. */
+        const val NOT_SENT_OFFLINE = 11
+
+        /** A PUBLISH never written: its Message Expiry Interval ran out while it waited. */
+        const val NOT_SENT_EXPIRED = 12
+
+        /** A PUBLISH never written: its caller took it back. */
+        const val NOT_SENT_TAKEN_BACK = 13
+
         /** Never written: the link's server limits [OverLimit] (reason), to [OVER_LIMIT_VALUE_SHIFT]: the number it limits to. */
         const val OVER_LIMIT = 8
 
@@ -66,6 +76,9 @@ internal value class MqttOutcome(
                 "OverLimit",
                 "ResendOverLimit",
                 "Withdrawn",
+                "NotSentOffline",
+                "NotSentExpired",
+                "NotSentTakenBack",
             )
 
         fun of(
@@ -121,8 +134,7 @@ internal sealed class MqttOp(
     }
 
     final override fun run(now: Nanos) {
-        machines.ran(this)
-        ran()
+        if (machines.ran(this)) ran()
     }
 
     /** On the lane, once [run] handed this op to the machine. Does nothing unless overridden. */
@@ -162,6 +174,45 @@ internal abstract class PublishOp(
         private set
     internal var stage: Stage = Stage.Queued
 
+    /** When the caller placed it, on the transport's clock: what its Message Expiry Interval counts from. */
+    internal var placedAt: Long = 0
+
+    /**
+     * Who decides whether the session writes this message or its caller takes it back: one word, `generation shl 2 or state`
+     * ([WAITING], [WRITING], [TAKEN_BACK], [DONE]). One compare-and-set decides; the generation keeps a handle of an earlier use
+     * of this pooled op from deciding for the next.
+     */
+    private val claim = AtomicLong(0)
+
+    internal fun generation(): Long = claim.load() ushr 2
+
+    /** The writer's side, before the first write: true when this message is the session's to write, false when it was taken back. */
+    internal fun claimForWrite(): Boolean {
+        while (true) {
+            val c = claim.load()
+            when ((c and 3L).toInt()) {
+                WAITING -> if (claim.compareAndSet(c, c or WRITING.toLong())) return true
+                WRITING -> return true
+                else -> return false
+            }
+        }
+    }
+
+    /** The caller's side: true when this use ([generation]) was still waiting, and is now taken back. */
+    internal fun claimForTakeBack(generation: Long): Boolean {
+        val waiting = generation shl 2
+        return claim.compareAndSet(waiting, waiting or TAKEN_BACK.toLong())
+    }
+
+    /** Whether this use was taken back (and so already gave its bytes back). */
+    internal fun wasTakenBack(): Boolean = (claim.load() and 3L).toInt() == TAKEN_BACK
+
+    /** The use is over: nothing can take it back. */
+    internal fun claimDone() {
+        val c = claim.load()
+        claim.store((c and 3L.inv()) or DONE.toLong())
+    }
+
     /** Readies a pooled op for its next use: [body] at [qos], not yet sent. Only while the op holds no place. */
     internal fun reuse(
         body: PublishBody,
@@ -172,6 +223,7 @@ internal abstract class PublishOp(
         stage = Stage.Queued
         sentAt = 0
         link = 0
+        claim.store(((claim.load() ushr 2) + 1) shl 2)
     }
 
     internal fun delivery(redelivery: Boolean): Delivery {
@@ -186,6 +238,32 @@ internal abstract class PublishOp(
     }
 
     internal enum class Stage { Queued, Sent, Released }
+
+    private companion object {
+        const val WAITING = 0
+        const val WRITING = 1
+        const val TAKEN_BACK = 2
+        const val DONE = 3
+    }
+}
+
+/**
+ * How long a message may wait before it is stale (5.0 Message Expiry Interval): whole seconds, or [Forever]. 3.1.1 has none.
+ */
+@JvmInline
+internal value class Lifetime private constructor(
+    private val raw: Long,
+) {
+    inline fun <R> fold(
+        forever: () -> R,
+        seconds: (Long) -> R,
+    ): R = if (raw < 0) forever() else seconds(raw)
+
+    companion object {
+        val Forever: Lifetime = Lifetime(-1)
+
+        fun seconds(seconds: Long): Lifetime = Lifetime(seconds)
+    }
 }
 
 /** What the broker kept of the session when a link was accepted: its CONNACK's Session Present, as a type. */

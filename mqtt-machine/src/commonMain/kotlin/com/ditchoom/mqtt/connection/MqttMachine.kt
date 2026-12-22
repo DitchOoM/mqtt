@@ -54,6 +54,10 @@ internal class MqttMachine<C>(
 
     private val carried = CarriedIds(CarriedIds.MAX)
     private var phase = Phase.OweConnect
+        set(value) {
+            field = value
+            if (value != Phase.Live) m.linkLive(false)
+        }
     private var connectOwed = false
 
     // What the broker kept of the session, from CONNACK on: set before anything is written on this link.
@@ -193,6 +197,7 @@ internal class MqttMachine<C>(
         acceptedAt = m.stamp()
         limits = wire.serverLimits
         m.linkLimits(limits)
+        m.linkLive(true)
         val waiting = ArrayList<MqttOp>()
         for (op in m.byId) {
             when (op) {
@@ -517,6 +522,10 @@ internal class MqttMachine<C>(
                 m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
                 continue
             }
+            if (op is PublishOp && op.stage == PublishOp.Stage.Queued && !claimed(op, now)) {
+                m.dequeue()
+                continue
+            }
             if (refused(op)) {
                 m.dequeue()
                 continue
@@ -533,6 +542,33 @@ internal class MqttMachine<C>(
             pingOutstanding = true
             pingAnswerBy = now.raw + keepAlive
             lastWrite = now.raw
+        }
+    }
+
+    /**
+     * Before [op]'s first write: whether it is the session's to write. A message its caller took back is settled
+     * [MqttOutcome.NOT_SENT_TAKEN_BACK]; a 5.0 message that waited past its Message Expiry Interval is dropped, settled
+     * [MqttOutcome.NOT_SENT_EXPIRED]; otherwise its body carries what is left of its lifetime (§3.3.2.3.3), rounded up to whole
+     * seconds. Either way, nothing is written for a message answered false.
+     */
+    private fun claimed(
+        op: PublishOp,
+        now: Nanos,
+    ): Boolean {
+        if (!op.claimForWrite()) {
+            m.finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
+            return false
+        }
+        return op.body.lifetime.fold({ true }) { seconds ->
+            val waited = now.raw - op.placedAt
+            val left = seconds * NANOS_PER_SECOND - waited
+            if (left <= 0 && waited > 0) {
+                m.finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_EXPIRED, 0))
+                false
+            } else {
+                op.body.remaining(if (left <= 0) 0 else (left + NANOS_PER_SECOND - 1) / NANOS_PER_SECOND)
+                true
+            }
         }
     }
 

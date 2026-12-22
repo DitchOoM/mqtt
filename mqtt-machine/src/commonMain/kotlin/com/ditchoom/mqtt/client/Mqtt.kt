@@ -72,7 +72,11 @@ public abstract class Mqtt internal constructor() {
     /** Runs the session until it ends: dial, pump, reconnect by the plan, until [close] or the plan gives up. Once, by the owner that opened this. */
     internal abstract suspend fun run(): SessionClosed
 
-    /** Publishes [payload] (position to limit; read, not moved, until the publish settles) and waits for [qos]'s default milestone. */
+    /**
+     * Publishes [payload] (position to limit; copied once into the client's own memory when the publish is placed: it may be
+     * reused or freed as soon as this returns or suspends, and the position is not moved) and waits for [qos]'s default milestone.
+     * A QoS 0 publish while no link is up fails at once, [PublishNotSent] of [OfflineNow]; QoS 1/2 are queued.
+     */
     public suspend fun publish(
         topic: TopicName,
         payload: ReadBuffer,

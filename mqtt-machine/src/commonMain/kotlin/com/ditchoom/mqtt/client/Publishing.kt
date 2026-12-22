@@ -171,12 +171,15 @@ internal fun interface PlacementClaim {
     ): Boolean
 }
 
-/** The tracker of a [PublishHandle]: shows the state. */
+/** The tracker of a [PublishHandle]: shows the state. The first end stands: a message taken back keeps that reason, however the session ends. */
 internal class ShownState(
     private val shown: MutableStateFlow<PublishState>,
 ) : PublishTracker {
     override fun moved(to: PublishState) {
-        shown.value = to
+        while (true) {
+            val now = shown.value
+            if (now is PublishState.Ended || shown.compareAndSet(now, to)) return
+        }
     }
 }
 

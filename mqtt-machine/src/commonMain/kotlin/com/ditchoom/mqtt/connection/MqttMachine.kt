@@ -756,6 +756,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         phase = Phase.Finished
+        m.linkEnded()
         m.linkLimits(LinkLimits.None)
         aliases.release()
         m.inbound.linkEnded()

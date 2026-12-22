@@ -63,8 +63,8 @@ class RequestCutPointTests {
     private val lostLink = "Lost(why=Other)"
     private val table =
         listOf(
-            // QoS 1. Closed before any link was up: the client ends as its last dial does.
-            Row(QoS.AtLeastOnce, Cut.BeforeAnyLink, "Response", "Response", "NotSent($lostLink)", "NotSent($lostLink)"),
+            // QoS 1
+            Row(QoS.AtLeastOnce, Cut.BeforeAnyLink, "Response", "Response", "NotSent(WeFinished)", "NotSent($lostLink)"),
             Row(QoS.AtLeastOnce, Cut.AfterSubscribe, "Response", "Response", "NotSent(WeFinished)", "NotSent($lostLink)"),
             Row(QoS.AtLeastOnce, Cut.QuestionQueued, "Response", "Response", "NotSent(WeFinished)", "NotSent($lostLink)"),
             Row(
@@ -84,7 +84,7 @@ class RequestCutPointTests {
                 "NoResponse($lostLink)",
             ),
             // QoS 2
-            Row(QoS.ExactlyOnce, Cut.BeforeAnyLink, "Response", "Response", "NotSent($lostLink)", "NotSent($lostLink)"),
+            Row(QoS.ExactlyOnce, Cut.BeforeAnyLink, "Response", "Response", "NotSent(WeFinished)", "NotSent($lostLink)"),
             Row(QoS.ExactlyOnce, Cut.AfterSubscribe, "Response", "Response", "NotSent(WeFinished)", "NotSent($lostLink)"),
             Row(QoS.ExactlyOnce, Cut.QuestionQueued, "Response", "Response", "NotSent(WeFinished)", "NotSent($lostLink)"),
             Row(
@@ -170,13 +170,6 @@ class RequestCutPointTests {
                 if (row.cut != Cut.BeforeAnyLink && row.cut != Cut.QuestionQueued) r.rig.link.lose()
                 r.rig.step()
                 r.mqtt.close()
-                // The scripted dial ends only when the test ends it.
-                if (row.cut == Cut.BeforeAnyLink) {
-                    r.rig.step()
-                    r.rig.transport
-                        .open()
-                        .lose()
-                }
             }
             Fate.Kept, Fate.Lost -> comeBack(r, row, fate)
         }

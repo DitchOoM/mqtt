@@ -38,7 +38,8 @@ internal object RigReplays {
         val path = "${AppFiles.Disk.rawDirectory}/client-${++kept}.replay.recording"
         val where = if (AppFiles.Disk.write(path, file)) path else "not written: this platform has no files"
         println("REPLAY of \"${failure.message.orEmpty().lineSequence().first()}\": $where")
-        println("  play it with: replayTest(recordingFile(\"$path\"), ${rig.protocol.name}'s MqttProtocol(/* the rig's CONNECT and settings */))")
+        val with = "${rig.protocol.name}'s MqttProtocol(/* the rig's CONNECT and settings */)"
+        println("  play it with: replayTest(recordingFile(\"$path\"), $with)")
     }
 
     fun assertReplays(rig: ClientRig<*>) {

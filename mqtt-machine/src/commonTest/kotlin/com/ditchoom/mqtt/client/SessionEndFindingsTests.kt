@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
  * a scripted link: milliseconds, no broker. They guard the findings "the last packet of the old session is replayed on reconnect",
  * "a goodbye is cut before it is written", "the wait for the server's close has no bound" and "a clean end redials at once".
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.transport.InternalSocketApi::class)
 abstract class SessionEndFindingsTests<C : Any> internal constructor(
     private val proto: Proto<C>,
 ) {
@@ -63,10 +63,10 @@ abstract class SessionEndFindingsTests<C : Any> internal constructor(
             assertTrue(written.contains("e0"), "no DISCONNECT was written: $written")
             assertTrue(written.contains("Finished"), "our stream does not end after DISCONNECT: $written")
             assertFalse(r.link.isEnded, "the link was cut right after the write: the server may not have read DISCONNECT")
-            r.clock.advance(4_999_000_000)
+            r.link.advance(4_999_000_000)
             r.step()
             assertFalse(r.link.isEnded, "cut before the limit")
-            r.clock.advance(1_000_000)
+            r.link.advance(1_000_000)
             r.step()
             assertTrue(r.link.isEnded, "a server that never closes holds the end for ever")
             r.step()

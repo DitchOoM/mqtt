@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import kotlin.coroutines.cancellation.CancellationException
@@ -262,5 +263,37 @@ private class SubscriptionIncomingFrom<L, T>(
         ) : Got<L, T>
 
         object Bad : Got<Nothing, Nothing>
+    }
+}
+
+/**
+ * [attempt] with the capacity the value needs, and again with a larger one while the codec runs out of room: an exact size once; else the
+ * likely size, doubling up to the server's Maximum Packet Size (above it [failed] gets [PacketAboveServerMaximum], and nothing was queued). A codec
+ * that throws gets [EncodingFailed]. [attempt] must queue nothing when [write] throws.
+ */
+internal inline fun <T, R> growing(
+    core: ClientCore<*, *>,
+    topic: TopicName,
+    qos: QoS,
+    value: T,
+    codec: Encoder<T>,
+    failed: (Failure) -> R,
+    attempt: (capacity: Int, write: (WriteBuffer) -> Unit) -> R,
+): R {
+    val size = codec.wireSize(value, EncodeContext.Empty)
+    var capacity = initialCapacity(size)
+    val limit = core.machines.limitsNow().maximumPacketSize
+    val ceiling = payloadCeiling(limit, topic, qos)
+    while (true) {
+        try {
+            return attempt(capacity) { out -> encodeInto(codec, value, out) }
+        } catch (failure: EncodingFailure) {
+            return failed(EncodingFailed(failure.cause))
+        } catch (overflow: EncodeOverflow) {
+            // An exact size that was too small is the codec's mistake; a guess that was too small is ours: grow it.
+            if (size.isExact) return failed(EncodingFailed(overflow.cause))
+            if (capacity >= ceiling) return failed(PacketAboveServerMaximum(capacity + 1, limit, ceiling))
+            capacity = if (capacity > ceiling / 2) ceiling else capacity * 2
+        }
     }
 }

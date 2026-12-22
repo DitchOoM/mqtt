@@ -37,6 +37,11 @@ data class Named(val name: String)
 @UseCodec(ReadingCodec::class) data class Reading(val celsius: Float)
 @UseCodec(BatteryCodec::class) data class Battery(val percent: Int)
 @UseCodec(AlertCodec::class) data class Alert(val text: String)
+@UseCodec(CalibrationCodec::class) data class Calibration(val offset: Float)
+@UseCodec(CalibrateReplyCodec::class) sealed interface CalibrateReply
+object NoSuchSensor : CalibrateReply
+object CalibrationCodec : Stub<Calibration>()
+object CalibrateReplyCodec : Stub<CalibrateReply>()
 object ReadingCodec : Stub<Reading>()
 object BatteryCodec : Stub<Battery>()
 object AlertCodec : Stub<Alert>()

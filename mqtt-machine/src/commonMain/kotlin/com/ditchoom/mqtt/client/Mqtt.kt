@@ -169,26 +169,10 @@ public abstract class Mqtt internal constructor() {
         qos: QoS,
         retain: Retain,
         until: Until,
-    ): PublishAnswer {
-        val size = codec.wireSize(value, EncodeContext.Empty)
-        var capacity = initialCapacity(size)
-        val ceiling = payloadCeiling(core.machines.limitsNow().maximumPacketSize, topic, qos)
-        while (true) {
-            try {
-                return core.publishWriting(topic, qos, retain, until, capacity) { out -> encodeInto(codec, value, out) }
-            } catch (failed: EncodingFailure) {
-                return PublishAnswer.NeverLeft(EncodingFailed(failed.cause))
-            } catch (overflow: EncodeOverflow) {
-                // An exact size that was too small is the codec's mistake; a guess that was too small is ours: grow it.
-                if (size.isExact) return PublishAnswer.NeverLeft(EncodingFailed(overflow.cause))
-                if (capacity >= ceiling) {
-                    val limit = core.machines.limitsNow().maximumPacketSize
-                    return PublishAnswer.NeverLeft(PacketAboveServerMaximum(capacity + 1, limit, ceiling))
-                }
-                capacity = minOf(if (capacity > ceiling / 2) ceiling else capacity * 2, ceiling)
-            }
+    ): PublishAnswer =
+        growing(core, topic, qos, value, codec, { why -> PublishAnswer.NeverLeft(why) }) { capacity, write ->
+            core.publishWriting(topic, qos, retain, until, capacity, write = write)
         }
-    }
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
@@ -365,6 +349,46 @@ public class Mqtt5 internal constructor(
         qos: Confirmed,
         decode: (ReadBuffer) -> T,
     ): RequestHandle<T> = core.requests.tracked(topic, payload, qos.qos, decode)
+
+    /**
+     * As [request], where the question is [question] encoded with [codec] straight into the queue's own memory (see [Mqtt.publish] with a
+     * codec: the same growth up to the server's Maximum Packet Size, the same [EncodingFailed], nothing left behind).
+     */
+    public suspend fun <Q, T> request(
+        topic: TopicName,
+        question: Q,
+        codec: Encoder<Q>,
+        qos: Confirmed,
+        decode: (ReadBuffer) -> T,
+    ): RequestResult<T> =
+        growing(core, topic, qos.qos, question, codec, { why -> RequestResult.notSent(why) }) { capacity, write ->
+            core.requests.request(topic, qos.qos, decode) { core.draftWriting(capacity, write) }
+        }
+
+    /** As [requestAtMostOnce], encoding the question as [request] above does. */
+    public suspend fun <Q, T> requestAtMostOnce(
+        topic: TopicName,
+        question: Q,
+        codec: Encoder<Q>,
+        decode: (ReadBuffer) -> T,
+    ): Qos0RequestResult<T> {
+        if (!core.machines.online()) return Qos0RequestResult.notSent(OfflineNow)
+        return growing(core, topic, QoS.AtMostOnce, question, codec, { why -> RequestResult.notSent(why) }) { capacity, write ->
+            core.requests.request(topic, QoS.AtMostOnce, decode) { core.draftWriting(capacity, write) }
+        }.unconfirmed()
+    }
+
+    /** As [requestTracked], encoding the question as [request] above does. */
+    public fun <Q, T> requestTracked(
+        topic: TopicName,
+        question: Q,
+        codec: Encoder<Q>,
+        qos: Confirmed,
+        decode: (ReadBuffer) -> T,
+    ): RequestHandle<T> =
+        growing(core, topic, qos.qos, question, codec, { why -> RequestHandle.notSent<T>(why) }) { capacity, write ->
+            core.requests.tracked(topic, qos.qos, decode) { core.draftWriting(capacity, write) }
+        }
 
     /** Messages on the reply topic that no open request asked for: late, repeated, or not for this client. Each was acknowledged and ignored. */
     public val strayResponses: Long get() = core.requests.stray.load()

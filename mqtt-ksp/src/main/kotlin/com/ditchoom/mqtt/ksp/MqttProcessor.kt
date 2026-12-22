@@ -50,6 +50,10 @@ private const val REQUEST = "$CLIENT.Request"
 private const val TOPIC_LEVEL = "$CLIENT.TopicLevel"
 
 private val mqttClass = ClassName(CLIENT, "Mqtt")
+private val mqtt5Class = ClassName(CLIENT, "Mqtt5")
+private val requestResult = ClassName(CLIENT, "RequestResult")
+private val qos0RequestResult = ClassName(CLIENT, "Qos0RequestResult")
+private val requestHandle = ClassName(CLIENT, "RequestHandle")
 private val publishResult = ClassName(CLIENT, "PublishResult")
 private val qos0Result = ClassName(CLIENT, "Qos0PublishResult")
 private val subscribeResult = ClassName(CLIENT, "SubscribeResult")
@@ -106,6 +110,19 @@ internal sealed interface Call {
         val levels: List<LevelParameter>,
         val message: KSValueParameter,
         val codec: CodecRef,
+    ) : Call
+
+    /** A question and its response: [handle] is the form that returns a RequestHandle at once. */
+    class Requesting(
+        override val fn: KSFunctionDeclaration,
+        override val delivery: Delivery,
+        override val segments: List<Segment>,
+        val levels: List<LevelParameter>,
+        val question: KSValueParameter,
+        val questionCodec: CodecRef,
+        val answerCodec: CodecRef,
+        val answer: KSType,
+        val handle: Boolean,
     ) : Call
 
     /** [free]: the levels the topic holds that the caller does not pass, read from each message ([from] is the type that holds them). */
@@ -427,9 +444,14 @@ internal class MqttFront : FrontEnd<MqttModel> {
         kit: ApiKit,
     ): Call? {
         val name = fn.simpleName.asString()
-        deliveryOf(note, kit, fn) ?: return null
+        val delivery = deliveryOf(note, kit, fn) ?: return null
         val segments = segmentsOf(note, wildcards = false, kit) ?: return null
         if (signatureOf(fn, CallShape.Unary, kit.diagnostics, "") == null) return null
+        val handle = Modifier.SUSPEND !in fn.modifiers
+        if (handle && delivery == Delivery.AtMostOnce) {
+            kit.diagnostics.error("$name: a QoS 0 request has no handle: write a suspend function returning Qos0RequestResult", fn)
+            return null
+        }
         val levels = fixedLevels(fn, segments, kit) ?: return null
         val missing = segments.filterIsInstance<Segment.Level>().map { it.name }.filter { n -> levels.none { it.name == n } }
         if (missing.isNotEmpty()) {
@@ -438,32 +460,26 @@ internal class MqttFront : FrontEnd<MqttModel> {
         }
         val rest = fn.parameters.filterNot { it.isTopicLevel() }
         if (rest.size != 1) {
-            kit.diagnostics.error(
-                "$name must take exactly one parameter that is the question (the others are @TopicLevel): it has ${rest.size}",
-                fn,
-            )
+            kit.diagnostics.error("$name must take exactly one parameter that is the question (the others are @TopicLevel): it has ${rest.size}", fn)
             return null
         }
         val responseType = fn.returnType?.resolve()
-        val answer =
-            responseType
-                ?.arguments
-                ?.singleOrNull()
-                ?.type
-                ?.resolve()
-        if (responseType?.declaration?.qualifiedName?.asString() != "$CLIENT.RequestResult" || answer == null) {
-            kit.diagnostics.error("$name returns RequestResult<Response>", fn.returnType ?: fn)
+        val wanted =
+            when {
+                handle -> "RequestHandle"
+                delivery == Delivery.AtMostOnce -> "Qos0RequestResult"
+                else -> "RequestResult"
+            }
+        val answer = responseType?.arguments?.singleOrNull()?.type?.resolve()
+        if (responseType?.declaration?.qualifiedName?.asString() != "$CLIENT.$wanted" || answer == null) {
+            kit.diagnostics.error("$name is QoS.${delivery.entry}${if (handle) " without suspend" else ""}: it returns $wanted<Response>", fn.returnType ?: fn)
             return null
         }
         // Both codecs, always: a request with a lookup for only one of them cannot be written.
         val question = rest.single()
         val both = kit.codecs.findRequest(question.type.resolve(), question, answer, api, fn)
         if (both !is RequestCodecsLookup.Found) return null
-        kit.diagnostics.error(
-            "$name: @Request is not generated yet: the client does not show a received message's MQTT 5 properties (no Correlation Data to match a response)",
-            fn,
-        )
-        return null
+        return Call.Requesting(fn, delivery, segments, levels, question, both.codecs.request, both.codecs.response, answer, handle)
     }
 
     override fun file(
@@ -510,6 +526,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
                 when (call) {
                     is Call.Publishing -> publishFunction(call, code)
                     is Call.Subscribing -> subscribeFunction(call, code)
+                    is Call.Requesting -> requestFunction(call, code)
                 },
             )
         }
@@ -519,7 +536,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
             FunSpec
                 .builder(flat)
                 .addModifiers(visibility)
-                .addParameter("mqtt", mqttClass)
+                .addParameter("mqtt", client)
                 .returns(apiName)
                 .addStatement("return %N(mqtt)", implName)
                 .build(),
@@ -601,6 +618,37 @@ internal class MqttFront : FrontEnd<MqttModel> {
             b.addStatement("return mqtt.publishAtMostOnce(topic, %N, %T)", message, codecOf(call.codec))
         } else {
             b.addStatement("return mqtt.publish(topic, %N, %T, %T.%N)", message, codecOf(call.codec), confirmed, call.delivery.entry)
+        }
+        return b.build()
+    }
+
+    private fun requestFunction(
+        call: Call.Requesting,
+        code: PartCode,
+    ): FunSpec {
+        val fn = call.fn
+        val b = overriding(call, emptyList())
+        for (p in fn.parameters) b.addParameter(p.name!!.asString(), p.type.resolve().toTypeName())
+        val answer = call.answer.toTypeName()
+        val kind = if (call.handle) requestHandle else if (call.delivery == Delivery.AtMostOnce) qos0RequestResult else requestResult
+        b.returns(kind.parameterizedBy(answer))
+        for (level in call.levels) {
+            for (check in code.checks(level.rule, PartPolicy.Topic, level.name)) {
+                b.beginControlFlow("if (!%L)", check).addStatement("return %T.notSent(%T(%S))", kind, invalidLevel, level.name).endControlFlow()
+            }
+        }
+        if (call.handle) {
+            b.addStatement("val topic = %T.parse(%L).%M { return %T.notSent(it) }", topicName, topicText(call.segments, call.levels, code), orReturn, requestHandle)
+        } else {
+            b.addStatement("val topic = %T.parse(%L).%M { return %T.notSent(it) }", topicName, topicText(call.segments, call.levels, code), orReturn, kind)
+        }
+        val question = call.question.name!!.asString()
+        val decode = CodeBlock.of("{ %T.decode(it, %T.Empty) }", codecOf(call.answerCodec), decodeContext)
+        val asked = codecOf(call.questionCodec)
+        when {
+            call.handle -> b.addStatement("return mqtt.requestTracked(topic, %N, %T, %T.%N, %L)", question, asked, confirmed, call.delivery.entry, decode)
+            call.delivery == Delivery.AtMostOnce -> b.addStatement("return mqtt.requestAtMostOnce(topic, %N, %T, %L)", question, asked, decode)
+            else -> b.addStatement("return mqtt.request(topic, %N, %T, %T.%N, %L)", question, asked, confirmed, call.delivery.entry, decode)
         }
         return b.build()
     }

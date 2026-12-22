@@ -550,6 +550,17 @@ internal abstract class ClientCore<C, X>(
         return Draft(op, op.owned.copyOf(payload))
     }
 
+    /** As [draft], for a caller that writes the message itself into the queue's own memory ([capacity] bytes of room): [write] throws, [op] is given back. */
+    internal fun draftWriting(
+        capacity: Int,
+        write: (WriteBuffer) -> Unit,
+    ): Drafted {
+        val op = publishes.take()
+        val view = written(op, capacity, write)
+        admit(op, view.remaining().toLong())?.let { return Drafted.No(it.why) }
+        return Draft(op, view)
+    }
+
     /** [draft] was not placed and will not be: its memory goes back. */
     internal fun dropDraft(draft: Draft) = discard(draft.op)
 

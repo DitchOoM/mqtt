@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.QoS
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.WireCode
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,15 @@ public class RequestHandle<T> internal constructor(
     public fun takeBack(): Retraction = request.takeBack()
 
     override fun toString(): String = "RequestHandle(${state.value})"
+
+    public companion object {
+        /** A handle that ended as soon as it was made, as [RequestResult.NotSent] for [why]: nothing was queued. */
+        public fun <T> notSent(why: Failure): RequestHandle<T> {
+            val request = OpenRequest<T>(0, QoS.AtLeastOnce, { error("never decoded") }, OpenRequests())
+            request.end(RequestResult.notSent(why))
+            return RequestHandle(request)
+        }
+    }
 }
 
 /** Where a reply topic came from that cannot be one. */

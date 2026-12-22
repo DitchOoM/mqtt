@@ -102,4 +102,65 @@ class DocumentExamplesTest {
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
     }
+
+    @Test
+    fun aRequestTakesTheFiveOhClientAndEncodesAndDecodesWithBothCodecs() {
+        val built =
+            compile(
+                "Req.kt" to
+                    apiIn(
+                        "sample",
+                        """@MqttApi interface Calibrator {
+                            @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
+                            suspend fun calibrate(@TopicLevel id: SensorId, by: Calibration): RequestResult<CalibrateReply>
+                            @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
+                            fun calibrating(@TopicLevel id: SensorId, by: Calibration): RequestHandle<CalibrateReply>
+                            @Request("sensors/{id}/calibrate", qos = QoS.AtMostOnce)
+                            suspend fun quick(@TopicLevel id: SensorId, by: Calibration): Qos0RequestResult<CalibrateReply>
+                        }
+                        fun five(m: Mqtt5): Calibrator = Calibrator(m)""",
+                    ),
+            )
+        println(built.generated)
+        assertEquals(OK, built.result.exitCode, built.result.messages)
+        assertTrue(built.generated.contains("mqtt.request(topic, by, CalibrationCodec, Confirmed.AtLeastOnce"), built.generated)
+        assertTrue(built.generated.contains("mqtt.requestTracked(topic, by, CalibrationCodec"), built.generated)
+        assertTrue(built.generated.contains("mqtt.requestAtMostOnce(topic, by, CalibrationCodec"), built.generated)
+        assertTrue(built.generated.contains("fun Calibrator(mqtt: Mqtt5): Calibrator"), built.generated)
+    }
+
+    @Test
+    fun aRequestOnAnMqtt311ClientDoesNotCompile() {
+        val built =
+            compile(
+                "Req.kt" to
+                    apiIn(
+                        "sample",
+                        """@MqttApi interface Calibrator {
+                            @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
+                            suspend fun calibrate(@TopicLevel id: SensorId, by: Calibration): RequestResult<CalibrateReply>
+                        }
+                        fun three(m: Mqtt): Calibrator = Calibrator(m)""",
+                    ),
+            )
+        assertEquals(com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR, built.result.exitCode)
+        assertTrue(built.result.messages.contains("Mqtt5"), built.result.messages)
+    }
+
+    @Test
+    fun aQos0RequestHasNoHandle() {
+        val built =
+            compile(
+                "Req.kt" to
+                    apiIn(
+                        "sample",
+                        """@MqttApi interface Calibrator {
+                            @Request("a", qos = QoS.AtMostOnce)
+                            fun quick(by: Calibration): RequestHandle<CalibrateReply>
+                        }""",
+                    ),
+            )
+        assertEquals(com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR, built.result.exitCode)
+        assertTrue(built.result.messages.contains("a QoS 0 request has no handle"), built.result.messages)
+    }
 }

@@ -112,10 +112,18 @@ internal class RequestDesk(
         payload: ReadBuffer,
         qos: QoS,
         decode: (ReadBuffer) -> T,
+    ): RequestResult<T> = request(topic, qos, decode) { core.draft(payload) }
+
+    /** As above, the question drafted by [drafting] (which gives its memory back itself when it throws). */
+    suspend fun <T> request(
+        topic: TopicName,
+        qos: QoS,
+        decode: (ReadBuffer) -> T,
+        drafting: () -> ClientCore.Drafted,
     ): RequestResult<T> {
         val request = OpenRequest(numbers.incrementAndFetch(), qos, decode, open)
         val draft =
-            when (val made = core.draft(payload)) {
+            when (val made = drafting()) {
                 is ClientCore.Drafted.No -> return RequestResult.notSent(made.why)
                 is ClientCore.Draft -> made
             }
@@ -132,9 +140,17 @@ internal class RequestDesk(
         payload: ReadBuffer,
         qos: QoS,
         decode: (ReadBuffer) -> T,
+    ): RequestHandle<T> = tracked(topic, qos, decode) { core.draft(payload) }
+
+    /** As above, the question drafted by [drafting]. */
+    fun <T> tracked(
+        topic: TopicName,
+        qos: QoS,
+        decode: (ReadBuffer) -> T,
+        drafting: () -> ClientCore.Drafted,
     ): RequestHandle<T> {
         val request = OpenRequest(numbers.incrementAndFetch(), qos, decode, open)
-        when (val made = core.draft(payload)) {
+        when (val made = drafting()) {
             is ClientCore.Drafted.No -> request.end(RequestResult.notSent(made.why))
             is ClientCore.Draft -> {
                 val place = Work.Place(request, made, topic)

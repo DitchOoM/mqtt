@@ -137,6 +137,9 @@ internal sealed class MqttOp(
         if (machines.ran(this)) ran()
     }
 
+    /** Where it goes among the operations that wait for their first write. */
+    internal open val turn: Turn get() = Turn.InOrder
+
     /** On the lane, once [run] handed this op to the machine. Does nothing unless overridden. */
     open fun ran() = Unit
 
@@ -159,6 +162,15 @@ internal sealed class MqttOp(
             }
         }
     }
+}
+
+/** Where an operation goes in the queue of those that wait for their first write. */
+internal enum class Turn {
+    /** Before everything that waits: a SUBSCRIBE that the questions behind it need. */
+    First,
+
+    /** Behind what was submitted before it. */
+    InOrder,
 }
 
 /** A PUBLISH. QoS 0 settles once written; QoS 1 at PUBACK; QoS 2 at PUBCOMP, reaching Received at PUBREC. */

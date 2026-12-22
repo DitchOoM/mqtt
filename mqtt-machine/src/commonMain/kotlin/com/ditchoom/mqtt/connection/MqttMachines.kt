@@ -453,7 +453,13 @@ internal class MqttMachines<C>(
             finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
             return false
         }
-        queue[(queueHead + queued) % queue.size] = op
+        when (op.turn) {
+            Turn.InOrder -> queue[(queueHead + queued) % queue.size] = op
+            Turn.First -> {
+                queueHead = (queueHead + queue.size - 1) % queue.size
+                queue[queueHead] = op
+            }
+        }
         queued++
         return true
     }

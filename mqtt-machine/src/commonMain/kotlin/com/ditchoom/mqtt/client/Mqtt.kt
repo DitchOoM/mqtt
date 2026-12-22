@@ -2,12 +2,14 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.mqtt.BinaryProperty
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPolicy
+import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.MqttMachines
@@ -16,6 +18,7 @@ import com.ditchoom.mqtt.connection.Publish5
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.Subscribe311
 import com.ditchoom.mqtt.connection.Subscribe5
+import com.ditchoom.mqtt.connection.Turn
 import com.ditchoom.mqtt.connection.Unsubscribe311
 import com.ditchoom.mqtt.connection.Unsubscribe5
 import com.ditchoom.mqtt.connection.Wire311
@@ -31,6 +34,7 @@ import com.ditchoom.mqtt.v5.ReceiveMaximum
 import com.ditchoom.mqtt.v5.SubscribeProperties
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.mqtt.v5.UserProperties
+import com.ditchoom.mqtt.v5.properties5
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.DrainStart
@@ -41,6 +45,8 @@ import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -269,6 +275,55 @@ public class Mqtt5 internal constructor(
         properties: PublishProperties,
     ): Qos0PublishResult = core.publish(topic, payload, QoS.AtMostOnce, retain, Until.Written, properties).unconfirmed()
 
+    /**
+     * Asks a question (§4.10) and waits for its response: publishes [payload] to [topic] with this client's reply topic as Response Topic
+     * and a Correlation Data of its own, and answers with the response, turned into a [T] by [decode] (which reads the received bytes, does
+     * not keep them, and throws when they are not a [T]). The first request subscribes to the reply topic
+     * ([com.ditchoom.mqtt.v5.ReplyTopic]) and waits for the server's yes; the subscription stays until the client ends.
+     *
+     * There is no timeout: use `withTimeout`. Cancelling ends the wait, and a response that comes later is counted in [strayResponses]. The
+     * question, once queued, is still sent, as any publish is. [RequestResult] has the ways it ends without a response.
+     */
+    public suspend fun <T> request(
+        topic: TopicName,
+        payload: ReadBuffer,
+        qos: Confirmed,
+        decode: (ReadBuffer) -> T,
+    ): RequestResult<T> = core.requests.request(topic, payload, qos.qos, decode)
+
+    /** As [request], with the question at QoS 0: while no link is up it is [Qos0RequestResult.NotSent] at once. */
+    public suspend fun <T> requestAtMostOnce(
+        topic: TopicName,
+        payload: ReadBuffer,
+        decode: (ReadBuffer) -> T,
+    ): Qos0RequestResult<T> {
+        if (!core.machines.online()) return Qos0RequestResult.notSent(OfflineNow)
+        return core.requests.request(topic, payload, QoS.AtMostOnce, decode).unconfirmed()
+    }
+
+    /**
+     * As [request], answering at once with a handle whose state follows the question and its response. [payload] is copied before this
+     * returns. The request stays open until it ends or is taken back: nobody waiting on the handle does not end it.
+     */
+    public fun <T> requestTracked(
+        topic: TopicName,
+        payload: ReadBuffer,
+        qos: Confirmed,
+        decode: (ReadBuffer) -> T,
+    ): RequestHandle<T> = core.requests.tracked(topic, payload, qos.qos, decode)
+
+    /** Messages on the reply topic that no open request asked for: late, repeated, or not for this client. Each was acknowledged and ignored. */
+    public val strayResponses: Long get() = core.requests.stray.load()
+
+    /** Whether [message], received by this client and lent to its handler now, asks for a response, and the way to give it. */
+    public fun requestOf(message: MqttMessage): ReceivedRequest {
+        val topic = message.properties5.responseTopic
+        if (topic !is TextProperty.Present) return ReceivedRequest.NoResponseTopic
+        val to = TopicName.parse(topic.text).fold({ it }, { return ReceivedRequest.NoResponseTopic })
+        val correlation = message.properties5.correlationData({ BinaryProperty.Absent }, { BinaryProperty.Present(managedCopy(it)) })
+        return ReceivedRequest.Answerable(Responder(core, to, correlation))
+    }
+
     override fun toString(): String = "Mqtt5(${state.value})"
 }
 
@@ -278,7 +333,8 @@ internal fun Mqtt5(
     connect: Mqtt5Connect,
     settings: MqttSettings,
     drains: DrainStart = ObserverDrains,
-): Mqtt5 = Mqtt5(Core5(transport, connect, settings, drains))
+    correlation: Long = correlationPrefix(),
+): Mqtt5 = Mqtt5(Core5(transport, connect, settings, drains, correlation))
 
 /** An MQTT 5.0 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
 internal fun Mqtt5(
@@ -356,8 +412,20 @@ internal class Core5(
     transport: Transport,
     connect: Mqtt5Connect,
     settings: MqttSettings,
-    drains: DrainStart = ObserverDrains,
+    drains: DrainStart,
+    /** The first half of its requests' Correlation Data: [correlationPrefix], or a number a test knows. */
+    correlation: Long,
 ) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings, drains) {
+    internal val requests = RequestDesk(this, connect, correlation)
+
+    override fun beside(scope: CoroutineScope): Job = requests.start(scope)
+
+    override fun over(last: End) = requests.over(last)
+
+    override fun freshSession() = requests.freshSession()
+
+    override fun turnOf(key: String): Turn = requests.turnOf(key)
+
     override val plain: PublishProperties get() = PublishProperties.None
 
     override fun newBody(): PublishBody =

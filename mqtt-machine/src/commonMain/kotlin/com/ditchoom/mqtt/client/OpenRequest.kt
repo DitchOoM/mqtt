@@ -1,0 +1,330 @@
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.concurrent.atomics.AtomicReference
+
+/**
+ * One request that waits for its response. What happens to it comes from three places at once: the question's publish on the lane
+ * ([moved]), the reply subscription's reader ([respondedWith]) and its caller ([takeBack], [forget]). One compare-and-set on [state] decides:
+ * the first end stands, and it leaves [table] with it.
+ */
+internal class OpenRequest<T>(
+    /** The second half of its Correlation Data: no other request of this client ever has it. */
+    val number: Long,
+    val qos: QoS,
+    decode: (ReadBuffer) -> T,
+    private val table: OpenRequests,
+) : PublishTracker {
+    private val shown = MutableStateFlow<RequestState<T>>(RequestState.Open.Queued)
+    val state: StateFlow<RequestState<T>> get() = shown
+
+    /** The question on its way to the queue, or in it. */
+    private sealed interface Question {
+        object Unplaced : Question
+
+        class Placed(
+            val from: Retractable,
+            val generation: Long,
+        ) : Question
+
+        object GivenUp : Question
+    }
+
+    private val question = AtomicReference<Question>(Question.Unplaced)
+
+    /** Whether a response can still reach us: until the server refuses the reply topic. */
+    private sealed interface Hearing {
+        object Subscribed : Hearing
+
+        class Lost(
+            val why: Failure,
+        ) : Hearing
+    }
+
+    private val hearing = AtomicReference<Hearing>(Hearing.Subscribed)
+
+    /** What turns a response into a [T]; dropped when nobody waits, so a question still in the queue holds nothing of its caller. */
+    private sealed interface Decoder<out T> {
+        class Decode<out T>(
+            val decode: (ReadBuffer) -> T,
+        ) : Decoder<T>
+
+        object Dropped : Decoder<Nothing>
+    }
+
+    private val decoder = AtomicReference<Decoder<T>>(Decoder.Decode(decode))
+
+    /** The coroutine that places the question of a handle, for [takeBack] to end it. */
+    private sealed interface Placing {
+        object ByCaller : Placing
+
+        class By(
+            val job: Job,
+        ) : Placing
+    }
+
+    private val placing = AtomicReference<Placing>(Placing.ByCaller)
+
+    val isOver: Boolean get() = shown.value is RequestState.Ended
+
+    /** [job] places this one's question. */
+    fun placedBy(job: Job) {
+        placing.store(Placing.By(job))
+        if (question.load() === Question.GivenUp) job.cancel()
+    }
+
+    /** The question is about to be placed as use [generation] of [from]: false when it was given up before. */
+    fun placed(
+        from: Retractable,
+        generation: Long,
+    ): Boolean = question.compareAndSet(Question.Unplaced, Question.Placed(from, generation))
+
+    /** Ends it with [result] unless it is over. Whether this ended it. */
+    fun end(result: RequestResult<T>): Boolean {
+        val over = RequestState.Ended(result)
+        while (true) {
+            val now = shown.value
+            if (now is RequestState.Ended) return false
+            if (shown.compareAndSet(now, over)) break
+        }
+        letGo()
+        return true
+    }
+
+    /** Its caller waits no more: a response is a stray one from here on. The question, once placed, goes on. */
+    fun forget() = letGo()
+
+    private fun letGo() {
+        decoder.store(Decoder.Dropped)
+        table.remove(this)
+    }
+
+    private fun progress(to: RequestState.Open) {
+        while (true) {
+            val now = shown.value
+            if (now !is RequestState.Open || rank(now) >= rank(to)) return
+            if (shown.compareAndSet(now, to)) return
+        }
+    }
+
+    override fun moved(to: PublishState) {
+        when (to) {
+            PublishState.Open.Queued -> Unit
+            PublishState.Open.Sending -> progress(RequestState.Open.Sending)
+            PublishState.Open.Written -> {
+                progress(RequestState.Open.Written)
+                endIfUnheard()
+            }
+            is PublishState.Open.Acked -> acked(to.reason)
+            is PublishState.Ended.Acked -> acked(to.reason)
+            is PublishState.Ended.Completed -> acked(to.reason)
+            is PublishState.Ended.NotCompleted -> end(RequestResult.noResponse(to.why))
+            is PublishState.Ended.Failed -> failed(to.result)
+        }
+    }
+
+    private fun acked(reason: AckReason) {
+        // §3.4.2.1, §3.5.2.1: the server MAY say it. Only when it does is it known that no response can come.
+        if (reason is AckReason.Given && reason.code.wire == NO_MATCHING_SUBSCRIBERS) {
+            end(RequestResult.NoMatchingSubscribers)
+            return
+        }
+        progress(RequestState.Open.Acked(reason))
+        endIfUnheard()
+    }
+
+    private fun failed(how: PublishResult.Unacked) {
+        when (how) {
+            is PublishResult.Refused -> end(RequestResult.refused(how.code))
+            is PublishResult.SentNoAck -> end(RequestResult.sentNoAck(how.why))
+            is PublishResult.NotSent -> {
+                val h = hearing.load()
+                // We took the question back ourselves, because its response could not have reached us.
+                end(RequestResult.notSent(if (how.why === PublishTakenBack && h is Hearing.Lost) h.why else how.why))
+            }
+        }
+    }
+
+    /** Whether nothing but a response can end it: the question is with the broker, or (QoS 0) on its way there. */
+    private fun waitsForResponse(): Boolean =
+        when (val s = shown.value) {
+            is RequestState.Open.Acked -> true
+            RequestState.Open.Written -> qos == QoS.AtMostOnce
+            else -> s !is RequestState.Open
+        }
+
+    /** The session that held the reply subscription is gone at the broker, and a response sent to it with it. Lane. */
+    fun sessionLost() {
+        if (waitsForResponse()) end(RequestResult.noResponse(SessionDiscarded))
+    }
+
+    /** The server refuses the reply topic now ([why]): no response will reach us. A question that was not written is not sent. */
+    fun unheard(why: Failure) {
+        hearing.store(Hearing.Lost(why))
+        if (giveUp()) end(RequestResult.notSent(why)) else withdraw()
+        endIfUnheard()
+    }
+
+    // A move of the question and the loss of the reply topic each write their own word first and then read the other's: one of them sees both.
+    private fun endIfUnheard() {
+        val h = hearing.load()
+        if (h is Hearing.Lost && waitsForResponse()) end(RequestResult.noResponse(h.why))
+    }
+
+    /** The client is over with [last]. What the publish of the question said about that came before. */
+    fun clientOver(last: End) {
+        when (shown.value) {
+            is RequestState.Ended -> Unit
+            RequestState.Open.Queued -> {
+                giveUp()
+                end(RequestResult.notSent(last))
+            }
+            RequestState.Open.Sending -> end(RequestResult.sentNoAck(last))
+            RequestState.Open.Written ->
+                end(if (qos == QoS.AtMostOnce) RequestResult.noResponse(last) else RequestResult.sentNoAck(last))
+            is RequestState.Open.Acked -> end(RequestResult.noResponse(last))
+        }
+    }
+
+    private fun giveUp(): Boolean {
+        if (!question.compareAndSet(Question.Unplaced, Question.GivenUp)) return false
+        val p = placing.load()
+        if (p is Placing.By) p.job.cancel()
+        return true
+    }
+
+    fun takeBack(): Retraction {
+        if (giveUp()) return if (end(RequestResult.notSent(PublishTakenBack))) Retraction.TakenBack else Retraction.TooLate
+        return withdraw()
+    }
+
+    /** Takes the question out of the queue, if it is in it and nothing of it was written. */
+    private fun withdraw(): Retraction =
+        when (val q = question.load()) {
+            is Question.Placed -> q.from.takeBack(q.generation)
+            Question.Unplaced, Question.GivenUp -> Retraction.TooLate
+        }
+
+    /** A response with its Correlation Data came, carrying [payload]. Whether it ended this request; otherwise it is a stray one. */
+    fun respondedWith(payload: ReadBuffer): Boolean {
+        val d = decoder.load()
+        if (d !is Decoder.Decode) return false
+        val result: RequestResult<T> =
+            try {
+                RequestResult.response(d.decode(payload))
+            } catch (thrown: Throwable) {
+                Unreadable.of(UndecodablePayload(thrown), payload).let { RequestResult.unreadable(it.why, it.bytes, it.size) }
+            }
+        return end(result)
+    }
+
+    private companion object {
+        const val NO_MATCHING_SUBSCRIBERS = 0x10L
+
+        fun rank(s: RequestState.Open): Int =
+            when (s) {
+                RequestState.Open.Queued -> 0
+                RequestState.Open.Sending -> 1
+                RequestState.Open.Written -> 2
+                is RequestState.Open.Acked -> 3
+            }
+    }
+}
+
+/**
+ * The open requests of one client by their number. Lock-free: a fixed row of lists, each an immutable chain replaced by compare-and-set,
+ * so a request costs one link and its own leaves nothing behind.
+ */
+internal class OpenRequests {
+    private sealed interface Chain {
+        object Empty : Chain
+
+        class Link(
+            val request: OpenRequest<*>,
+            val next: Chain,
+        ) : Chain
+    }
+
+    private val rows = Array(ROWS) { AtomicReference<Chain>(Chain.Empty) }
+
+    private fun row(number: Long) = rows[(number and (ROWS - 1).toLong()).toInt()]
+
+    fun add(request: OpenRequest<*>) {
+        val row = row(request.number)
+        while (true) {
+            val now = row.load()
+            if (row.compareAndSet(now, Chain.Link(request, now))) break
+        }
+        // It ended before it was here to be removed.
+        if (request.isOver) remove(request)
+    }
+
+    fun remove(request: OpenRequest<*>) {
+        val row = row(request.number)
+        while (true) {
+            val now = row.load()
+            val without = without(now, request)
+            if (without === now || row.compareAndSet(now, without)) return
+        }
+    }
+
+    private fun without(
+        chain: Chain,
+        request: OpenRequest<*>,
+    ): Chain {
+        var found = false
+        var c = chain
+        while (c is Chain.Link) {
+            if (c.request === request) found = true
+            c = c.next
+        }
+        if (!found) return chain
+        var out: Chain = Chain.Empty
+        c = chain
+        while (c is Chain.Link) {
+            if (c.request !== request) out = Chain.Link(c.request, out)
+            c = c.next
+        }
+        return out
+    }
+
+    /** Runs [found] with the request numbered [number], or answers false when none is open. */
+    inline fun find(
+        number: Long,
+        found: (OpenRequest<*>) -> Boolean,
+    ): Boolean {
+        var c = row(number).load()
+        while (c is Chain.Link) {
+            if (c.request.number == number) return found(c.request)
+            c = c.next
+        }
+        return false
+    }
+
+    fun each(block: (OpenRequest<*>) -> Unit) {
+        for (row in rows) {
+            var c = row.load()
+            while (c is Chain.Link) {
+                block(c.request)
+                c = c.next
+            }
+        }
+    }
+
+    /** How many are open now. */
+    fun count(): Int {
+        var n = 0
+        each { n++ }
+        return n
+    }
+
+    private companion object {
+        const val ROWS = 64
+    }
+}

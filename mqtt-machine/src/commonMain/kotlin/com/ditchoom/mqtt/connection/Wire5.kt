@@ -75,6 +75,7 @@ import com.ditchoom.mqtt.wire.Mqtt5Subscription as WireSubscription5
 import com.ditchoom.mqtt.wire.PublishProperties as WirePublishProperties
 import com.ditchoom.mqtt.wire.SubscribeProperties as WireSubscribeProperties
 import com.ditchoom.mqtt.wire.WillProperties as WireWillProperties
+import kotlin.concurrent.Volatile
 
 /** MQTT 5.0 over the generated codecs. Its end code is the DISCONNECT reason; our window is the Receive Maximum. */
 internal class Wire5(
@@ -85,7 +86,14 @@ internal class Wire5(
     override val keepAliveSeconds: Int = connect.keepAlive.seconds
     override val inboundWindow: Int = connect.properties.receiveMaximum.value
     private val keepAlive = connect.keepAlive
-    private var clientId = connect.clientId
+
+    /** The client identifier: CONNECT's own, or the one the server assigned (§3.2.2.3.7). Written on the lane, before the link is shown as accepted. */
+    @Volatile internal var clientId = connect.clientId
+        private set
+
+    /** The last CONNACK's Response Information (§3.2.2.3.15): text of the server's, sent only when CONNECT asked for it. Written as [clientId]. */
+    @Volatile internal var responseInformation: TextProperty = TextProperty.Absent
+        private set
 
     // Only the default policy and no Session Expiry of the app's own: the session lives as long as this client object ([MQTT-3.1.2-11]
     // reads 0xFFFFFFFF as "does not expire"), and an orderly close tells the server to forget it. Anything the app chose wins.
@@ -211,6 +219,7 @@ internal class Wire5(
         idSupport.current =
             if (p.subscriptionIdentifiers == Availability.NotAvailable) SubscriptionIds.Unsupported else SubscriptionIds.Supported
         serverLimits = limitsOf(p)
+        responseInformation = p.responseInformation
         grantedExpiry = SessionExpiry.ofSeconds(p.sessionExpiry.fold({ sentProperties.sessionExpiry.fold({ 0L }, { it }) }, { it }))
         // §3.2.2.3.7: the server named a session for a client that gave no name; every later CONNECT asks for that session.
         val assigned = p.assignedClientIdentifier

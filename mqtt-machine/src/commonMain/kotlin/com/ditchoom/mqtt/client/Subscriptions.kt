@@ -42,6 +42,18 @@ public class MqttMessage internal constructor() {
     private var end = 0
     private var flags = 0
 
+    /** The packet's own buffer, its whole extent readable: what the 5.0 view of the properties reads by absolute index. */
+    internal val received: ReadBuffer
+        get() {
+            packet.setLimit(end)
+            return packet
+        }
+
+    /** Where the property block starts (its length first) and ends: the same place on 3.1.1, which has none. */
+    internal var propertiesAt = 0
+        private set
+    internal val propertiesEnd: Int get() = payloadAt
+
     public val qos: QoS
         get() =
             when ((flags ushr 1) and 0b11) {
@@ -87,6 +99,7 @@ public class MqttMessage internal constructor() {
                 topicLength = topic.name.utf8Length
             }
         }
+        propertiesAt = start + layout.topicOffset + layout.topicLength + (if (layout.flags and QOS_BITS != 0) 2 else 0)
         payloadAt = start + layout.payloadOffset
         end = bytes.limit()
         flags = layout.flags
@@ -94,10 +107,18 @@ public class MqttMessage internal constructor() {
 
     internal fun unbind() {
         packet = ReadBuffer.EMPTY_BUFFER
+        // Nothing is left to read: no properties, and an empty payload.
+        propertiesAt = 0
+        payloadAt = 0
+        end = 0
         LentTopicName.close(lent)
     }
 
     override fun toString(): String = "MqttMessage($qos, $retain, topic=$topicLength B, payload=${end - payloadAt} B)"
+
+    private companion object {
+        const val QOS_BITS = 0b0110
+    }
 }
 
 /**

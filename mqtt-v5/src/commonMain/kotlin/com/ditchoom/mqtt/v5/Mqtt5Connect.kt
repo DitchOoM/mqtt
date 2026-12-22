@@ -54,6 +54,25 @@ sealed interface Mqtt5Credentials {
     }
 }
 
+/** The one topic a client's requests name as their Response Topic (§3.3.2.3.5), and that it subscribes to when it first asks. */
+sealed interface ReplyTopic {
+    /**
+     * `<Response Information>/replies` when the server's CONNACK gave some (§3.2.2.3.15; it does only when CONNECT asked for it with
+     * [ConnectProperties.withResponseInformation]), else `clients/<client id>/replies`, with the client id the server assigned when
+     * CONNECT had none (§3.2.2.3.7).
+     */
+    object Automatic : ReplyTopic {
+        override fun toString(): String = "ReplyTopic.Automatic"
+    }
+
+    /** This one. It should be this client's alone: whoever may publish to it can send it responses. */
+    class At(
+        val topic: TopicName,
+    ) : ReplyTopic {
+        override fun toString(): String = "ReplyTopic.At($topic)"
+    }
+}
+
 /**
  * A 5.0 CONNECT (§3.1). Built from a client identifier, then `with…` for the rest: defaults are a
  * 60 s keep alive, [SessionPolicy.Automatic], no will, no credentials and [ConnectProperties.Default].
@@ -65,6 +84,7 @@ class Mqtt5Connect private constructor(
     val will: Mqtt5Will,
     val credentials: Mqtt5Credentials,
     val properties: ConnectProperties,
+    val replyTopic: ReplyTopic,
 ) {
     constructor(clientId: String) : this(
         clientId,
@@ -73,20 +93,24 @@ class Mqtt5Connect private constructor(
         Mqtt5Will.None,
         Mqtt5Credentials.None,
         ConnectProperties.Default,
+        ReplyTopic.Automatic,
     )
 
-    fun withKeepAlive(v: KeepAlive) = Mqtt5Connect(clientId, v, sessionPolicy, will, credentials, properties)
+    fun withKeepAlive(v: KeepAlive) = Mqtt5Connect(clientId, v, sessionPolicy, will, credentials, properties, replyTopic)
 
     /** What the CONNECTs ask of the session. */
-    fun withSessionPolicy(v: SessionPolicy.WithoutState) = Mqtt5Connect(clientId, keepAlive, v, will, credentials, properties)
+    fun withSessionPolicy(v: SessionPolicy.WithoutState) = Mqtt5Connect(clientId, keepAlive, v, will, credentials, properties, replyTopic)
 
-    fun withWill(v: Mqtt5Will) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, v, credentials, properties)
+    fun withWill(v: Mqtt5Will) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, v, credentials, properties, replyTopic)
 
-    fun withCredentials(v: Mqtt5Credentials) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, will, v, properties)
+    fun withCredentials(v: Mqtt5Credentials) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, will, v, properties, replyTopic)
 
-    fun withProperties(v: ConnectProperties) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, will, credentials, v)
+    fun withProperties(v: ConnectProperties) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, will, credentials, v, replyTopic)
 
-    override fun toString(): String = "Mqtt5Connect($clientId, $keepAlive, $sessionPolicy, $will, $credentials, $properties)"
+    /** Where responses to this client's requests are published (§4.10); not a field of the packet. */
+    fun withReplyTopic(v: ReplyTopic) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, will, credentials, properties, v)
+
+    override fun toString(): String = "Mqtt5Connect($clientId, $keepAlive, $sessionPolicy, $will, $credentials, $properties, $replyTopic)"
 
     companion object
 }

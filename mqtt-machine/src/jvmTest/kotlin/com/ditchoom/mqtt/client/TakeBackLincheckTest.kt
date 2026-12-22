@@ -70,7 +70,7 @@ internal open class TakeBackModel {
         val took = takenBack.get()
         check(took <= 1) { "taken back $took times" }
         check(wrote + took <= 1) { "written $wrote and taken back $took" }
-        if (laneRan.get() == 1) {
+        if (laneRan.get() >= 1) {
             check(held.get() == 0L) { "the lane is done and ${held.get()} bytes are still counted" }
         } else {
             check(held.get() == size - took * size) { "bytes ${held.get()} with $took taken back" }

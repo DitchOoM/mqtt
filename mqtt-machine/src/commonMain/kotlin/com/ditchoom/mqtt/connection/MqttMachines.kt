@@ -1,18 +1,27 @@
+@file:OptIn(MqttEngineApi::class)
+
 package com.ditchoom.mqtt.connection
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.client.MqttViolation
+import com.ditchoom.mqtt.client.StoreUnavailable
+import com.ditchoom.mqtt.client.onlyRun
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Due
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.OrderedRing
 import com.ditchoom.sansio.PeerRules
 import com.ditchoom.sansio.Seq
@@ -70,6 +79,21 @@ internal class InFlightOverIds(
     override val message: String get() = "at most ${MqttMachines.MAX_IN_FLIGHT} operations in flight, not $asked"
 }
 
+/** A session that keeps its messages accepts no Topic Alias, and this one announced [maximum]. */
+internal class AliasesWithStore(
+    val maximum: Int,
+) : IllegalArgumentException() {
+    override val message: String get() = "a stored message must hold its own topic, but $maximum Topic Aliases were announced"
+}
+
+/** The store holds [asked] unfinished messages of ours under identifiers that [allowed] operations in flight do not reach. */
+internal class StoredOverLimit(
+    val asked: Int,
+    val allowed: Int,
+) : IllegalArgumentException() {
+    override val message: String get() = "$asked stored messages need their packet identifiers, and the limits allow $allowed in flight"
+}
+
 /**
  * The MQTT session's state that outlives a link, and the factory of its per-link machines. Lane-confined except
  * [settle], [lag] and the [MqttOp] entry points, which the session's callers use from any thread.
@@ -86,8 +110,8 @@ internal class MqttMachines<C>(
     internal val rules: PeerRules<MqttViolation> = PeerRules.strict(),
     /** The transport's memory: what the links' machines make their own bytes in (a Topic Alias mapping). */
     internal val memory: BufferFactory,
-    /** Where a QoS 1/2 PUBLISH is stored before it is written. */
-    private val records: Records = Records.None,
+    /** What the session keeps beyond the process. */
+    records: Records = Records.None,
 ) : MachineFactory {
     /** The send queue's capacity: a power of two holding every place the session can have. */
     private val places: Int = 1 shl (Int.SIZE_BITS - (limits.maxInFlightOps - 1).countLeadingZeroBits())
@@ -95,6 +119,23 @@ internal class MqttMachines<C>(
     init {
         if (limits.maxInFlightOps > MAX_IN_FLIGHT) throw InFlightOverIds(limits.maxInFlightOps)
     }
+
+    /** The order between the store and the link, or that there is no store. */
+    internal val keeping: Keeping =
+        when (records) {
+            Records.None -> Keeping.Nothing
+            is Records.In -> Keeping.InStore(Ledger(this, records))
+        }
+
+    internal val keepsMessages: Boolean get() = keeping is Keeping.InStore
+
+    init {
+        // A stored PUBLISH is read again when no link is there to say what its Topic Alias stood for.
+        if (keeping is Keeping.InStore && wire.topicAliasMaximum > 0) throw AliasesWithStore(wire.topicAliasMaximum)
+    }
+
+    /** What an earlier process left in the store. */
+    private val stored: StoredSession = if (records is Records.In) records.stored else StoredSession.Empty
 
     // ── outbound, across links (lane) ───────────────────────────────────────────────────────────────────────────────
 
@@ -247,6 +288,8 @@ internal class MqttMachines<C>(
         seq: Seq,
         how: Settlement,
     ): Settle {
+        // Numbers below 0 are messages an earlier process left: no ring gave them.
+        if (seq.raw < 0) return settleOrphan(seq.raw, how)
         val settled = ring.settle(seq, how)
         return if (settled == Settle.Superseded) settleOrphan(seq.raw, how) else settled
     }
@@ -332,10 +375,12 @@ internal class MqttMachines<C>(
      */
     internal inline fun dropPlaces(each: (id: Int, qos: Int, was: Unretired) -> Unit) {
         ownPlaces()
+        val keeping = keeping
         ring.reset { payload, was ->
-            headSeq++
             val id = (payload and 0xFFFF).toInt()
             if (was != Unretired.Open) forgetOrphan(id)
+            if (keeping is Keeping.InStore) keeping.ledger.dropped(id, ((payload ushr 16) and 3).toInt(), headSeq, was)
+            headSeq++
             each(id, ((payload ushr 16) and 3).toInt(), was)
         }
     }
@@ -344,10 +389,17 @@ internal class MqttMachines<C>(
     internal fun ownPlaces() {
         val before = orphans
         val made = ArrayList<Orphan>()
+        val keeping = keeping
         for (seq in headSeq until nextSeq) {
             val payload = placed[(seq % placed.size).toInt()]
-            if ((payload ushr 16) and 3 != QoS.ExactlyOnce.level) continue
-            if (before.none { it.answers(seq) }) made += Orphan(payload and 0xFFFF, seq)
+            val id = payload and 0xFFFF
+            if ((payload ushr 16) and 3 != QoS.ExactlyOnce.level) {
+                if (keeping is Keeping.InStore) keeping.ledger.leftOver(id, seq)
+                continue
+            }
+            if (before.none { it.answers(seq) }) {
+                made += Orphan(id, seq, if (keeping is Keeping.InStore) keeping.ledger.entryOf(id) else 0)
+            }
         }
         if (made.isNotEmpty()) orphans = before + made
         for (o in before) o.linkEnded()
@@ -376,8 +428,15 @@ internal class MqttMachines<C>(
         old: Long,
         how: Settlement,
     ): Settle {
-        val o = orphans.firstOrNull { it.old == old } ?: return Settle.Superseded
-        return o.settle(how) { place -> ring.settle(Seq(place), how) }
+        val keeping = keeping
+        val o =
+            orphans.firstOrNull { it.old == old }
+                ?: (if (keeping is Keeping.InStore) keeping.ledger.leftover(old) else null)
+                ?: return Settle.Superseded
+        val settled = o.settle(how) { place -> ring.settle(Seq(place), how) }
+        // The store is told by the lane.
+        if (keeping is Keeping.InStore) session.laneWake.wake()
+        return settled
     }
 
     /**
@@ -420,6 +479,111 @@ internal class MqttMachines<C>(
     /** The session these machines are for, before it runs: an offline pass comes before the first link's machine. */
     internal fun serve(session: Session) {
         this.session = session
+        val keeping = keeping
+        if (keeping !is Keeping.InStore) return
+        keeping.ledger.attach(session)
+        if (stored.isEmpty) return
+        // The session of the earlier process is this client's own: it is asked for, and the server may say it is present.
+        accepted = Accepted.Once
+        connectStart = SessionStart.Resume
+        keeping.ledger.restore(stored.inbound)
+        restore(session, stored.outbound)
+    }
+
+    /**
+     * Gives each message of ours the packet identifier it had: the session's slots come in order as long as nobody else reserves, so
+     * every slot is taken once and the ones nobody needs are given back at once.
+     */
+    private fun restore(
+        session: Session,
+        outbound: List<StoredSession.Message>,
+    ) {
+        val waiting = HashMap<Int, RestoredPublish>()
+        for (message in outbound) {
+            val delivery = delivery(message.packet)
+            val op = RestoredPublish(this, wire.stored(message.packet), delivery.qos)
+            op.entry = message.entry
+            op.recording = Recording.Stored
+            op.stage = if (message.progress == StoredSession.Progress.Noted) PublishOp.Stage.Released else PublishOp.Stage.Sent
+            op.sentAt = stamp()
+            waiting[delivery.fold({ 0 }, { id, _ -> id.value })] = op
+        }
+        val asked = waiting.size
+        repeat(session.slots) { slot ->
+            val op: Op = waiting.remove(slot + 1) ?: Unneeded
+            session.reserve(op, {
+                throw StoredOverLimit(asked, limits.maxInFlightOps)
+            }, { throw StoredOverLimit(asked, limits.maxInFlightOps) }) { seq ->
+                if (op is RestoredPublish) {
+                    op.placed(session, seq)
+                    session.submit(seq)
+                } else {
+                    val _ = session.abandon(seq)
+                }
+            }
+        }
+        if (waiting.isNotEmpty()) throw StoredOverLimit(asked, limits.maxInFlightOps)
+    }
+
+    private object Unneeded : Op() {
+        override fun run(now: Nanos) = Unit
+
+        override fun settled(outcome: OpResult) = Unit
+
+        override fun ended(end: Failure) = Unit
+
+        override fun save(into: CallBuilder) = Unit
+    }
+
+    /** The delivery of the whole PUBLISH at [packet]'s position. */
+    internal fun delivery(packet: ReadBuffer): Delivery {
+        wire.peek(packet, Int.MAX_VALUE)
+        return wire.publishDelivery(packet)
+    }
+
+    private val carried = CarriedIds(CarriedIds.MAX)
+
+    /** A stored message goes to its handler, holding place [seq]. */
+    internal fun handOver(
+        seq: Seq,
+        kept: ByteSegments,
+    ) {
+        val packet = kept.onlyRun()
+        wire.peek(packet, Int.MAX_VALUE)
+        carried.count = wire.subscriptionIds(packet, wire.inbound(packet), carried.values)
+        inbound.ordered(seq, kept, InboundTopic.InFrame, carried)
+    }
+
+    /** How many places are not retired yet. Lane only. */
+    internal fun unretired(): Int = (nextSeq - headSeq).toInt()
+
+    internal fun orphans(): Array<Orphan> = orphans
+
+    internal fun orphaned(orphan: Orphan) {
+        orphans += orphan
+    }
+
+    /** The server kept nothing of the session: neither the record of what was handled, nor the handlers that still run. Lane only. */
+    internal fun serverForgot() {
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.serverForgot(orphans)
+        handled.clear()
+        forgetOrphans()
+    }
+
+    /** Why a message is not sent though the store has it: the store stopped, or the session ended. */
+    private var stillStoredFor: Failure = End.WeFinished
+
+    internal fun whyStillStored(): Failure {
+        val keeping = keeping
+        return if (keeping is Keeping.InStore && keeping.ledger.isStopped) StoreUnavailable(keeping.ledger.whyStopped()) else stillStoredFor
+    }
+
+    /** The session is over with [last]: nothing is told on its lane any more. */
+    internal fun sessionOver(last: Failure) {
+        stillStoredFor = last
+        val keeping = keeping
+        if (keeping is Keeping.InStore) keeping.ledger.sessionOver()
     }
 
     override fun machine(
@@ -427,7 +591,7 @@ internal class MqttMachines<C>(
         link: LinkAttempt,
     ): Machine {
         if (!::ring.isInitialized) {
-            this.session = session
+            if (!::session.isInitialized) serve(session)
             ring = OrderedRing(wire.inboundWindow, session.laneWake)
         }
         linkOpen.store(1)
@@ -477,17 +641,13 @@ internal class MqttMachines<C>(
         op.ranAt = stamp()
         byId[op.packetId] = op
         used.add(op.packetId)
+        // It waits for the CONNACK, which says whether the server knows the session it was sent in.
+        if (op is RestoredPublish) return true
         if (op is PublishOp && op.qos == QoS.AtMostOnce && !online()) {
             finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
             return false
         }
-        if (op is PublishOp && op.qos != QoS.AtMostOnce) {
-            op.recording = records.record(op, session, memory)
-            if (op.recording is Recording.Refused) {
-                notStored(op)
-                return false
-            }
-        }
+        if (op is PublishOp && !isKept(op)) return false
         if (op is PublishOp) lookAgainAt(expiryOf(op))
         when (op.turn) {
             Turn.InOrder -> queue[(queueHead + queued) % queue.size] = op
@@ -505,17 +665,64 @@ internal class MqttMachines<C>(
         op: PublishOp,
         how: Settlement,
     ) {
-        op.recording = records.recorded(how)
-        if (op.recording !is Recording.Refused) return
-        keepQueued { queued ->
-            if (queued === op) notStored(op)
-            queued !== op
+        val keeping = keeping
+        if (op.recording !== Recording.Pending || keeping !is Keeping.InStore) return
+        if (how == Settlement.Done) {
+            op.recording = Recording.Stored
+            return
         }
+        op.recording = Recording.Refused(keeping.ledger.whyStopped())
+        // The store stopped after it took the record: the message is not sent now, and may be found again.
+        op.entry = Records.In.NO_ENTRY
+        val _ = op.claimForWrite()
+        keepQueued { it !== op }
+        finish(op, Ledger.STILL_STORED)
     }
 
-    /** [op] is not in the store, so it is not sent: its caller is told, unless it took the message back meanwhile. */
-    private fun notStored(op: PublishOp) =
+    /** Whether [op] goes on: it has its record in the store, or needs none. One the store did not take is finished. Lane only. */
+    private fun isKept(op: PublishOp): Boolean {
+        val keeping = keeping
+        if (keeping !is Keeping.InStore || op.qos == QoS.AtMostOnce || op.recording !== Recording.None) return true
+        keeping.ledger.publish(op)
+        if (op.recording !is Recording.Refused) return true
         finish(op, MqttOutcome.of(if (op.claimForWrite()) MqttOutcome.NOT_STORED else MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
+        return false
+    }
+
+    /** [op] was never written and will not be: [outcome], once the store cannot bring it back. Lane only. */
+    internal fun unsent(
+        op: PublishOp,
+        outcome: MqttOutcome,
+    ) {
+        val keeping = keeping
+        if (op.isInStore && keeping is Keeping.InStore) keeping.ledger.leave(op, outcome) else finish(op, outcome)
+    }
+
+    /** [op], which no link ran, was given up. Lane only, while its place is still its own. */
+    internal fun cancelled(op: PublishOp) {
+        val outcome = MqttOutcome.of(op.givenUpAs, 0)
+        val keeping = keeping
+        if (op.isInStore && keeping is Keeping.InStore) keeping.ledger.leave(op, outcome) else op.left(outcome)
+    }
+
+    /** [op], never written, ended as [outcome]. It may hold its place no longer: it was given up in the queue, or the session is over. Lane only. */
+    internal fun left(
+        op: PublishOp,
+        outcome: MqttOutcome,
+    ) {
+        if (byId[op.packetId] === op) byId[op.packetId] = null
+        if (session.settle(op.seq, outcome.outcome()) != Settle.Settled) op.left(outcome)
+    }
+
+    /** The server started a fresh session: [restored], which an earlier process may have sent and nobody waits for, goes out as a new message. Lane only. */
+    internal fun sendAnew(restored: List<RestoredPublish>) {
+        for (op in restored.asReversed()) {
+            op.stage = PublishOp.Stage.Queued
+            queueHead = (queueHead + queue.size - 1) % queue.size
+            queue[queueHead] = op
+            queued++
+        }
+    }
 
     /**
      * The link ended: a QoS 0 PUBLISH still queued (the lane took it in while a link was Live, and it waits behind a QoS 1/2 the quota
@@ -579,7 +786,7 @@ internal class MqttMachines<C>(
                 isExpired(op, now) -> MqttOutcome.NOT_SENT_EXPIRED
                 else -> return true
             }
-        finish(op, MqttOutcome.of(outcome, 0))
+        unsent(op, MqttOutcome.of(outcome, 0))
         return false
     }
 
@@ -590,10 +797,17 @@ internal class MqttMachines<C>(
     ): Due {
         when {
             op.qos == QoS.AtMostOnce -> finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_OFFLINE, 0))
+            op is RestoredPublish -> Unit
             op.isTakenBack() || isExpired(op, now) -> {
-                val _ = claimed(op, now)
+                if (op.isInStore) {
+                    // Its place is free at once, and its caller is told when the store has let go of it ([cancelled]).
+                    op.givenUpAs = if (op.claimForWrite()) MqttOutcome.NOT_SENT_EXPIRED else MqttOutcome.NOT_SENT_TAKEN_BACK
+                    val _ = session.cancelQueued(op.seq)
+                } else {
+                    val _ = claimed(op, now)
+                }
             }
-            else -> return dueAt(expiryOf(op), now)
+            isKept(op) -> return dueAt(expiryOf(op), now)
         }
         return Due.Never
     }
@@ -617,12 +831,17 @@ internal class MqttMachines<C>(
         object : SessionStore {
             override fun endOfPass(now: Nanos): Due {
                 inbound.passEnded()
-                records.endOfPass()
                 if (takenBack.load() != 0 || now.raw >= lookAt) {
                     takenBack.store(0)
                     lookAt = Long.MAX_VALUE
                     lookAfterQueued(now)
                     if (!online()) lookAfterWritten(now)
+                }
+                val keeping = keeping
+                if (keeping is Keeping.InStore) {
+                    if (!hasLink()) keeping.ledger.pass(StoreAnswers.NoLink, now)
+                    // Last: everything this pass has for the store is in one commit.
+                    keeping.ledger.endOfPass()
                 }
                 return dueAt(lookAt, now)
             }
@@ -694,6 +913,8 @@ internal class MqttMachines<C>(
         outcome: MqttOutcome,
     ) {
         if (byId[op.packetId] === op) byId[op.packetId] = null
+        val keeping = keeping
+        if (op is PublishOp && keeping is Keeping.InStore) keeping.ledger.over(op)
         session.settle(op.seq, outcome.outcome())
     }
 

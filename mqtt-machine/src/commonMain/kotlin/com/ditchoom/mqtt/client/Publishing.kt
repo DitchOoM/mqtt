@@ -96,8 +96,9 @@ public class PublishHandle internal constructor(
     private val generation: Long,
 ) {
     /**
-     * Takes the message back: [Retraction.TakenBack] when nothing of it was written (it then ends as [PublishResult.NotSent] with
-     * [PublishTakenBack], its place and its bytes go back), [Retraction.TooLate] once the session began to write it, or when it is
+     * Takes the message back: [Retraction.TakenBack] when nothing of it was written, and this client will not write it. It then ends as
+     * [PublishResult.NotSent] with [PublishTakenBack], and its place and its bytes go back; a client with a store says that once the
+     * store has let go of the message, or [PublishResult.StillStored] when it stops before. [Retraction.TooLate] once the session began to write it, or when it is
      * over. Decided by one compare-and-set against the session's writer: exactly one of the two wins.
      */
     public fun takeBack(): Retraction = from.takeBack(generation)
@@ -151,7 +152,7 @@ public class NotAcked(
 
 /** What [PublishHandle.takeBack] did. */
 public enum class Retraction {
-    /** Nothing of the message was written: it will not be, and it failed as not sent. */
+    /** Nothing of the message was written, and this client will not write it. */
     TakenBack,
 
     /** The session began to write it, or it was over: it was left as it was. */

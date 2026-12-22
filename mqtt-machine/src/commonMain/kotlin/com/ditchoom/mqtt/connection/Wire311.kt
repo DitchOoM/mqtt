@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
@@ -184,6 +185,8 @@ internal class Wire311(
         val head = Mqtt311Publish.head(input, frame)
         return InboundView.of(frame.flags, frame.headerBytes + 2, head.topicLength, head.payloadOffset(input))
     }
+
+    override fun stored(packet: PlatformBuffer): StoredPublish = StoredPublish(packet, inbound(packet), 0, StoredPublish.ExpiryAt.Nowhere)
 
     override fun ack(input: ReadBuffer): AckView = AckView(ackKind(header.typeNibble).decode(input, header).packetId.value)
 

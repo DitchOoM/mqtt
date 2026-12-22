@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
@@ -379,25 +380,58 @@ internal class Wire5(
                     found++
                     at += vbiBytes(id)
                 }
-                PROP_PAYLOAD_FORMAT -> at += 1
-                PROP_TOPIC_ALIAS -> at += 2
-                PROP_MESSAGE_EXPIRY -> at += 4
-                PROP_RESPONSE_TOPIC, PROP_CONTENT_TYPE, PROP_CORRELATION_DATA -> {
-                    val size = u16(input, at, end)
-                    if (size < 0) return IDS_UNKNOWN
-                    at += 2 + size
+                else -> {
+                    at = past(property, input, at, end)
+                    if (at < 0) return IDS_UNKNOWN
                 }
-                PROP_USER_PROPERTY -> {
-                    val name = u16(input, at, end)
-                    if (name < 0) return IDS_UNKNOWN
-                    val value = u16(input, at + 2 + name, end)
-                    if (value < 0) return IDS_UNKNOWN
-                    at += 4 + name + value
-                }
-                else -> return IDS_UNKNOWN
             }
         }
         return if (at == end && found <= into.size) found else IDS_UNKNOWN
+    }
+
+    /** Where the value of [property] at [at] ends; -1 when it is no property of a PUBLISH, or runs past [end]. */
+    private fun past(
+        property: Int,
+        input: ReadBuffer,
+        at: Int,
+        end: Int,
+    ): Int =
+        when (property) {
+            PROP_PAYLOAD_FORMAT -> at + 1
+            PROP_TOPIC_ALIAS -> at + 2
+            PROP_MESSAGE_EXPIRY -> at + 4
+            PROP_RESPONSE_TOPIC, PROP_CONTENT_TYPE, PROP_CORRELATION_DATA -> u16(input, at, end).let { if (it < 0) -1 else at + 2 + it }
+            PROP_USER_PROPERTY -> {
+                val name = u16(input, at, end)
+                val value = if (name < 0) -1 else u16(input, at + 2 + name, end)
+                if (value < 0) -1 else at + 4 + name + value
+            }
+            else -> -1
+        }
+
+    // Our own packet, which the codec wrote: its properties are well formed and none of them is a Subscription Identifier.
+    override fun stored(packet: PlatformBuffer): StoredPublish {
+        val view = inbound(packet)
+        val lengthAt = view.topicOffset + view.topicLength + 2
+        val length = vbi(packet, lengthAt, view.payloadOffset)
+        var at = lengthAt + vbiBytes(length)
+        val end = at + length
+        var alias = 0
+        var expiry: StoredPublish.ExpiryAt = StoredPublish.ExpiryAt.Nowhere
+        while (at in 0 until end) {
+            val property = packet[at].toInt() and 0xFF
+            at++
+            when (property) {
+                PROP_TOPIC_ALIAS -> alias = u16(packet, at, end)
+                PROP_MESSAGE_EXPIRY -> {
+                    var seconds = 0L
+                    for (i in 0..3) seconds = (seconds shl 8) or (packet[at + i].toLong() and 0xFF)
+                    expiry = StoredPublish.ExpiryAt.Byte(at, seconds)
+                }
+            }
+            at = past(property, packet, at, end)
+        }
+        return StoredPublish(packet, view, alias, expiry)
     }
 
     /** The variable byte integer at [at]; -1 when it runs past [limit], [VBI_TOO_LONG] when it is longer than four bytes (§1.5.5). */

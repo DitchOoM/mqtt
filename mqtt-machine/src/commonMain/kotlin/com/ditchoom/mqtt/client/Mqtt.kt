@@ -18,6 +18,7 @@ import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.Publish311
 import com.ditchoom.mqtt.connection.Publish5
 import com.ditchoom.mqtt.connection.PublishBody
+import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.Subscribe311
 import com.ditchoom.mqtt.connection.Subscribe5
 import com.ditchoom.mqtt.connection.Turn
@@ -266,7 +267,8 @@ internal fun Mqtt(
     connect: Mqtt311Connect,
     settings: MqttSettings,
     drains: DrainStart = ObserverDrains,
-): Mqtt = Mqtt311Client(Core311(transport, connect, settings, drains))
+    records: Records = Records.None,
+): Mqtt = Mqtt311Client(Core311(transport, connect, settings, drains, records))
 
 /** An MQTT 3.1.1 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
 internal fun Mqtt(
@@ -424,7 +426,8 @@ internal fun Mqtt5(
     settings: MqttSettings,
     drains: DrainStart = ObserverDrains,
     correlation: Long = correlationPrefix(),
-): Mqtt5 = Mqtt5(Core5(transport, connect, settings, drains, correlation))
+    records: Records = Records.None,
+): Mqtt5 = Mqtt5(Core5(transport, connect, settings, drains, correlation, records))
 
 /** An MQTT 5.0 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
 internal fun Mqtt5(
@@ -437,7 +440,14 @@ internal class Core311(
     private val connect: Mqtt311Connect,
     settings: MqttSettings,
     drains: DrainStart = ObserverDrains,
-) : ClientCore<Unit, Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings, drains) {
+    records: Records = Records.None,
+) : ClientCore<Unit, Unit>(
+        transport,
+        Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)),
+        settings,
+        drains,
+        records,
+    ) {
     override val plain: Unit get() = Unit
 
     private val shown = MutableStateFlow<MqttConnection>(MqttConnection.NotConnected)
@@ -505,7 +515,8 @@ internal class Core5(
     drains: DrainStart,
     /** The first half of its requests' Correlation Data: [correlationPrefix], or a number a test knows. */
     correlation: Long,
-) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings, drains) {
+    records: Records,
+) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings, drains, records) {
     internal val requests = RequestDesk(this, connect, correlation)
 
     override fun beside(scope: CoroutineScope): Job = requests.start(scope)

@@ -14,7 +14,12 @@ import kotlin.concurrent.atomics.AtomicLong
 internal class Orphan(
     val id: Int,
     val old: Long,
+    /** Its entry in the session's store, 0 when the session keeps none. */
+    val entry: Long,
 ) {
+    /** Lane: the store was told that the handler is done with it. */
+    var isNoted = false
+
     val state = AtomicLong(OPEN)
 
     /**
@@ -56,6 +61,9 @@ internal class Orphan(
             answer(if (state.load() == ABANDONED) Settlement.Abandoned else Settlement.Done)
         }
     }
+
+    /** Whether its handler is done and no redelivery waited for it. */
+    val isDone: Boolean get() = kind(state.load()).let { it == DONE || it == ABANDONED }
 
     /** Whether place [seq], which a redelivery reserved, waits for this orphan's handler. */
     fun answers(seq: Long): Boolean = state.load() == linked(seq)

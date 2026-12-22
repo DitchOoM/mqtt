@@ -12,6 +12,7 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.hex
 import com.ditchoom.mqtt.connection.policy311
@@ -58,6 +59,7 @@ internal class ClientRig<C : Any>(
     drains: DrainStart = InlineDrains,
     /** The first half of a 5.0 client's Correlation Data, so a test can name a response that is not this client's. */
     correlation: Long = CORRELATION,
+    records: Records = Records.None,
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
@@ -65,7 +67,7 @@ internal class ClientRig<C : Any>(
     val mqtt: Mqtt =
         if (proto === V311) {
             val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
-            Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings, drains)
+            Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings, drains, records)
         } else if (automatic) {
             Mqtt5(
                 dialled,
@@ -77,6 +79,7 @@ internal class ClientRig<C : Any>(
                 settings,
                 drains,
                 correlation,
+                records,
             )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
@@ -91,6 +94,7 @@ internal class ClientRig<C : Any>(
                 settings,
                 drains,
                 correlation,
+                records,
             )
         }
     val owner = TestOwner(scope, clock)

@@ -1,9 +1,17 @@
+@file:OptIn(InternalBufferApi::class)
+
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Due
 import com.ditchoom.sansio.Nanos
@@ -70,8 +78,11 @@ internal value class MqttOutcome(
         /** A PUBLISH written on a link that is gone, whose Message Expiry Interval ran out while no link was up. It is still owed. */
         const val EXPIRED_AFTER_WRITE = 14
 
-        /** A PUBLISH never written: the store could not keep it ([PublishOp.recording] says why), and nothing unstored is sent. */
+        /** A PUBLISH never written: the store did not take it ([PublishOp.recording] says why), and nothing unstored is sent. */
         const val NOT_STORED = 15
+
+        /** A PUBLISH never written, whose record the store has or may have, and which no "over" could be stored behind: a later session may send it. */
+        const val STILL_STORED = 16
         private val NAMES =
             arrayOf(
                 "?",
@@ -90,6 +101,7 @@ internal value class MqttOutcome(
                 "NotSentTakenBack",
                 "ExpiredAfterWrite",
                 "NotStored",
+                "StillStored",
             )
 
         fun of(
@@ -218,8 +230,37 @@ internal abstract class PublishOp(
 
     internal enum class Expiry { NotTold, Told }
 
-    /** Where its record in the store is. */
+    /** Where its record in the store is, and the record's number there; 0 when it has none. Lane only. */
     internal var recording: Recording = Recording.None
+    internal var entry: Long = 0
+
+    /** How it ends when it is given up before a link ran it. Lane only. */
+    internal var givenUpAs: Int = MqttOutcome.NOT_SENT_TAKEN_BACK
+
+    /** Whether the store has the PUBLISH, or may have it. */
+    internal val isInStore: Boolean get() = entry != 0L
+
+    /** The whole PUBLISH as it is first written, for the store, which closes it: encoded in [memory] unless the message already lies there. */
+    internal open fun packet(memory: BufferFactory): ByteSegments {
+        val packet = memory.allocate(body.size.bytes)
+        body.write(packet, delivery(redelivery = false))
+        packet.resetForRead()
+        return byteSegmentsOfChunk(packet)
+    }
+
+    /**
+     * Lane: a message no link ran is given up, and its place is free after this. What became of it is told by [left], now or once the
+     * store has it.
+     */
+    protected open fun givenUp() = Unit
+
+    /** Lane, once: a message given up before it was written ended as [outcome]; it holds no place any more. */
+    internal open fun left(outcome: MqttOutcome) = Unit
+
+    final override fun cancelled(now: Nanos) {
+        givenUp()
+        machines.cancelled(this)
+    }
 
     final override fun stored(
         how: Settlement,
@@ -281,6 +322,8 @@ internal abstract class PublishOp(
         link = 0
         expiry = Expiry.NotTold
         recording = Recording.None
+        entry = 0
+        givenUpAs = MqttOutcome.NOT_SENT_TAKEN_BACK
         unplaced()
         claim.renew()
     }
@@ -302,6 +345,19 @@ internal abstract class PublishOp(
      * identifier, so the op keeps it, unsent, until a CONNACK without Session Present ends what the broker holds. Its caller was told.
      */
     internal enum class Stage { Queued, Sent, Released, Held }
+}
+
+/** A message of ours that an earlier process left in the store: nobody waits for it, and it keeps the packet identifier it had. */
+internal class RestoredPublish(
+    machines: MqttMachines<*>,
+    private val stored: StoredPublish,
+    qos: QoS,
+) : PublishOp(machines, stored, qos) {
+    override fun settled(outcome: OpResult) = Unit
+
+    override fun ended(end: Failure) = Unit
+
+    override fun released() = stored.free()
 }
 
 /**

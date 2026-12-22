@@ -147,6 +147,8 @@ internal class OpenRequest<T>(
         when (how) {
             is PublishResult.Refused -> end(RequestResult.refused(how.code))
             is PublishResult.SentNoAck -> end(RequestResult.sentNoAck(how.why))
+            // It may still arrive, and nobody waits for its response then.
+            is PublishResult.StillStored -> end(RequestResult.sentNoAck(NotAcked(how)))
             is PublishResult.NotSent -> {
                 val h = hearing.load()
                 // We took the question back ourselves, because its response could not have reached us.

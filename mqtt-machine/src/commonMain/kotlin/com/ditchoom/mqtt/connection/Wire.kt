@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.DecodeFailure
@@ -123,6 +124,9 @@ internal interface Wire<C> {
 
     /** Where the parts of the whole PUBLISH at [input]'s position are, for the handler; reads, copies nothing. */
     fun inbound(input: ReadBuffer): InboundView
+
+    /** The PUBLISH of ours that [packet] holds, whole from position 0, as a store gave it back. Reads the header the last [peek] found. */
+    fun stored(packet: PlatformBuffer): StoredPublish
 
     /** PUBACK, PUBREC, PUBREL or PUBCOMP: the identifier and the reason (0 on 3.1.1). */
     fun ack(input: ReadBuffer): AckView

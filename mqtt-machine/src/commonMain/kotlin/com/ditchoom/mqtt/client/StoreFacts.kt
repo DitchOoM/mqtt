@@ -3,7 +3,6 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.connection.MqttEngineApi
-import com.ditchoom.mqtt.connection.Recording
 import com.ditchoom.mqtt.store.Append
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.sansio.Fact
@@ -26,11 +25,9 @@ public class MqttStoreStopped internal constructor(
     override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
 }
 
-/** A QoS 1/2 publish the store did not keep: nothing of it was sent. */
-internal class NotStored(
-    refused: Recording.Refused,
+/** The store does not do its part: it did not take a publish, or it stopped before it could let go of one. */
+internal class StoreUnavailable(
+    val why: Append.Refused,
 ) : MqttUnavailable {
-    val why: Append.Refused = refused.why
-
-    override fun toString(): String = "Failure/Unavailable/Mqtt/NotStored($why)"
+    override fun toString(): String = "Failure/Unavailable/Mqtt/StoreUnavailable($why)"
 }

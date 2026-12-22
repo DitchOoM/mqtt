@@ -2,143 +2,315 @@
 
 package com.ditchoom.mqtt.connection
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.mqtt.SessionKey
 import com.ditchoom.mqtt.client.MqttStoreStopped
+import com.ditchoom.mqtt.client.StoreUnavailable
 import com.ditchoom.mqtt.store.Append
 import com.ditchoom.mqtt.store.EntryKind
+import com.ditchoom.mqtt.store.EntryNote
 import com.ditchoom.mqtt.store.EntryNumber
 import com.ditchoom.mqtt.store.MqttStoreEngine
+import com.ditchoom.mqtt.store.Noted
 import com.ditchoom.mqtt.store.Place
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.mqtt.store.StoreState
 import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.OrderedRing
+import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.StorePlace
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import kotlin.jvm.JvmInline
 
-/** Where a PUBLISH's record is. */
+/** Where a PUBLISH of ours is in the store. */
 internal sealed interface Recording {
-    /** It has none: QoS 0, or a session that keeps nothing. */
+    /** It has no record: QoS 0, or a session that keeps nothing. */
     data object None : Recording
 
-    /** The store has it and did not answer yet. The PUBLISH waits. */
+    /** The store has the record and did not answer yet. What depends on it waits. */
     data object Pending : Recording
 
     /** As durable as the store promises. */
     data object Stored : Recording
 
-    /** The store does not keep it. */
+    /** The store did not take the record, so there is none; or it stopped, and what it has cannot be added to. */
     class Refused(
-        val why: Append.Refused,
+        private val why: Append.Refused,
+    ) : Recording {
+        fun failure() = StoreUnavailable(why)
+    }
+
+    /** It will not be sent: its end is being stored, and its caller is told [outcome] once it is. */
+    class Leaving(
+        val outcome: MqttOutcome,
     ) : Recording
 }
 
-/** What the machines store before they send. Lane only. */
-internal sealed interface Records {
-    fun record(
-        op: PublishOp,
-        session: Session,
-        memory: BufferFactory,
-    ): Recording
+/** The wall clock, for what outlives the process. */
+internal fun interface WallClock {
+    fun now(): StoredAt
+}
 
-    /** The store settled a record as [how]. */
-    fun recorded(how: Settlement): Recording
+/**
+ * What the lane does once a note or a received message is stored, in one Long: the [action] in bits 0-2, then for a packet the
+ * identifier (3-18), its QoS (19-20), the reason (21-28) and the number of the link it belongs to (29-62), or for [Action.Left] the entry (3-62).
+ */
+@JvmInline
+internal value class Then(
+    val raw: Long,
+) {
+    enum class Action { HandOver, Ack, PubComp, PubRel, Left }
 
-    fun endOfPass()
+    val action: Action get() = Action.entries[(raw and 7L).toInt()]
+    val id: Int get() = ((raw ushr 3) and 0xFFFF).toInt()
+    val qos: Int get() = ((raw ushr 19) and 3).toInt()
+    val reason: Int get() = ((raw ushr 21) and 0xFF).toInt()
+    val link: Int get() = (raw ushr 29).toInt()
+    val entry: Long get() = raw ushr 3
 
-    /** The session keeps nothing beyond the process. */
-    object None : Records {
-        override fun record(
-            op: PublishOp,
-            session: Session,
-            memory: BufferFactory,
-        ): Recording = Recording.None
+    companion object {
+        fun packet(
+            action: Action,
+            id: Int,
+            link: Int,
+            qos: Int = 0,
+            reason: Int = 0,
+        ): Then =
+            Then(
+                action.ordinal.toLong() or (id.toLong() shl 3) or (qos.toLong() shl 19) or (reason.toLong() shl 21) or
+                    (link.toLong() shl 29),
+            )
 
-        override fun recorded(how: Settlement): Recording = Recording.None
-
-        override fun endOfPass() = Unit
+        fun left(entry: Long): Then = Then(Action.Left.ordinal.toLong() or (entry shl 3))
     }
+}
 
-    /** Everything goes to [engine], under [key]. The engine's settler is [Session.stored]. */
+/** What the session keeps beyond the process. */
+internal sealed interface Records {
+    /** Nothing. */
+    data object None : Records
+
+    /**
+     * The messages it owes, in [engine], under [key]. The engine's settler is [settle]; everything else is the lane's. A record of
+     * one of our messages is answered through the session's own operation ([Session.stored]); what a note or a received message
+     * waits for comes back in append order through [answered].
+     */
     class In(
         private val engine: MqttStoreEngine,
         private val key: SessionKey,
-        private val now: () -> StoredAt,
+        private val clock: WallClock,
         private val watch: Watch,
         private val where: Where,
-        /** The greatest number among the entries the store held for [key] when it was opened; 0 when it held none. */
-        private var lastEntry: Long,
+        /** What the store held for [key] when it was opened. */
+        val stored: StoredSession,
     ) : Records {
+        internal sealed interface Link {
+            object No : Link
+
+            class To(
+                val session: Session,
+                val answers: OrderedRing,
+            ) : Link
+        }
+
+        private var to: Link = Link.No
+        private var lastEntry = stored.lastEntry
+
+        // Answers the lane waits for, and the number the ring gives the next one.
+        private var waiting = 0
+        private var nextAnswer = 0L
+
+        /** Whether the observer was told that the store stopped. */
         private enum class Told { NotYet, Once }
 
         private var stop = Told.NotYet
 
-        override fun record(
-            op: PublishOp,
+        fun attach(
             session: Session,
-            memory: BufferFactory,
+            answers: Int,
+        ) {
+            if (to is Link.No) to = Link.To(session, OrderedRing(answers, session.laneWake))
+        }
+
+        internal fun link(): Link.To =
+            when (val now = to) {
+                is Link.To -> now
+                Link.No -> throw IllegalStateException("the store is used before the session is there")
+            }
+
+        /** The store settled [place]. Any thread. */
+        fun settle(
+            place: Place,
+            how: Settlement,
+        ): Settle {
+            val number = place.raw ushr 2
+            return when ((place.raw and 3L).toInt()) {
+                OF_OPERATION -> link().session.stored(StorePlace(number), how)
+                OF_ANSWER -> link().answers.settle(Seq(number), how)
+                else -> Settle.Settled
+            }
+        }
+
+        val isStopped: Boolean get() = engine.state is StoreState.Stopped
+
+        /** Whether [n] more answers can be waited for. */
+        fun hasRoomFor(n: Int): Boolean = link().answers.capacity - waiting >= n
+
+        /** Stores [op]'s PUBLISH, [packet]. */
+        fun publish(
+            op: PublishOp,
+            packet: ByteSegments,
         ): Recording {
-            val bytes = encoded(op, memory)
-            val entry = EntryNumber(++lastEntry)
-            val place = Place(session.storing(op.seq).raw)
-            val answer = append(entry, bytes, place)
-            if (answer !is Append.PassFull) return recording(answer, bytes)
-            engine.endOfPass()
-            return recording(append(entry, bytes, place), bytes)
+            val entry = ++lastEntry
+            val place = Place((link().session.storing(op.seq).raw shl 2) or OF_OPERATION.toLong())
+            val answer = append(entry, EntryKind.OutboundPublish, packet, place)
+            return when (answer) {
+                Append.Taken -> {
+                    op.entry = entry
+                    Recording.Pending
+                }
+                Append.PassFull -> Recording.Refused(stopped(noRoomInANewPass()))
+                is Append.StoreFull -> Recording.Refused(answer)
+                is Append.Stopped -> Recording.Refused(stopped(answer.why))
+            }
+        }
+
+        /** Stores a received PUBLISH, [packet]; [then] is answered. The entry's number, [FULL] or [STOPPED]. Only with [hasRoomFor] one more. */
+        fun arrived(
+            packet: ByteSegments,
+            then: Then,
+        ): Long {
+            val entry = lastEntry + 1
+            return awaiting(then) { place ->
+                when (val answer = append(entry, EntryKind.InboundPublish, packet, place)) {
+                    Append.Taken -> entry.also { lastEntry = it }
+                    Append.PassFull -> STOPPED.also { stopped(noRoomInANewPass()) }
+                    is Append.StoreFull -> FULL
+                    is Append.Stopped -> STOPPED.also { stopped(answer.why) }
+                }
+            }
+        }
+
+        /** Notes [note] of [entry] ([NO_ENTRY]: only the order counts); [then] is answered. Only with [hasRoomFor] one more. */
+        fun note(
+            entry: Long,
+            note: EntryNote,
+            then: Then,
+        ) {
+            val _ = awaiting(then) { place -> if (noted(entry, note, place)) entry else STOPPED }
+        }
+
+        /** Notes [note] of [entry]; nobody waits for the answer. */
+        fun note(
+            entry: Long,
+            note: EntryNote,
+        ) {
+            if (entry != NO_ENTRY) noted(entry, note, Place(OF_NOBODY.toLong()))
+        }
+
+        // The ring's next number is given to the engine first and reserved once the record is taken: no place is settled before the pass
+        // it was taken in has ended, so none is settled too early.
+        private inline fun awaiting(
+            then: Then,
+            append: (Place) -> Long,
+        ): Long {
+            val entry = append(Place((nextAnswer shl 2) or OF_ANSWER.toLong()))
+            if (entry < 0) return entry
+            return link().answers.reserve(then.raw, Nanos(0), { throw IllegalStateException("no room for the answer to a record") }) {
+                nextAnswer++
+                waiting++
+                entry
+            }
         }
 
         private fun append(
-            entry: EntryNumber,
-            bytes: ByteSegments,
+            entry: Long,
+            kind: EntryKind,
+            packet: ByteSegments,
             place: Place,
-        ): Append = engine.append(key, entry, EntryKind.OutboundPublish, bytes, now(), place)
+        ): Append {
+            val at = clock.now()
+            var answer = engine.append(key, EntryNumber(entry), kind, packet, at, place)
+            if (answer is Append.PassFull) {
+                engine.endOfPass()
+                answer = engine.append(key, EntryNumber(entry), kind, packet, at, place)
+            }
+            if (answer !is Append.Taken) packet.close()
+            return answer
+        }
 
-        private fun recording(
-            answer: Append,
-            bytes: ByteSegments,
-        ): Recording {
-            if (answer !is Append.Taken) bytes.close()
-            return when (answer) {
-                Append.Taken -> Recording.Pending
-                Append.PassFull -> stopped(StoreFailure.StorageFailed(StoreBrokeItsContract("a new pass had no room")))
-                is Append.StoreFull -> Recording.Refused(answer)
-                is Append.Stopped -> stopped(answer.why)
+        private fun noted(
+            entry: Long,
+            note: EntryNote,
+            place: Place,
+        ): Boolean {
+            var answer = engine.note(key, EntryNumber(entry), note, place)
+            if (answer is Noted.PassFull) {
+                engine.endOfPass()
+                answer = engine.note(key, EntryNumber(entry), note, place)
+            }
+            when (answer) {
+                Noted.Taken -> return true
+                Noted.PassFull -> stopped(noRoomInANewPass())
+                is Noted.Stopped -> stopped(answer.why)
+            }
+            return false
+        }
+
+        /** What was answered since the last call, in order: [done], or [lost] when the store stopped before it was stored. */
+        inline fun answered(
+            done: (Then) -> Unit,
+            lost: (Then) -> Unit,
+        ) {
+            link().answers.retire { payload, how ->
+                waiting--
+                if (how == Settlement.Done) {
+                    done(Then(payload))
+                } else {
+                    whyStopped()
+                    lost(Then(payload))
+                }
             }
         }
 
-        override fun recorded(how: Settlement): Recording {
-            if (how == Settlement.Done) return Recording.Stored
-            return when (val state = engine.state) {
+        /** The store took a record and abandoned it: why it stopped, told once. */
+        fun whyStopped(): Append.Stopped =
+            when (val state = engine.state) {
                 is StoreState.Stopped -> stopped(state.why)
                 StoreState.Working -> stopped(StoreFailure.StorageFailed(StoreBrokeItsContract("it abandoned a record and works on")))
             }
-        }
 
-        private fun stopped(why: StoreFailure.AtWork): Recording {
+        private fun stopped(why: StoreFailure.AtWork): Append.Stopped {
             if (stop == Told.NotYet) {
                 stop = Told.Once
                 watch.tell { MqttStoreStopped(why, where) }
             }
-            return Recording.Refused(Append.Stopped(why))
+            return Append.Stopped(why)
         }
 
-        override fun endOfPass() = engine.endOfPass()
+        private fun noRoomInANewPass() = StoreFailure.StorageFailed(StoreBrokeItsContract("a new pass had no room"))
 
-        private fun encoded(
-            op: PublishOp,
-            memory: BufferFactory,
-        ): ByteSegments {
-            val packet = memory.allocate(op.body.size.bytes)
-            op.body.write(packet, op.delivery(redelivery = false))
-            packet.resetForRead()
-            return byteSegmentsOfChunk(packet)
+        fun endOfPass() = engine.endOfPass()
+
+        companion object {
+            const val NO_ENTRY = 0L
+
+            /** [arrived]: the store is full. */
+            const val FULL = -1L
+
+            /** [arrived]: the store stopped. */
+            const val STOPPED = -2L
+
+            private const val OF_OPERATION = 0
+            private const val OF_ANSWER = 1
+            private const val OF_NOBODY = 2
         }
     }
 }

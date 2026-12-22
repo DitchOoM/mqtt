@@ -538,6 +538,7 @@ internal class Responder(
             is PublishResult.Acked -> RespondResult.acked(r.reason)
             is PublishResult.Refused -> RespondResult.refused(r.code)
             is PublishResult.SentNoAck -> RespondResult.sentNoAck(r.why)
+            is PublishResult.StillStored -> RespondResult.sentNoAck(NotAcked(r))
             is PublishResult.NotSent -> RespondResult.notSent(r.why)
         }
     }

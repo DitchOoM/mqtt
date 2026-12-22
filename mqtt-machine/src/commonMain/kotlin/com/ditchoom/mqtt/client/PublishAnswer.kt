@@ -53,6 +53,15 @@ internal sealed interface PublishAnswer {
         override fun why(): Failure = why
     }
 
+    /** It never left, and the store has it or may have it. */
+    class InTheStore(
+        val why: Failure,
+    ) : Over {
+        override fun unacked(): PublishResult.Unacked = PublishResult.StillStored(why)
+
+        override fun why(): Failure = why
+    }
+
     /** The broker said no. */
     class BrokerSaidNo(
         val code: WireCode,

@@ -478,6 +478,11 @@ internal class Rig<C : Any>(
     val session = Session(machines, limits, Reconnect.Never, peer.observer, DrainStart { it.drain() })
     lateinit var link: MachineHarness
         private set
+    val hasLink: Boolean get() = ::link.isInitialized && !link.isEnded
+
+    init {
+        machines.serve(session)
+    }
 
     /** Opens a link: the first flush writes CONNECT, which is taken and checked. */
     fun open(): MachineHarness {
@@ -513,7 +518,7 @@ internal class Rig<C : Any>(
                 session.submit(seq)
                 id
             }
-        if (::link.isInitialized && !link.isEnded) link.flush()
+        if (hasLink) link.flush()
         return id
     }
 

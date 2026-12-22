@@ -37,7 +37,7 @@ public sealed interface AckReason {
 
 /** How a QoS 1 or 2 publish ended, as far as the broker's first answer (QoS 2: PUBREC). */
 public sealed interface PublishResult {
-    /** The ends without the broker's first answer: [Refused], [NotSent], [SentNoAck]. What a handle that failed holds. */
+    /** The ends without the broker's first answer: [Refused], [NotSent], [SentNoAck], [StillStored]. What a handle that failed holds. */
     public sealed interface Unacked : PublishResult
 
     /** The broker has it: PUBACK (QoS 1) or PUBREC (QoS 2; PUBCOMP is [PublishHandle.awaitCompletion]). */
@@ -62,7 +62,7 @@ public sealed interface PublishResult {
         override fun toString(): String = "PublishResult.Refused(${code.name})"
     }
 
-    /** It never left: sending it again cannot duplicate it. */
+    /** It never left and never will: sending it again cannot duplicate it. */
     public class NotSent internal constructor(
         public val why: Failure,
     ) : PublishResult.Unacked {
@@ -84,6 +84,20 @@ public sealed interface PublishResult {
         override fun toString(): String = "PublishResult.SentNoAck($why)"
     }
 
+    /**
+     * This session did not send it, because of [why], and the store has it, or may have it: a later session sends it. Do not publish
+     * it again, or it is delivered twice. Open the session again and it goes out.
+     */
+    public class StillStored internal constructor(
+        public val why: Failure,
+    ) : PublishResult.Unacked {
+        override fun equals(other: Any?): Boolean = other is StillStored && other.why == why
+
+        override fun hashCode(): Int = why.hashCode()
+
+        override fun toString(): String = "PublishResult.StillStored($why)"
+    }
+
     public companion object {
         public fun acked(reason: AckReason): PublishResult = Acked(reason)
 
@@ -92,6 +106,8 @@ public sealed interface PublishResult {
         public fun notSent(why: Failure): PublishResult = NotSent(why)
 
         public fun sentNoAck(why: Failure): PublishResult = SentNoAck(why)
+
+        public fun stillStored(why: Failure): PublishResult = StillStored(why)
     }
 }
 

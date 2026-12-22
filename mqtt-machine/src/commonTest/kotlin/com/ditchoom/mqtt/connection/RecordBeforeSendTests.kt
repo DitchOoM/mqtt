@@ -64,95 +64,12 @@ import kotlin.time.Duration.Companion.seconds
 abstract class RecordBeforeSendTests<C : Any> internal constructor(
     private val proto: Proto<C>,
 ) {
-    private val key = SessionKey(BrokerEndpoint("broker.test:1883"), ClientId("rig"))
-
-    /** Works for the next [left] records, then fails. */
-    private class Memory(
-        var left: Int,
-    ) : BufferFactory by BufferFactory.managed() {
-        override fun allocate(
-            size: ByteCount,
-            byteOrder: ByteOrder,
-        ): PlatformBuffer =
-            if (left-- <=
-                0
-            ) {
-                throw IllegalStateException("the file is gone")
-            } else {
-                BufferFactory.managed().allocate(size, byteOrder)
-            }
-    }
-
-    /** One run of the program, on what [records] hold. */
-    private inner class Process(
-        val engine: MqttStoreEngine,
-        private val waiting: ArrayDeque<Pair<Place, Settlement>>,
-        lastEntry: Long,
-    ) {
-        var commits = 0
-        val told = ArrayList<MqttStoreStopped>()
-        private val counted =
-            object : MqttStoreEngine by engine {
-                override fun endOfPass() {
-                    val before = waiting.size
-                    engine.endOfPass()
-                    if (waiting.size > before) commits++
-                }
-            }
-        private val watch = Watch.of(Observer { if (it is MqttStoreStopped) told += it }, DrainStart { it.drain() })
-        val rig = Rig(proto, records = Records.In(counted, key, { StoredAt(0) }, watch, Where.Session("rig"), lastEntry))
-
-        /** One pass of the lane, with the group commit at its end that a session does when it runs ([aRunningSessionCommitsItsPassAndSendsInTheNext]). */
-        fun pass() {
-            if (!rig.link.isEnded) rig.link.flush()
-            val _ = rig.machines.store.endOfPass(rig.clock.now())
-        }
-
-        /** The storage answers for everything committed so far; the lane hears of it in its next pass. */
-        fun storeAnswers() {
-            while (waiting.isNotEmpty()) {
-                val (place, how) = waiting.removeFirst()
-                assertEquals(Settle.Settled, rig.session.stored(StorePlace(place.raw), how))
-            }
-            pass()
-        }
-
-        /** Places a message, and the pass that takes it in. */
-        fun publish(
-            qos: QoS,
-            payload: String = "p",
-        ): RecPublish = place(qos, payload).also { pass() }
-
-        /** Places a message without a pass of the lane. */
-        fun place(
-            qos: QoS,
-            payload: String,
-        ): RecPublish {
-            val op = RecPublish(rig.machines, proto.publishBody("t/a", payload, qos), qos)
-            rig.session.reserve(op, { fail("full") }, { fail("ended: $it") }) { seq ->
-                op.placed(rig.session, seq)
-                rig.session.submit(seq)
-            }
-            return op
-        }
-    }
-
     private suspend fun process(
         records: InMemoryRecords = InMemoryRecords(),
         memory: BufferFactory = BufferFactory.managed(),
         bounds: StoreBounds = StoreBounds.Unbounded,
         maxPerPass: Int = Int.MAX_VALUE,
-    ): Process {
-        val waiting = ArrayDeque<Pair<Place, Settlement>>()
-        val settler =
-            PlaceSettler { place, how ->
-                waiting.addLast(place to how)
-                Settle.Settled
-            }
-        val opening = InMemoryStore(memory, bounds, maxPerPass, records).open(settler)
-        val engine = assertIs<StoreOpening.Opened>(opening).engine
-        return Process(engine, waiting, engine.entries().maxOfOrNull { it.raw } ?: 0)
-    }
+    ): Process<C> = Process.open(proto, records, memory, bounds, maxPerPass)
 
     private fun pub(
         delivery: Delivery,
@@ -162,15 +79,6 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     private fun q1(id: Int) = Delivery.atLeastOnce(PacketId.of(id))
 
     private fun q2(id: Int) = Delivery.exactlyOnce(PacketId.of(id))
-
-    private suspend fun MqttStoreEngine.entries(): List<EntryNumber> {
-        val entries = ArrayList<EntryNumber>()
-        val _ = recover(key) { if (it is StoredRecord.Opened) entries += it.entry }
-        return entries
-    }
-
-    private suspend fun MqttStoreEngine.packets(): List<String> =
-        entries().map { assertIs<StoreRead.Read<String>>(read(key, it) { bytes -> bytes.hex() }).value }
 
     @Test
     fun aPublishWaitsForItsRecord() =
@@ -197,7 +105,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     fun aMessageAfterARestartIsNotTakenForTheOneBeforeIt() =
         runTest {
             val points =
-                listOf<Pair<String, (Process) -> Unit>>(
+                listOf<Pair<String, (Process<C>) -> Unit>>(
                     "placed" to { p -> p.place(QoS.ExactlyOnce, "first") },
                     "appended" to { p -> p.publish(QoS.ExactlyOnce, payload = "first") },
                     "stored" to { p ->
@@ -216,11 +124,12 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
 
                 val second = process(stored)
                 val known = second.engine.packets()
-                second.rig.live()
+                second.rig.live(if (known.isEmpty()) SessionPresent.Absent else SessionPresent.Present)
                 val op = second.publish(QoS.ExactlyOnce, payload = "second")
                 second.storeAnswers()
-                assertEquals(pub(q2(op.packetId), "second"), second.rig.written(), point)
-                assertEquals(1, op.packetId, "the first identifier of a new session")
+                val again = known.map { pub(q2(1).redelivered(), "first") }
+                assertEquals(again.joinToString("") + pub(q2(op.packetId), "second"), second.rig.written(), point)
+                assertEquals(known.size + 1, op.packetId, "an identifier no stored message has")
                 assertTrue(
                     atBroker == "" || atBroker in known,
                     "died when $point: the broker holds identifier 1 of 'first', the restarted session does not know it, and 'second' is lost",
@@ -288,7 +197,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
             p.rig.live()
             val op = p.publish(QoS.AtLeastOnce)
             assertTrue(op.claimForTakeBack(op.generation()))
-            p.storeAnswers()
+            p.settle()
             assertEquals("", p.rig.written())
             assertEquals(MqttOutcome.NOT_SENT_TAKEN_BACK, op.rec.settled?.kind)
         }
@@ -297,11 +206,11 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     @Test
     fun aRunningSessionCommitsItsPassAndSendsInTheNext() =
         runTest {
-            lateinit var session: Session
+            lateinit var records: Records.In
             val opening =
-                InMemoryStore(BufferFactory.managed()).open { place, how -> session.stored(StorePlace(place.raw), how) }
+                InMemoryStore(BufferFactory.managed()).open { place, how -> records.settle(place, how) }
             val engine = assertIs<StoreOpening.Opened>(opening).engine
-            val records = Records.In(engine, key, { StoredAt(0) }, Watch.Off, Where.Session("rig"), lastEntry = 0)
+            records = Records.In(engine, STORE_KEY, { StoredAt(0) }, Watch.Off, Where.Session("rig"), StoredSession.Empty)
             val transport = VirtualTransport(VirtualClock())
             val machines =
                 MqttMachines(
@@ -313,7 +222,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
                     memory = BufferFactory.managed(),
                     records = records,
                 )
-            session = Session(machines, Limits.Default, Reconnect.Never)
+            val session = Session(machines, Limits.Default, Reconnect.Never)
             machines.serve(session)
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { session.runOn(transport) }
             val link = transport.open()
@@ -333,7 +242,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     @Test
     fun aStoreThatStopsRefusesWhatItCannotKeepAndTheSessionGoesOn() =
         runTest {
-            val p = process(memory = Memory(left = 1))
+            val p = process(memory = FailingMemory(left = 1))
             p.rig.live()
             val kept = p.publish(QoS.AtLeastOnce, payload = "kept")
             val refused = listOf(p.publish(QoS.ExactlyOnce), p.publish(QoS.AtLeastOnce))
@@ -342,7 +251,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
             assertEquals(pub(q1(kept.packetId), "kept") + pub(Delivery.AtMostOnce, "q0"), p.rig.written())
             for (op in refused) {
                 assertEquals(MqttOutcome.NOT_STORED, op.rec.settled?.kind)
-                val why = assertIs<Append.Stopped>(assertIs<Recording.Refused>(op.recording).why).why
+                val why = assertIs<Append.Stopped>(assertIs<Recording.Refused>(op.recording).failure().why).why
                 assertSame(p.told.single().why, why, "the observer is told once, each caller the same")
                 assertIs<StoreFailure.StorageFailed>(why)
             }
@@ -355,7 +264,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
     @Test
     fun aRecordTheStoreAbandonsAfterItTookItIsNeverSent() =
         runTest {
-            val p = process(memory = Memory(left = 1))
+            val p = process(memory = FailingMemory(left = 1))
             p.rig.live()
             // One pass: the first record is taken, the second one stops the store before the commit.
             val taken = p.place(QoS.ExactlyOnce, "taken")
@@ -363,7 +272,7 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
             p.pass()
             p.storeAnswers()
             assertEquals("", p.rig.written())
-            assertEquals(MqttOutcome.NOT_STORED, taken.rec.settled?.kind)
+            assertEquals(MqttOutcome.STILL_STORED, taken.rec.settled?.kind)
             assertEquals(MqttOutcome.NOT_STORED, second.rec.settled?.kind)
             assertEquals(1, p.told.size)
         }
@@ -376,10 +285,10 @@ abstract class RecordBeforeSendTests<C : Any> internal constructor(
             p.publish(QoS.AtLeastOnce)
             val refused = p.publish(QoS.AtLeastOnce)
             assertEquals(MqttOutcome.NOT_STORED, refused.rec.settled?.kind)
-            val limit = assertIs<Append.StoreFull>(assertIs<Recording.Refused>(refused.recording).why).limit
+            val limit = assertIs<Append.StoreFull>(assertIs<Recording.Refused>(refused.recording).failure().why).limit
             assertEquals(1L to 1L, assertIs<StoreLimit.Entries>(limit).let { it.allowed to it.held })
             assertEquals(emptyList(), p.told, "a full store works on")
-            p.engine.note(key, EntryNumber(1), EntryNote.Over, Place(Long.MAX_VALUE))
+            p.engine.note(STORE_KEY, EntryNumber(1), EntryNote.Over, Place(Long.MAX_VALUE))
             p.engine.endOfPass()
             val taken = p.publish(QoS.AtLeastOnce)
             assertEquals(Recording.Pending, taken.recording)

@@ -1,0 +1,322 @@
+@file:OptIn(MqttEngineApi::class, ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.mqtt.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.ClientRig.Companion.payload
+import com.ditchoom.mqtt.connection.FailingMemory
+import com.ditchoom.mqtt.connection.MqttEngineApi
+import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.Records
+import com.ditchoom.mqtt.connection.STORE_KEY
+import com.ditchoom.mqtt.connection.V311
+import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.mqtt.connection.packets
+import com.ditchoom.mqtt.connection.session
+import com.ditchoom.mqtt.store.Append
+import com.ditchoom.mqtt.store.InMemoryRecords
+import com.ditchoom.mqtt.store.InMemoryStore
+import com.ditchoom.mqtt.store.MqttStoreEngine
+import com.ditchoom.mqtt.store.Place
+import com.ditchoom.mqtt.store.PlaceSettler
+import com.ditchoom.mqtt.store.StoreBounds
+import com.ditchoom.mqtt.store.StoreOpening
+import com.ditchoom.mqtt.store.StoredAt
+import com.ditchoom.mqtt.v5.DisconnectReason
+import com.ditchoom.mqtt.v5.Interval
+import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * What a client with a store tells its callers: "not sent" only when the message cannot come back. The storage answers when the test
+ * says so, so every order of "answered" and "ended" is forced. Virtual time.
+ */
+abstract class StoredClientTests<C : Any> internal constructor(
+    private val proto: Proto<C>,
+) {
+    private val topic = TopicName.of("t")
+
+    /** A client over a store, and when its storage answers. */
+    private inner class Stored(
+        val rig: ClientRig<C>,
+        private val records: Records.In,
+        val engine: MqttStoreEngine,
+        private val waiting: ArrayDeque<Pair<Place, Settlement>>,
+        val told: List<MqttStoreStopped>,
+    ) {
+        /** The storage answers everything until there is nothing more to say. */
+        fun answers() {
+            rig.step()
+            while (waiting.isNotEmpty()) {
+                while (waiting.isNotEmpty()) {
+                    val (place, how) = waiting.removeFirst()
+                    val _ = records.settle(place, how)
+                }
+                rig.step()
+            }
+        }
+
+        suspend fun publish(
+            text: String,
+            qos: Confirmed = Confirmed.ExactlyOnce,
+        ) = rig.mqtt.publishTracked(topic, payload(text), qos).also { rig.step() }
+
+        val texts: suspend () -> List<String> = {
+            engine.packets().map { hex -> hex.takeLast(2).chunked(2).joinToString("") { it.toInt(16).toChar().toString() } }
+        }
+    }
+
+    private suspend fun stored(
+        scope: TestScope,
+        disk: InMemoryRecords = InMemoryRecords(),
+        memory: BufferFactory = BufferFactory.managed(),
+        bounds: StoreBounds = StoreBounds.Unbounded,
+    ): Stored {
+        val waiting = ArrayDeque<Pair<Place, Settlement>>()
+        val settler =
+            PlaceSettler { place, how ->
+                waiting.addLast(place to how)
+                Settle.Settled
+            }
+        val engine = assertIs<StoreOpening.Opened>(InMemoryStore(memory, bounds, Int.MAX_VALUE, disk).open(settler)).engine
+        val told = ArrayList<MqttStoreStopped>()
+        val watch = Watch.of(Observer { if (it is MqttStoreStopped) told += it }, InlineDrains)
+        val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, watch, Where.Session("client"), engine.session())
+        return Stored(ClientRig(proto, scope, records = records), records, engine, waiting, told)
+    }
+
+    private fun PublishHandle.result(): PublishResult.Unacked = assertIs<PublishState.Ended.Failed>(state.value).result
+
+    private fun PublishHandle.isOpen() = state.value is PublishState.Open
+
+    private fun endSession(s: Stored) {
+        s.rig.mqtt.close()
+        s.rig.step()
+    }
+
+    // ── queued while no link is up ──────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aMessageQueuedOfflineIsStoredThenAndGoesOutInOrderWithTheOthers() =
+        runTest {
+            val s = stored(this)
+            s.rig.start()
+            s.publish("a")
+            s.publish("b", Confirmed.AtLeastOnce)
+            assertEquals(listOf("a", "b"), s.texts(), "stored with no link")
+            s.answers()
+            s.rig.reconnect()
+            s.publish("c")
+            assertEquals(listOf("a", "b", "c"), s.texts(), "one order")
+            assertEquals(2, s.rig.packets().size, "c waits for its record")
+            s.answers()
+            assertEquals(1, s.rig.packets().size)
+        }
+
+    @Test
+    fun messagesQueuedOfflineOutliveTheProcess() =
+        runTest {
+            val disk = InMemoryRecords()
+            val first = stored(this, disk)
+            first.rig.start()
+            for (text in listOf("a", "b", "c")) first.publish(text)
+            // The process dies here: nothing more of it runs.
+            val second = stored(this, disk)
+            second.rig.start()
+            second.publish("d")
+            second.answers()
+            second.rig.reconnect()
+            assertEquals(
+                listOf("a", "b", "c", "d"),
+                second.rig.packets().map {
+                    it
+                        .takeLast(2)
+                        .toInt(16)
+                        .toChar()
+                        .toString()
+                },
+            )
+        }
+
+    // ── NotSent stays true ──────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aMessageTakenBackIsNotSentOnlyOnceTheStoreLetGoOfIt() =
+        runTest {
+            for (link in listOf(false, true)) {
+                val s = stored(this)
+                if (link) s.rig.live() else s.rig.start()
+                val handle = s.publish("a")
+                assertEquals(Retraction.TakenBack, handle.takeBack())
+                s.rig.step()
+                assertTrue(handle.isOpen(), "link=$link: a crash now would bring it back, yet it says ${handle.state.value}")
+                s.answers()
+                assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(handle.result()).why)
+                assertEquals(emptyList(), s.engine.packets())
+                assertEquals(
+                    0,
+                    s.rig.mqtt.core
+                        .unsettled(),
+                    "its place is free",
+                )
+                if (link) assertEquals(emptyList(), s.rig.packets())
+            }
+        }
+
+    @Test
+    fun aMessageTakenBackWhoseStoreStopsBeforeItLetGoIsStillStored() =
+        runTest {
+            for (link in listOf(false, true)) {
+                val s = stored(this, memory = FailingMemory(left = 1))
+                if (link) s.rig.live() else s.rig.start()
+                val handle = s.publish("a")
+                s.answers()
+                if (link) {
+                    // Written: too late.
+                    assertEquals(Retraction.TooLate, handle.takeBack())
+                    continue
+                }
+                assertEquals(Retraction.TakenBack, handle.takeBack())
+                // In the pass that is to store "over", the storage fails.
+                val refused = s.publish("b")
+                s.answers()
+                assertIs<PublishResult.NotSent>(refused.result(), "b was never taken")
+                assertIs<PublishResult.StillStored>(handle.result(), "a may come back")
+                assertEquals(1, s.told.size)
+            }
+        }
+
+    @Test
+    fun aStoreThatStopsSaysOfEachMessageWhetherItCanComeBack() =
+        runTest {
+            val s = stored(this, memory = FailingMemory(left = 1))
+            s.rig.start()
+            val taken = s.rig.mqtt.publishTracked(topic, payload("a"), Confirmed.ExactlyOnce)
+            val refused = s.rig.mqtt.publishTracked(topic, payload("b"), Confirmed.ExactlyOnce)
+            s.answers()
+            assertIs<PublishResult.StillStored>(taken.result())
+            val why = assertIs<PublishResult.NotSent>(refused.result()).why
+            assertIs<Append.Stopped>(assertIs<StoreUnavailable>(why).why)
+            assertEquals(1, s.told.size)
+        }
+
+    @Test
+    fun aFullStoreSaysNotSentWithItsNumbers() =
+        runTest {
+            val s = stored(this, bounds = StoreBounds(entries = 1, bytes = Long.MAX_VALUE))
+            s.rig.start()
+            s.publish("a")
+            val refused = s.publish("b")
+            val why: Failure = assertIs<PublishResult.NotSent>(refused.result()).why
+            assertIs<Append.StoreFull>(assertIs<StoreUnavailable>(why).why)
+        }
+
+    /** Close waits for nothing: what the store has, or may have, is said to be there, and nothing is erased. */
+    @Test
+    fun aSessionThatEndsLeavesItsQueuedMessagesInTheStoreAndSaysSo() =
+        runTest {
+            val disk = InMemoryRecords()
+            val s = stored(this, disk)
+            s.rig.start()
+            val kept = s.publish("a")
+            s.answers()
+            val beingWritten = s.publish("b")
+            endSession(s)
+            assertIs<PublishResult.StillStored>(kept.result())
+            assertIs<PublishResult.StillStored>(beingWritten.result())
+            assertEquals(listOf("a", "b"), s.texts())
+        }
+
+    @Test
+    fun aSessionThatEndsBeforeOverIsStoredSaysStillStored() =
+        runTest {
+            val s = stored(this)
+            s.rig.start()
+            val handle = s.publish("a")
+            assertEquals(Retraction.TakenBack, handle.takeBack())
+            s.rig.step()
+            endSession(s)
+            assertIs<PublishResult.StillStored>(handle.result())
+        }
+
+    @Test
+    fun aWaitingCallerIsToldToo() =
+        runTest {
+            val s = stored(this)
+            s.rig.start()
+            val answer = backgroundScope.launchAnswer { s.rig.mqtt.publish(topic, payload("a"), Confirmed.AtLeastOnce) }
+            s.rig.step()
+            endSession(s)
+            assertIs<PublishResult.StillStored>(answer())
+        }
+
+    @Test
+    fun aMessageWhoseCallerWasToldAndThatWasSentIsOver() =
+        runTest {
+            val s = stored(this)
+            s.rig.live()
+            val handle = s.publish("a", Confirmed.AtLeastOnce)
+            s.answers()
+            val id = s.rig.publishId(s.rig.packets().single(), "t")
+            s.rig.feed(proto.ack(PacketType.PubAck, id, 0))
+            s.answers()
+            assertIs<PublishState.Ended.Acked>(handle.state.value)
+            assertEquals(emptyList(), s.engine.packets())
+        }
+}
+
+class StoredClient311Test : StoredClientTests<Unit>(V311)
+
+class StoredClient5Test : StoredClientTests<DisconnectReason>(V5) {
+    /** A message whose lifetime ends while it waits is not sent, and that is said once it cannot come back. */
+    @Test
+    fun anExpiredMessageIsNotSentOnlyOnceTheStoreLetGoOfIt() =
+        runTest {
+            val waiting = ArrayDeque<Pair<Place, Settlement>>()
+            val settler =
+                PlaceSettler { place, how ->
+                    waiting.addLast(place to how)
+                    Settle.Settled
+                }
+            val engine = assertIs<StoreOpening.Opened>(InMemoryStore(BufferFactory.managed()).open(settler)).engine
+            val records = Records.In(engine, STORE_KEY, { StoredAt(0) }, Watch.Off, Where.Session("client"), engine.session())
+            val rig = ClientRig(V5, this, records = records)
+            rig.start()
+            val handle =
+                (rig.mqtt as Mqtt5).core.publishTracked(
+                    TopicName.of("t"),
+                    payload("a"),
+                    com.ditchoom.mqtt.QoS.AtLeastOnce,
+                    com.ditchoom.mqtt.Retain.NotRetained,
+                    PublishProperties.None.withMessageExpiry(Interval.seconds(10)),
+                )
+            rig.step()
+            rig.clock.advance(11_000_000_000)
+            rig.step()
+            assertIs<PublishState.Open>(handle.state.value)
+            while (waiting.isNotEmpty()) {
+                val (place, how) = waiting.removeFirst()
+                val _ = records.settle(place, how)
+                rig.step()
+            }
+            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(assertIs<PublishState.Ended.Failed>(handle.state.value).result).why)
+            assertEquals(emptyList(), engine.packets())
+        }
+}

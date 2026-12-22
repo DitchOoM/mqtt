@@ -22,7 +22,7 @@ import kotlin.test.assertFailsWith
  */
 @OptIn(ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 open class OrphanModel {
-    private val orphan = Orphan(7, 100L)
+    private val orphan = Orphan(7, 100L, 0L)
 
     protected fun answeredBlindly(place: Int) {
         answered[place].incrementAndGet()

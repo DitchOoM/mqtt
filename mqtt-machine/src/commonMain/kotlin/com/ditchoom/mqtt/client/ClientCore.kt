@@ -29,6 +29,7 @@ import com.ditchoom.mqtt.connection.OverLimit
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.Recording
+import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.SessionAtBroker
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
@@ -102,6 +103,8 @@ internal abstract class ClientCore<C, X>(
     internal val settings: MqttSettings,
     /** What starts the job that hands facts to the observer: off the caller's thread by default; a test rig drains where it can see it. */
     internal val drains: DrainStart = ObserverDrains,
+    /** What it keeps beyond the process. */
+    records: Records = Records.None,
 ) : com.ditchoom.mqtt.connection.Inbound {
     init {
         if (settings.limits.maxInFlightOps <= CONTROL_PLACES) throw InFlightTooFew(settings.limits.maxInFlightOps)
@@ -122,6 +125,7 @@ internal abstract class ClientCore<C, X>(
             settings.closeWithin,
             settings.peer.rules(where),
             transport.memory,
+            records,
         )
     internal val session: Session =
         Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer).also { machines.serve(it) }
@@ -282,6 +286,7 @@ internal abstract class ClientCore<C, X>(
                 tell(sessionLeft(if (e is CancellationException) WhyRemains.Cut else WhyRemains.Failed(last)))
                 throw e
             } finally {
+                machines.sessionOver(last)
                 val over = book.takeAll()
                 for (r in over.routes) {
                     r.end(last)
@@ -1665,15 +1670,19 @@ internal class ClientPublish(
         if (!claimForTakeBack(generation)) return Retraction.TooLate
         core.uncounted(this, generation, bytes)
         core.giveBytes(bytes)
-        handle?.moved(PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack)))
+        // With a store, only the lane knows that the message cannot come back ([left]).
+        if (!core.machines.keepsMessages) handle?.moved(PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack)))
         core.letGo(this, generation)
         return Retraction.TakenBack
     }
 
-    override fun cancelled(now: Nanos) {
-        tracker = null
-        answer(PublishAnswer.NeverLeft(PublishTakenBack))
-        core.retire(this)
+    override fun givenUp() = core.retire(this)
+
+    override fun left(outcome: MqttOutcome) {
+        // Told by [takeBack] already.
+        if (!core.machines.keepsMessages) tracker = null
+        tell(outcome)
+        if (isRetired == Retirement.InUse) core.recycle(this)
     }
 
     override fun milestone(outcome: MqttOutcome) {
@@ -1710,7 +1719,11 @@ internal class ClientPublish(
             core.recycle(this)
             return
         }
-        val o = MqttOutcome.of(outcome)
+        tell(MqttOutcome.of(outcome))
+        core.recycle(this)
+    }
+
+    private fun tell(o: MqttOutcome) {
         // After PUBREC the caller was answered Acked: an end without PUBCOMP is "not completed", not a failure to publish.
         val acked = qos == QoS.ExactlyOnce && stage == Stage.Released
         val over: PublishAnswer.Over? =
@@ -1724,6 +1737,7 @@ internal class ClientPublish(
                 MqttOutcome.NOT_SENT_EXPIRED -> PublishAnswer.NeverLeft(MessageExpired)
                 MqttOutcome.NOT_SENT_TAKEN_BACK -> PublishAnswer.NeverLeft(PublishTakenBack)
                 MqttOutcome.NOT_STORED -> PublishAnswer.NeverLeft(notStored())
+                MqttOutcome.STILL_STORED -> PublishAnswer.InTheStore(core.machines.whyStillStored())
                 else -> PublishAnswer.MayHaveArrived(SessionDiscarded)
             }
         when {
@@ -1747,18 +1761,27 @@ internal class ClientPublish(
                 answer(over)
             }
         }
-        core.recycle(this)
     }
 
     private fun notStored(): Failure =
         when (val r = recording) {
-            is Recording.Refused -> NotStored(r)
-            Recording.None, Recording.Pending, Recording.Stored -> throw IllegalStateException("nothing refused this message's record")
+            is Recording.Refused -> r.failure()
+            is Recording.Leaving, Recording.None, Recording.Pending, Recording.Stored -> throw IllegalStateException(
+                "nothing refused this message's record",
+            )
         }
 
     override fun ended(end: Failure) {
-        // The session ended: a message never written is not sent; one written to a link that is gone may have arrived.
-        val over: PublishAnswer.Over = if (stage == Stage.Queued) PublishAnswer.NeverLeft(end) else PublishAnswer.MayHaveArrived(end)
+        // Its caller is told once it is known whether the store let go of it ([left]).
+        if (recording is Recording.Leaving) return
+        // The session ended: a message never written is not sent, unless a later session finds it in the store; one written to a link
+        // that is gone may have arrived.
+        val over: PublishAnswer.Over =
+            when {
+                stage != Stage.Queued -> PublishAnswer.MayHaveArrived(end)
+                isInStore -> PublishAnswer.InTheStore(end)
+                else -> PublishAnswer.NeverLeft(end)
+            }
         tracker?.moved(
             if (qos == QoS.ExactlyOnce && stage == Stage.Released) {
                 PublishState.Ended.NotCompleted(pubRec.reason, end)

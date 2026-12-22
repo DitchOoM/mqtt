@@ -14,6 +14,7 @@ import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.sansio.Limits
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -119,6 +120,20 @@ abstract class OfflinePassTests<C : Any> internal constructor(
             assertEquals(2, sent.size)
             assertTrue(sent[0].endsWith("6d30") && sent[1].endsWith("6d32"), "m0 then m2: $sent")
         }
+}
+
+/** What a [PublishHandle] shows: whoever ends it first says why, also when the session's end comes to the same message later. */
+class HandleEndTests {
+    @Test
+    fun theFirstEndStands() {
+        val shown = MutableStateFlow<PublishState>(PublishState.Open.Queued)
+        val tracker = ShownState(shown)
+        val takenBack = PublishState.Ended.Failed(PublishResult.notSent(PublishTakenBack) as PublishResult.Unacked)
+        tracker.moved(takenBack)
+        tracker.moved(PublishState.Ended.Failed(PublishResult.notSent(SessionDiscarded) as PublishResult.Unacked))
+        tracker.moved(PublishState.Open.Written)
+        assertSame(takenBack, shown.value)
+    }
 }
 
 class Mqtt311OfflinePassTest : OfflinePassTests<Unit>(V311)

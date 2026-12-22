@@ -15,6 +15,7 @@ import com.ditchoom.mqtt.v5.ReplyTopic
 import com.ditchoom.mqtt.v5.ResponseInformationRequest
 import com.ditchoom.mqtt.wire.ConnAckProperties
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Limits
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -126,6 +127,36 @@ class Mqtt5RequestTests {
             val next = r.ask()
             r.respond(r.question())
             assertIs<RequestResult.Response<String>>(next())
+        }
+
+    /** The session has room for one call: the second question waits for the place of the first, as a publish does, handle or not. */
+    @Test
+    fun aRequestWaitsForAPlaceWhileALinkIsUp() =
+        runTest {
+            val one = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
+            val r = RequestRig(this, one)
+            r.rig.live()
+            val (first, q1) = r.asked()
+            val second = r.ask()
+            val third = r.mqtt.requestTracked(r.topic, payload("question"), Confirmed.AtLeastOnce, RequestRig::text)
+            r.rig.step()
+            assertEquals(emptyList(), r.rig.packets(), "no place is free")
+            assertEquals(
+                3,
+                r.mqtt.core.requests
+                    .openCount(),
+                "all are listed, so the loss of the reply topic would reach them",
+            )
+            r.ack(q1)
+            val q2 = r.question()
+            r.ack(q2)
+            val q3 = r.question()
+            r.respond(q1, "one")
+            r.respond(q2, "two")
+            r.respond(q3, "three")
+            assertEquals("one", assertIs<RequestResult.Response<String>>(first()).value)
+            assertEquals("two", assertIs<RequestResult.Response<String>>(second()).value)
+            assertEquals("three", assertIs<RequestResult.Response<String>>(third.await()).value)
         }
 
     // ── what the server says about the question ─────────────────────────────────────────────────────────────────────

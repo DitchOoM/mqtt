@@ -27,18 +27,18 @@ internal class MadeModel {
         added += one
     }
 
-    /** Two of the three: the second one is half of the chain, so it clears it. */
+    /** The two newer ones of the three: the second one is half of the chain, so it clears it, past them to the one in use. */
     @Operation(nonParallelGroup = "lane", runOnce = true)
     fun retireTwo() {
-        made.retire(old[0])
         made.retire(old[1])
+        made.retire(old[2])
     }
 
     /** Whether a reader finds the one that stays in use throughout. */
     @Operation(nonParallelGroup = "reader")
     fun readerFindsTheOneInUse(): Boolean {
         var found = false
-        made.each { if (it === old[2]) found = true }
+        made.each { if (it === old[0]) found = true }
         return found
     }
 
@@ -46,7 +46,7 @@ internal class MadeModel {
     fun everyOneInUseIsListedOnce() {
         val listed = ArrayList<One>()
         made.each { listed += it }
-        for (one in added + old[2]) check(listed.count { it === one } == 1) { "listed ${listed.count { it === one }} times" }
+        for (one in added + old[0]) check(listed.count { it === one } == 1) { "listed ${listed.count { it === one }} times" }
     }
 }
 

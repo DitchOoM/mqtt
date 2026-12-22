@@ -73,7 +73,7 @@ class DocumentExamplesTest {
             compile(
                 "In.kt" to
                     apiIn("sample", """@MqttApi internal interface Hidden { @Publish("a", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
-                    fun hidden(m: Mqtt): Hidden = Hidden(m)"""),
+                    internal fun hidden(m: Mqtt): Hidden = Hidden(m)"""),
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
         assertTrue(built.generated.contains("internal fun Hidden(mqtt: Mqtt): Hidden"), built.generated)

@@ -373,14 +373,25 @@ internal class FilterBook {
     fun grant(
         key: String,
         asking: Stage.Asking,
+    ): Boolean = grant(key, asking) { it.qos }
+
+    /** As [grant], with the SUBACK's [code]: the QoS the server granted. A code that is no QoS (3 to 0x7F) is read as what was asked for. */
+    fun grant(
+        key: String,
+        asking: Stage.Asking,
         code: Int,
+    ): Boolean = grant(key, asking) { QoS.entries.getOrNull(code) ?: it.qos }
+
+    private inline fun grant(
+        key: String,
+        asking: Stage.Asking,
+        granting: (Held) -> QoS,
     ): Boolean {
         while (true) {
             val now = table.load()
             val held = now.find(key)
             if (held.stage !== asking) return false
-            // A SUBACK code that is no QoS (3 to 0x7F) is read as what was asked for.
-            val granted = QoS.entries.getOrNull(code) ?: held.qos
+            val granted = granting(held)
             if (table.compareAndSet(now, now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None, granted = granted)))) return true
         }
     }

@@ -113,6 +113,7 @@ internal abstract class ClientCore<C, X>(
             settings.limits,
             this,
             settings.connAckWithin,
+            settings.closeWithin,
             settings.peer.rules(where),
             transport.memory,
         )

@@ -86,7 +86,7 @@ class Mqtt311SessionReviewTests {
             assertEquals(CLEAN, r.transport.open().takeFlags())
         }
 
-    /** A broker that never closes the finished link is waited for no longer than for a CONNACK. */
+    /** A broker that never closes the finished link is waited for no longer than close may take. */
     @Test
     fun aBrokerThatDoesNotCloseALinkOfTheWipeIsNotWaitedForForever() =
         runTest {
@@ -95,7 +95,7 @@ class Mqtt311SessionReviewTests {
             val first = r.transport.open()
             r.answer(first, SessionPresent.Present)
             assertFalse(first.isEnded)
-            r.transport.advance(MqttSettings.Default.connAckWithin.inWholeNanoseconds)
+            r.transport.advance(MqttSettings.Default.closeWithin.inWholeNanoseconds)
             r.step()
             assertTrue(first.isEnded)
             assertEquals(CLEAN, r.transport.open().takeFlags())

@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -57,13 +58,56 @@ class Mqtt311SessionReviewTests {
         step()
     }
 
+    /** The CONNACK of a link of the wipe, which the client then finishes and the broker closes (3.1.1 [MQTT-3.14.4-1]). */
+    private fun ClientRig<Unit>.answerOfTheWipe(
+        link: MachineHarness,
+        present: SessionPresent,
+    ) {
+        answer(link, present)
+        link.finish()
+        step()
+    }
+
+    /**
+     * 3.1.1 [MQTT-3.1.2-8] and [MQTT-3.14.4-3]: only a DISCONNECT the broker has read keeps it from publishing the Will. A link that
+     * is cut right after it may lose it, so the wipe finishes its links in order.
+     */
+    @Test
+    fun aLinkOfTheWipeIsFinishedNotCutSoItsDisconnectArrives() =
+        runTest {
+            val r = rig(Reconnect.Never) { it.withWill(will) }
+            r.start()
+            val first = r.transport.open()
+            r.answer(first, SessionPresent.Present)
+            assertTrue(first.writtenHex().contains("e000"), "DISCONNECT is written")
+            assertFalse(first.isEnded, "and the link waits for the broker to close it")
+            first.finish()
+            r.step()
+            assertEquals(CLEAN, r.transport.open().takeFlags())
+        }
+
+    /** A broker that never closes the finished link is waited for no longer than for a CONNACK. */
+    @Test
+    fun aBrokerThatDoesNotCloseALinkOfTheWipeIsNotWaitedForForever() =
+        runTest {
+            val r = rig(Reconnect.Never)
+            r.start()
+            val first = r.transport.open()
+            r.answer(first, SessionPresent.Present)
+            assertFalse(first.isEnded)
+            r.transport.advance(MqttSettings.Default.connAckWithin.inWholeNanoseconds)
+            r.step()
+            assertTrue(first.isEnded)
+            assertEquals(CLEAN, r.transport.open().takeFlags())
+        }
+
     /** 3.1.1 [MQTT-3.2.2-1]: a server that accepts Clean Session = 1 must set Session Present to 0. */
     @Test
     fun mqtt_3_2_2_1_aSessionPresentOnTheCleanConnectThatWipesIsAViolationNotAnotherWipe() =
         runTest {
             val r = rig()
             r.start()
-            r.answer(r.transport.open(), SessionPresent.Present)
+            r.answerOfTheWipe(r.transport.open(), SessionPresent.Present)
             val wipe = r.transport.open()
             assertEquals(CLEAN, wipe.takeFlags())
             r.answer(wipe, SessionPresent.Present)
@@ -102,8 +146,8 @@ class Mqtt311SessionReviewTests {
             val r = rig(Reconnect.Never)
             val states = statesOf(r)
             r.start()
-            r.answer(r.transport.open(), SessionPresent.Present)
-            r.answer(r.transport.open(), SessionPresent.Absent)
+            r.answerOfTheWipe(r.transport.open(), SessionPresent.Present)
+            r.answerOfTheWipe(r.transport.open(), SessionPresent.Absent)
             val kept = r.transport.open()
             assertEquals(0, kept.takeFlags())
             r.answer(kept, SessionPresent.Absent)
@@ -118,7 +162,7 @@ class Mqtt311SessionReviewTests {
         runTest {
             val r = rig(Reconnect.Never)
             r.start()
-            r.answer(r.transport.open(), SessionPresent.Present)
+            r.answerOfTheWipe(r.transport.open(), SessionPresent.Present)
             r.transport.refuse(OfflineNow)
             r.step()
             assertEquals(OfflineNow, r.closed?.last)
@@ -130,7 +174,7 @@ class Mqtt311SessionReviewTests {
         runTest {
             val r = rig()
             r.start()
-            r.answer(r.transport.open(), SessionPresent.Present)
+            r.answerOfTheWipe(r.transport.open(), SessionPresent.Present)
             r.transport.open().lose()
             r.step()
             assertEquals(End.Lost(LossKind.Other).toString(), assertIs<SessionState.Waiting>(r.mqtt.state.value).last.toString())
@@ -147,7 +191,7 @@ class Mqtt311SessionReviewTests {
             r.start()
             val first = r.transport.open()
             r.mqtt.close()
-            r.answer(first, SessionPresent.Present)
+            r.answerOfTheWipe(first, SessionPresent.Present)
             val clean = r.transport.open()
             assertEquals(CLEAN, clean.takeFlags())
             r.answer(clean, SessionPresent.Absent)
@@ -179,10 +223,10 @@ class Mqtt311SessionReviewTests {
             r.start()
             val first = r.transport.open()
             assertEquals(WILL, first.takeFlags())
-            r.answer(first, SessionPresent.Present)
+            r.answerOfTheWipe(first, SessionPresent.Present)
             val wipe = r.transport.open()
             assertEquals(CLEAN, wipe.takeFlags(), "no Will on the wipe")
-            r.answer(wipe, SessionPresent.Absent)
+            r.answerOfTheWipe(wipe, SessionPresent.Absent)
             val kept = r.transport.open()
             assertEquals(WILL, kept.takeFlags(), "the session's own link has it")
             r.answer(kept, SessionPresent.Absent)

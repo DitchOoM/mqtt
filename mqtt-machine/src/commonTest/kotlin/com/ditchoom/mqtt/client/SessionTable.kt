@@ -208,7 +208,11 @@ private class Player<C : Any>(
             Story.PresentThenClose -> {
                 answer(SessionPresent.Present)
                 if (ask.closesWithASecondConnection) {
+                    rig.link.finish()
+                    rig.step()
                     answer(SessionPresent.Absent)
+                    rig.link.finish()
+                    rig.step()
                     answer(SessionPresent.Absent)
                 }
                 if (rig.closed == null) closeWhileUp()
@@ -217,6 +221,8 @@ private class Player<C : Any>(
                 rig.link = rig.transport.open()
                 rig.mqtt.close()
                 rig.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
+                rig.link.finish()
+                rig.step()
                 answerSecond()
             }
             Story.FreshThenClose, Story.SecondRefused, Story.SecondLost, Story.SecondNotReached, Story.SecondSilent -> {

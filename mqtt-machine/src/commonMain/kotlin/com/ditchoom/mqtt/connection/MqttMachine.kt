@@ -67,6 +67,9 @@ internal class MqttMachine<C>(
     // When this link's CONNACK was read, on the machines' count of lane events (MqttOp.ranAt): what ran before it was asked of an earlier session.
     private var acceptedAt = 0L
     private var connAckBy = 0L
+
+    // How long the server may take to close a link that is replaced ([replaceLink]): as long as it may take for a CONNACK.
+    private var replacedBy = 0L
     private var abortWith: EndCode = EndCode.None
     private var closeReason: C = wire.normal
 
@@ -489,7 +492,15 @@ internal class MqttMachine<C>(
             Phase.OweDisconnect -> {
                 if (buf.remaining() < wire.disconnectSize(closeReason)) return Next.Idle
                 wire.writeDisconnect(buf, closeReason)
-                abort()
+                if (m.link == MqttMachines.Link.Replaced) {
+                    // Finished, not cut: a cut can overtake the DISCONNECT, and the server publishes the Will of a client it never
+                    // heard one from ([MQTT-3.1.2-8]). The server closes the link when it has read it ([MQTT-3.14.4-1]).
+                    out.cut(Mark.Finished)
+                    replacedBy = now.after(m.connAckWithin)
+                    phase = Phase.Finished
+                } else {
+                    abort()
+                }
             }
             Phase.Aborting, Phase.Finished -> Unit
         }
@@ -737,6 +748,12 @@ internal class MqttMachine<C>(
     private fun next(now: Nanos): Next =
         when (phase) {
             Phase.Aborting -> Next.abort(abortWith)
+            Phase.Finished ->
+                when {
+                    m.link == MqttMachines.Link.Final -> Next.Idle
+                    now.raw >= replacedBy -> Next.abort(abortWith)
+                    else -> Next.wakeAt(Nanos(replacedBy))
+                }
             Phase.AwaitConnAck ->
                 if (now.raw >= connAckBy) {
                     m.record(End.Lost(LossKind.HandshakeUnanswered)) // the broker never answered CONNECT

@@ -123,7 +123,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
             assertEquals(OutgoingState.Over, old.state)
             assertEquals("gone", old.text())
             assertEquals(Retraction.TooLate, old.takeBack())
-            assertEquals(OutgoingState.Open(PublishState.Queued), now.state)
+            assertEquals(OutgoingState.Open(PublishState.Written), now.state)
         }
 
     @Test

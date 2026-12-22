@@ -94,7 +94,7 @@ class BrokerEndToEndTest {
             val batteries = CompletableDeferred<Pair<SensorId, Battery>>()
             val listening = CompletableDeferred<Unit>()
             launch { api.readingsAt { listening.complete(Unit); readEach { place, r -> if (place.building.raw == 55) placed.complete(place to r) } } }
-            launch { api.batteries { readEach { id, b -> if (id.raw == 202) batteries.complete(id to b) } } }
+            launch { api.batteries { readEach({ bad -> error("unreadable: ${bad.why}") }) { id, b -> if (id.raw == 202) batteries.complete(id to b) } } }
             listening.await()
             kotlinx.coroutines.delay(300)
             assertIs<PublishResult.Acked>(api.reportAt(BuildingId(55), SensorId(3), Reading(1f, 2)))

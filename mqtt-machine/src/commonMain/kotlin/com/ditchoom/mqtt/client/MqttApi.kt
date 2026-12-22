@@ -156,7 +156,7 @@ public class TopicLevels internal constructor() {
  * message makes nothing. The reader answers [found] or [invalid]; what it answered is what [IncomingFrom] acts on.
  */
 public class LevelBox<L : Any> internal constructor() {
-    internal var value: L? = null  // set by found(); read right after the reader said Value
+    internal var value: L? = null // set by found(); read right after the reader said Value
 
     /** The levels make [levels]. */
     public fun found(levels: L): LevelRead {

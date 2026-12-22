@@ -289,8 +289,16 @@ class ClientAllocationGateTest {
                         { it.remaining() },
                     ).readEach { level, decoded -> sink += level + decoded }
             }
-        assertEquals(byHand.first, generated.first, "${proto.name}: generated receive ${generated.first} B per wakes; by hand ${byHand.first} B")
-        assertEquals(byHand.second, generated.second, "${proto.name}: at twice the batch: generated ${generated.second} B; by hand ${byHand.second} B")
+        assertEquals(
+            byHand.first,
+            generated.first,
+            "${proto.name}: generated receive ${generated.first} B per wakes; by hand ${byHand.first} B",
+        )
+        assertEquals(
+            byHand.second,
+            generated.second,
+            "${proto.name}: at twice the batch: generated ${generated.second} B; by hand ${byHand.second} B",
+        )
         assertEquals(generated.first, generated.second, "${proto.name}: more messages per wake cost more")
     }
 

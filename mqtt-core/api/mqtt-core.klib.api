@@ -670,6 +670,17 @@ final class com.ditchoom.mqtt/TopicFilter : com.ditchoom.mqtt/Topic { // com.dit
     }
 }
 
+final class com.ditchoom.mqtt/TopicLevelText : kotlin/CharSequence { // com.ditchoom.mqtt/TopicLevelText|null[0]
+    constructor <init>() // com.ditchoom.mqtt/TopicLevelText.<init>|<init>(){}[0]
+
+    final val length // com.ditchoom.mqtt/TopicLevelText.length|{}length[0]
+        final fun <get-length>(): kotlin/Int // com.ditchoom.mqtt/TopicLevelText.length.<get-length>|<get-length>(){}[0]
+
+    final fun get(kotlin/Int): kotlin/Char // com.ditchoom.mqtt/TopicLevelText.get|get(kotlin.Int){}[0]
+    final fun subSequence(kotlin/Int, kotlin/Int): kotlin/CharSequence // com.ditchoom.mqtt/TopicLevelText.subSequence|subSequence(kotlin.Int;kotlin.Int){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt/TopicLevelText.toString|toString(){}[0]
+}
+
 final class com.ditchoom.mqtt/TopicName : com.ditchoom.mqtt/Topic { // com.ditchoom.mqtt/TopicName|null[0]
     final val utf8Length // com.ditchoom.mqtt/TopicName.utf8Length|{}utf8Length[0]
         final fun <get-utf8Length>(): kotlin/Int // com.ditchoom.mqtt/TopicName.utf8Length.<get-utf8Length>|<get-utf8Length>(){}[0]
@@ -824,6 +835,8 @@ final value class com.ditchoom.mqtt/LentTopicName { // com.ditchoom.mqtt/LentTop
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt/LentTopicName.equals|equals(kotlin.Any?){}[0]
     final fun hash(): kotlin/Int // com.ditchoom.mqtt/LentTopicName.hash|hash(){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt/LentTopicName.hashCode|hashCode(){}[0]
+    final fun levelAt(kotlin/Int, com.ditchoom.mqtt/TopicLevelText): com.ditchoom.mqtt/TopicLevelText // com.ditchoom.mqtt/LentTopicName.levelAt|levelAt(kotlin.Int;com.ditchoom.mqtt.TopicLevelText){}[0]
+    final fun levelCount(): kotlin/Int // com.ditchoom.mqtt/LentTopicName.levelCount|levelCount(){}[0]
     final fun matchAll(kotlin/Array<out com.ditchoom.mqtt/EncodedTopic>, kotlin/IntArray): kotlin/Int // com.ditchoom.mqtt/LentTopicName.matchAll|matchAll(kotlin.Array<out|com.ditchoom.mqtt.EncodedTopic>;kotlin.IntArray){}[0]
     final fun matches(com.ditchoom.mqtt/EncodedTopic): kotlin/Boolean // com.ditchoom.mqtt/LentTopicName.matches|matches(com.ditchoom.mqtt.EncodedTopic){}[0]
     final fun owned(): com.ditchoom.mqtt/TopicName // com.ditchoom.mqtt/LentTopicName.owned|owned(){}[0]

@@ -442,12 +442,8 @@ internal class MqttMachine<C>(
         }
         return m.ring.reserve(payload, now, { false }) { seq ->
             kept.close()
-            val seen = orphan.state.load()
-            if (seen != Orphan.OPEN || !orphan.state.compareAndSet(seen, Orphan.linked(seq.raw))) {
-                // The handler finished first: answer from what it said.
-                val how = if (orphan.state.load() == Orphan.ABANDONED) Settlement.Abandoned else Settlement.Done
-                m.ring.settle(seq, how)
-            }
+            // The handler finished first: answer from what it said.
+            orphan.adopt(seq.raw) { how -> m.ring.settle(seq, how) }
             true
         }
     }
@@ -802,8 +798,7 @@ internal class MqttMachine<C>(
                     m.orphaned(id, seq)
                 } else {
                     // The redelivery's place was dropped too: the orphan waits for its handler again.
-                    val seen = orphan.state.load()
-                    if (Orphan.isLinked(seen)) orphan.state.compareAndSet(seen, Orphan.OPEN)
+                    orphan.linkEnded()
                 }
             } else {
                 m.handled[id] = HandledRecord.NONE

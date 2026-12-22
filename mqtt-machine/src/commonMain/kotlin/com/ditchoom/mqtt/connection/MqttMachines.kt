@@ -205,21 +205,7 @@ internal class MqttMachines<C>(
         how: Settlement,
     ): Settle {
         val o = orphans.firstOrNull { it.old == old } ?: return Settle.Superseded
-        while (true) {
-            val s = o.state.load()
-            when (Orphan.kind(s)) {
-                Orphan.OPEN ->
-                    if (o.state.compareAndSet(s, if (how == Settlement.Done) Orphan.DONE else Orphan.ABANDONED)) return Settle.Settled
-                Orphan.DONE, Orphan.ABANDONED -> return Settle.AlreadySettled
-                else -> {
-                    // The redelivery's place answers for it. When that place was just dropped with another link, the lane puts the
-                    // orphan back to open next: look again.
-                    val settled = ring.settle(Seq(Orphan.place(s)), how)
-                    if (settled != Settle.Superseded) return settled
-                    if (orphans.none { it === o }) return Settle.Superseded
-                }
-            }
-        }
+        return o.settle(how, { orphans.any { it === o } }) { place -> ring.settle(Seq(place), how) }
     }
 
     /**

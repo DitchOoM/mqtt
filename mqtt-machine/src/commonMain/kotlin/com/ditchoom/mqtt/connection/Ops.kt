@@ -185,6 +185,9 @@ internal abstract class PublishOp(
     /** The writer's side, before the first write: true when this message is the session's to write, false when it was taken back. */
     internal fun claimForWrite(): Boolean = claim.forWrite()
 
+    /** Whether the caller took this use back already; the claim itself is made later, just before the write. */
+    internal fun isTakenBack(): Boolean = claim.isTakenBack()
+
     /** The caller's side: true when this use ([generation]) was still waiting, and is now taken back. */
     internal fun claimForTakeBack(generation: Long): Boolean = claim.forTakeBack(generation)
 
@@ -310,6 +313,9 @@ internal class WriteClaim {
             }
         }
     }
+
+    /** Whether this use was taken back already (a read; nothing is decided). */
+    fun isTakenBack(): Boolean = (word.load() and 3L).toInt() == TAKEN_BACK
 
     /** The caller's side: true when use [generation] was still waiting, and is now taken back. */
     fun forTakeBack(generation: Long): Boolean {

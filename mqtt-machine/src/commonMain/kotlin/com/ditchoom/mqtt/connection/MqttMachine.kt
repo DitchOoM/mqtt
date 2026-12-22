@@ -575,8 +575,9 @@ internal class MqttMachine<C>(
                 m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
                 continue
             }
-            if (op is PublishOp && op.stage == PublishOp.Stage.Queued && !claimed(op, now)) {
+            if (op is PublishOp && op.stage == PublishOp.Stage.Queued && op.isTakenBack()) {
                 m.dequeue()
+                m.finish(op, MqttOutcome.of(MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
                 continue
             }
             if (refused(op)) {
@@ -584,6 +585,14 @@ internal class MqttMachine<C>(
                 continue
             }
             if (op is PublishOp && op.qos != QoS.AtMostOnce && unacked >= quota) break
+            if (op is PublishOp && op.stage == PublishOp.Stage.Queued) {
+                if (buf.remaining() < op.body.size) return
+                // The claim is the last step before the write: until then the caller can still take the message back.
+                if (!claimed(op, now)) {
+                    m.dequeue()
+                    continue
+                }
+            }
             if (!write(buf, op, redelivery = false)) return
             m.dequeue()
             lastWrite = now.raw

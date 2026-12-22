@@ -33,6 +33,15 @@ internal enum class Forgetting {
     ByCleanConnect,
 }
 
+/** What a DISCONNECT says of the session behind its link. */
+internal enum class SessionWord {
+    /** What the session's own plan says: it goes on, or ends, as CONNECT asked. */
+    Plan,
+
+    /** The app leaves for good: the broker is told to forget the session now (5.0: Session Expiry Interval 0). 3.1.1's DISCONNECT has no such word. */
+    Ends,
+}
+
 /** How long the client's half of the session lives, which decides what close means. */
 internal enum class StateLives {
     /** As long as the client: an orderly close ends the session. */
@@ -89,6 +98,9 @@ internal interface Wire<C> {
 
     /** How an orderly close makes the server forget the session. The one place that decides it. */
     val forgetting: Forgetting
+
+    /** How the app, when it ends the session for good, makes the server forget it: whatever the store or the session policy says. */
+    val endsSessionBy: Forgetting
 
     val afterViolation: AfterViolation
 
@@ -164,11 +176,15 @@ internal interface Wire<C> {
 
     fun writePingRequest(out: WriteBuffer)
 
-    fun disconnectSize(reason: C): Int
+    fun disconnectSize(
+        reason: C,
+        session: SessionWord,
+    ): Int
 
     fun writeDisconnect(
         out: WriteBuffer,
         reason: C,
+        session: SessionWord,
     )
 
     /** Our orderly end's code, and the one we send for a broken rule. */

@@ -224,6 +224,15 @@ public final class com/ditchoom/mqtt/client/LateDuplicateAck : com/ditchoom/mqtt
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/LeftBehind {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSubscriptions ()I
+	public final fun getUnfinishedPublishes ()I
+	public final fun getUnreadMessages ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/LevelBox {
 	public final fun found (Ljava/lang/Object;)Lcom/ditchoom/mqtt/client/LevelRead;
 	public final fun invalid ()Lcom/ditchoom/mqtt/client/LevelRead;
@@ -288,6 +297,8 @@ public abstract interface class com/ditchoom/mqtt/client/MessageSink {
 public abstract class com/ditchoom/mqtt/client/Mqtt {
 	public final fun close ()V
 	public final fun delivery (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
+	public final fun endSession (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun endSession-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getConnection ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getHandlerFailures ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getOutgoingBytes ()J
@@ -1114,6 +1125,33 @@ public final class com/ditchoom/mqtt/client/Retraction : java/lang/Enum {
 
 public final class com/ditchoom/mqtt/client/SessionDiscarded : com/ditchoom/mqtt/client/MqttUnavailable {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/SessionDiscarded;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/SessionEnd {
+}
+
+public final class com/ditchoom/mqtt/client/SessionEnd$AlreadyClosed : com/ditchoom/mqtt/client/SessionEnd$NotEnded {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/SessionEnd$AlreadyClosed;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/SessionEnd$Ended : com/ditchoom/mqtt/client/SessionEnd {
+	public final fun getBroker ()Lcom/ditchoom/mqtt/client/ForgetOutcome;
+	public final fun getLeft ()Lcom/ditchoom/mqtt/client/LeftBehind;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/mqtt/client/SessionEnd$NotEnded : com/ditchoom/mqtt/client/SessionEnd {
+}
+
+public final class com/ditchoom/mqtt/client/SessionEnd$StoreStopped : com/ditchoom/mqtt/client/SessionEnd$NotEnded {
+	public final fun getWhy ()Lcom/ditchoom/mqtt/store/StoreFailure$AtWork;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/SessionEnded : com/ditchoom/mqtt/client/MqttUnavailable {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/SessionEnded;
 	public fun toString ()Ljava/lang/String;
 }
 

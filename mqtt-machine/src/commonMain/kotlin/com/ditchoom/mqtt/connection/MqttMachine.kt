@@ -399,10 +399,10 @@ internal class MqttMachine<C>(
             val op = m.sends.peekQueued()
             if (op is DisconnectOp) {
                 if (waitsForHandlers(isQuiet, now)) break
-                if (!word.say(buf, out)) return
+                if (!(if (op.session == SessionWord.Ends) word.endingTheSession() else word).say(buf, out)) return
                 phase = Phase.Finished
                 m.sends.dequeue()
-                m.atServer.saidGoodbye()
+                m.atServer.saidGoodbye(op.session)
                 m.record(End.WeFinished)
                 m.sends.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 return
@@ -462,7 +462,8 @@ internal class MqttMachine<C>(
         now: Nanos,
     ): Boolean {
         val by = m.handlers.disconnectBy.raw
-        val waits = keeping is Keeping.InStore && now.raw < by && (!isQuiet || keeping.ledger.received.owesPubRec)
+        // Open handlers: the session ends for good, and no later run asks what was handled.
+        val waits = keeping is Keeping.InStore && m.handlers.isClosed && now.raw < by && (!isQuiet || keeping.ledger.received.owesPubRec)
         disconnectBy = if (waits) by else Long.MAX_VALUE
         return waits
     }

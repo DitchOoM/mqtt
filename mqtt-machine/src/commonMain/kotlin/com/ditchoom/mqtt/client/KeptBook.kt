@@ -260,6 +260,10 @@ internal class KeptBook(
         ask: Ask,
     ) {
         if (ledger.isStopped) return stopped(ask, ledger)
+        if (ledger.isForgotten) {
+            ask.answer.complete(DropResult.ClientEnded(SessionEnded))
+            return
+        }
         val key = ask.filter.toString()
         val how = core.book.drop(key)
         if (how === DropClaim.BeingRead) {

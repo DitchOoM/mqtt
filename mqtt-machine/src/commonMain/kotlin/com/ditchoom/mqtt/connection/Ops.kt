@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.client.OutgoingState
 import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.client.PublishState
 import com.ditchoom.mqtt.client.Retraction
+import com.ditchoom.mqtt.client.SessionEnded
 import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -96,6 +97,12 @@ internal value class MqttOutcome(
 
         /** A PUBLISH never written, whose record the store has or may have, and which no "over" could be stored behind: a later session may send it. */
         const val STILL_STORED = 16
+
+        /** A PUBLISH never written: the app ended the session ([com.ditchoom.mqtt.client.SessionEnded]) and the store no longer has it. */
+        const val NOT_SENT_SESSION_ENDED = 17
+
+        /** A PUBLISH written, not answered: the app ended the session, so it is not sent again, and it may have arrived. */
+        const val SENT_SESSION_ENDED = 18
         private val NAMES =
             arrayOf(
                 "?",
@@ -115,6 +122,8 @@ internal value class MqttOutcome(
                 "ExpiredAfterWrite",
                 "NotStored",
                 "StillStored",
+                "NotSentSessionEnded",
+                "SentSessionEnded",
             )
 
         fun of(
@@ -195,7 +204,7 @@ internal sealed class MqttOp(
     /** Why the store has no record of it. Lane only, once it was finished as [MqttOutcome.NOT_STORED]. */
     internal fun notStored(): Failure =
         when (val r = recording) {
-            is Recording.Refused -> r.failure()
+            is Recording.Refused -> if (machines.ending.isForgotten) SessionEnded else r.failure()
             is Recording.Leaving, Recording.None, Recording.Pending, Recording.Stored -> throw IllegalStateException(
                 "nothing refused this operation's record",
             )
@@ -467,6 +476,8 @@ internal abstract class ListOp(
 /** Our orderly end: DISCONNECT, then the link's end. Settles Written. */
 internal abstract class DisconnectOp(
     machines: MqttMachines<*>,
+    /** What it says of the session: [SessionWord.Ends] when the app leaves for good. */
+    val session: SessionWord = SessionWord.Plan,
 ) : MqttOp(machines)
 
 /**

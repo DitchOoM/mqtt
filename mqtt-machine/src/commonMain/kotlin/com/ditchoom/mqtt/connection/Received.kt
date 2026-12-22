@@ -666,9 +666,13 @@ internal class Received(
         records.tell { MqttMessagesUnread(unread, bytes, topic, moment, records.at) }
     }
 
+    /** Received messages that no handler took yet: the store has them, or they wait for a place or room. */
+    fun unreadCount(): Int = unread + unstored
+
     /** The session is over: what the store has stays there for the next one. */
     fun sessionOver() {
-        tellUnread(UnreadWhen.Closed)
+        // The app ended the session: what waited is gone, and nothing is left for a next run to find.
+        if (!records.isForgotten) tellUnread(UnreadWhen.Closed)
         for (w in waiting) w.packet.close()
         waiting = ArrayList()
     }

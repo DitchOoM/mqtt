@@ -83,7 +83,7 @@ internal fun interface WallClock {
 internal value class Then(
     val raw: Long,
 ) {
-    enum class Action { Stored, Ack, PubComp, PubRel, Left, Leaves, Dropped }
+    enum class Action { Stored, Ack, PubComp, PubRel, Left, Leaves, Dropped, Forgot }
 
     val action: Action get() = Action.entries[(raw and 7L).toInt()]
     val id: Int get() = ((raw ushr 3) and 0xFFFF).toInt()
@@ -102,6 +102,9 @@ internal value class Then(
         fun dropped(entry: Long): Then = Then(Action.Dropped.ordinal.toLong() or (entry shl 3))
 
         fun stored(entry: Long): Then = Then(Action.Stored.ordinal.toLong() or (entry shl 3))
+
+        /** The store answered for the end of the session. */
+        fun forgot(): Then = Then(Action.Forgot.ordinal.toLong())
     }
 }
 
@@ -154,6 +157,14 @@ internal sealed interface Records {
         private enum class Told { NotYet, Once }
 
         private var stop = Told.NotYet
+
+        /** Whether the session's records are still taken: after the app ended the session, nothing is, so no record of it can be left behind. */
+        private enum class Phase { Open, Forgotten }
+
+        private var phase = Phase.Open
+
+        /** Whether the session was forgotten: nothing is stored any more. Lane. */
+        val isForgotten: Boolean get() = phase == Phase.Forgotten
 
         fun attach(
             session: Session,
@@ -288,12 +299,19 @@ internal sealed interface Records {
             }
         }
 
+        /** The answer for what comes after the session was forgotten: nothing is taken, and the observer is not told of a store that works. */
+        private fun forgottenAnswer(): Append.Stopped = Append.Stopped(StoreFailure.Closed)
+
         private fun append(
             entry: Long,
             kind: EntryKind,
             packet: ByteSegments,
             place: Place,
         ): Append {
+            if (phase == Phase.Forgotten) {
+                packet.close()
+                return forgottenAnswer()
+            }
             use = Use.Used
             val at = clock.now()
             var answer = engine.append(key, EntryNumber(entry), kind, packet, at, place)
@@ -310,6 +328,7 @@ internal sealed interface Records {
             note: EntryNote,
             place: Place,
         ): Boolean {
+            if (phase == Phase.Forgotten) return false
             use = Use.Used
             var answer = engine.note(key, EntryNumber(entry), note, place)
             if (answer is Noted.PassFull) {
@@ -322,6 +341,48 @@ internal sealed interface Records {
                 is Noted.Stopped -> stopped(answer.why)
             }
             return false
+        }
+
+        /** What [forget] came to. */
+        internal sealed interface Forgetting {
+            /** The store took it: [Then.forgot] is answered once it is as durable as the store promises. From now on nothing is stored. */
+            object Taken : Forgetting
+
+            /** The answers it would wait for have no room: ask again after the next pass. */
+            object NoRoom : Forgetting
+
+            class Stopped(
+                val why: StoreFailure.AtWork,
+            ) : Forgetting
+        }
+
+        /**
+         * Forgets the whole session in one record: a crash leaves all of it or none. Behind it nothing is taken, so no record of the
+         * session can be written after it. [Then.forgot] is answered. Only once.
+         */
+        fun forget(): Forgetting {
+            if (!hasRoomFor(1)) return Forgetting.NoRoom
+            use = Use.Used
+            var stoppedBy: StoreFailure.AtWork? = null
+            val entry =
+                awaiting(Then.forgot()) { place ->
+                    var answer = engine.forget(key, place)
+                    if (answer is Noted.PassFull) {
+                        engine.endOfPass()
+                        answer = engine.forget(key, place)
+                    }
+                    when (answer) {
+                        Noted.Taken -> NO_ENTRY
+                        Noted.PassFull -> STOPPED.also { stoppedBy = noRoomInANewPass() }
+                        is Noted.Stopped -> STOPPED.also { stoppedBy = answer.why }
+                    }
+                }
+            val why = stoppedBy
+            if (why != null || entry < 0) return Forgetting.Stopped(stopped(why ?: noRoomInANewPass()).why)
+            phase = Phase.Forgotten
+            // Nothing that follows is a failure of the store: it is the session that is gone.
+            stop = Told.Once
+            return Forgetting.Taken
         }
 
         /** What was answered since the last call, in order: [done], or [lost] when the store stopped before it was stored. */

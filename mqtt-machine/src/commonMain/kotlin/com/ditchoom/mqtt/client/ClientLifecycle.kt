@@ -4,6 +4,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.connection.DisconnectOp
 import com.ditchoom.mqtt.connection.MqttMachines
+import com.ditchoom.mqtt.connection.SessionWord
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ObserverLane
@@ -22,7 +23,8 @@ import kotlin.concurrent.atomics.incrementAndFetch
 /** Our DISCONNECT. */
 internal class ClientDisconnect(
     machines: MqttMachines<*>,
-) : DisconnectOp(machines) {
+    session: SessionWord = SessionWord.Plan,
+) : DisconnectOp(machines, session) {
     override fun settled(outcome: OpResult) = Unit
 
     override fun ended(end: Failure) = Unit

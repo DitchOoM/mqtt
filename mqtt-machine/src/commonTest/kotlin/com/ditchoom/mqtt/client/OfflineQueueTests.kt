@@ -202,7 +202,10 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             // Written before the link went, or settled as never sent: never queued for the next link.
             val state = handle.state.value
             val written = r.packets().isNotEmpty()
-            assertTrue(state is PublishState.Written && !written || state is PublishState.Failed && !written, "state $state, written again: $written")
+            assertTrue(
+                state is PublishState.Written && !written || state is PublishState.Failed && !written,
+                "state $state, written again: $written",
+            )
             assertEquals(0, r.mqtt.core.unsettled())
         }
 
@@ -245,7 +248,8 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
 
     private val retryNever =
         MqttSettings.Default.withReconnect(
-            com.ditchoom.sansio.Reconnect.with { _, _, _ -> com.ditchoom.sansio.ReconnectDecision.GiveUp },
+            com.ditchoom.sansio.Reconnect
+                .with { _, _, _ -> com.ditchoom.sansio.ReconnectDecision.GiveUp },
         )
 
     @Test
@@ -282,8 +286,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
 
     // ── the queue is limited by messages and by bytes ───────────────────────────────────────────────────────────────
 
-    private fun bytesLimited(bytes: Long) =
-        MqttSettings.Default.withLimits(Limits.Default.withMaxQueuedSendBytes(bytes.bytes))
+    private fun bytesLimited(bytes: Long) = MqttSettings.Default.withLimits(Limits.Default.withMaxQueuedSendBytes(bytes.bytes))
 
     @Test
     fun aPublishPastTheQueuesBytesIsRefusedAtOnceSayingWhichLimitItsValueAndWhatWasAsked() =
@@ -308,7 +311,14 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this, bytesLimited(30))
             r.start()
-            val refused = r.mqtt.publish(topic, callers("a-payload-that-cannot-fit-in-thirty"), QOS1, Retain.NotRetained, PublishState.Queued)
+            val refused =
+                r.mqtt.publish(
+                    topic,
+                    callers("a-payload-that-cannot-fit-in-thirty"),
+                    QOS1,
+                    Retain.NotRetained,
+                    PublishState.Queued,
+                )
             val full = assertIs<PublishQueueFull>(assertIs<PublishNotSent>(refused.failure()).why)
             assertEquals(0L, full.held)
             assertEquals(30L, full.allowed)
@@ -432,12 +442,13 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this)
             r.start()
-            val job = backgroundScope.launch {
-                r.mqtt.publishWriting(topic, QOS1, Retain.NotRetained, PublishState.Acked, 32) { out ->
-                    val raw = "written-in-place".encodeToByteArray()
-                    out.writeBytes(raw, 0, raw.size)
+            val job =
+                backgroundScope.launch {
+                    r.mqtt.publishWriting(topic, QOS1, Retain.NotRetained, PublishState.Acked, 32) { out ->
+                        val raw = "written-in-place".encodeToByteArray()
+                        out.writeBytes(raw, 0, raw.size)
+                    }
                 }
-            }
             r.step()
             job.cancel()
             r.step()
@@ -479,7 +490,6 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             assertEquals(0, audit.live(256), "the queue's bytes went back with the client")
         }
 }
-
 
 class Mqtt311OfflineQueueTest : OfflineQueueTests<Unit>(V311)
 

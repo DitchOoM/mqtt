@@ -107,6 +107,7 @@ internal abstract class ClientCore<C, X>(
 
     /** The bytes of every message in the queue now: what [com.ditchoom.sansio.Limits.maxQueuedSendBytes] bounds. */
     internal fun queuedBytes(): Long = heldBytes.load()
+
     internal val offlineNow: Failure = PublishNotSent(OfflineNow)
     internal val memory: BufferFactory get() = transport.memory
     private val deliveries = Pool { Delivery() }
@@ -202,7 +203,6 @@ internal abstract class ClientCore<C, X>(
             }
         }
 
-    /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
     /** The QoS the server granted the filter [key] now: [asked] while it is not held (the reader left, or the session ended). */
     internal fun grantedOf(
         key: String,
@@ -212,6 +212,7 @@ internal abstract class ClientCore<C, X>(
         return if (held === Held.Absent) asked else held.granted
     }
 
+    /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
     fun unsettled(): Int = (settings.limits.maxInFlightOps - CONTROL_PLACES - places.availablePermits).coerceAtLeast(0)
 
     fun close(within: Duration = settings.closeWithin) {

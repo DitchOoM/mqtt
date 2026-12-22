@@ -93,6 +93,11 @@ public final class com/ditchoom/mqtt/client/MalformedPacket : com/ditchoom/mqtt/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/MessageExpired : com/ditchoom/mqtt/client/MqttUnavailable {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/MessageExpired;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/mqtt/client/Milestone : com/ditchoom/mqtt/client/PublishState {
 }
 
@@ -202,6 +207,7 @@ public final class com/ditchoom/mqtt/client/MqttSubscribe {
 public abstract interface class com/ditchoom/mqtt/client/MqttSubscription : com/ditchoom/sansio/call/ReceiveStream {
 	public abstract fun getDropped ()J
 	public abstract fun getFilter ()Lcom/ditchoom/mqtt/TopicFilter;
+	public abstract fun getGranted ()Lcom/ditchoom/mqtt/QoS;
 	public abstract fun unsubscribe (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -234,6 +240,11 @@ public final class com/ditchoom/mqtt/client/MqttViolation$DefaultImpls {
 	public static fun getEvidence (Lcom/ditchoom/mqtt/client/MqttViolation;)Lcom/ditchoom/outcome/Evidence;
 }
 
+public final class com/ditchoom/mqtt/client/OfflineNow : com/ditchoom/mqtt/client/MqttUnavailable {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/OfflineNow;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/PacketAboveServerMaximum : com/ditchoom/mqtt/client/MqttRejected {
 	public fun <init> (IJI)V
 	public final fun getMaximum ()J
@@ -244,6 +255,7 @@ public final class com/ditchoom/mqtt/client/PacketAboveServerMaximum : com/ditch
 
 public final class com/ditchoom/mqtt/client/PublishHandle {
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun takeBack ()Lcom/ditchoom/mqtt/client/Retraction;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -253,9 +265,30 @@ public final class com/ditchoom/mqtt/client/PublishNotResent : com/ditchoom/mqtt
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/PublishNotSent : com/ditchoom/mqtt/client/MqttUnavailable {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/PublishQueueFull : com/ditchoom/mqtt/client/MqttUnavailable {
+	public synthetic fun <init> (IJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllowed ()J
+	public final fun getAsked ()J
+	public final fun getHeld ()J
+	public final fun getLimit-455H-uU ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/PublishRefused : com/ditchoom/mqtt/client/MqttRejected {
 	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
 	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/PublishSentNoAck : com/ditchoom/mqtt/client/MqttUnavailable {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun getWhy ()Lcom/ditchoom/outcome/Failure;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -298,6 +331,11 @@ public final class com/ditchoom/mqtt/client/PublishState$Written : com/ditchoom/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/PublishTakenBack : com/ditchoom/mqtt/client/MqttUnavailable {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/PublishTakenBack;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/Published {
 	public final fun getMilestone ()Lcom/ditchoom/mqtt/client/Milestone;
 	public final fun getReason ()Lcom/ditchoom/outcome/WireCode;
@@ -337,6 +375,14 @@ public final class com/ditchoom/mqtt/client/ReservedAckCode : com/ditchoom/mqtt/
 public final class com/ditchoom/mqtt/client/RetainNotAvailable : com/ditchoom/mqtt/client/MqttRejected {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/RetainNotAvailable;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/mqtt/client/Retraction : java/lang/Enum {
+	public static final field TakenBack Lcom/ditchoom/mqtt/client/Retraction;
+	public static final field TooLate Lcom/ditchoom/mqtt/client/Retraction;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/mqtt/client/Retraction;
+	public static fun values ()[Lcom/ditchoom/mqtt/client/Retraction;
 }
 
 public final class com/ditchoom/mqtt/client/SessionDiscarded : com/ditchoom/mqtt/client/MqttUnavailable {

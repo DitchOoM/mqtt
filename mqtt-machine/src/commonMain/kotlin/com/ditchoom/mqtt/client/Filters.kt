@@ -392,7 +392,13 @@ internal class FilterBook {
             val held = now.find(key)
             if (held.stage !== asking) return false
             val granted = granting(held)
-            if (table.compareAndSet(now, now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None, granted = granted)))) return true
+            if (table.compareAndSet(
+                    now,
+                    now.swap(held, held.with(stage = Stage.Granted, prior = Prior.None, granted = granted)),
+                )
+            ) {
+                return true
+            }
         }
     }
 

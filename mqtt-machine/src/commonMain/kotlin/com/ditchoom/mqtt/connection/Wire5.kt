@@ -26,6 +26,7 @@ import com.ditchoom.mqtt.v5.Authentication
 import com.ditchoom.mqtt.v5.Availability
 import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.DisconnectReason
+import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Credentials
 import com.ditchoom.mqtt.v5.Mqtt5Will
 import com.ditchoom.mqtt.v5.PubAckReason
@@ -63,7 +64,6 @@ import com.ditchoom.outcome.WireCode
 import com.ditchoom.mqtt.v5.ConnectProperties as ConnectSettings
 import com.ditchoom.mqtt.v5.Mqtt5Connect as Connect5
 import com.ditchoom.mqtt.v5.Mqtt5Subscription as Subscription5
-import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.PublishProperties as PublishSettings
 import com.ditchoom.mqtt.v5.SubscribeProperties as SubscribeSettings
 import com.ditchoom.mqtt.v5.WillProperties as WillSettings

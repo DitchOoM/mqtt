@@ -50,7 +50,8 @@ internal class Compiled(
 internal fun compile(vararg sources: Pair<String, String>): Compiled {
     val compilation =
         KotlinCompilation().apply {
-            this.sources = listOf(SourceFile.kotlin("Model.kt", MODEL.trimIndent())) + sources.map { (n, s) -> SourceFile.kotlin(n, s.trimIndent()) }
+            this.sources =
+                listOf(SourceFile.kotlin("Model.kt", MODEL.trimIndent())) + sources.map { (n, s) -> SourceFile.kotlin(n, s.trimIndent()) }
             inheritClassPath = true
             jvmTarget = "17"
             messageOutputStream = System.out
@@ -58,7 +59,13 @@ internal fun compile(vararg sources: Pair<String, String>): Compiled {
             configureKsp { symbolProcessorProviders += MqttProcessorProvider() }
         }
     val result = compilation.compile()
-    val text = compilation.kspSourcesDir.walkTopDown().filter(File::isFile).filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
+    val text =
+        compilation.kspSourcesDir
+            .walkTopDown()
+            .filter(
+                File::isFile,
+            ).filter { it.extension == "kt" }
+            .joinToString("\n") { it.readText() }
     return Compiled(result, text)
 }
 

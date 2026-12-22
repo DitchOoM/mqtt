@@ -172,7 +172,15 @@ private class SubscriptionIncomingFrom<L, T>(
         each: suspend (L, T) -> Unit,
     ): End =
         subscription.readEach { message ->
-            val read = levels.read(TopicLevels(message.topic.owned().toString().split('/')))
+            val read =
+                levels.read(
+                    TopicLevels(
+                        message.topic
+                            .owned()
+                            .toString()
+                            .split('/'),
+                    ),
+                )
             if (read !is LevelRead.Value) {
                 unreadable(Unreadable.of(InvalidTopicLevel("topic"), message.payload))
                 return@readEach
@@ -193,7 +201,15 @@ private class SubscriptionIncomingFrom<L, T>(
         while (true) {
             val got =
                 subscription.read { message ->
-                    val read = levels.read(TopicLevels(message.topic.owned().toString().split('/')))
+                    val read =
+                        levels.read(
+                            TopicLevels(
+                                message.topic
+                                    .owned()
+                                    .toString()
+                                    .split('/'),
+                            ),
+                        )
                     if (read !is LevelRead.Value) {
                         subscription.countUnreadable()
                         Got.Bad

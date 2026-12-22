@@ -11,9 +11,8 @@ import com.ditchoom.api.ksp.LoopTemplate
 import com.ditchoom.api.ksp.PartCode
 import com.ditchoom.api.ksp.PartLookup
 import com.ditchoom.api.ksp.PartPolicy
-import com.ditchoom.api.ksp.PartRuntime
 import com.ditchoom.api.ksp.PartRule
-import com.ditchoom.api.ksp.RequestCodecs
+import com.ditchoom.api.ksp.PartRuntime
 import com.ditchoom.api.ksp.RequestCodecsLookup
 import com.ditchoom.api.ksp.partRuleOf
 import com.ditchoom.api.ksp.signatureOf
@@ -141,8 +140,17 @@ internal class MqttFront : FrontEnd<MqttModel> {
         api: KSClassDeclaration,
         kit: ApiKit,
     ): MqttModel? {
-        if (api.annotations.none { it.annotationType.resolve().declaration.qualifiedName?.asString() == MQTT_API }) {
-            kit.diagnostics.error("${api.simpleName.asString()} has @Publish, @Subscribe or @Request methods and must be marked @MqttApi", api)
+        if (api.annotations.none {
+                it.annotationType
+                    .resolve()
+                    .declaration.qualifiedName
+                    ?.asString() == MQTT_API
+            }
+        ) {
+            kit.diagnostics.error(
+                "${api.simpleName.asString()} has @Publish, @Subscribe or @Request methods and must be marked @MqttApi",
+                api,
+            )
             return null
         }
         val calls = ArrayList<Call>()
@@ -159,7 +167,11 @@ internal class MqttFront : FrontEnd<MqttModel> {
         return MqttModel(api, calls)
     }
 
-    private fun KSAnnotation.fqName(): String? = annotationType.resolve().declaration.qualifiedName?.asString()
+    private fun KSAnnotation.fqName(): String? =
+        annotationType
+            .resolve()
+            .declaration.qualifiedName
+            ?.asString()
 
     private fun KSAnnotation.argument(name: String): Any? = arguments.firstOrNull { it.name?.asString() == name }?.value
 
@@ -176,7 +188,14 @@ internal class MqttFront : FrontEnd<MqttModel> {
                 else -> value?.toString()?.substringAfterLast('.')
             }
         val found = Delivery.entries.firstOrNull { it.entry == entry }
-        if (found == null) kit.diagnostics.error("${at.simpleName.asString()}: the QoS must be written: QoS.AtMostOnce, QoS.AtLeastOnce or QoS.ExactlyOnce", note)
+        if (found ==
+            null
+        ) {
+            kit.diagnostics.error(
+                "${at.simpleName.asString()}: the QoS must be written: QoS.AtMostOnce, QoS.AtLeastOnce or QoS.ExactlyOnce",
+                note,
+            )
+        }
         return found
     }
 
@@ -201,13 +220,19 @@ internal class MqttFront : FrontEnd<MqttModel> {
                     part.startsWith("{") && part.endsWith("}") && part.count { it == '{' } == 1 && part.count { it == '}' } == 1 -> {
                         val name = part.substring(1, part.length - 1)
                         if (name.isEmpty() || !name.all { it.isLetterOrDigit() || it == '_' }) {
-                            kit.diagnostics.error("\"$part\" in the topic \"$topic\" is not a level: write {name} with the name of a parameter", note)
+                            kit.diagnostics.error(
+                                "\"$part\" in the topic \"$topic\" is not a level: write {name} with the name of a parameter",
+                                note,
+                            )
                             return null
                         }
                         Segment.Level(name)
                     }
                     '{' in part || '}' in part || '+' in part || '#' in part -> {
-                        kit.diagnostics.error("\"$part\" in the topic \"$topic\" mixes text with a level or a wildcard: a level is a whole piece between slashes", note)
+                        kit.diagnostics.error(
+                            "\"$part\" in the topic \"$topic\" mixes text with a level or a wildcard: a level is a whole piece between slashes",
+                            note,
+                        )
                         return null
                     }
                     else -> Segment.Literal(part)
@@ -275,7 +300,12 @@ internal class MqttFront : FrontEnd<MqttModel> {
             return null
         }
         val wanted = if (delivery == Delivery.AtMostOnce) qos0Result else publishResult
-        val returned = fn.returnType?.resolve()?.declaration?.qualifiedName?.asString()
+        val returned =
+            fn.returnType
+                ?.resolve()
+                ?.declaration
+                ?.qualifiedName
+                ?.asString()
         if (returned != wanted.canonicalName) {
             kit.diagnostics.error("$name is QoS.${delivery.entry}: it returns ${wanted.simpleName}", fn.returnType ?: fn)
             return null
@@ -283,12 +313,18 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val levels = fixedLevels(fn, segments, kit) ?: return null
         val missing = segments.filterIsInstance<Segment.Level>().map { it.name }.filter { n -> levels.none { it.name == n } }
         if (missing.isNotEmpty()) {
-            kit.diagnostics.error("{${missing.first()}} in the topic of $name has no @TopicLevel parameter of that name: a publish passes every level", fn)
+            kit.diagnostics.error(
+                "{${missing.first()}} in the topic of $name has no @TopicLevel parameter of that name: a publish passes every level",
+                fn,
+            )
             return null
         }
         val rest = fn.parameters.filterNot { it.isTopicLevel() }
         if (rest.size != 1) {
-            kit.diagnostics.error("$name must take exactly one parameter that is the message (the others are @TopicLevel): it has ${rest.size}", fn)
+            kit.diagnostics.error(
+                "$name must take exactly one parameter that is the message (the others are @TopicLevel): it has ${rest.size}",
+                fn,
+            )
             return null
         }
         val message = rest.single()
@@ -307,17 +343,30 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val delivery = deliveryOf(note, kit, fn) ?: return null
         val segments = segmentsOf(note, wildcards = true, kit) ?: return null
         val signature =
-            signatureOf(fn, CallShape.ServerStream, kit.diagnostics, "suspend Incoming<Message>.() -> R or suspend IncomingFrom<Levels, Message>.() -> R")
+            signatureOf(
+                fn,
+                CallShape.ServerStream,
+                kit.diagnostics,
+                "suspend Incoming<Message>.() -> R or suspend IncomingFrom<Levels, Message>.() -> R",
+            )
                 ?: return null
         val block = checkNotNull(signature.block)
         val receiver = block.receiver
         val kind = receiver.declaration.qualifiedName?.asString()
         val isFrom = kind == incomingFrom.canonicalName
         if (kind != incoming.canonicalName && !isFrom) {
-            kit.diagnostics.error("the block of $name must read Incoming<Message> or IncomingFrom<Levels, Message>, not ${receiver.declaration.simpleName.asString()}", block.parameter)
+            kit.diagnostics.error(
+                "the block of $name must read Incoming<Message> or IncomingFrom<Levels, Message>, not ${receiver.declaration.simpleName.asString()}",
+                block.parameter,
+            )
             return null
         }
-        val returned = fn.returnType?.resolve()?.declaration?.qualifiedName?.asString()
+        val returned =
+            fn.returnType
+                ?.resolve()
+                ?.declaration
+                ?.qualifiedName
+                ?.asString()
         if (returned != subscribeResult.canonicalName) {
             kit.diagnostics.error("$name returns SubscribeResult<R>", fn.returnType ?: fn)
             return null
@@ -329,7 +378,10 @@ internal class MqttFront : FrontEnd<MqttModel> {
         var free: PartRule? = null
         if (isFrom) {
             if (unfixed.isEmpty()) {
-                kit.diagnostics.error("$name reads IncomingFrom but its topic has no {level} for it to read: use Incoming, or write {name} for the level", block.parameter)
+                kit.diagnostics.error(
+                    "$name reads IncomingFrom but its topic has no {level} for it to read: use Incoming, or write {name} for the level",
+                    block.parameter,
+                )
                 return null
             }
             val levelsType = arguments.first()
@@ -386,11 +438,19 @@ internal class MqttFront : FrontEnd<MqttModel> {
         }
         val rest = fn.parameters.filterNot { it.isTopicLevel() }
         if (rest.size != 1) {
-            kit.diagnostics.error("$name must take exactly one parameter that is the question (the others are @TopicLevel): it has ${rest.size}", fn)
+            kit.diagnostics.error(
+                "$name must take exactly one parameter that is the question (the others are @TopicLevel): it has ${rest.size}",
+                fn,
+            )
             return null
         }
         val responseType = fn.returnType?.resolve()
-        val answer = responseType?.arguments?.singleOrNull()?.type?.resolve()
+        val answer =
+            responseType
+                ?.arguments
+                ?.singleOrNull()
+                ?.type
+                ?.resolve()
         if (responseType?.declaration?.qualifiedName?.asString() != "$CLIENT.RequestResult" || answer == null) {
             kit.diagnostics.error("$name returns RequestResult<Response>", fn.returnType ?: fn)
             return null
@@ -413,17 +473,38 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val api = model.api
         val apiName = api.toClassName()
         // A nested interface is named by its enclosing names too: Outer.Api is OuterApi(mqtt), so two of them never meet.
-        val flat = generateSequence<KSClassDeclaration>(api) { it.parentDeclaration as? KSClassDeclaration }.toList().asReversed().joinToString("") { it.simpleName.asString() }
+        val flat =
+            generateSequence<KSClassDeclaration>(api) {
+                it.parentDeclaration as? KSClassDeclaration
+            }.toList().asReversed().joinToString("") { it.simpleName.asString() }
         val implName = flat + "Mqtt"
         val file = FileSpec.builder(api.packageName.asString(), implName)
         file.addAnnotation(
-            AnnotationSpec.builder(ClassName("kotlin", "OptIn")).addMember("%T::class", ClassName(CLIENT, "MqttGeneratedApi")).useSiteTarget(AnnotationSpec.UseSiteTarget.FILE).build(),
+            AnnotationSpec
+                .builder(
+                    ClassName("kotlin", "OptIn"),
+                ).addMember("%T::class", ClassName(CLIENT, "MqttGeneratedApi"))
+                .useSiteTarget(AnnotationSpec.UseSiteTarget.FILE)
+                .build(),
         )
         // The text helpers are the runtime's, once (mqtt-machine's TopicTexts), not copied into every file.
-        val code = PartCode(runtime = PartRuntime(MemberName(CLIENT, "apiIsDecimal"), MemberName(CLIENT, "apiParseDecimal"), MemberName(CLIENT, "apiIsPartText")))
+        val code =
+            PartCode(
+                runtime =
+                    PartRuntime(
+                        MemberName(CLIENT, "apiIsDecimal"),
+                        MemberName(CLIENT, "apiParseDecimal"),
+                        MemberName(CLIENT, "apiIsPartText"),
+                    ),
+            )
         val impl = TypeSpec.classBuilder(implName).addModifiers(KModifier.PRIVATE).addSuperinterface(apiName)
         impl.primaryConstructor(FunSpec.constructorBuilder().addParameter("mqtt", mqttClass).build())
-        impl.addProperty(com.squareup.kotlinpoet.PropertySpec.builder("mqtt", mqttClass, KModifier.PRIVATE).initializer("mqtt").build())
+        impl.addProperty(
+            com.squareup.kotlinpoet.PropertySpec
+                .builder("mqtt", mqttClass, KModifier.PRIVATE)
+                .initializer("mqtt")
+                .build(),
+        )
         for (call in model.calls) {
             impl.addFunction(
                 when (call) {
@@ -499,10 +580,21 @@ internal class MqttFront : FrontEnd<MqttModel> {
         b.returns(result)
         for (level in call.levels) {
             for (check in code.checks(level.rule, PartPolicy.Topic, level.name)) {
-                b.beginControlFlow("if (!%L)", check).addStatement("return %T.notSent(%T(%S))", result, invalidLevel, level.name).endControlFlow()
+                b
+                    .beginControlFlow(
+                        "if (!%L)",
+                        check,
+                    ).addStatement("return %T.notSent(%T(%S))", result, invalidLevel, level.name)
+                    .endControlFlow()
             }
         }
-        b.addStatement("val topic = %T.parse(%L).%M { return %T.notSent(it) }", topicName, topicText(call.segments, call.levels, code), orReturn, result)
+        b.addStatement(
+            "val topic = %T.parse(%L).%M { return %T.notSent(it) }",
+            topicName,
+            topicText(call.segments, call.levels, code),
+            orReturn,
+            result,
+        )
         val message = call.message.name!!.asString()
         // The client encodes into its own memory and gives it back; a codec that throws is NotSent(EncodingFailed).
         if (call.delivery == Delivery.AtMostOnce) {
@@ -531,7 +623,12 @@ internal class MqttFront : FrontEnd<MqttModel> {
         b.returns(subscribeResult.parameterizedBy(result))
         for (level in call.fixed) {
             for (check in code.checks(level.rule, PartPolicy.Topic, level.name)) {
-                b.beginControlFlow("if (!%L)", check).addStatement("return %T.notSubscribed(%T(%S))", subscribeResult, invalidLevel, level.name).endControlFlow()
+                b
+                    .beginControlFlow(
+                        "if (!%L)",
+                        check,
+                    ).addStatement("return %T.notSubscribed(%T(%S))", subscribeResult, invalidLevel, level.name)
+                    .endControlFlow()
             }
         }
         b.addStatement(

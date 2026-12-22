@@ -48,8 +48,7 @@ class DocumentExamplesTest {
     private fun apiIn(
         pkg: String,
         text: String,
-    ) =
-        """
+    ) = """
         package $pkg
         import com.ditchoom.mqtt.QoS
         import com.ditchoom.mqtt.client.*
@@ -72,8 +71,11 @@ class DocumentExamplesTest {
         val built =
             compile(
                 "In.kt" to
-                    apiIn("sample", """@MqttApi internal interface Hidden { @Publish("a", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
-                    internal fun hidden(m: Mqtt): Hidden = Hidden(m)"""),
+                    apiIn(
+                        "sample",
+                        """@MqttApi internal interface Hidden { @Publish("a", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
+                    internal fun hidden(m: Mqtt): Hidden = Hidden(m)""",
+                    ),
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
         assertTrue(built.generated.contains("internal fun Hidden(mqtt: Mqtt): Hidden"), built.generated)
@@ -84,13 +86,19 @@ class DocumentExamplesTest {
         val built =
             compile(
                 "Nested.kt" to
-                    apiIn("one", """class Outer { @MqttApi interface Api { @Publish("a", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult } }
+                    apiIn(
+                        "one",
+                        """class Outer { @MqttApi interface Api { @Publish("a", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult } }
                     @MqttApi interface Api { @Publish("b", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
                     fun nested(m: Mqtt): Outer.Api = OuterApi(m)
-                    fun top(m: Mqtt): Api = Api(m)"""),
+                    fun top(m: Mqtt): Api = Api(m)""",
+                    ),
                 "Other.kt" to
-                    apiIn("two", """@MqttApi interface Api { @Publish("c", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
-                    fun other(m: Mqtt): Api = Api(m)"""),
+                    apiIn(
+                        "two",
+                        """@MqttApi interface Api { @Publish("c", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
+                    fun other(m: Mqtt): Api = Api(m)""",
+                    ),
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
     }

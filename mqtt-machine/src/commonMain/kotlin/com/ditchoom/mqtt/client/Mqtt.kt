@@ -1,8 +1,8 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketId
@@ -145,9 +145,10 @@ public abstract class Mqtt internal constructor() {
         retain: Retain = Retain.NotRetained,
     ): PublishResult =
         try {
-            core.publishWriting(topic, qos.qos, retain, Until.Answered, capacityOf(codec, value)) { out ->
-                encodeInto(codec, value, out)
-            }.confirmed()
+            core
+                .publishWriting(topic, qos.qos, retain, Until.Answered, capacityOf(codec, value)) { out ->
+                    encodeInto(codec, value, out)
+                }.confirmed()
         } catch (failed: EncodingFailure) {
             PublishResult.notSent(EncodingFailed(failed.cause))
         }
@@ -160,9 +161,10 @@ public abstract class Mqtt internal constructor() {
         retain: Retain = Retain.NotRetained,
     ): Qos0PublishResult =
         try {
-            core.publishWriting(topic, QoS.AtMostOnce, retain, Until.Written, capacityOf(codec, value)) { out ->
-                encodeInto(codec, value, out)
-            }.unconfirmed()
+            core
+                .publishWriting(topic, QoS.AtMostOnce, retain, Until.Written, capacityOf(codec, value)) { out ->
+                    encodeInto(codec, value, out)
+                }.unconfirmed()
         } catch (failed: EncodingFailure) {
             Qos0PublishResult.notSent(EncodingFailed(failed.cause))
         }

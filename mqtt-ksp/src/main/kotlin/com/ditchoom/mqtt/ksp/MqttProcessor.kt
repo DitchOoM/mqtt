@@ -550,7 +550,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
         if (free == null) {
             b.addStatement("%N(%M(%L))", blockName, incomingExtension, decode)
         } else {
-            b.add("%N(%M(%L, %L))\n", blockName, incomingFromExtension, levelReader(call, free, code), decode)
+            b.addCode("%N(%M(%L, %L))\n", blockName, incomingFromExtension, levelReader(call, free, code), decode)
         }
         b.endControlFlow()
         return b.build()

@@ -96,9 +96,7 @@ internal class LinkOutbox<C>(
                     } else {
                         op.stage = PublishOp.Stage.Released
                         m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.RECEIVED, ack.reason).outcome())
-                        // A restarted session says PUBREL for an identifier alone in any case.
-                        val waits = keeping is Keeping.InStore && op.keeps == PublishOp.Keeps.Message
-                        if (keeping is Keeping.InStore && waits) keeping.ledger.serverHas(op) else pubRels.add(ack.id)
+                        if (keeping is Keeping.InStore) keeping.ledger.serverHas(op) else pubRels.add(ack.id)
                     }
                 }
             else ->

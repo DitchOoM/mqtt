@@ -504,7 +504,7 @@ internal class MqttMachine<C>(
         m.sends.unlinked()
         if (keeping is Keeping.InStore) keeping.ledger.received.linkEnding()
         m.places.dropPlaces { id, qos, was -> m.places.dropped(id, qos, was) }
-        if (keeping is Keeping.InStore) keeping.ledger.received.linkEnded()
+        if (keeping is Keeping.InStore) keeping.ledger.linkEnded()
         inbox.dropHeld()
         m.places.publishLag(now)
     }

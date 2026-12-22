@@ -77,6 +77,11 @@ internal class IdQueue {
         head = (head + 1) % ids.size
         held.remove(id)
     }
+
+    fun clear() {
+        head = 0
+        held.clear()
+    }
 }
 
 /**

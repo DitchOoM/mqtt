@@ -24,6 +24,9 @@ internal class Ledger(
     // PUBRECs read whose note is not appended yet.
     private val toRelease = IdQueue()
 
+    // PUBRECs read on this link whose PUBREL is not owed yet, in the order they came: PUBRELs leave in it ([MQTT-4.6.0-4]).
+    private val releasing = IdQueue()
+
     // Messages given up before they were written, by entry, until "over" is stored.
     private val leaving = LinkedHashMap<Long, PublishOp>()
 
@@ -137,10 +140,21 @@ internal class Ledger(
         if (op is PublishOp && op.stage == PublishOp.Stage.Queued) m.sends.recorded(op, how)
     }
 
-    /** The server has [op]'s message: PUBREL leaves once that is stored. */
+    /**
+     * The server has [op]'s message: PUBREL leaves once that is stored, behind the PUBRELs of the PUBRECs before it. Of an identifier alone
+     * there is nothing to store, a restarted session says PUBREL for it in any case: it only waits its turn.
+     */
     fun serverHas(op: PublishOp) {
+        releasing.add(op.packetId)
+        if (op.keeps == PublishOp.Keeps.Identifier) return
         op.recording = Recording.Pending
         toRelease.add(op.packetId)
+    }
+
+    /** The link ended: what waited for its turn on it is sent again on the next one. */
+    fun linkEnded() {
+        releasing.clear()
+        received.linkEnded()
     }
 
     // What the next fresh session of the server means: until the first link is accepted, that it forgot what an earlier process began.
@@ -165,6 +179,7 @@ internal class Ledger(
      */
     private fun storeAnew(op: RestoredPublish) {
         toRelease.remove(op.packetId)
+        releasing.remove(op.packetId)
         val before = op.entry
         op.entry = Records.In.NO_ENTRY
         val answer = records.store(op, EntryKind.OutboundPublish.of(op.key, Leaves.AtOnce), op.packet(m.memory))
@@ -180,6 +195,7 @@ internal class Ledger(
 
     /** [op] is over, however it ended: nobody waits for that to be stored. */
     fun over(op: PublishOp) {
+        releasing.remove(op.packetId)
         if (op.entry == Records.In.NO_ENTRY) return
         toRelease.remove(op.packetId)
         records.note(op.entry, EntryNote.Over)
@@ -234,7 +250,7 @@ internal class Ledger(
                 Then.Action.Stored -> received.isStored(then.entry)
                 Then.Action.Ack -> if (then.link == m.links) received.isNoted()
                 Then.Action.PubComp -> if (then.link == m.links) link.complete(then.id)
-                Then.Action.PubRel -> released(then.id, link)
+                Then.Action.PubRel -> released(then.id)
                 Then.Action.Left -> left(then.entry)
                 Then.Action.Leaves -> mayLeave(then.id, Settlement.Done)
             }
@@ -255,17 +271,24 @@ internal class Ledger(
             if (op is PublishOp) records.note(op.entry, EntryNote.PeerHasIt, Then.packet(Then.Action.PubRel, id, m.links))
             if (isStopped) refused(id)
         }
+        release(link)
     }
 
-    private fun released(
-        id: Int,
-        link: StoreAnswers,
-    ) {
+    private fun released(id: Int) {
         val op = m.sends.opFor(id)
         if (op !is PublishOp || op.stage != PublishOp.Stage.Released || op.recording !== Recording.Pending) return
         op.recording = Recording.Stored
-        // One read on an earlier link is sent again by the resend.
-        if (op.link == m.links) link.release(id)
+    }
+
+    /** The PUBRELs whose turn it is go to [link]: up to the first that waits for the store. One whose record was refused never leaves. */
+    private fun release(link: StoreAnswers) {
+        while (releasing.size > 0) {
+            val id = releasing.first()
+            val op = m.sends.opFor(id)
+            if (op is PublishOp && op.recording === Recording.Pending) return
+            releasing.remove(id)
+            if (op is PublishOp && op.recording === Recording.Stored) link.release(id)
+        }
     }
 
     // PUBREL without its record could deliver the message twice after a restart: it is never sent, and the server keeps waiting.

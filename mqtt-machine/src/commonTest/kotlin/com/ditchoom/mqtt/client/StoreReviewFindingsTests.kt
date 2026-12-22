@@ -6,7 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.ClientRig.Companion.payload
 import com.ditchoom.mqtt.client.ClientRig.Companion.q2
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Proto
@@ -29,6 +32,7 @@ import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,4 +89,68 @@ abstract class StoreReviewFindingsTests<C : Any> internal constructor(
 
 class StoreReviewFindings311Test : StoreReviewFindingsTests<Unit>(V311)
 
-class StoreReviewFindings5Test : StoreReviewFindingsTests<DisconnectReason>(V5)
+class StoreReviewFindings5Test : StoreReviewFindingsTests<DisconnectReason>(V5) {
+    private class Asked(
+        val s: StoredClient<DisconnectReason>,
+        val message: Int,
+        val question: Int,
+    ) {
+        fun pubRec(id: Int) = s.rig.link.feed(V5.ack(PacketType.PubRec, id, 0))
+
+        fun pubRels(vararg ids: Int) = ids.map { s.rig.ack(PacketType.PubRel, it) }
+    }
+
+    /** A message, which the store keeps, and a question, of which it keeps the identifier: both sent at QoS 2. */
+    private suspend fun TestScope.asked(): Asked {
+        val s = StoredClient.open(V5, this)
+        s.rig.live()
+        (s.rig.mqtt as Mqtt5).requestTracked(TopicName.of("q/t"), payload("question"), Confirmed.ExactlyOnce, RequestRig::text)
+        s.answers()
+        s.rig.feed(V5.subAck(s.rig.listId(s.rig.packets().single()), QoS.AtLeastOnce))
+        s.answers()
+        val question = RequestRig.questionIn(s.rig.packets().single()).id
+        s.publish("m")
+        s.answers()
+        return Asked(s, s.rig.publishId(s.rig.packets().single(), "t"), question)
+    }
+
+    /** [MQTT-4.6.0-4]: the message's PUBREL waits for the store, the question's has nothing to wait for but its turn. */
+    @Test
+    fun aQuestionsPubRelDoesNotOvertakeAMessagesThatWaitsForTheStore() =
+        runTest {
+            val a = asked()
+            a.pubRec(a.message)
+            a.pubRec(a.question)
+            a.s.rig.step()
+            assertEquals(emptyList(), a.s.rig.packets())
+            a.s.answers()
+            assertEquals(a.pubRels(a.message, a.question), a.s.rig.packets())
+        }
+
+    @Test
+    fun aQuestionsPubRelWaitsForNothingThatCameAfterIt() =
+        runTest {
+            val a = asked()
+            a.pubRec(a.question)
+            a.pubRec(a.message)
+            a.s.rig.step()
+            assertEquals(a.pubRels(a.question), a.s.rig.packets())
+            a.s.answers()
+            assertEquals(a.pubRels(a.message), a.s.rig.packets())
+        }
+
+    /** What waited for its turn when the link ended is sent again on the next one, once. */
+    @Test
+    fun eachPubRelLeavesOnceOnTheNextLinkWhenItsLinkEndsWhileItWaits() =
+        runTest {
+            val a = asked()
+            a.pubRec(a.message)
+            a.pubRec(a.question)
+            a.s.rig.link.lose()
+            a.s.rig.step()
+            a.s.rig.clock.advance(60_000_000_000)
+            a.s.rig.reconnect(SessionPresent.Present)
+            a.s.answers()
+            assertEquals(a.pubRels(a.question, a.message), a.s.rig.packets())
+        }
+}

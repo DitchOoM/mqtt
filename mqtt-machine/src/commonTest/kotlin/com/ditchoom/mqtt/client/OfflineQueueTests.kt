@@ -296,7 +296,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val refused = r.mqtt.publish(topic, callers("twenty-bytes-of-text"), QOS1, Retain.NotRetained, PublishState.Queued)
             val full = assertIs<PublishQueueFull>(assertIs<PublishNotSent>(refused.failure()).why)
             assertEquals(Limit.QueuedSendBytes, full.limit)
-            assertEquals(100, full.allowed)
+            assertEquals(100L, full.allowed)
             assertEquals(held, full.held)
             assertEquals(held / 2, full.asked, "what this publish asked: its packet's bytes")
             assertEquals(held, r.mqtt.core.queuedBytes(), "the refused one is not counted")
@@ -310,8 +310,8 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.start()
             val refused = r.mqtt.publish(topic, callers("a-payload-that-cannot-fit-in-thirty"), QOS1, Retain.NotRetained, PublishState.Queued)
             val full = assertIs<PublishQueueFull>(assertIs<PublishNotSent>(refused.failure()).why)
-            assertEquals(0, full.held)
-            assertEquals(30, full.allowed)
+            assertEquals(0L, full.held)
+            assertEquals(30L, full.allowed)
             assertTrue(full.asked > 30)
         }
 
@@ -343,9 +343,9 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val refused = r.mqtt.publish(topic, callers("second"), QOS1, Retain.NotRetained, PublishState.Queued)
             val full = assertIs<PublishQueueFull>(assertIs<PublishNotSent>(refused.failure()).why)
             assertEquals(Limit.InFlightOps, full.limit)
-            assertEquals(1, full.allowed)
-            assertEquals(1, full.held)
-            assertEquals(1, full.asked)
+            assertEquals(1L, full.allowed)
+            assertEquals(1L, full.held)
+            assertEquals(1L, full.asked)
             r.reconnect()
             val first = r.packets().single()
             // A link is up now: the next one waits for the place instead.

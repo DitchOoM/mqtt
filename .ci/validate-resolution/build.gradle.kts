@@ -5,7 +5,7 @@ plugins {
 val mqttVersion: String by project
 val mavenRepoPath: String by project
 
-/** `codecs`: the modules without a dependency on socket; `client`: the two with one, which have fewer Apple targets. */
+/** `codecs`: the four modules with every Apple target; `client`: the two on socket's transports, which have fewer. */
 val modules: String by project
 val codecs = modules == "codecs"
 

@@ -212,19 +212,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
-      - name: Resolve the codecs from the merged metadata, on every target
-        run: >-
-          gradle -p .ci/validate-resolution resolveAll -Pmodules=codecs
-          -PmqttVersion=${{ env.RESOLVED_VERSION }} -PmavenRepoPath=/tmp/maven-local --no-daemon
-
-      # The client pulls in socket, which can be resolved on every target only once its version is on Maven Central: always so for a release.
-      - name: Resolve the client from the merged metadata, on every target
+      # Every module pulls in socket (`outcome` at least), and a socket built from source is not in the merged repository for every target. So
+      # this runs once the pinned socket is on Maven Central, which a release demands; the comparison above always runs.
+      - name: Resolve every module from the merged metadata, on every target
         run: |
           set -euo pipefail
           socket=$(sed -n 's/^sansio = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
           if ! curl -sfIo /dev/null "https://repo1.maven.org/maven2/com/ditchoom/sans-io/$socket/sans-io-$socket.pom"; then
-            echo "::notice::mqtt-machine and mqtt-testkit are not resolved: socket $socket is not on Maven Central yet"
+            echo "::notice::the merged metadata is not resolved with Gradle: socket $socket is not on Maven Central yet"
             exit 0
           fi
-          gradle -p .ci/validate-resolution resolveAll -Pmodules=client \
-            -PmqttVersion=${{ env.RESOLVED_VERSION }} -PmavenRepoPath=/tmp/maven-local --no-daemon
+          for modules in codecs client; do
+            gradle -p .ci/validate-resolution resolveAll -Pmodules="$modules" \
+              -PmqttVersion=${{ env.RESOLVED_VERSION }} -PmavenRepoPath=/tmp/maven-local --no-daemon
+          done

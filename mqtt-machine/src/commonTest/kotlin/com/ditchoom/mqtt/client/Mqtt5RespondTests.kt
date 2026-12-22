@@ -5,6 +5,7 @@ import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.ClientRig.Companion.payload
 import com.ditchoom.mqtt.client.RequestRig.Companion.fromHex
 import com.ditchoom.mqtt.client.RequestRig.Companion.publishWith
@@ -19,6 +20,7 @@ import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.mqtt.v5.properties5
 import com.ditchoom.mqtt.wire.Mqtt5Frames
 import com.ditchoom.mqtt.wire.Mqtt5Publish
+import com.ditchoom.sansio.Limits
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -226,6 +228,115 @@ class Mqtt5RespondTests {
             val again = backgroundScope.launchAnswer { asked.respond(payload("2"), Confirmed.AtLeastOnce) }
             r.rig.step()
             assertSame(RespondResult.AlreadyAnswered, again())
+        }
+
+    /** A session with one caller's place, which a publish of the test holds: a response has to wait for it. */
+    private class Full(
+        val r: RequestRig,
+        val asked: ReceivedRequest.Answerable,
+        val holderId: Int,
+    )
+
+    private suspend fun full(scope: TestScope): Full {
+        val one = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
+        val (r, asked) = answerable(scope, one)
+        r.mqtt.publishTracked(TopicName.of("holds/the/place"), payload("x"), Confirmed.AtLeastOnce)
+        r.rig.step()
+        return Full(r, asked, r.rig.publishId(r.rig.packets().single(), "holds/the/place"))
+    }
+
+    private suspend fun Full.respondsNow(scope: TestScope) {
+        val again = scope.backgroundScope.launchAnswer { asked.respond(payload("second"), Confirmed.AtLeastOnce) }
+        r.rig.step()
+        val sent = r.rig.packets().map { written(it) }
+        assertEquals(listOf("second"), sent.map { it.payload }, "one response, the second one's")
+        r.rig.feed(V5.ack(PacketType.PubAck, sent.single().id, 0))
+        assertIs<RespondResult.Acked>(again())
+    }
+
+    @Test
+    fun aRespondCancelledBeforeItHadAPlaceGivesTheRequestBack() =
+        runTest {
+            val f = full(this)
+            val first = backgroundScope.launch { f.asked.respond(payload("first"), Confirmed.AtLeastOnce) }
+            f.r.rig.step()
+            first.cancel()
+            f.r.rig.step()
+            f.r.rig.feed(V5.ack(PacketType.PubAck, f.holderId, 0))
+            f.respondsNow(this)
+        }
+
+    /** The place comes free and the caller leaves before either is acted on, in both orders. */
+    @Test
+    fun aRespondCancelledInTheMomentItGetsItsPlaceGivesTheRequestBack() =
+        runTest {
+            for (cancelFirst in listOf(true, false)) {
+                val f = full(this)
+                val first = backgroundScope.launch { f.asked.respond(payload("first"), Confirmed.AtLeastOnce) }
+                f.r.rig.step()
+                if (cancelFirst) first.cancel()
+                f.r.rig.link.feed(V5.ack(PacketType.PubAck, f.holderId, 0))
+                first.cancel()
+                f.r.rig.step()
+                f.respondsNow(this)
+            }
+        }
+
+    @Test
+    fun aQos0RespondCancelledBeforeItHadAPlaceGivesTheRequestBackToo() =
+        runTest {
+            val f = full(this)
+            val first = backgroundScope.launch { f.asked.respondAtMostOnce(payload("first")) }
+            f.r.rig.step()
+            first.cancel()
+            f.r.rig.step()
+            f.r.rig.feed(V5.ack(PacketType.PubAck, f.holderId, 0))
+            f.respondsNow(this)
+        }
+
+    /** The response is in the queue: it goes on without its caller, and it is the one answer. */
+    @Test
+    fun aRespondCancelledAfterItWasPlacedIsStillTheAnswer() =
+        runTest {
+            val (r, asked) = answerable(this)
+            r.rig.link.lose()
+            r.rig.step()
+            val first = backgroundScope.launch { asked.respond(payload("first"), Confirmed.AtLeastOnce) }
+            r.rig.step()
+            first.cancel()
+            r.rig.step()
+            val second = backgroundScope.launchAnswer { asked.respond(payload("second"), Confirmed.AtLeastOnce) }
+            r.rig.step()
+            assertSame(RespondResult.AlreadyAnswered, second())
+            r.rig.clock.advance(60_000_000_000)
+            r.rig.step()
+            r.rig.reconnect(com.ditchoom.mqtt.SessionPresent.Present)
+            assertEquals(listOf("first"), r.rig.packets().map { written(it).payload })
+        }
+
+    /** The turn follows the message, not its caller: one that left the queue unsent, after its caller had gone, answered nothing. */
+    @Test
+    fun aQueuedResponseTakenBackAfterItsCallerLeftGivesTheRequestBack() =
+        runTest {
+            val (r, asked) = answerable(this)
+            r.rig.link.lose()
+            r.rig.step()
+            val first = backgroundScope.launch { asked.respond(payload("first"), Confirmed.AtLeastOnce) }
+            r.rig.step()
+            first.cancel()
+            r.rig.step()
+            assertEquals(
+                Retraction.TakenBack,
+                r.mqtt
+                    .outgoing()
+                    .single()
+                    .takeBack(),
+            )
+            r.rig.step()
+            r.rig.clock.advance(60_000_000_000)
+            r.rig.step()
+            r.rig.reconnect(com.ditchoom.mqtt.SessionPresent.Present)
+            Full(r, asked, 0).respondsNow(this)
         }
 
     @Test

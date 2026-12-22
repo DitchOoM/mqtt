@@ -4,6 +4,7 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.ClientRig.Companion.payload
 import com.ditchoom.mqtt.connection.Proto
@@ -15,6 +16,7 @@ import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.sansio.Limits
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -90,6 +92,97 @@ abstract class OfflinePassTests<C : Any> internal constructor(
             r.step()
             assertEquals(0, r.mqtt.core.unsettled())
             assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(handle.await()).why)
+        }
+
+    private val filter = TopicFilter.of("off/#")
+
+    @Test
+    fun aSubscribeWhoseCallerLeftBeforeAnyLinkGivesItsPlaceBackAtOnce() =
+        runTest {
+            val r = rig(this)
+            r.start()
+            repeat(3) {
+                val caller = backgroundScope.launch { r.mqtt.subscribe(filter, QoS.AtLeastOnce) { } }
+                r.step()
+                assertEquals(1, r.mqtt.core.unsettled())
+                caller.cancel()
+                r.step()
+                assertEquals(0, r.mqtt.core.unsettled(), "the place is free, with no link")
+            }
+            r.mqtt.publishTracked(topic, payload("in its place"), Confirmed.AtLeastOnce)
+            r.reconnect()
+            assertEquals(listOf("32"), r.packets().map { it.take(2) }, "the publish, and no SUBSCRIBE")
+        }
+
+    @Test
+    fun aSubscribeALinkTookInAndDidNotWriteGivesItsPlaceBackWhenItsCallerLeaves() =
+        runTest {
+            val r = rig(this)
+            r.live()
+            r.link.room(0)
+            val caller = backgroundScope.launch { r.mqtt.subscribe(filter, QoS.AtLeastOnce) { } }
+            r.step()
+            r.link.lose()
+            r.step()
+            caller.cancel()
+            r.step()
+            assertEquals(0, r.mqtt.core.unsettled())
+        }
+
+    /** The first caller sent it for both: it stays, with its place, while the other one reads the filter. */
+    @Test
+    fun aSubscribeAnotherReaderWaitsForStaysWhenItsCallerLeaves() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.start()
+            val first = backgroundScope.launch { r.mqtt.subscribe(filter, QoS.AtLeastOnce) { } }
+            r.step()
+            var ran = false
+            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(filter, QoS.AtLeastOnce) { ran = true } }
+            r.step()
+            first.cancel()
+            r.step()
+            assertEquals(1, r.mqtt.core.unsettled(), "it is still wanted")
+            r.reconnect()
+            r.feed(proto.subAck(r.listId(r.packets().single()), QoS.AtLeastOnce))
+            assertIs<SubscribeResult.Acked<Unit>>(second())
+            assertTrue(ran)
+        }
+
+    /** Everybody left, and then somebody asks for the same filter: that is a new SUBSCRIBE, sent once. */
+    @Test
+    fun aReaderThatComesAfterTheLastOneLeftAsksAfresh() =
+        runTest {
+            val r = rig(this)
+            r.start()
+            val first = backgroundScope.launch { r.mqtt.subscribe(filter, QoS.AtLeastOnce) { } }
+            r.step()
+            first.cancel()
+            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(filter, QoS.AtLeastOnce) { } }
+            r.step()
+            r.reconnect()
+            r.feed(proto.subAck(r.listId(r.packets().single()), QoS.AtLeastOnce))
+            assertIs<SubscribeResult.Acked<Unit>>(second())
+        }
+
+    /** The broker may hold this one ([MQTT-4.1.0-1]): it is undone on the next link, and keeps its place until then. */
+    @Test
+    fun aWrittenSubscribeKeepsItsPlaceUntilTheBrokerIsAsked() =
+        runTest {
+            val r = rig(this)
+            r.live()
+            val caller = backgroundScope.launch { r.mqtt.subscribe(filter, QoS.AtLeastOnce) { } }
+            r.step()
+            r.packets()
+            r.link.lose()
+            r.step()
+            caller.cancel()
+            r.step()
+            assertEquals(1, r.mqtt.core.unsettled())
+            r.clock.advance(60_000_000_000)
+            r.step()
+            r.reconnect(SessionPresent.Present)
+            assertEquals("a2", r.packets().single().take(2), "UNSUBSCRIBE")
         }
 
     @Test

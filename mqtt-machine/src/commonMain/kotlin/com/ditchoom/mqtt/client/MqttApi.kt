@@ -237,6 +237,7 @@ public fun <L : Any, T> MqttSubscription.incomingFrom(
     decode: (ReadBuffer) -> T,
 ): IncomingFrom<L, T> = SubscriptionIncomingFrom(this, levels, decode)
 
+@OptIn(MqttGeneratedApi::class)
 private class SubscriptionIncomingFrom<L : Any, T>(
     private val subscription: MqttSubscription,
     private val levels: LevelReader<L>,

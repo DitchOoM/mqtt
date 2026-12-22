@@ -63,6 +63,7 @@ public suspend inline fun <T> Incoming<T>.readEach(
 /** [this] subscription's messages, each decoded by [decode] (which throws for a payload that is not a message). */
 public fun <T> MqttSubscription.incoming(decode: (ReadBuffer) -> T): Incoming<T> = SubscriptionIncoming(this, decode)
 
+@OptIn(MqttGeneratedApi::class)
 private class SubscriptionIncoming<T>(
     private val subscription: MqttSubscription,
     private val decode: (ReadBuffer) -> T,

@@ -102,8 +102,14 @@ class ClientMemoryTest {
             r.step()
             answer().fold({ it }, { error("refused: $it") })
             assertTrue(r.packets().single().contains(topicText.encodeToByteArray().joinToString("") { (it.toInt() and 0xFF).toString(16) }))
-            assertEquals(made, audit.made, "the topic is encoded straight into the outgoing bytes: nothing of its own is made")
-            assertEquals(live, audit.live, "no buffer of the topic outlives the write")
+            // The topic is encoded straight into the outgoing bytes: nothing of its own is made. The one buffer made is the
+            // queue's own bytes for the payload (the caller's buffer is not read after publish returns), kept for the next message.
+            assertEquals(made + 1, audit.made, "one buffer: the queue's own bytes for the message")
+            assertEquals(live + 1, audit.live, "kept by the pooled publish for the next one")
+            val again = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of(topicText), payload("two"), QoS.AtMostOnce) }
+            r.step()
+            again().fold({ it }, { error("refused: $it") })
+            assertEquals(made + 1, audit.made, "the next message reuses them: nothing more is made")
         }
 
     private fun aliased(

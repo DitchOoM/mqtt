@@ -122,7 +122,9 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             assertTrue(r.packets().last().startsWith("e0"), "DISCONNECT expected")
             r.link.finish() // the broker closes the connection after our DISCONNECT
             r.step()
-            assertSame(End.WeFinished, answer().fold({ error("published: $it") }, { it }))
+            // It was written (a QoS 1 PUBLISH with no PUBACK): it may have arrived.
+            val failure = assertIs<PublishSentNoAck>(answer().fold({ error("published: $it") }, { it }))
+            assertSame(End.WeFinished, failure.why)
             assertIs<SessionState.Closed>(r.mqtt.state.value)
         }
 

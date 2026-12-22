@@ -362,7 +362,8 @@ class ServerLimitsTests {
             r.step()
             r.reconnect(SessionPresent.Present, connAck(none.withMaximumQoS(QoS.AtLeastOnce), SessionPresent.Present))
             val failed = assertIs<PublishState.Failed>(handle().state.value)
-            val unavailable = assertIs<PublishNotResent>(failed.failure)
+            // Written on the earlier link: it may have arrived, so it is "sent, no acknowledgement".
+            val unavailable = assertIs<PublishNotResent>(assertIs<PublishSentNoAck>(failed.failure).why)
             assertEquals(QoS.AtLeastOnce, assertIs<QosAboveServerMaximum>(unavailable.because).maximum)
             assertEquals(emptyList(), r.packets(), "its resend would break MQTT-3.2.2-11")
         }

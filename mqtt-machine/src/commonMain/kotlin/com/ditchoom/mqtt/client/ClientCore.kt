@@ -104,6 +104,9 @@ internal abstract class ClientCore<C, X>(
 
     // The bytes of every message in the queue, counted against Limits.maxQueuedSendBytes.
     private val heldBytes = AtomicLong(0)
+
+    /** The bytes of every message in the queue now: what [com.ditchoom.sansio.Limits.maxQueuedSendBytes] bounds. */
+    internal fun queuedBytes(): Long = heldBytes.load()
     internal val offlineNow: Failure = PublishNotSent(OfflineNow)
     internal val memory: BufferFactory get() = transport.memory
     private val deliveries = Pool { Delivery() }

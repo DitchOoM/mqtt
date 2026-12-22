@@ -534,7 +534,9 @@ internal class MqttMachine<C>(
                 resendAt++
                 continue
             }
-            if (op is PublishOp && op.stage == PublishOp.Stage.Held) {
+            // Held: not resent, see [PublishOp.Stage]. Queued: this is not the message the list was made for but a later use of its
+            // pooled op (answered and given back while this resend waited), which the queue writes as a new message.
+            if (op is PublishOp && (op.stage == PublishOp.Stage.Held || op.stage == PublishOp.Stage.Queued)) {
                 resendAt++
                 continue
             }

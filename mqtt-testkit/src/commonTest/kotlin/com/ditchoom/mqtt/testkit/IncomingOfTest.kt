@@ -54,4 +54,30 @@ class IncomingOfTest {
             assertEquals(5, total(incoming).first)
             assertEquals(1L, incoming.unreadable)
         }
+
+    @Test
+    fun aHandlerOfIncomingFromReadsTheLevelsWithEachMessage() =
+        runTest {
+            val seen = ArrayList<String>()
+            val end =
+                incomingFromOf("kitchen" to 1, "hall" to 2).readEach { room, n -> seen += "$room=$n" }
+            assertEquals(listOf("kitchen=1", "hall=2"), seen)
+            assertSame(End.WeFinished, end)
+        }
+
+    @Test
+    fun anUnreadableMessageOfIncomingFromGoesToItsHandler() =
+        runTest {
+            val incoming =
+                incomingFromOf<String, Int> {
+                    message("a" to 1)
+                    unreadable("bad".toReadBuffer())
+                    message("b" to 2)
+                }
+            val bad = ArrayList<Unreadable>()
+            val seen = ArrayList<String>()
+            incoming.readEach({ bad += it }) { room, n -> seen += "$room$n" }
+            assertEquals(listOf("a1", "b2"), seen)
+            assertEquals(1, bad.size)
+        }
 }

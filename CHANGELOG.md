@@ -24,6 +24,19 @@ Every call answers a closed list of cases that never throws. One line per type t
 | `subscribe(filter, qos)` and `subscribe(request)` without a block, answering `CallResult<MqttSubscription>` (you called `unsubscribe()` yourself) | `subscribe(filter, qos, atLeast) { ... }`: the block has the subscription, leaving it unsubscribes, and the call answers `SubscribeResult` (`Acked(granted, value)` / `Refused` / `GrantedTooLow` / `NotSubscribed`). To keep a subscription as long as a screen or a service lives, run the call in that scope |
 | the fact `MqttSessionForgotten`, told only when the broker was made to forget | the fact `MqttSessionLeft(outcome)`, told however the client ended: `ForgetOutcome.Forgotten` or `MayRemain(why)`; `Level.Warning` when a session may be left behind unasked |
 
+### Added: generated MQTT APIs (`mqtt-ksp`, on `api-ksp`)
+Describe your messages as an interface and the build writes the calls; see the guide "Generated APIs" (every block of it is compiled).
+- `@MqttApi`, `@Publish(topic, qos)`, `@Subscribe(topic, qos)`, `@Request(topic, qos)` and `@TopicLevel` (a method parameter that fills a `{level}` of the topic). `SensorApi(mqtt)` makes the API; the payload is exactly the message.
+- Results as the types say: `PublishResult` / `Qos0PublishResult` / `PublishHandle`, `SubscribeResult<R>`, `RequestResult<T>` / `Qos0RequestResult<T>` / `RequestHandle<T>`. An application's own error is a type of its own inside the message, never a status MQTT does not have.
+- `IncomingFrom<Levels, Message>`: `readEach { levels, message -> }`, the levels read from the received topic's bytes in place (nothing is allocated for a message). A message whose levels or payload do not read is `Unreadable` and never ends the subscription.
+- Build errors at the source line: a wildcard in a publish, a `{level}` with no `@TopicLevel`, a `@TopicLevel` the topic does not name, a level type that is not a number, an enum or text, a missing codec (for a request: the question's and the answer's), the result type that does not match the QoS, a QoS 0 publish or request with a handle.
+- An interface with an `@Request` takes `Mqtt5`; any other takes `Mqtt`. A request on 3.1.1 is refused by the compiler.
+- `mqtt-testkit`: `incomingFromOf(...)` feeds a handler of `IncomingFrom` without a broker, as `incomingOf` does for `Incoming`.
+- `Mqtt.publish(topic, value, codec, qos)`, `publishAtMostOnce(topic, value, codec)`, `publishTracked(topic, value, codec, qos)` and `Mqtt5.request` / `requestAtMostOnce` / `requestTracked(topic, question, codec, ...)`: the client encodes into its own memory, so a value is written once and nothing is copied. The size is grown (doubling, from the same memory factory) while a codec runs out of room, up to the server's Maximum Packet Size. A value that cannot fit answers `NotSent(EncodingAboveServerMaximum(maximum, payloadRoom))` and nothing is queued; a codec that throws answers `NotSent(EncodingFailed(cause))`; memory goes back in both cases. A generated publish costs what `mqtt.publishAtMostOnce(topic, value, codec)` costs (allocation gate).
+- `PublishHandle.notSent(why)` and `RequestHandle.notSent(why)`: a handle that ended when it was made.
+- `InvalidTopicLevel(level)`: a text level holding `/`, `+` or `#` is `NotSent`, checked when sending.
+- The opt-ins `MqttGeneratedApi` (what only generated code calls) and, in `mqtt-core`, `MqttCodecInternals` now also cover `LentTopicName.levelCount`, `levelAt` and `TopicLevelText`.
+
 ### Added: request and response (MQTT 5.0 §4.10, on `Mqtt5` only)
 - `request(topic, payload, qos, decode)`, `requestAtMostOnce(...)` and `requestTracked(...)` publish a question and answer with its response. The first
   one subscribes to the client's one reply topic (`clients/<client id>/replies`, or below the server's Response Information, or

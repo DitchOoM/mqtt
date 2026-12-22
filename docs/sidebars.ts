@@ -18,6 +18,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Recipes',
       items: [
+        'recipes/generated-apis',
         'recipes/typed-payloads',
         'recipes/quality-of-service',
         'recipes/reconnection-and-high-availability',

@@ -41,8 +41,8 @@ class TopicTextTest {
             "é/+/#",
             "a\u0000b",
             "",
-            "lone\uD83Dsurrogate",
-            "lone\uDE00low",
+            "lone" + charArrayOf(0xD83D.toChar()).concatToString() + "surrogate",
+            "lone" + charArrayOf(0xDE00.toChar()).concatToString() + "low",
             "\$share/group/a/+",
         )
 

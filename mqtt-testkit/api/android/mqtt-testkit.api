@@ -1,4 +1,8 @@
 public final class com/ditchoom/mqtt/testkit/IncomingOfKt {
+	public static final fun incomingFromOf (Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/IncomingFrom;
+	public static final fun incomingFromOf ([Lkotlin/Pair;Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/client/IncomingFrom;
+	public static synthetic fun incomingFromOf$default (Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/IncomingFrom;
+	public static synthetic fun incomingFromOf$default ([Lkotlin/Pair;Lcom/ditchoom/mqtt/QoS;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/IncomingFrom;
 	public static final fun incomingOf (Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/mqtt/client/Incoming;
 	public static final fun incomingOf ([Ljava/lang/Object;Lcom/ditchoom/mqtt/QoS;)Lcom/ditchoom/mqtt/client/Incoming;
 	public static synthetic fun incomingOf$default (Lcom/ditchoom/mqtt/QoS;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/Incoming;

@@ -134,6 +134,12 @@ public class PublishHandle internal constructor(
             }.first()
 
     override fun toString(): String = "PublishHandle(${state.value})"
+
+    public companion object {
+        /** A handle that ended as soon as it was made, as [PublishResult.NotSent] for [why]: nothing was queued. */
+        public fun notSent(why: Failure): PublishHandle =
+            PublishHandle(MutableStateFlow(PublishState.Ended.Failed(PublishResult.NotSent(why))), NothingToTakeBack, 0)
+    }
 }
 
 /** The message was never acknowledged by the broker, so it cannot have completed: [result] is how it ended. */
@@ -266,6 +272,18 @@ public class PacketAboveServerMaximum(
 ) : MqttRejected {
     override fun toString(): String =
         "Failure/Rejected/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum, payloadRoom=$payloadRoom)"
+}
+
+/**
+ * A value encoded for a publish needs more payload than the server's Maximum Packet Size [maximum] leaves room for ([payloadRoom] bytes
+ * with this topic and QoS), so it was not sent; how large it would have been is not known: the encoding stopped growing at the room.
+ * Shorten the value, or publish it in parts.
+ */
+public class EncodingAboveServerMaximum(
+    public val maximum: Long,
+    public val payloadRoom: Int,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/EncodingAboveServerMaximum(maximum=$maximum, payloadRoom=$payloadRoom)"
 }
 
 /**

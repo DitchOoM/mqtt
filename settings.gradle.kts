@@ -51,6 +51,8 @@ include(
     "mqtt-v5",
     "mqtt-machine",
     "mqtt-testkit",
+    "mqtt-ksp",
+    "mqtt-ksp-e2e",
     "mqtt-wire",
     "mqtt-codec-bench",
     "mqtt-footprint-v5",

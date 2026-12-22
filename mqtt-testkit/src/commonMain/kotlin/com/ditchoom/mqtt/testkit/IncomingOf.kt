@@ -4,8 +4,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.client.Incoming
 import com.ditchoom.mqtt.client.IncomingFrom
+import com.ditchoom.mqtt.client.LevelsSink
+import com.ditchoom.mqtt.client.MessageSink
+import com.ditchoom.mqtt.client.MqttGeneratedApi
 import com.ditchoom.mqtt.client.UndecodablePayload
 import com.ditchoom.mqtt.client.Unreadable
+import com.ditchoom.mqtt.client.UnreadableSink
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -58,6 +62,7 @@ internal sealed interface Scripted<out T> {
     ) : Scripted<Nothing>
 }
 
+@OptIn(MqttGeneratedApi::class)
 private class ScriptedIncoming<T>(
     override val granted: QoS,
     private val items: List<Scripted<T>>,
@@ -67,16 +72,16 @@ private class ScriptedIncoming<T>(
     override var unreadable: Long = 0
         private set
 
-    override suspend fun readEach(each: suspend (T) -> Unit): End = readEach({ unreadable += 1 }, each)
+    override suspend fun collect(sink: MessageSink<T>): End = collect({ unreadable += 1 }, sink)
 
-    override suspend fun readEach(
-        unreadable: suspend (Unreadable) -> Unit,
-        each: suspend (T) -> Unit,
+    override suspend fun collect(
+        unreadable: UnreadableSink,
+        sink: MessageSink<T>,
     ): End {
         while (next < items.size) {
             when (val item = items[next++]) {
-                is Scripted.Message -> each(item.value)
-                is Scripted.Bad -> unreadable(item.unreadable)
+                is Scripted.Message -> sink.take(item.value)
+                is Scripted.Bad -> unreadable.take(item.unreadable)
             }
         }
         return End.WeFinished
@@ -112,18 +117,19 @@ public fun <L, T> incomingFromOf(
     script: IncomingScript<Pair<L, T>>.() -> Unit,
 ): IncomingFrom<L, T> = ScriptedIncomingFrom(ScriptedIncoming(granted, IncomingScript<Pair<L, T>>().apply(script).items))
 
+@OptIn(MqttGeneratedApi::class)
 private class ScriptedIncomingFrom<L, T>(
     private val inner: Incoming<Pair<L, T>>,
 ) : IncomingFrom<L, T> {
     override val granted: QoS get() = inner.granted
     override val unreadable: Long get() = inner.unreadable
 
-    override suspend fun readEach(each: suspend (L, T) -> Unit): End = inner.readEach { each(it.first, it.second) }
+    override suspend fun collect(sink: LevelsSink<L, T>): End = inner.collect { sink.take(it.first, it.second) }
 
-    override suspend fun readEach(
-        unreadable: suspend (Unreadable) -> Unit,
-        each: suspend (L, T) -> Unit,
-    ): End = inner.readEach(unreadable) { each(it.first, it.second) }
+    override suspend fun collect(
+        unreadable: UnreadableSink,
+        sink: LevelsSink<L, T>,
+    ): End = inner.collect(unreadable) { sink.take(it.first, it.second) }
 
     override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R> = inner.read { block(it.first, it.second) }
 }

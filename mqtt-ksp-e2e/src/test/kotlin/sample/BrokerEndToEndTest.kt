@@ -15,6 +15,7 @@ import com.ditchoom.mqtt.client.ReceivedRequest
 import com.ditchoom.mqtt.client.RequestResult
 import com.ditchoom.mqtt.client.SubscribeResult
 import com.ditchoom.mqtt.client.connectMqtt5
+import com.ditchoom.mqtt.client.readEach
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport

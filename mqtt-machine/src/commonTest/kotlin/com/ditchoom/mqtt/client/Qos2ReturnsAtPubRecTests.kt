@@ -34,12 +34,11 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val answer = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), QoS.ExactlyOnce) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), Confirmed.ExactlyOnce) }
             r.step()
             val id = r.sentId()
             r.feed(proto.ack(PacketType.PubRec, id, 0))
-            val published = answer().fold({ it }, { fail("refused: $it") })
-            assertSame(PublishState.Received, published.milestone, "returned at PUBREC, before PUBCOMP")
+            assertIs<PublishResult.Acked>(answer(), "returned at PUBREC, before PUBCOMP")
             assertEquals("62", r.packets().single().substring(0, 2), "the client sends PUBREL by itself")
             r.feed(proto.ack(PacketType.PubComp, id, 0))
             assertEquals(0, r.mqtt.core.unsettled())
@@ -51,15 +50,15 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
             r.step()
             val id = r.sentId()
-            assertSame(PublishState.Written, handle.state.value)
+            assertSame(PublishState.Open.Written, handle.state.value)
             r.feed(proto.ack(PacketType.PubRec, id, 0))
-            assertSame(PublishState.Received, handle.state.value)
+            assertIs<PublishState.Open.Acked>(handle.state.value)
             r.packets()
             r.feed(proto.ack(PacketType.PubComp, id, 0))
-            assertSame(PublishState.Completed, handle.state.value)
+            assertIs<PublishState.Ended.Completed>(handle.state.value)
         }
 
     @Test
@@ -67,29 +66,29 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
             r.step()
             val id = r.sentId()
             r.feed(proto.ack(PacketType.PubRec, id, 0))
             r.packets()
             r.link.lose()
             r.step()
-            assertSame(PublishState.Received, handle.state.value, "still owed its PUBCOMP")
+            assertIs<PublishState.Open.Acked>(handle.state.value, "still owed its PUBCOMP")
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Present)
             assertEquals("62", r.packets().single().substring(0, 2), "PUBREL again, not the PUBLISH")
             r.feed(proto.ack(PacketType.PubComp, id, 0))
-            assertSame(PublishState.Completed, handle.state.value)
+            assertIs<PublishState.Ended.Completed>(handle.state.value)
             assertEquals(0, r.mqtt.core.unsettled())
         }
 
     @Test
-    fun theLinkLostBetweenPubRecAndPubCompWithTheSessionLostSaysSentNoAcknowledgement() =
+    fun theLinkLostBetweenPubRecAndPubCompWithTheSessionLostSaysNotCompleted() =
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
             r.step()
             val id = r.sentId()
             r.feed(proto.ack(PacketType.PubRec, id, 0))
@@ -99,8 +98,10 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Absent)
-            val failed = assertIs<PublishState.Failed>(handle.state.value)
-            assertSame(SessionDiscarded, assertIs<PublishSentNoAck>(failed.failure).why)
+            val ended = assertIs<PublishState.Ended.NotCompleted>(handle.state.value)
+            assertSame(SessionDiscarded, ended.why)
+            assertIs<PublishResult.Acked>(handle.await(), "the broker did answer PUBREC")
+            assertEquals(PublishCompletion.notCompleted(SessionDiscarded), handle.awaitCompletion())
             assertEquals(0, r.mqtt.core.unsettled())
             assertEquals(0, r.mqtt.core.queuedBytes())
         }
@@ -110,7 +111,7 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
             r.step()
             val id = r.sentId()
             assertEquals(Retraction.TooLate, handle.takeBack())
@@ -118,7 +119,7 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
             assertEquals(Retraction.TooLate, handle.takeBack())
             r.packets()
             r.feed(proto.ack(PacketType.PubComp, id, 0))
-            assertSame(PublishState.Completed, handle.state.value)
+            assertIs<PublishState.Ended.Completed>(handle.state.value)
         }
 }
 
@@ -136,12 +137,12 @@ class Mqtt5PubRecRefusalTest {
         runTest {
             val r = ClientRig(V5, this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
             r.step()
             val id = r.publishId(r.packets().single(), "q2/t")
             r.feed(V5.ack(PacketType.PubRec, id, 0x97)) // Quota exceeded
-            val failed = assertIs<PublishState.Failed>(handle.state.value)
-            assertIs<PublishRefused>(failed.failure)
+            val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
+            assertIs<PublishResult.Refused>(failed.result)
             assertEquals(emptyList(), r.packets(), "no PUBREL for a refused message")
             assertEquals(0, r.mqtt.core.unsettled())
         }
@@ -151,10 +152,10 @@ class Mqtt5PubRecRefusalTest {
         runTest {
             val r = ClientRig(V5, this)
             r.live()
-            val answer = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), QoS.ExactlyOnce) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), Confirmed.ExactlyOnce) }
             r.step()
             val id = r.publishId(r.packets().single(), "q2/t")
             r.feed(V5.ack(PacketType.PubRec, id, 0x97))
-            assertIs<PublishRefused>(answer().fold({ fail("published: $it") }, { it }))
+            assertIs<PublishResult.Refused>(answer())
         }
 }

@@ -21,9 +21,9 @@ public sealed interface Origin {
 
 /** What an [OutgoingPublish] is now. */
 public sealed interface OutgoingState {
-    /** Still not finished, at [state]: [PublishState.Queued], [PublishState.Sending], [PublishState.Written] or [PublishState.Received]. */
+    /** Still not finished, at [state]: queued, sending, written or (QoS 2) acknowledged at PUBREC. An end is not a state it can hold. */
     public class Open(
-        public val state: PublishState,
+        public val state: PublishState.Open,
     ) : OutgoingState {
         override fun equals(other: Any?): Boolean = other is Open && other.state === state
 

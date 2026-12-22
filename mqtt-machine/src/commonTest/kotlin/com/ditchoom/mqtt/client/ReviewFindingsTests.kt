@@ -40,19 +40,19 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this, onePlace())
             r.live()
-            r.mqtt.publishTracked(topic, payload("m1"), QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, payload("m1"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
             val first = r.packets().single()
-            val cancelled = launch { r.mqtt.publishTracked(topic, payload("m2"), QOS1, Retain.NotRetained) }
+            val cancelled = launch { r.mqtt.publishTracked(topic, payload("m2"), Confirmed.AtLeastOnce, Retain.NotRetained) }
             r.step()
             cancelled.cancel()
             r.step()
             r.feed(proto.ack(PacketType.PubAck, r.publishId(first, "rv/t"), 0))
-            r.mqtt.publishTracked(topic, payload("mA"), QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, payload("mA"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
             val a = r.packets().single()
-            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("BBBB"), QOS1, Retain.NotRetained) }
-            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("CCCC"), QOS1, Retain.NotRetained) }
+            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("BBBB"), Confirmed.AtLeastOnce, Retain.NotRetained) }
+            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("CCCC"), Confirmed.AtLeastOnce, Retain.NotRetained) }
             r.step()
             r.feed(proto.ack(PacketType.PubAck, r.publishId(a, "rv/t"), 0))
             r.step()
@@ -73,7 +73,7 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
             r.link.finish()
             r.step()
             assertEquals(0, audit.live, "everything is given back when the client ends")
-            r.mqtt.publish(topic, payload("after the end"), QOS1)
+            r.mqtt.publish(topic, payload("after the end"), Confirmed.AtLeastOnce)
             r.step()
             assertEquals(0, audit.live, "a publish that never got a place keeps no bytes: $audit")
         }
@@ -85,14 +85,17 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this, onePlace())
             r.live()
-            r.mqtt.publishTracked(topic, payload("m1"), QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, payload("m1"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
-            val waiting = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("m2"), QOS1) }
+            val waiting = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("m2"), Confirmed.AtLeastOnce) }
             r.step()
             r.link.lose()
             r.step()
-            val failure = waiting().fold({ error("expected a refusal, got $it") }, { it })
-            assertTrue(failure is PublishNotSent && failure.why is PublishQueueFull, "refused like a new caller while offline: $failure")
+            val failure = waiting()
+            assertTrue(
+                failure is PublishResult.NotSent && failure.why is PublishQueueFull,
+                "refused like a new caller while offline: $failure",
+            )
         }
 
     // ── suspicion: a resend carries the same payload bytes as the first write ──────────────────────────────────────
@@ -102,7 +105,7 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("payload-bytes-xyz"), QOS1, Retain.NotRetained) }
+            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("payload-bytes-xyz"), Confirmed.AtLeastOnce, Retain.NotRetained) }
             r.step()
             val first = r.packets().single()
             r.link.lose()
@@ -122,12 +125,16 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.start()
-            val handle = r.mqtt.publishTracked(topic, payload("one"), QOS1, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, payload("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             assertEquals(Retraction.TakenBack, handle.takeBack())
             r.mqtt.close()
             r.step()
-            val failed = assertIs<PublishState.Failed>(handle.state.value)
-            assertSame(PublishTakenBack, assertIs<PublishNotSent>(failed.failure).why, "still the take back, not how the session ended")
+            val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
+            assertSame(
+                PublishTakenBack,
+                assertIs<PublishResult.NotSent>(failed.result).why,
+                "still the take back, not how the session ended",
+            )
         }
 }
 

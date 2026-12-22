@@ -28,7 +28,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
         topic: String,
         text: String,
         qos: QoS = QOS1,
-    ) = mqtt.publish(TopicName.of(topic), payload(text), qos, Retain.NotRetained, PublishState.Queued)
+    ) = mqtt.core.publish(TopicName.of(topic), payload(text), qos, Retain.NotRetained, Until.Placed)
 
     private fun OutgoingPublish.text(): String = view({ "gone" }) { it.readText(it.remaining(), Charset.UTF8) }
 
@@ -55,7 +55,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
             assertEquals(5, listed.payloadSize)
             assertEquals(5_000_000_000, listed.since.raw)
             assertSame(Origin.ThisRun, listed.origin)
-            assertEquals(OutgoingState.Open(PublishState.Queued), listed.state)
+            assertEquals(OutgoingState.Open(PublishState.Open.Queued), listed.state)
             assertEquals("hello", listed.text())
             assertEquals(1, r.mqtt.outgoingCount)
             assertTrue(r.mqtt.outgoingBytes > 5, "the whole packet is counted: ${r.mqtt.outgoingBytes}")
@@ -66,7 +66,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            r.mqtt.publish(TopicName.of("t/a"), payload("zero"), QoS.AtMostOnce)
+            r.mqtt.publishAtMostOnce(TopicName.of("t/a"), payload("zero"))
             assertEquals(0, r.mqtt.outgoingCount)
             assertEquals(emptyList(), r.mqtt.outgoing())
         }
@@ -80,7 +80,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
             val listed = r.mqtt.outgoing().single()
             r.reconnect()
             val id = r.publishId(r.packets().single(), "t/a")
-            assertEquals(OutgoingState.Open(PublishState.Written), listed.state)
+            assertEquals(OutgoingState.Open(PublishState.Open.Written), listed.state)
             r.feed(proto.ack(PacketType.PubAck, id, 0))
             assertEquals(OutgoingState.Over, listed.state)
             assertEquals(emptyList(), r.mqtt.outgoing())
@@ -123,7 +123,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
             assertEquals(OutgoingState.Over, old.state)
             assertEquals("gone", old.text())
             assertEquals(Retraction.TooLate, old.takeBack())
-            assertEquals(OutgoingState.Open(PublishState.Written), now.state)
+            assertEquals(OutgoingState.Open(PublishState.Open.Written), now.state)
         }
 
     @Test
@@ -149,7 +149,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
             r.reconnect()
             val listed = r.mqtt.outgoing().single()
             assertIs<OutgoingState.Open>(listed.state)
-            assertEquals(OutgoingState.Open(PublishState.Written), listed.state)
+            assertEquals(OutgoingState.Open(PublishState.Open.Written), listed.state)
         }
 }
 

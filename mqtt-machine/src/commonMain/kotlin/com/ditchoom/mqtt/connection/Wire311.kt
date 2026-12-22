@@ -317,6 +317,8 @@ internal class Unsubscribe311(
 private object Reasons311 : Reasons {
     override val successes: Array<WireCode> = arrayOf(MqttCode.Success)
 
+    override fun ackReason(code: WireCode): com.ditchoom.mqtt.client.AckReason = com.ditchoom.mqtt.client.AckReason.NoCode
+
     override fun answered(raw: Int): WireCode = MqttCode.Unnamed(raw)
 
     override fun publishRefusal(raw: Int): WireCode = MqttCode.Unnamed(raw)

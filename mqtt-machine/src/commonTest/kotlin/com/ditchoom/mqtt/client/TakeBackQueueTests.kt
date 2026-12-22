@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 
 /**
  * An UNSUBSCRIBE the client sends for a filter nobody reads any more (a raise the broker refused, left with no reader)
@@ -111,7 +112,7 @@ abstract class TakeBackQueueTests<C : Any> internal constructor(
             val held = filters.map { r.subscribed(MqttSubscribe(it, QoS.AtMostOnce)) }
             for (i in filters.indices) {
                 // A reader raising the QoS, the reader that held it leaving, then the broker refusing the raise: no reader is left.
-                val raising = call { r.mqtt.subscribe(MqttSubscribe(filters[i], QoS.ExactlyOnce)) }
+                val raising = call { r.mqtt.core.subscribe(MqttSubscribe(filters[i], QoS.ExactlyOnce)) }
                 val sub = broker.untilSubscribe()
                 val leaving = call { held[i].unsubscribe() }
                 broker.until { leaving.done }
@@ -120,9 +121,10 @@ abstract class TakeBackQueueTests<C : Any> internal constructor(
                 raising.get().fold({ error("granted") }, { assertIs<SubscribeRefused>(it) })
             }
             // Every refused filter's UNSUBSCRIBE is unanswered or waiting for a place: a caller still gets its place.
-            val published = call { r.mqtt.publish(TopicName.of("t/a"), payload("one"), QOS1, Retain.NotRetained, PublishState.Queued) }
+            val published =
+                call { r.mqtt.core.publish(TopicName.of("t/a"), payload("one"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed) }
             broker.until { published.done }
-            published.get().fold({ }, { error("publish failed: $it") })
+            assertSame(PublishAnswer.Placed, published.get())
             broker.answerAll()
             for (f in filters) {
                 val hex = f.toString().map { it.code.toString(16) }.joinToString("")

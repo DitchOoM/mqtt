@@ -37,6 +37,9 @@ public sealed interface AckReason {
 
 /** How a QoS 1 or 2 publish ended, as far as the broker's first answer (QoS 2: PUBREC). */
 public sealed interface PublishResult {
+    /** The ends without the broker's first answer: [Refused], [NotSent], [SentNoAck]. What a handle that failed holds. */
+    public sealed interface Unacked : PublishResult
+
     /** The broker has it: PUBACK (QoS 1) or PUBREC (QoS 2; PUBCOMP is [PublishHandle.awaitCompletion]). */
     public class Acked internal constructor(
         public val reason: AckReason,
@@ -51,7 +54,7 @@ public sealed interface PublishResult {
     /** The broker said no (5.0 reason code 0x80 and above). 3.1.1 has no such answer. */
     public class Refused internal constructor(
         public val code: WireCode,
-    ) : PublishResult {
+    ) : PublishResult.Unacked {
         override fun equals(other: Any?): Boolean = other is Refused && other.code.wire == code.wire
 
         override fun hashCode(): Int = code.wire.hashCode()
@@ -62,7 +65,7 @@ public sealed interface PublishResult {
     /** It never left: sending it again cannot duplicate it. */
     public class NotSent internal constructor(
         public val why: Failure,
-    ) : PublishResult {
+    ) : PublishResult.Unacked {
         override fun equals(other: Any?): Boolean = other is NotSent && other.why == why
 
         override fun hashCode(): Int = why.hashCode()
@@ -73,7 +76,7 @@ public sealed interface PublishResult {
     /** It was written, and no answer came: it may have arrived, so sending it again may duplicate it. */
     public class SentNoAck internal constructor(
         public val why: Failure,
-    ) : PublishResult {
+    ) : PublishResult.Unacked {
         override fun equals(other: Any?): Boolean = other is SentNoAck && other.why == why
 
         override fun hashCode(): Int = why.hashCode()

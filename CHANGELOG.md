@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Migration: results replace `CallResult` and the failure wrappers (owner decisions 2026-12-20/22)
+Every call answers a closed list of cases that never throws. One line per type that went:
+
+| Was (deleted) | Now |
+|---|---|
+| `Mqtt.publish(topic, payload, qos: QoS): CallResult<Published>` | `publish(topic, payload, qos: Confirmed, retain): PublishResult` (`Acked` / `Refused` / `NotSent` / `SentNoAck`) for QoS 1 and 2; `publishAtMostOnce(topic, payload, retain): Qos0PublishResult` (`Sent` / `NotSent`) for QoS 0 |
+| `Published` (milestone, reason) and its `reason5` view | `PublishResult.Acked.reason: AckReason` (`NoCode` on 3.1.1, `AckReason.Given(code)` on 5.0); typed view `AckReason.Given.reason5` |
+| `Milestone`, `MilestoneOutOfReach` and the `until` parameter of `publish` | gone: `publish` waits for the broker's first answer (QoS 2: PUBREC), `publishAtMostOnce` for the write; to see more, take `publishTracked` |
+| `PublishNotSent(why)`, `PublishSentNoAck(why)` (failure wrappers) | `PublishResult.NotSent(why)`, `PublishResult.SentNoAck(why)` |
+| `PublishRefused(code)` and `PublishRefused.reason5` | `PublishResult.Refused(code)` and `PublishResult.Refused.reason5` |
+| `PublishState.Queued/Sending/Written/Acked/Received/Completed/Failed` | `PublishState.Open.{Queued, Sending, Written, Acked(reason)}` and `PublishState.Ended.{Acked, Completed, Failed, NotCompleted}`: open and ended are different types. QoS 2 is `Open.Acked` at PUBREC (was `Received`) and `Ended.Completed` at PUBCOMP |
+| `PublishHandle` with `state` only | adds `await(): PublishResult` and `awaitCompletion(): PublishCompletion` (`Completed` / `NotCompleted(why)`) |
+| `publishTracked(..., qos: QoS)` accepted QoS 0 | takes `Confirmed` (QoS 1 or 2): a QoS 0 publish has no handle, nobody confirms it |
+| `OutgoingState.Open(state: PublishState)` | `OutgoingState.Open(state: PublishState.Open)`: an end cannot be held |
+| `OutgoingPublish.view(gone, block)` could run both blocks | runs exactly one |
+
 ### Changed (the publish queue, owner decisions 2026-12-21)
 - **QoS 0 offline fails at once.** A QoS 0 publish while no link is Live (before the first CONNACK, while CONNECT is out and not answered,
   between links, while the link is being replaced or is ending) answers `PublishNotSent(OfflineNow)` and is never queued. Before, it was

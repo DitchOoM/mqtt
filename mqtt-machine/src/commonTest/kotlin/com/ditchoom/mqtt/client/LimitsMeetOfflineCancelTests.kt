@@ -48,7 +48,7 @@ class LimitsMeetOfflineCancelTests {
             val r = ClientRig(V5, this, onePlace())
             r.start()
             var outcome: Result<*>? = null
-            val job = backgroundScope.launch { outcome = runCatching { r.mqtt.subscribe(TopicFilter.of("a/#"), QOS1) } }
+            val job = backgroundScope.launch { outcome = runCatching { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("a/#"), QOS1)) } }
             r.step()
             job.cancel()
             r.step()
@@ -56,7 +56,7 @@ class LimitsMeetOfflineCancelTests {
             assertEquals(emptyList(), r.packets(), "withdrawn: nothing is written for it")
             assertEquals(0, r.mqtt.core.unsettled(), "its place went back")
             // The place is free exactly once: one call fits, a second would not have a place if it had been released twice.
-            backgroundScope.launch { r.mqtt.publish(topic, payload("x"), QOS1) }
+            backgroundScope.launch { r.mqtt.publish(topic, payload("x"), Confirmed.AtLeastOnce) }
             r.step()
             val sent = r.packets().single()
             r.feed(V5.ack(PacketType.PubAck, r.publishId(sent, "t/a"), 0))
@@ -71,13 +71,21 @@ class LimitsMeetOfflineCancelTests {
         runTest {
             val r = ClientRig(V5, this, onePlace())
             r.start()
-            val handle = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained) }
+            val handle =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publishTracked(
+                        topic,
+                        payload("two"),
+                        Confirmed.ExactlyOnce,
+                        Retain.NotRetained,
+                    )
+                }
             r.step()
             r.reconnect(SessionPresent.Absent, connAck(none.withMaximumQoS(QoS.AtLeastOnce)))
-            val failed = assertIs<PublishState.Failed>(handle().state.value)
-            assertIs<QosAboveServerMaximum>(failed.failure)
+            val failed = assertIs<PublishState.Ended.Failed>(handle().state.value)
+            assertIs<QosAboveServerMaximum>(assertIs<PublishResult.NotSent>(failed.result).why)
             assertEquals(0, r.mqtt.core.unsettled(), "its place went back")
-            backgroundScope.launch { r.mqtt.publish(topic, payload("one"), QOS1) }
+            backgroundScope.launch { r.mqtt.publish(topic, payload("one"), Confirmed.AtLeastOnce) }
             r.step()
             val sent = r.packets().single()
             r.feed(V5.ack(PacketType.PubAck, r.publishId(sent, "t/a"), 0))

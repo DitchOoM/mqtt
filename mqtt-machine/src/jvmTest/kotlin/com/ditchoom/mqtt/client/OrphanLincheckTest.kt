@@ -9,23 +9,31 @@ import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
+import org.jetbrains.lincheck.LincheckAssertionError
 
 /**
  * The orphan of a QoS 2 message, model checked: its handler settles from any thread (`settle`), the lane adopts a redelivery's
  * place (`adopt`) and drops places when a link ends (`linkEnds`). Run in parallel, every result of an operation is that of **some** order of the same operations run one after the other: a place that is
  * adopted is answered exactly once by whatever the handler said, a dropped place is never answered, and a settle that meets a dropped
  * place does not spin forever. The three steps were only tested in sequence before.
+ *
+ * The control below breaks one step and MUST fail: it shows that the check can see.
  */
 @OptIn(ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-class OrphanModel {
+open class OrphanModel {
     private val orphan = Orphan(7, 100L)
+
+    protected fun answeredBlindly(place: Int) {
+        answered[place].incrementAndGet()
+    }
 
     // One cell per place a redelivery reserves: what the ring holds of it, and how many answers it got.
     private val cells = Array(PLACES) { AtomicInteger(FREE) }
     private val answered = Array(PLACES) { AtomicInteger(0) }
     private var next = 0
 
-    private fun ringSettle(
+    protected open fun ringSettle(
         place: Long,
         how: Settlement,
     ): Settle {
@@ -89,6 +97,20 @@ class OrphanModel {
     }
 }
 
+/**
+ * Control: a ring that answers a place without looking at what became of it (no compare-and-set on the cell), so a handler that
+ * settles twice answers a redelivery's place twice. MUST fail.
+ */
+class BlindRingOrphanModel : OrphanModel() {
+    override fun ringSettle(
+        place: Long,
+        how: Settlement,
+    ): Settle {
+        answeredBlindly(place.toInt())
+        return Settle.Settled
+    }
+}
+
 class OrphanLincheckTest {
     @Test
     fun settleAdoptAndLinkEndAreLinearizable() =
@@ -100,4 +122,18 @@ class OrphanLincheckTest {
             .actorsBefore(1)
             .actorsAfter(1)
             .check(OrphanModel::class.java)
+
+    @Test
+    fun theControlThatAnswersAPlaceTwiceIsCaught() {
+        assertFailsWith<LincheckAssertionError> {
+            ModelCheckingOptions()
+                .iterations(60)
+                .invocationsPerIteration(2_000)
+                .threads(2)
+                .actorsPerThread(3)
+                .actorsBefore(1)
+                .actorsAfter(1)
+                .check(BlindRingOrphanModel::class.java)
+        }
+    }
 }

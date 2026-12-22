@@ -57,7 +57,7 @@ class BrokerEndToEndTest {
                     val mqtt = connect(id).fold({ it }, { error("not opened: $it") })
                     mqtt.state.first { it is SessionState.Live }
                     val sub =
-                        mqtt
+                        mqtt.core
                             .subscribe(
                                 MqttSubscribe(TopicFilter.of("$id/#"), QoS.ExactlyOnce),
                             ).fold({ it }, { error("refused: $it") })
@@ -72,21 +72,15 @@ class BrokerEndToEndTest {
                                 if (text == "fail") throw IllegalStateException("handler failure on purpose")
                             }
                         }
-                    val q0 = mqtt.publish(TopicName.of("$id/a"), "zero".toReadBuffer(), QoS.AtMostOnce)
-                    val q1 = mqtt.publish(TopicName.of("$id/b"), "one".toReadBuffer(), QoS.AtLeastOnce)
-                    val q2 = mqtt.publish(TopicName.of("$id/c"), "two".toReadBuffer(), QoS.ExactlyOnce)
+                    val q0 = mqtt.publishAtMostOnce(TopicName.of("$id/a"), "zero".toReadBuffer())
+                    val q1 = mqtt.publish(TopicName.of("$id/b"), "one".toReadBuffer(), Confirmed.AtLeastOnce)
+                    val q2 = mqtt.publish(TopicName.of("$id/c"), "two".toReadBuffer(), Confirmed.ExactlyOnce)
                     val bad =
-                        mqtt.publish(
-                            TopicName.of("$id/d"),
-                            "fail".toReadBuffer(),
-                            QoS.AtLeastOnce,
-                            Retain.NotRetained,
-                            PublishState.Acked,
-                        )
-                    assertSame(PublishState.Written, q0.fold({ it.milestone }, { error("$it") }))
-                    assertSame(PublishState.Acked, q1.fold({ it.milestone }, { error("$it") }))
-                    assertSame(PublishState.Completed, q2.fold({ it.milestone }, { error("$it") }))
-                    assertSame(PublishState.Acked, bad.fold({ it.milestone }, { error("$it") }))
+                        mqtt.publish(TopicName.of("$id/d"), "fail".toReadBuffer(), Confirmed.AtLeastOnce)
+                    assertSame(Qos0PublishResult.Sent, q0)
+                    assertIs<PublishResult.Acked>(q1)
+                    assertIs<PublishResult.Acked>(q2)
+                    assertIs<PublishResult.Acked>(bad)
                     while (synchronized(got) { got.size } < 4 || failures.isEmpty()) kotlinx.coroutines.delay(10)
                     assertEquals(
                         listOf("a:zero@AtMostOnce", "b:one@AtLeastOnce", "c:two@ExactlyOnce", "d:fail@AtLeastOnce"),

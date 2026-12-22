@@ -23,6 +23,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -98,17 +99,17 @@ class ClientMemoryTest {
             r.live()
             val made = audit.made
             val live = audit.live
-            val answer = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of(topicText), payload("one"), QoS.AtMostOnce) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(TopicName.of(topicText), payload("one")) }
             r.step()
-            answer().fold({ it }, { error("refused: $it") })
+            assertSame(Qos0PublishResult.Sent, answer())
             assertTrue(r.packets().single().contains(topicText.encodeToByteArray().joinToString("") { (it.toInt() and 0xFF).toString(16) }))
             // The topic is encoded straight into the outgoing bytes: nothing of its own is made. The one buffer made is the
             // queue's own bytes for the payload (the caller's buffer is not read after publish returns), kept for the next message.
             assertEquals(made + 1, audit.made, "one buffer: the queue's own bytes for the message")
             assertEquals(live + 1, audit.live, "kept by the pooled publish for the next one")
-            val again = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of(topicText), payload("two"), QoS.AtMostOnce) }
+            val again = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(TopicName.of(topicText), payload("two")) }
             r.step()
-            again().fold({ it }, { error("refused: $it") })
+            assertSame(Qos0PublishResult.Sent, again())
             assertEquals(made + 1, audit.made, "the next message reuses them: nothing more is made")
         }
 

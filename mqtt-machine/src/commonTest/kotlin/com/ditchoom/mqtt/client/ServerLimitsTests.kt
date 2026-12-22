@@ -63,6 +63,19 @@ class ServerLimitsTests {
 
     private fun <T> CallResult<T>.failure(): Failure = fold({ fail("expected a refusal, got $it") }, { it })
 
+    private fun PublishResult.failure(): Failure =
+        when (this) {
+            is PublishResult.NotSent -> why
+            is PublishResult.SentNoAck -> why
+            else -> fail("expected a refusal, got $this")
+        }
+
+    private fun Qos0PublishResult.failure(): Failure =
+        when (this) {
+            is Qos0PublishResult.NotSent -> why
+            Qos0PublishResult.Sent -> fail("expected a refusal, got $this")
+        }
+
     private fun hasType(
         packet: String,
         type: PacketType,
@@ -74,13 +87,13 @@ class ServerLimitsTests {
     fun aQos2PublishIsRefusedWhenTheServerTakesQos1AtMostAndNothingIsWritten() =
         runTest {
             val r = rig(none.withMaximumQoS(QoS.AtLeastOnce))
-            val answer = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), QoS.ExactlyOnce) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), Confirmed.ExactlyOnce) }
             r.step()
             val refused = assertIs<QosAboveServerMaximum>(answer().failure())
             assertEquals(QoS.ExactlyOnce, refused.requested)
             assertEquals(QoS.AtLeastOnce, refused.maximum)
             assertEquals(emptyList(), r.packets(), "a PUBLISH the server cannot take is never written")
-            backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("one"), QOS1) }
+            backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("one"), Confirmed.AtLeastOnce) }
             r.step()
             hasType(r.packets().single(), PacketType.Publish)
         }
@@ -89,15 +102,15 @@ class ServerLimitsTests {
     fun aServerThatTakesQos0OnlyRefusesQos1AndQos2ButTakesQos0() =
         runTest {
             val r = rig(none.withMaximumQoS(QoS.AtMostOnce))
-            val one = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("one"), QOS1) }
-            val two = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), QoS.ExactlyOnce) }
+            val one = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("one"), Confirmed.AtLeastOnce) }
+            val two = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("two"), Confirmed.ExactlyOnce) }
             r.step()
             assertEquals(QoS.AtMostOnce, assertIs<QosAboveServerMaximum>(one().failure()).maximum)
             assertIs<QosAboveServerMaximum>(two().failure())
             assertEquals(emptyList(), r.packets())
-            val zero = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("zero"), QoS.AtMostOnce) }
+            val zero = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(topic, payload("zero")) }
             r.step()
-            assertSame(PublishState.Written, zero().fold({ it.milestone }, { it }))
+            assertSame(Qos0PublishResult.Sent, zero())
             hasType(r.packets().single(), PacketType.Publish)
         }
 
@@ -109,14 +122,14 @@ class ServerLimitsTests {
             val r = rig(none.withRetainAvailable(Availability.NotAvailable))
             val retained =
                 backgroundScope.launchAnswer {
-                    r.mqtt.publish(topic, payload("kept"), QoS.AtMostOnce, Retain.Retained, PublishState.Written)
+                    r.mqtt.publishAtMostOnce(topic, payload("kept"), Retain.Retained)
                 }
             r.step()
             assertSame(RetainNotAvailable, retained().failure())
             assertEquals(emptyList(), r.packets(), "not sent as a plain message either")
-            val plain = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("plain"), QoS.AtMostOnce) }
+            val plain = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(topic, payload("plain")) }
             r.step()
-            assertSame(PublishState.Written, plain().fold({ it.milestone }, { it }))
+            assertSame(Qos0PublishResult.Sent, plain())
             hasType(r.packets().single(), PacketType.Publish)
         }
 
@@ -124,7 +137,7 @@ class ServerLimitsTests {
 
     private fun TestScope.sizeOfAPublish(text: String = "some payload"): Int {
         val r = rig()
-        val sent = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload(text), QoS.AtMostOnce) }
+        val sent = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(topic, payload(text)) }
         r.step()
         sent()
         return r.packets().single().length / 2
@@ -135,13 +148,13 @@ class ServerLimitsTests {
         runTest {
             val size = sizeOfAPublish()
             val fits = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(size.toLong())))
-            val atLimit = backgroundScope.launchAnswer { fits.mqtt.publish(topic, payload("some payload"), QoS.AtMostOnce) }
+            val atLimit = backgroundScope.launchAnswer { fits.mqtt.publishAtMostOnce(topic, payload("some payload")) }
             fits.step()
-            assertSame(PublishState.Written, atLimit().fold({ it.milestone }, { it }))
+            assertSame(Qos0PublishResult.Sent, atLimit())
             assertEquals(size, fits.packets().single().length / 2)
 
             val over = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(size - 1L)))
-            val refused = backgroundScope.launchAnswer { over.mqtt.publish(topic, payload("some payload"), QoS.AtMostOnce) }
+            val refused = backgroundScope.launchAnswer { over.mqtt.publishAtMostOnce(topic, payload("some payload")) }
             over.step()
             val failure = assertIs<PacketAboveServerMaximum>(refused().failure())
             assertEquals(size, failure.size)
@@ -156,7 +169,7 @@ class ServerLimitsTests {
             for (maximum in longArrayOf(129, 130, 131, 133)) {
                 val big = "x".repeat(400)
                 val over = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(maximum)))
-                val refused = backgroundScope.launchAnswer { over.mqtt.publish(topic, payload(big), QoS.AtMostOnce) }
+                val refused = backgroundScope.launchAnswer { over.mqtt.publishAtMostOnce(topic, payload(big)) }
                 over.step()
                 val room = assertIs<PacketAboveServerMaximum>(refused().failure()).payloadRoom
                 val remaining =
@@ -167,12 +180,12 @@ class ServerLimitsTests {
                     }
                 assertEquals(remaining - fixed, room.toLong(), "maximum $maximum")
                 val fits = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(maximum)))
-                val sent = backgroundScope.launchAnswer { fits.mqtt.publish(topic, payload("x".repeat(room)), QoS.AtMostOnce) }
+                val sent = backgroundScope.launchAnswer { fits.mqtt.publishAtMostOnce(topic, payload("x".repeat(room))) }
                 fits.step()
-                assertSame(PublishState.Written, sent().fold({ it.milestone }, { it }))
+                assertSame(Qos0PublishResult.Sent, sent())
                 assertTrue(fits.packets().single().length / 2 <= maximum)
                 val one = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(maximum)))
-                val tooMuch = backgroundScope.launchAnswer { one.mqtt.publish(topic, payload("x".repeat(room + 1)), QoS.AtMostOnce) }
+                val tooMuch = backgroundScope.launchAnswer { one.mqtt.publishAtMostOnce(topic, payload("x".repeat(room + 1))) }
                 one.step()
                 assertIs<PacketAboveServerMaximum>(tooMuch().failure())
             }
@@ -182,7 +195,7 @@ class ServerLimitsTests {
     fun aSubscribePastTheServersMaximumPacketSizeIsRefusedAndNothingIsWritten() =
         runTest {
             val r = rig(none.withMaximumPacketSize(MaximumPacketSize.bytes(8)))
-            val answer = backgroundScope.launchAnswer { r.mqtt.subscribe(TopicFilter.of("a/long/enough/filter"), QOS1) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("a/long/enough/filter"), QOS1)) }
             r.step()
             assertIs<PacketAboveServerMaximum>(answer().failure())
             assertEquals(emptyList(), r.packets())
@@ -190,13 +203,11 @@ class ServerLimitsTests {
 
     // ── Topic Alias Maximum (§3.2.2.3.8, MQTT-3.2.2-17, MQTT-3.2.2-18) ──────────────────────────────────────────────
 
-    private suspend fun ClientRig<*>.aliased(alias: Int): CallResult<Published> =
-        (mqtt as Mqtt5).publish(
+    private suspend fun ClientRig<*>.aliased(alias: Int): Qos0PublishResult =
+        (mqtt as Mqtt5).publishAtMostOnce(
             topic,
             payload("x"),
-            QoS.AtMostOnce,
             Retain.NotRetained,
-            PublishState.Written,
             PublishProperties.None.withTopicAlias(TopicAlias.of(alias)),
         )
 
@@ -218,7 +229,7 @@ class ServerLimitsTests {
             assertEquals(emptyList(), five.packets())
             val fine = backgroundScope.launchAnswer { five.aliased(5) }
             five.step()
-            assertSame(PublishState.Written, fine().fold({ it.milestone }, { it }))
+            assertSame(Qos0PublishResult.Sent, fine())
             hasType(five.packets().single(), PacketType.Publish)
         }
 
@@ -228,8 +239,8 @@ class ServerLimitsTests {
     fun aWildcardFilterIsRefusedWhenTheServerTakesNoneAndAnExactOneIsSent() =
         runTest {
             val r = rig(none.withWildcardSubscriptions(Availability.NotAvailable))
-            val wildcard = backgroundScope.launchAnswer { r.mqtt.subscribe(TopicFilter.of("a/+"), QOS1) }
-            val deep = backgroundScope.launchAnswer { r.mqtt.subscribe(TopicFilter.of("a/#"), QOS1) }
+            val wildcard = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("a/+"), QOS1)) }
+            val deep = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("a/#"), QOS1)) }
             r.step()
             assertSame(WildcardsNotAvailable, wildcard().failure())
             assertSame(WildcardsNotAvailable, deep().failure())
@@ -241,7 +252,7 @@ class ServerLimitsTests {
     fun aSharedFilterIsRefusedWhenTheServerTakesNone() =
         runTest {
             val r = rig(none.withSharedSubscriptions(Availability.NotAvailable))
-            val shared = backgroundScope.launchAnswer { r.mqtt.subscribe(TopicFilter.of("\$share/g/a/b"), QOS1) }
+            val shared = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("\$share/g/a/b"), QOS1)) }
             r.step()
             assertSame(SharedSubscriptionsNotAvailable, shared().failure())
             assertEquals(emptyList(), r.packets())
@@ -257,7 +268,7 @@ class ServerLimitsTests {
                         .withWildcardSubscriptions(Availability.NotAvailable)
                         .withSharedSubscriptions(Availability.NotAvailable),
                 )
-            val both = backgroundScope.launchAnswer { r.mqtt.subscribe(TopicFilter.of("\$share/g/a/+"), QOS1) }
+            val both = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("\$share/g/a/+"), QOS1)) }
             r.step()
             assertSame(WildcardsNotAvailable, both().failure())
             assertEquals(emptyList(), r.packets())
@@ -283,7 +294,15 @@ class ServerLimitsTests {
             val r = rig()
             val writes =
                 (1..3).map {
-                    backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("m$it"), QOS1, Retain.NotRetained, PublishState.Written) }
+                    backgroundScope.launchAnswer {
+                        r.mqtt.core.publish(
+                            topic,
+                            payload("m$it"),
+                            QoS.AtLeastOnce,
+                            Retain.NotRetained,
+                            Until.Written,
+                        )
+                    }
                 }
             r.step()
             val first = r.packets()
@@ -310,14 +329,30 @@ class ServerLimitsTests {
     fun callsQueuedOfflineAreCheckedAgainstTheLinkTheyAreWrittenOn() =
         runTest {
             val r = ClientRig(V5, this)
-            val q2 = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained) }
-            val q1 = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("one"), QOS1, Retain.NotRetained) }
+            val q2 =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publishTracked(
+                        topic,
+                        payload("two"),
+                        Confirmed.ExactlyOnce,
+                        Retain.NotRetained,
+                    )
+                }
+            val q1 =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publishTracked(
+                        topic,
+                        payload("one"),
+                        Confirmed.AtLeastOnce,
+                        Retain.NotRetained,
+                    )
+                }
             r.step()
-            assertSame(PublishState.Queued, q2().state.value, "nothing is known of the server yet: queued, not refused")
+            assertSame(PublishState.Open.Queued, q2().state.value, "nothing is known of the server yet: queued, not refused")
             r.live(connAck = connAck(none.withMaximumQoS(QoS.AtLeastOnce)))
-            val refused = assertIs<PublishState.Failed>(q2().state.value)
-            assertIs<QosAboveServerMaximum>(refused.failure)
-            assertSame(PublishState.Written, q1().state.value, "the call behind it is not held up by it")
+            val refused = assertIs<PublishState.Ended.Failed>(q2().state.value)
+            assertIs<QosAboveServerMaximum>(assertIs<PublishResult.NotSent>(refused.result).why)
+            assertSame(PublishState.Open.Written, q1().state.value, "the call behind it is not held up by it")
             hasType(r.packets().single(), PacketType.Publish)
         }
 
@@ -325,7 +360,7 @@ class ServerLimitsTests {
     fun aWildcardSubscribeQueuedOfflineIsRefusedByTheLinkItIsWrittenOn() =
         runTest {
             val r = ClientRig(V5, this)
-            val answer = backgroundScope.launchAnswer { r.mqtt.subscribe(TopicFilter.of("a/#"), QOS1) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("a/#"), QOS1)) }
             r.step()
             r.live(connAck = connAck(none.withWildcardSubscriptions(Availability.NotAvailable)))
             assertSame(WildcardsNotAvailable, answer().failure())
@@ -338,13 +373,21 @@ class ServerLimitsTests {
             val r = rig(none.withMaximumQoS(QoS.AtLeastOnce))
             r.link.lose()
             r.step()
-            val handle = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained) }
+            val handle =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publishTracked(
+                        topic,
+                        payload("two"),
+                        Confirmed.ExactlyOnce,
+                        Retain.NotRetained,
+                    )
+                }
             r.step()
-            assertSame(PublishState.Queued, handle().state.value, "the next server may take it")
+            assertSame(PublishState.Open.Queued, handle().state.value, "the next server may take it")
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Absent, connAck(none))
-            assertSame(PublishState.Written, handle().state.value)
+            assertSame(PublishState.Open.Written, handle().state.value)
             hasType(r.packets().single(), PacketType.Publish)
         }
 
@@ -352,18 +395,26 @@ class ServerLimitsTests {
     fun aQos2PublishWrittenBeforeTheLinkDiedIsNotSentAgainToAServerThatTakesQos1AtMost() =
         runTest {
             val r = rig()
-            val handle = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained) }
+            val handle =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publishTracked(
+                        topic,
+                        payload("two"),
+                        Confirmed.ExactlyOnce,
+                        Retain.NotRetained,
+                    )
+                }
             r.step()
             hasType(r.packets().single(), PacketType.Publish)
-            assertSame(PublishState.Written, handle().state.value)
+            assertSame(PublishState.Open.Written, handle().state.value)
             r.link.lose()
             r.step()
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Present, connAck(none.withMaximumQoS(QoS.AtLeastOnce), SessionPresent.Present))
-            val failed = assertIs<PublishState.Failed>(handle().state.value)
+            val failed = assertIs<PublishState.Ended.Failed>(handle().state.value)
             // Written on the earlier link: it may have arrived, so it is "sent, no acknowledgement".
-            val unavailable = assertIs<PublishNotResent>(assertIs<PublishSentNoAck>(failed.failure).why)
+            val unavailable = assertIs<PublishNotResent>(assertIs<PublishResult.SentNoAck>(failed.result).why)
             assertEquals(QoS.AtLeastOnce, assertIs<QosAboveServerMaximum>(unavailable.because).maximum)
             assertEquals(emptyList(), r.packets(), "its resend would break MQTT-3.2.2-11")
         }
@@ -372,11 +423,19 @@ class ServerLimitsTests {
     fun aQos2ExchangeThatReachedPubRelIsFinishedOnALinkThatTakesQos1AtMost() =
         runTest {
             val r = rig()
-            val handle = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("two"), QoS.ExactlyOnce, Retain.NotRetained) }
+            val handle =
+                backgroundScope.launchAnswer {
+                    r.mqtt.publishTracked(
+                        topic,
+                        payload("two"),
+                        Confirmed.ExactlyOnce,
+                        Retain.NotRetained,
+                    )
+                }
             r.step()
             val id = r.publishId(r.packets().single(), "t/a")
             r.feed(V5.ack(PacketType.PubRec, id, 0))
-            assertSame(PublishState.Received, handle().state.value)
+            assertIs<PublishState.Open.Acked>(handle().state.value)
             r.packets()
             r.link.lose()
             r.step()
@@ -385,6 +444,6 @@ class ServerLimitsTests {
             r.reconnect(SessionPresent.Present, connAck(none.withMaximumQoS(QoS.AtLeastOnce), SessionPresent.Present))
             assertEquals(listOf(r.ack(PacketType.PubRel, id)), r.packets(), "a PUBREL is not a PUBLISH: the exchange completes")
             r.feed(V5.ack(PacketType.PubComp, id, 0))
-            assertSame(PublishState.Completed, handle().state.value)
+            assertIs<PublishState.Ended.Completed>(handle().state.value)
         }
 }

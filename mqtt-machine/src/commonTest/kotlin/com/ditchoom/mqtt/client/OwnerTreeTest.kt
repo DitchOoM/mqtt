@@ -143,7 +143,7 @@ class OwnerTreeTest {
             val mqtt = world.open(net)
             val link = live(world)
             link.discardOutput()
-            val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), QoS.AtLeastOnce) }
+            val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), Confirmed.AtLeastOnce) }
             world.step()
             val report = async { net.shutdown(Shutdown.Immediate) }
             world.step()
@@ -152,7 +152,7 @@ class OwnerTreeTest {
             val left = assertIs<ShutdownReport.Incomplete>(report.await())
             assertEquals(1, left.unfinished.size)
             assertEquals(1, assertIs<MqttUnfinished>(left.unfinished.single()).unsettled)
-            assertTrue(published.await().fold({ false }, { true }), "the publish is told it did not complete")
+            assertIs<PublishResult.SentNoAck>(published.await(), "the publish is told it may have arrived")
             assertIs<SessionState.Closed>(mqtt.state.value)
         }
 
@@ -177,7 +177,7 @@ class OwnerTreeTest {
             assertIs<SessionState.Live>(mqtt.state.value)
             // The same object, now over another link; a publish goes out on it.
             second.discardOutput()
-            val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), QoS.AtMostOnce) }
+            val published = async { mqtt.publishAtMostOnce(TopicName.of("a/b"), "x".toReadBuffer()) }
             world.step()
             assertTrue(second.writtenHex().startsWith("30"), "the PUBLISH leaves on the second link")
             assertTrue(published.isCompleted)
@@ -191,7 +191,7 @@ class OwnerTreeTest {
             val link = live(world)
             link.discardOutput()
             val request = MqttSubscribe(TopicFilter.of("t/#"), QoS.AtLeastOnce)
-            val asked = async { mqtt.subscribe(request) }
+            val asked = async { mqtt.core.subscribe(request) }
             world.step()
             val sub = link.writtenHex()
             assertEquals("8", sub.substring(0, 1), "SUBSCRIBE expected: $sub")

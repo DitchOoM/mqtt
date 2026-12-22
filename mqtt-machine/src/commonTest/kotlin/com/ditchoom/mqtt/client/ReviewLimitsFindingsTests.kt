@@ -45,7 +45,7 @@ class ReviewLimitsFindingsTests {
             val settings = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 2))
             val r = ClientRig(V5, this, settings)
             r.live(connAck = connAck(none))
-            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("first"), QoS.ExactlyOnce, Retain.NotRetained) }
+            backgroundScope.launch { r.mqtt.publishTracked(topic, payload("first"), Confirmed.ExactlyOnce, Retain.NotRetained) }
             r.step()
             val heldId = r.publishId(r.packets().single(), "rv/t")
             r.link.lose()
@@ -64,7 +64,7 @@ class ReviewLimitsFindingsTests {
             // Enough later messages to take every packet identifier the session numbers.
             val used = ArrayList<Int>()
             repeat(3 * (ClientCore.CONTROL_PLACES + 2)) { i ->
-                backgroundScope.launch { r.mqtt.publishTracked(topic, payload("m$i"), QoS.ExactlyOnce, Retain.NotRetained) }
+                backgroundScope.launch { r.mqtt.publishTracked(topic, payload("m$i"), Confirmed.ExactlyOnce, Retain.NotRetained) }
                 r.step()
                 for (p in r.packets()) {
                     if (p.startsWith("3")) {
@@ -87,8 +87,8 @@ class ReviewLimitsFindingsTests {
         runTest {
             val r = ClientRig(V5, this)
             r.live(connAck = connAck(none.withReceiveMaximum(ReceiveMaximum.of(1))))
-            val a = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("A"), QoS.AtLeastOnce, Retain.NotRetained) }
-            val b = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("B"), QoS.AtLeastOnce, Retain.NotRetained) }
+            val a = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("A"), Confirmed.AtLeastOnce, Retain.NotRetained) }
+            val b = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("B"), Confirmed.AtLeastOnce, Retain.NotRetained) }
             r.step()
             assertEquals(1, r.packets().size, "A is written, B waits for the quota")
             assertEquals(Retraction.TakenBack, b().takeBack(), "B was never written")
@@ -103,12 +103,12 @@ class ReviewLimitsFindingsTests {
             val settings = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
             val r = ClientRig(V5, this, settings)
             r.live(connAck = connAck(none))
-            r.mqtt.publishTracked(topic, payload("one"), QoS.AtLeastOnce, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, payload("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
             val first = r.packets().single()
             val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
             backgroundScope.launch {
-                (r.mqtt as Mqtt5).publish(topic, payload("two"), QoS.AtLeastOnce, Retain.NotRetained, PublishState.Queued, expiring)
+                (r.mqtt as Mqtt5).core.publish(topic, payload("two"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed, expiring)
             }
             r.step()
             r.clock.advance(60_000_000_000) // the second caller waits a minute for a place: it is not the client's message yet

@@ -123,6 +123,9 @@ public interface MqttSubscription : ReceiveStream<MqttMessage> {
     /** QoS 0 messages dropped because [MqttSubscribe.atMostOnceQueue] was full. */
     public val dropped: Long
 
+    /** Messages that did not decode and that no `unreadable` handler of [readEach] took: counted here, never silently dropped. */
+    public val unreadable: Long
+
     /** Sends UNSUBSCRIBE and ends this stream ([End.WeFinished]); messages still queued are acknowledged unhandled. */
     public suspend fun unsubscribe(): CallResult<Unit>
 }
@@ -190,6 +193,12 @@ internal class Route(
 
     override val filter: TopicFilter get() = request.filter
     override val dropped: Long get() = droppedCount.load()
+    private val unreadableCount = AtomicLong(0)
+    override val unreadable: Long get() = unreadableCount.load()
+
+    fun countUnreadable() {
+        unreadableCount.addAndFetch(1)
+    }
     override val granted: QoS
         get() {
             val now = core.grantedOf(key, lastGranted)
@@ -275,6 +284,15 @@ internal class Route(
     }
 
     override suspend fun unsubscribe(): CallResult<Unit> = core.unsubscribe(this)
+
+    /**
+     * Leaves without waiting for the broker: nothing more is routed here, and the filter's UNSUBSCRIBE goes out when nobody else reads it
+     * (never when it was not sent, e.g. a subscribe made and left while offline). Not suspending, so a cancelled caller can do it.
+     */
+    fun leave() {
+        core.callerLeft(this)
+        core.takeBackIfOrphaned(key, Place.Wanted)
+    }
 
     /** The end the hand-off took: this stream's. */
     private fun endedWith(): End = handoff.endedWith()!!

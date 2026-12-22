@@ -129,7 +129,7 @@ class ClientAllocationGateTest {
             client =
                 least("${proto.name} QoS 0 publish, caller to link output", OPS) {
                     for (i in 0 until OPS) {
-                        c.mqtt.publish(sensors, payload, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued)
+                        c.mqtt.core.publish(sensors, payload, QoS.AtMostOnce, Retain.NotRetained, Until.Placed)
                         c.link.discardOutput()
                     }
                 }
@@ -142,7 +142,7 @@ class ClientAllocationGateTest {
             writing =
                 least("${proto.name} QoS 0 publishWriting, caller writes into the queue's memory", OPS) {
                     for (i in 0 until OPS) {
-                        c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued, 64, fill)
+                        c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, Until.Placed, 64, fill)
                         c.link.discardOutput()
                     }
                 }
@@ -166,13 +166,13 @@ class ClientAllocationGateTest {
         start {
             val t0 = System.nanoTime()
             for (i in 0 until OPS) {
-                c.mqtt.publish(sensors, payload, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued)
+                c.mqtt.core.publish(sensors, payload, QoS.AtMostOnce, Retain.NotRetained, Until.Placed)
                 c.link.discardOutput()
             }
             copy = System.nanoTime() - t0
             val t1 = System.nanoTime()
             for (i in 0 until OPS) {
-                c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, PublishState.Queued, size, fill)
+                c.mqtt.publishWriting(sensors, QoS.AtMostOnce, Retain.NotRetained, Until.Placed, size, fill)
                 c.link.discardOutput()
             }
             place = System.nanoTime() - t1
@@ -184,7 +184,7 @@ class ClientAllocationGateTest {
         val c = live(proto)
         val loop = Loop()
         suspend {
-            val sub = c.mqtt.subscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce).fold({ it }, { error("refused $it") })
+            val sub = c.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce)).fold({ it }, { error("refused $it") })
             sub.readEach { sink += it.payload.remaining() }
         }.startCoroutine(Continuation(loop) { it.getOrThrow() })
         loop.drain()

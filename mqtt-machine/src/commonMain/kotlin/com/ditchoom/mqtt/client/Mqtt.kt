@@ -101,37 +101,32 @@ public abstract class Mqtt internal constructor() {
 
     /**
      * Publishes [payload] (position to limit; copied once into the client's own memory when the publish is placed: it may be
-     * reused or freed as soon as this returns or suspends, and the position is not moved) and waits for [qos]'s default milestone: written (QoS 0), PUBACK (QoS 1), PUBREC (QoS 2: the server has it; the client finishes
-     * PUBREL and PUBCOMP alone, across reconnects, and a tracked publish's handle then moves to [PublishState.Completed]).
-     * A QoS 0 publish while no link is up fails at once, [PublishNotSent] of [OfflineNow]; QoS 1/2 are queued.
+     * reused or freed as soon as this returns or suspends, and the position is not moved) and waits for the broker's first answer:
+     * PUBACK (QoS 1) or PUBREC (QoS 2: the broker has it; the client finishes PUBREL and PUBCOMP alone, across reconnects, and a
+     * handle from [publishTracked] ends at PUBCOMP). While offline the message is queued and sent when a link is up, also when this
+     * call is cancelled: cancelling stops the wait, not the message.
      */
     public suspend fun publish(
         topic: TopicName,
         payload: ReadBuffer,
-        qos: QoS,
-    ): CallResult<Published> = core.publish(topic, payload, qos, Retain.NotRetained, defaultMilestone(qos))
+        qos: Confirmed,
+        retain: Retain = Retain.NotRetained,
+    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered).confirmed()
 
-    /**
-     * Publishes and waits until [until]: [PublishState.Queued] answers once placed, without waiting. Cancelling the wait
-     * leaves the publish with the session, which still sends (and resends) it.
-     *
-     * @throws MilestoneOutOfReach when [qos] never reaches [until].
-     */
-    public suspend fun publish(
+    /** A QoS 0 publish: [Qos0PublishResult.Sent] once written to the link; while no link is up it is [Qos0PublishResult.NotSent] at once, never queued. */
+    public suspend fun publishAtMostOnce(
         topic: TopicName,
         payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-        until: Milestone,
-    ): CallResult<Published> = core.publish(topic, payload, qos, retain, until)
+        retain: Retain = Retain.NotRetained,
+    ): Qos0PublishResult = core.publish(topic, payload, QoS.AtMostOnce, retain, Until.Written).unconfirmed()
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
         topic: TopicName,
         payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-    ): PublishHandle = core.publishTracked(topic, payload, qos, retain)
+        qos: Confirmed,
+        retain: Retain = Retain.NotRetained,
+    ): PublishHandle = core.publishTracked(topic, payload, qos.qos, retain)
 
     /**
      * As [publish], where the caller writes the payload itself, straight into the queue's own memory for the message (room for
@@ -141,19 +136,30 @@ public abstract class Mqtt internal constructor() {
         topic: TopicName,
         qos: QoS,
         retain: Retain,
-        until: Milestone,
+        until: Until,
         capacity: Int,
         write: (WriteBuffer) -> Unit,
-    ): CallResult<Published> = core.publishWriting(topic, qos, retain, until, capacity, write = write)
+    ): PublishAnswer = core.publishWriting(topic, qos, retain, until, capacity, write = write)
 
-    /** Subscribes to [filter] at [qos]: the stream once the server granted it. */
-    public suspend fun subscribe(
+    /**
+     * Subscribes to [filter] at [qos] and runs [block] over the subscription once the broker granted it, at least [atLeast]. Leaving
+     * [block] (returning, throwing or cancelling) unsubscribes. [SubscribeResult.GrantedTooLow] is decided before [block] runs, and
+     * the filter is unsubscribed again then; [SubscribeResult.Refused] and [SubscribeResult.NotSubscribed] never run it either.
+     * [MqttSubscription.granted] is readable inside the block.
+     */
+    public suspend fun <R> subscribe(
         filter: TopicFilter,
         qos: QoS,
-    ): CallResult<MqttSubscription> = subscribe(MqttSubscribe(filter, qos))
+        atLeast: QoS = QoS.AtMostOnce,
+        block: suspend MqttSubscription.() -> R,
+    ): SubscribeResult<R> = subscribe(MqttSubscribe(filter, qos), atLeast, block)
 
-    /** Subscribes as [request] says. */
-    public abstract suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription>
+    /** As above, as [request] says. */
+    public suspend fun <R> subscribe(
+        request: MqttSubscribe,
+        atLeast: QoS = QoS.AtMostOnce,
+        block: suspend MqttSubscription.() -> R,
+    ): SubscribeResult<R> = core.subscribe(request).during(atLeast, block)
 
     /**
      * How far handlers are behind: [none] when every delivered QoS 1/2 message is acknowledged, else [behind] with how
@@ -186,15 +192,6 @@ public abstract class Mqtt internal constructor() {
      * client with the owner's `shutdown(Shutdown.Immediate)`, or cancel the block form.
      */
     public fun close(): Unit = core.close()
-
-    internal companion object {
-        fun defaultMilestone(qos: QoS): Milestone =
-            when (qos) {
-                QoS.AtMostOnce -> PublishState.Written
-                QoS.AtLeastOnce -> PublishState.Acked
-                QoS.ExactlyOnce -> PublishState.Received
-            }
-    }
 }
 
 /** An MQTT 3.1.1 client over [transport], connecting as [connect]: not yet running; [connectMqtt] runs it on an owner. */
@@ -215,8 +212,6 @@ private class Mqtt311Client(
 ) : Mqtt() {
     override suspend fun run(): SessionClosed = core.run()
 
-    override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> = core.subscribe(request)
-
     override fun toString(): String = "Mqtt(3.1.1, ${state.value})"
 }
 
@@ -229,27 +224,34 @@ public class Mqtt5 internal constructor(
 ) : Mqtt() {
     override suspend fun run(): SessionClosed = core.run()
 
-    override suspend fun subscribe(request: MqttSubscribe): CallResult<MqttSubscription> = core.subscribe(request)
-
     /**
-     * Subscribes as [request] says, with 5.0 subscription [options] (No Local, Retain As Published, Retain Handling). The
-     * server holds one subscription per exact filter, so readers of one filter must ask for the same options: a second
-     * reader asking for others is refused with [FilterHeldWithOtherOptions]. [options]' maximum QoS is [request]'s own.
+     * As [Mqtt.subscribe], with 5.0 subscription [options] (No Local, Retain As Published, Retain Handling). The server holds one
+     * subscription per exact filter, so readers of one filter must ask for the same options: a second reader asking for others is
+     * [SubscribeResult.NotSubscribed] with [FilterHeldWithOtherOptions]. [options]' maximum QoS is [request]'s own.
      */
-    public suspend fun subscribe(
+    public suspend fun <R> subscribe(
         request: MqttSubscribe,
         options: SubscriptionOptions,
-    ): CallResult<MqttSubscription> = core.subscribe(request, options.withMaximumQoS(QoS.AtMostOnce).raw)
+        atLeast: QoS = QoS.AtMostOnce,
+        block: suspend MqttSubscription.() -> R,
+    ): SubscribeResult<R> = core.subscribe(request, options.withMaximumQoS(QoS.AtMostOnce).raw).during(atLeast, block)
 
-    /** As [Mqtt.publish] with [until], carrying [properties]. */
+    /** As [Mqtt.publish], carrying [properties]. */
     public suspend fun publish(
         topic: TopicName,
         payload: ReadBuffer,
-        qos: QoS,
+        qos: Confirmed,
         retain: Retain,
-        until: Milestone,
         properties: PublishProperties,
-    ): CallResult<Published> = core.publish(topic, payload, qos, retain, until, properties)
+    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered, properties).confirmed()
+
+    /** As [Mqtt.publishAtMostOnce], carrying [properties]. */
+    public suspend fun publishAtMostOnce(
+        topic: TopicName,
+        payload: ReadBuffer,
+        retain: Retain,
+        properties: PublishProperties,
+    ): Qos0PublishResult = core.publish(topic, payload, QoS.AtMostOnce, retain, Until.Written, properties).unconfirmed()
 
     override fun toString(): String = "Mqtt5(${state.value})"
 }
@@ -364,3 +366,49 @@ private fun sizing(qos: QoS): Delivery =
         QoS.AtLeastOnce -> Delivery.atLeastOnce(PacketId.of(1))
         QoS.ExactlyOnce -> Delivery.exactlyOnce(PacketId.of(1))
     }
+
+/** The caller waited for the broker's first answer, so the core answered with it or with an end: never "placed" or "written". */
+internal fun PublishAnswer.confirmed(): PublishResult =
+    when (this) {
+        is PublishAnswer.Acked -> result
+        is PublishAnswer.Over -> unacked()
+        PublishAnswer.Placed, PublishAnswer.Written -> throw IllegalStateException(
+            "a publish that waits for the answer was answered with $this",
+        )
+    }
+
+/** The caller waited for the write of a QoS 0 publish: written, or never left. */
+internal fun PublishAnswer.unconfirmed(): Qos0PublishResult =
+    when (this) {
+        PublishAnswer.Written -> Qos0PublishResult.Sent
+        is PublishAnswer.Over -> unsent()
+        PublishAnswer.Placed, is PublishAnswer.Acked -> throw IllegalStateException(
+            "a QoS 0 publish that waits for its write was answered with $this",
+        )
+    }
+
+/**
+ * The subscription [this] answered, run: the broker's refusal or the failure becomes the result, a grant below [atLeast] is undone before
+ * [block] runs, and the subscription is left (an UNSUBSCRIBE is sent, not waited for) however [block] ends.
+ */
+private suspend fun <R> CallResult<Route>.during(
+    atLeast: QoS,
+    block: suspend MqttSubscription.() -> R,
+): SubscribeResult<R> =
+    fold({ subscription ->
+        val granted = subscription.granted
+        if (granted.level < atLeast.level) {
+            subscription.leave()
+            SubscribeResult.GrantedTooLow(granted, atLeast)
+        } else {
+            val value =
+                try {
+                    subscription.block()
+                } finally {
+                    subscription.leave()
+                }
+            SubscribeResult.Acked(granted, value)
+        }
+    }, { failure ->
+        if (failure is SubscribeRefused) SubscribeResult.Refused(failure.code) else SubscribeResult.NotSubscribed(failure)
+    })

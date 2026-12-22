@@ -37,7 +37,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             val r = ClientRig(proto, this)
             r.live()
             val a = r.subscribed(MqttSubscribe(filter, QOS1))
-            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val second = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             // Whatever the client sent for the second reader, the broker answers it.
             for (sub in r.subscribes()) r.feed(proto.subAck(r.listId(sub), QOS1))
@@ -62,7 +62,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             val r = ClientRig(proto, this)
             r.live()
             val a = r.subscribed(MqttSubscribe(filter, QOS1))
-            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val second = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             assertEquals(emptyList(), r.packets(), "the second reader of a held filter sends nothing")
             val b = second().fold({ it }, { error("refused: $it") })
@@ -102,7 +102,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             r.live()
             val low = r.subscribed(MqttSubscribe(filter, QoS.AtMostOnce))
             // A reader asking for more than the broker holds raises the broker's subscription: one more SUBSCRIBE.
-            val high = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QoS.ExactlyOnce)) }
+            val high = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QoS.ExactlyOnce)) }
             r.step()
             val raise = r.subscribes().single()
             r.feed(proto.subAck(r.listId(raise), QoS.ExactlyOnce))
@@ -113,7 +113,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             assertEquals(emptyList(), r.packets())
             left().fold({ }, { error("unsubscribe failed: $it") })
             // A third reader asking no more than is held sends nothing.
-            val third = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val third = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             assertEquals(emptyList(), r.packets())
             third().fold({ }, { error("refused: $it") })
@@ -125,10 +125,10 @@ abstract class FilterCountTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val first = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val first = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             val sub = r.subscribes().single()
-            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val second = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             assertEquals(emptyList(), r.packets(), "the second reader sends nothing while the first SUBSCRIBE is out")
             r.feed(proto.subAckRaw(r.listId(sub), 0x80))
@@ -142,7 +142,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             val r = ClientRig(proto, this)
             r.live()
             val low = r.subscribed(MqttSubscribe(filter, QoS.AtMostOnce))
-            val high = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QoS.ExactlyOnce)) }
+            val high = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QoS.ExactlyOnce)) }
             r.step()
             r.feed(proto.subAckRaw(r.listId(r.subscribes().single()), 0x80))
             high().fold({ error("granted") }, { assertIs<SubscribeRefused>(it) })
@@ -153,7 +153,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             assertEquals(listOf("kept"), seen, "the reader that held the filter before still has it")
             r.packets()
             // Held at QoS 0 again: a reader asking QoS 2 raises it again.
-            backgroundScope.launch { r.mqtt.subscribe(MqttSubscribe(filter, QoS.ExactlyOnce)) }
+            backgroundScope.launch { r.mqtt.core.subscribe(MqttSubscribe(filter, QoS.ExactlyOnce)) }
             r.step()
             assertEquals("82", r.packets().single().substring(0, 2))
         }
@@ -168,7 +168,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             r.step()
             val unsub = r.packets().single()
             assertEquals("a2", unsub.substring(0, 2))
-            val arriving = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val arriving = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             assertEquals(emptyList(), r.packets(), "the new SUBSCRIBE may not pass the UNSUBSCRIBE still out")
             r.feed(proto.unsubAck(r.listId(unsub)))
@@ -183,10 +183,10 @@ abstract class FilterCountTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val first = backgroundScope.launch { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val first = backgroundScope.launch { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             val sub = r.subscribes().single()
-            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val second = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             first.cancel()
             r.step()
@@ -205,10 +205,10 @@ abstract class FilterCountTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val first = backgroundScope.launch { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val first = backgroundScope.launch { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             val sub = r.subscribes().single()
-            val second = backgroundScope.launch { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val second = backgroundScope.launch { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             first.cancel()
             second.cancel()
@@ -228,7 +228,7 @@ abstract class FilterCountTests<C : Any> internal constructor(
             val r = ClientRig(proto, this)
             r.live()
             r.subscribed(MqttSubscribe(filter, QOS1))
-            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+            val second = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
             r.step()
             second()
             r.link.lose()
@@ -258,9 +258,13 @@ class Mqtt5OptionsTest {
             val first = r.subscribed(MqttSubscribe(filter, QOS1))
             val second =
                 backgroundScope.launchAnswer {
-                    (r.mqtt as Mqtt5).subscribe(
+                    (r.mqtt as Mqtt5).core.subscribe(
                         MqttSubscribe(filter, QOS1),
-                        SubscriptionOptions.of(QOS1).withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery.NoLocal),
+                        SubscriptionOptions
+                            .of(QOS1)
+                            .withLocalDelivery(com.ditchoom.mqtt.v5.LocalDelivery.NoLocal)
+                            .withMaximumQoS(QoS.AtMostOnce)
+                            .raw,
                     )
                 }
             r.step()
@@ -284,7 +288,7 @@ class Mqtt5OptionsTest {
             val same = MqttSubscribe(filter, QOS1)
             val options = SubscriptionOptions.of(QOS1).withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling.DoNotSend)
             r.subscribed(same, options)
-            val second = backgroundScope.launchAnswer { (r.mqtt as Mqtt5).subscribe(same, options) }
+            val second = backgroundScope.launchAnswer { (r.mqtt as Mqtt5).core.subscribe(same, options.withMaximumQoS(QoS.AtMostOnce).raw) }
             r.step()
             assertEquals(emptyList(), r.packets())
             second().fold({ }, { error("refused: $it") })

@@ -29,7 +29,7 @@ abstract class GrantedQosTests<C : Any> internal constructor(
         asked: QoS,
         granted: QoS,
     ): MqttSubscription {
-        val answer = scope.launchAnswer { mqtt.subscribe(MqttSubscribe(filter, asked)) }
+        val answer = scope.launchAnswer { mqtt.core.subscribe(MqttSubscribe(filter, asked)) }
         step()
         feed(proto.subAck(listId(packets().single()), granted))
         return answer().fold({ it }, { fail("refused: $it") })
@@ -40,7 +40,7 @@ abstract class GrantedQosTests<C : Any> internal constructor(
         scope: CoroutineScope,
         asked: QoS,
     ): MqttSubscription {
-        val answer = scope.launchAnswer { mqtt.subscribe(MqttSubscribe(filter, asked)) }
+        val answer = scope.launchAnswer { mqtt.core.subscribe(MqttSubscribe(filter, asked)) }
         step()
         return answer().fold({ it }, { fail("refused: $it") })
     }

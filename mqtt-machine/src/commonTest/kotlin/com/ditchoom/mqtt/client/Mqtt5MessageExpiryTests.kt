@@ -33,8 +33,8 @@ class Mqtt5MessageExpiryTests {
 
     private suspend fun ClientRig<*>.publishExpiring(
         seconds: Long,
-        until: Milestone = PublishState.Queued,
-    ) = (mqtt as Mqtt5).publish(topic, payload("expiring"), QoS.AtLeastOnce, Retain.NotRetained, until, expiring(seconds))
+        until: Until = Until.Placed,
+    ) = (mqtt as Mqtt5).core.publish(topic, payload("expiring"), QoS.AtLeastOnce, Retain.NotRetained, until, expiring(seconds))
 
     private fun ClientRig<*>.waitFor(nanos: Long) {
         clock.advance(nanos)
@@ -46,13 +46,12 @@ class Mqtt5MessageExpiryTests {
         runTest {
             val r = ClientRig(V5, this)
             r.start()
-            val answer = backgroundScope.launchAnswer { r.publishExpiring(10, PublishState.Acked) }
+            val answer = backgroundScope.launchAnswer { r.publishExpiring(10, Until.Answered) }
             r.step()
             assertTrue(r.mqtt.core.queuedBytes() > 0)
             r.waitFor(seconds(11))
             r.reconnect()
-            val failure = answer().fold({ fail("expired: $it") }, { it })
-            assertSame(MessageExpired, assertIs<PublishNotSent>(failure).why)
+            assertSame(MessageExpired, assertIs<PublishAnswer.NeverLeft>(answer()).why)
             assertEquals(emptyList(), r.packets(), "nothing was written for it")
             assertEquals(0, r.mqtt.core.queuedBytes(), "its bytes are free")
             assertEquals(0, r.mqtt.core.unsettled(), "and its place")
@@ -97,11 +96,11 @@ class Mqtt5MessageExpiryTests {
         runTest {
             val r = ClientRig(V5, this)
             r.start()
-            val answer = backgroundScope.launchAnswer { r.publishExpiring(10, PublishState.Acked) }
+            val answer = backgroundScope.launchAnswer { r.publishExpiring(10, Until.Answered) }
             r.step()
             r.waitFor(seconds(10))
             r.reconnect()
-            assertSame(MessageExpired, assertIs<PublishNotSent>(answer().fold({ fail("expired: $it") }, { it })).why)
+            assertSame(MessageExpired, assertIs<PublishAnswer.NeverLeft>(answer()).why)
         }
 
     @Test
@@ -109,16 +108,16 @@ class Mqtt5MessageExpiryTests {
         runTest {
             val r = ClientRig(V5, this)
             r.start()
-            val expired = backgroundScope.launchAnswer { r.publishExpiring(2, PublishState.Acked) }
+            val expired = backgroundScope.launchAnswer { r.publishExpiring(2, Until.Answered) }
             r.step()
-            val lasting = backgroundScope.launchAnswer { r.publishExpiring(100, PublishState.Acked) }
+            val lasting = backgroundScope.launchAnswer { r.publishExpiring(100, Until.Answered) }
             r.step()
             r.waitFor(seconds(5))
             r.reconnect()
             val sent = r.packets().single()
             assertEquals("32", sent.substring(0, 2))
             r.feed(V5.ack(PacketType.PubAck, r.publishId(sent, "expiry/t").let { it }, 0))
-            assertIs<PublishNotSent>(expired().fold({ fail("expired: $it") }, { it }))
-            lasting().fold({ assertSame(PublishState.Acked, it.milestone) }, { fail("sent: $it") })
+            assertIs<PublishAnswer.NeverLeft>(expired())
+            assertIs<PublishAnswer.Acked>(lasting())
         }
 }

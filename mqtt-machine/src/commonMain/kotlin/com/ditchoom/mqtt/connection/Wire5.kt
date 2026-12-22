@@ -626,6 +626,10 @@ private fun wireProperties(p: PublishSettings): WirePublishProperties =
 private object Reasons5 : Reasons {
     override val successes: Array<WireCode> = arrayOf(ReasonCode.Success, ReasonCode.NoMatchingSubscribers)
 
+    override fun ackReason(code: WireCode): com.ditchoom.mqtt.client.AckReason =
+        com.ditchoom.mqtt.client.AckReason
+            .given(code)
+
     override fun answered(raw: Int): WireCode = PubAckReason.of(raw)
 
     override fun publishRefusal(raw: Int): WireCode = PubAckReason.of(raw)

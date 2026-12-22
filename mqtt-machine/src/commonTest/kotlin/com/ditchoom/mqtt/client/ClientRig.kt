@@ -161,7 +161,7 @@ internal class ClientRig<C : Any>(
     suspend fun subscribed(
         request: MqttSubscribe,
         options: SubscriptionOptions,
-    ): MqttSubscription = subscribed(request) { (mqtt as Mqtt5).subscribe(it, options) }
+    ): MqttSubscription = subscribed(request) { (mqtt as Mqtt5).core.subscribe(it, options.withMaximumQoS(QoS.AtMostOnce).raw) }
 
     private suspend fun subscribed(
         request: MqttSubscribe,

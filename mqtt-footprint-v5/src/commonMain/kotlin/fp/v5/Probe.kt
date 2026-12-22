@@ -5,6 +5,7 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.Confirmed
 import com.ditchoom.mqtt.client.connectMqtt5
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.tcp.TcpConnection
@@ -15,8 +16,8 @@ import com.ditchoom.transport.connectionScope
 suspend fun probe() {
     connectionScope {
         connectMqtt5(TcpConnection.transport(Dial("broker.example", 1883), config), Mqtt5Connect("footprint")) {
-            publish(TopicName.of("fp/up"), "reading".toReadBuffer(), QoS.AtLeastOnce)
-            subscribe(TopicFilter.of("fp/down"), QoS.AtLeastOnce)
+            publish(TopicName.of("fp/up"), "reading".toReadBuffer(), Confirmed.AtLeastOnce)
+            subscribe(TopicFilter.of("fp/down"), QoS.AtLeastOnce) { granted }
         }
     }
 }

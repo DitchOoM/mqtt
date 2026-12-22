@@ -71,7 +71,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = rig(this)
             r.start()
             val mine = callers("the-message")
-            r.mqtt.publishTracked(topic, mine, QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, mine, Confirmed.AtLeastOnce, Retain.NotRetained)
             mine.overwrite("XXXXXXXXXXX")
             r.reconnect()
             val sent = r.packets().single()
@@ -84,7 +84,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = rig(this)
             r.start()
             val mine = callers("the-message")
-            val job = backgroundScope.launch { r.mqtt.publish(topic, mine, QOS1) }
+            val job = backgroundScope.launch { r.mqtt.publish(topic, mine, Confirmed.AtLeastOnce) }
             r.step()
             job.cancel()
             r.step()
@@ -102,7 +102,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = rig(this)
             r.start()
             val mine = callers("the-message")
-            val job = backgroundScope.launch { r.mqtt.publish(topic, mine, QoS.ExactlyOnce) }
+            val job = backgroundScope.launch { r.mqtt.publish(topic, mine, Confirmed.ExactlyOnce) }
             r.step()
             job.cancel()
             r.step()
@@ -114,14 +114,16 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
     // ── QoS 0 is never queued: what "offline" means ─────────────────────────────────────────────────────────────────
 
     /** "Offline" is every moment no link is Live: a link is Live from the CONNACK that accepted it until it begins to end. */
-    private fun <T> CallResult<T>.failure(): Failure = fold({ fail("expected a failure, got $it") }, { it })
+    private fun PublishAnswer.failure(): Failure =
+        when (this) {
+            is PublishAnswer.NeverLeft -> why
+            else -> fail("expected a failure, got $this")
+        }
 
-    private suspend fun ClientRig<C>.qos0(): CallResult<Published> =
-        mqtt.publish(topic, callers("zero"), QoS.AtMostOnce, Retain.NotRetained, PublishState.Written)
+    private suspend fun ClientRig<C>.qos0(): Qos0PublishResult = mqtt.publishAtMostOnce(topic, callers("zero"), Retain.NotRetained)
 
-    private fun assertNotSentOffline(result: CallResult<Published>) {
-        val failure = assertIs<PublishNotSent>(result.failure())
-        assertSame(OfflineNow, failure.why)
+    private fun assertNotSentOffline(result: Qos0PublishResult) {
+        assertSame(OfflineNow, assertIs<Qos0PublishResult.NotSent>(result).why)
     }
 
     @Test
@@ -130,8 +132,12 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = rig(this)
             r.start()
             assertNotSentOffline(r.qos0())
-            val handle = r.mqtt.publishTracked(topic, callers("zero"), QoS.AtMostOnce, Retain.NotRetained)
-            assertIs<PublishState.Failed>(handle.state.value)
+            assertSame(
+                OfflineNow,
+                r.mqtt.core
+                    .publish(topic, callers("zero"), QoS.AtMostOnce, Retain.NotRetained, Until.Placed)
+                    .failure(),
+            )
             r.reconnect()
             assertEquals(emptyList(), r.packets(), "never queued, so nothing is sent when the link comes")
             assertEquals(0, r.mqtt.core.unsettled())
@@ -175,7 +181,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.dial()
             assertNotSentOffline(r.qos0())
             r.feed(proto.connAck(SessionPresent.Absent, 0xFFFF))
-            r.qos0().fold({ assertSame(PublishState.Written, it.milestone) }, { fail("online now: $it") })
+            assertSame(Qos0PublishResult.Sent, r.qos0())
             assertEquals("30", r.packets().single().substring(0, 2))
         }
 
@@ -184,7 +190,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this)
             r.live()
-            r.qos0().fold({ assertSame(PublishState.Written, it.milestone) }, { fail("online: $it") })
+            assertSame(Qos0PublishResult.Sent, r.qos0())
             assertEquals("30", r.packets().single().substring(0, 2))
         }
 
@@ -193,17 +199,15 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, callers("zero"), QoS.AtMostOnce, Retain.NotRetained)
+            r.mqtt.core.publish(topic, callers("zero"), QoS.AtMostOnce, Retain.NotRetained, Until.Placed)
             r.link.lose()
             r.step()
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect()
             // Written before the link went, or settled as never sent: never queued for the next link.
-            val state = handle.state.value
             val written = r.packets().isNotEmpty()
-            val settled = state is PublishState.Written || state is PublishState.Failed
-            assertTrue(settled && !written, "state $state, written again: $written")
+            assertTrue(!written, "written again: $written")
             assertEquals(0, r.mqtt.core.unsettled())
         }
 
@@ -213,7 +217,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = rig(this)
             r.start()
             assertNotSentOffline(r.qos0())
-            r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             assertNotSentOffline(r.qos0())
             r.reconnect()
             assertEquals("32", r.packets().single().substring(0, 2))
@@ -227,7 +231,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.link.lose()
             r.step()
             val mine = callers("the-message")
-            val job = backgroundScope.launch { r.mqtt.publish(topic, mine, QOS1) }
+            val job = backgroundScope.launch { r.mqtt.publish(topic, mine, Confirmed.AtLeastOnce) }
             r.step()
             job.cancel()
             r.step()
@@ -255,11 +259,11 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this, retryNever)
             r.start()
-            val handle = r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.dial().lose()
             r.step()
-            val failed = assertIs<PublishState.Failed>(handle.state.value)
-            assertIs<PublishNotSent>(failed.failure)
+            val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
+            assertIs<PublishResult.NotSent>(failed.result)
             assertEquals(0, r.mqtt.core.unsettled())
             assertEquals(0, r.mqtt.core.queuedBytes())
         }
@@ -269,16 +273,16 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
-            assertSame(PublishState.Written, handle.state.value)
+            assertSame(PublishState.Open.Written, handle.state.value)
             r.link.lose()
             r.step()
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Absent)
-            val failed = assertIs<PublishState.Failed>(handle.state.value)
-            assertSame(SessionDiscarded, assertIs<PublishSentNoAck>(failed.failure).why)
+            val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
+            assertSame(SessionDiscarded, assertIs<PublishResult.SentNoAck>(failed.result).why)
             assertEquals(0, r.mqtt.core.queuedBytes())
         }
 
@@ -291,11 +295,11 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this, bytesLimited(100))
             r.start()
-            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), QOS1, Retain.NotRetained)
-            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), Confirmed.AtLeastOnce, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), Confirmed.AtLeastOnce, Retain.NotRetained)
             val held = r.mqtt.core.queuedBytes()
-            val refused = r.mqtt.publish(topic, callers("twenty-bytes-of-text"), QOS1, Retain.NotRetained, PublishState.Queued)
-            val full = assertIs<PublishQueueFull>(assertIs<PublishNotSent>(refused.failure()).why)
+            val refused = r.mqtt.core.publish(topic, callers("twenty-bytes-of-text"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed)
+            val full = assertIs<PublishQueueFull>(refused.failure())
             assertEquals(Limit.QueuedSendBytes, full.limit)
             assertEquals(100L, full.allowed)
             assertEquals(held, full.held)
@@ -310,14 +314,14 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = rig(this, bytesLimited(30))
             r.start()
             val refused =
-                r.mqtt.publish(
+                r.mqtt.core.publish(
                     topic,
                     callers("a-payload-that-cannot-fit-in-thirty"),
-                    QOS1,
+                    QoS.AtLeastOnce,
                     Retain.NotRetained,
-                    PublishState.Queued,
+                    Until.Placed,
                 )
-            val full = assertIs<PublishQueueFull>(assertIs<PublishNotSent>(refused.failure()).why)
+            val full = assertIs<PublishQueueFull>(refused.failure())
             assertEquals(0L, full.held)
             assertEquals(30L, full.allowed)
             assertTrue(full.asked > 30)
@@ -328,8 +332,8 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this, bytesLimited(100))
             r.start()
-            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), QOS1, Retain.NotRetained)
-            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), Confirmed.AtLeastOnce, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, callers("twenty-bytes-of-text"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.reconnect()
             val sent = r.packets()
             assertEquals(2, sent.size)
@@ -337,8 +341,8 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             assertTrue(r.mqtt.core.queuedBytes() > 0)
             for (p in sent) r.feed(proto.ack(PacketType.PubAck, r.publishId(p, "offline/queue"), 0))
             assertEquals(0, r.mqtt.core.queuedBytes())
-            val again = r.mqtt.publish(topic, callers("twenty-bytes-of-text"), QOS1, Retain.NotRetained, PublishState.Queued)
-            again.fold({ }, { fail("room again: $it") })
+            val again = r.mqtt.core.publish(topic, callers("twenty-bytes-of-text"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed)
+            assertSame(PublishAnswer.Placed, again)
         }
 
     @Test
@@ -347,9 +351,9 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val one = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
             val r = rig(this, one)
             r.start()
-            r.mqtt.publishTracked(topic, callers("first"), QOS1, Retain.NotRetained)
-            val refused = r.mqtt.publish(topic, callers("second"), QOS1, Retain.NotRetained, PublishState.Queued)
-            val full = assertIs<PublishQueueFull>(assertIs<PublishNotSent>(refused.failure()).why)
+            r.mqtt.publishTracked(topic, callers("first"), Confirmed.AtLeastOnce, Retain.NotRetained)
+            val refused = r.mqtt.core.publish(topic, callers("second"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed)
+            val full = assertIs<PublishQueueFull>(refused.failure())
             assertEquals(Limit.InFlightOps, full.limit)
             assertEquals(1L, full.allowed)
             assertEquals(1L, full.held)
@@ -359,7 +363,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             // A link is up now: the next one waits for the place instead.
             var done = false
             backgroundScope.launch {
-                r.mqtt.publish(topic, callers("third"), QOS1, Retain.NotRetained, PublishState.Queued)
+                r.mqtt.core.publish(topic, callers("third"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed)
                 done = true
             }
             r.step()
@@ -376,16 +380,16 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val one = MqttSettings.Default.withLimits(Limits.Default.withMaxInFlightOps(ClientCore.CONTROL_PLACES + 1))
             val r = rig(this, one)
             r.start()
-            val handle = r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             assertTrue(r.mqtt.core.queuedBytes() > 0)
             assertEquals(Retraction.TakenBack, handle.takeBack())
             assertEquals(0, r.mqtt.core.queuedBytes(), "its bytes are free at once, for the next message")
-            val failed = assertIs<PublishState.Failed>(handle.state.value)
-            assertSame(PublishTakenBack, assertIs<PublishNotSent>(failed.failure).why)
+            val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
+            assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(failed.result).why)
             r.reconnect()
             assertEquals(emptyList(), r.packets(), "nothing of it was written")
             assertEquals(0, r.mqtt.core.unsettled(), "its place went back once the session reached it")
-            r.mqtt.publish(topic, callers("two"), QOS1, Retain.NotRetained, PublishState.Queued).fold({ }, { fail("a place: $it") })
+            assertSame(PublishAnswer.Placed, r.mqtt.core.publish(topic, callers("two"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed))
         }
 
     @Test
@@ -393,12 +397,12 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this)
             r.live()
-            val handle = r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
-            assertSame(PublishState.Written, handle.state.value)
+            assertSame(PublishState.Open.Written, handle.state.value)
             assertEquals(Retraction.TooLate, handle.takeBack())
             r.feed(proto.ack(PacketType.PubAck, r.publishId(r.packets().single(), "offline/queue"), 0))
-            assertSame(PublishState.Acked, handle.state.value)
+            assertIs<PublishState.Ended.Acked>(handle.state.value)
         }
 
     @Test
@@ -406,7 +410,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this)
             r.start()
-            val handle = r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             assertEquals(Retraction.TakenBack, handle.takeBack())
             assertEquals(Retraction.TooLate, handle.takeBack())
             r.reconnect()
@@ -418,19 +422,19 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
         runTest {
             val r = rig(this)
             r.live()
-            val first = r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            val first = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
             r.feed(proto.ack(PacketType.PubAck, r.publishId(r.packets().single(), "offline/queue"), 0))
-            assertSame(PublishState.Acked, first.state.value)
+            assertIs<PublishState.Ended.Acked>(first.state.value)
             r.link.lose()
             r.step()
-            val second = r.mqtt.publishTracked(topic, callers("two"), QOS1, Retain.NotRetained)
+            val second = r.mqtt.publishTracked(topic, callers("two"), Confirmed.AtLeastOnce, Retain.NotRetained)
             assertEquals(Retraction.TooLate, first.takeBack(), "that message is over")
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Present)
             assertEquals("32", r.packets().single().substring(0, 2), "the later message was not taken back")
-            assertSame(PublishState.Written, second.state.value)
+            assertSame(PublishState.Open.Written, second.state.value)
         }
 
     // ── the queue's memory ──────────────────────────────────────────────────────────────────────────────────────────
@@ -442,7 +446,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.start()
             val job =
                 backgroundScope.launch {
-                    r.mqtt.publishWriting(topic, QOS1, Retain.NotRetained, PublishState.Acked, 32) { out ->
+                    r.mqtt.publishWriting(topic, QOS1, Retain.NotRetained, Until.Answered, 32) { out ->
                         val raw = "written-in-place".encodeToByteArray()
                         out.writeBytes(raw, 0, raw.size)
                     }
@@ -463,12 +467,12 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = ClientRig(proto, this, MqttSettings.Default, memory = audit)
             r.live()
             val made = audit.made
-            r.mqtt.publishWriting(topic, QoS.AtMostOnce, Retain.NotRetained, PublishState.Written, 32) { out ->
+            r.mqtt.publishWriting(topic, QoS.AtMostOnce, Retain.NotRetained, Until.Written, 32) { out ->
                 val raw = "in-place".encodeToByteArray()
                 out.writeBytes(raw, 0, raw.size)
             }
             assertEquals(made + 1, audit.made, "one buffer: the queue's, written into directly")
-            r.mqtt.publishWriting(topic, QoS.AtMostOnce, Retain.NotRetained, PublishState.Written, 32) { out ->
+            r.mqtt.publishWriting(topic, QoS.AtMostOnce, Retain.NotRetained, Until.Written, 32) { out ->
                 val raw = "in-place".encodeToByteArray()
                 out.writeBytes(raw, 0, raw.size)
             }
@@ -482,7 +486,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val audit = AuditedMemory(BufferFactory.Default)
             val r = ClientRig(proto, this, retryNever, memory = audit)
             r.start()
-            r.mqtt.publishTracked(topic, callers("one"), QOS1, Retain.NotRetained)
+            r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.dial().lose()
             r.step()
             assertEquals(0, audit.live(256), "the queue's bytes went back with the client")

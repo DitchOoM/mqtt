@@ -54,15 +54,15 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val q0 = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("zero"), QoS.AtMostOnce) }
+            val q0 = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(TopicName.of("t/a"), payload("zero")) }
             r.step()
-            assertSame(PublishState.Written, q0().fold({ it.milestone }, { it }))
+            assertSame(Qos0PublishResult.Sent, q0())
             r.packets()
-            val q1 = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("one"), QOS1) }
+            val q1 = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("one"), Confirmed.AtLeastOnce) }
             r.step()
             val id = r.publishId(r.packets().single(), "t/a")
             r.feed(proto.ack(PacketType.PubAck, id, ok))
-            assertSame(PublishState.Acked, q1().fold({ it.milestone }, { it }))
+            assertIs<PublishResult.Acked>(q1())
         }
 
     @Test
@@ -71,42 +71,33 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             val r = ClientRig(proto, this)
             val handle =
                 backgroundScope.launchAnswer {
-                    r.mqtt.publishTracked(TopicName.of("t/a"), payload("two"), QoS.ExactlyOnce, Retain.NotRetained)
+                    r.mqtt.publishTracked(TopicName.of("t/a"), payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
                 }
             r.step()
-            assertSame(PublishState.Queued, handle().state.value)
+            assertSame(PublishState.Open.Queued, handle().state.value)
             r.live()
-            assertSame(PublishState.Written, handle().state.value)
+            assertSame(PublishState.Open.Written, handle().state.value)
             val id = r.publishId(r.packets().single(), "t/a")
             r.feed(proto.ack(PacketType.PubRec, id, ok))
-            assertSame(PublishState.Received, handle().state.value)
+            assertIs<PublishState.Open.Acked>(handle().state.value)
             assertEquals(listOf(r.ack(PacketType.PubRel, id)), r.packets())
             r.feed(proto.ack(PacketType.PubComp, id, ok))
-            assertSame(PublishState.Completed, handle().state.value)
+            assertIs<PublishState.Ended.Completed>(handle().state.value)
         }
 
     @Test
-    fun aQos2AskedUntilReceivedAnswersAtPubRec() =
+    fun aQos2AnswersAtPubRec() =
         runTest {
             val r = ClientRig(proto, this)
             r.live()
             val answer =
                 backgroundScope.launchAnswer {
-                    r.mqtt.publish(TopicName.of("t/a"), payload("two"), QoS.ExactlyOnce, Retain.NotRetained, PublishState.Received)
+                    r.mqtt.publish(TopicName.of("t/a"), payload("two"), Confirmed.ExactlyOnce)
                 }
             r.step()
             val id = r.publishId(r.packets().single(), "t/a")
             r.feed(proto.ack(PacketType.PubRec, id, ok))
-            assertSame(PublishState.Received, answer().fold({ it.milestone }, { it }))
-        }
-
-    @Test
-    fun aMilestoneTheQosNeverReachesIsRefusedAtTheCall() =
-        runTest {
-            val r = ClientRig(proto, this)
-            val thrown =
-                runCatching { r.mqtt.publish(TopicName.of("t/a"), payload("x"), QoS.AtMostOnce, Retain.NotRetained, PublishState.Acked) }
-            assertIs<MilestoneOutOfReach>(thrown.exceptionOrNull())
+            assertIs<PublishResult.Acked>(answer())
         }
 
     @Test
@@ -114,7 +105,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         runTest {
             val r = ClientRig(proto, this)
             r.live()
-            val answer = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("one"), QOS1) }
+            val answer = backgroundScope.launchAnswer { r.mqtt.publish(TopicName.of("t/a"), payload("one"), Confirmed.AtLeastOnce) }
             r.step()
             r.packets()
             r.mqtt.close()
@@ -123,7 +114,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.link.finish() // the broker closes the connection after our DISCONNECT
             r.step()
             // It was written (a QoS 1 PUBLISH with no PUBACK): it may have arrived.
-            val failure = assertIs<PublishSentNoAck>(answer().fold({ error("published: $it") }, { it }))
+            val failure = assertIs<PublishResult.SentNoAck>(answer())
             assertSame(End.WeFinished, failure.why)
             assertIs<SessionState.Closed>(r.mqtt.state.value)
         }
@@ -408,7 +399,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
 
     /** Starts a subscribe to `t/#` and steps until its SUBSCRIBE is written; answers the job and that packet. */
     private fun ClientRig<C>.subscribing(scope: kotlinx.coroutines.CoroutineScope): Pair<kotlinx.coroutines.Job, String> {
-        val job = scope.launch { mqtt.subscribe(MqttSubscribe(TopicFilter.of("t/#"), QOS1)) }
+        val job = scope.launch { mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("t/#"), QOS1)) }
         step()
         val sub = packets().single()
         assertEquals("82", sub.substring(0, 2), "SUBSCRIBE expected: $sub")
@@ -428,7 +419,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
         feed(proto.unsubAck(listId(unsub)))
         publishIn(q1(9), "t/b", "after")
         assertEquals(listOf(ack(PacketType.PubAck, 9)), packets())
-        scope.launch { mqtt.publish(TopicName.of("x"), payload("next"), QOS1) }
+        scope.launch { mqtt.publish(TopicName.of("x"), payload("next"), Confirmed.AtLeastOnce) }
         step()
         assertEquals("32", packets().single().substring(0, 2), "the next call has a place")
     }
@@ -458,7 +449,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.step()
             r.feed(refusingSubAck(r.listId(sub)))
             assertEquals(emptyList(), r.packets())
-            backgroundScope.launch { r.mqtt.publish(TopicName.of("x"), payload("next"), QOS1) }
+            backgroundScope.launch { r.mqtt.publish(TopicName.of("x"), payload("next"), Confirmed.AtLeastOnce) }
             r.step()
             assertEquals("32", r.packets().single().substring(0, 2), "the next call has a place")
         }
@@ -583,23 +574,17 @@ class Mqtt311ClientTest : ClientFlowTests<Unit>(V311) {
             val r = ClientRig(V311, this, MqttSettings.Default.withLimits(Limits.Default.withMaxHeldMessages(1)))
             r.live()
             val sub = r.subscribed(MqttSubscribe(TopicFilter.of("in"), QOS1))
-            val answers = ArrayList<PublishState>()
+            val answers = ArrayList<PublishResult>()
             backgroundScope.launch {
                 sub.readEach {
-                    answers +=
-                        r.mqtt
-                            .publish(
-                                TopicName.of("out"),
-                                payload("reply"),
-                                QOS1,
-                            ).fold({ p -> p.milestone }, { f -> PublishState.Failed(f) })
+                    answers += r.mqtt.publish(TopicName.of("out"), payload("reply"), Confirmed.AtLeastOnce)
                 }
             }
             r.publishIn(q1(1), "in", "one")
             val reply = r.packets().single()
             r.publishIn(q1(2), "in", "two")
             r.feed(V311.ack(PacketType.PubAck, r.publishId(reply, "out"), 0))
-            assertEquals(listOf<PublishState>(PublishState.Acked), answers.take(1))
+            assertEquals(listOf<PublishResult>(PublishResult.acked(AckReason.NoCode)), answers.take(1))
             val written = r.packets()
             assertEquals(r.ack(PacketType.PubAck, 1), written.first())
             val second = r.publishId(written[1], "out")

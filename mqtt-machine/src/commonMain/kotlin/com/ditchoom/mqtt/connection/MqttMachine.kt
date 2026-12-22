@@ -351,9 +351,13 @@ internal class MqttMachine<C>(
             connectOwed = false
         }
         if (keeping is Keeping.InStore) keeping.ledger.pass(this)
-        inbox.retire(now)
-        if (keeping is Keeping.InStore) keeping.ledger.received.answer(this)
-        if (!inbox.write(buf) { lastWrite = now.raw }) return
+        do {
+            inbox.retire(now)
+            if (keeping is Keeping.InStore) keeping.ledger.received.answer(this)
+            // What found no room among those owed has it once they are written.
+            val isMoreDue = !inbox.hasRoom
+            if (!inbox.write(buf) { lastWrite = now.raw }) return
+        } while (isMoreDue)
         while (resendAt < resend.size) {
             val op = resend[resendAt]
             // Finished since the CONNACK (the server answered it before we sent it again): nothing to send.
@@ -446,6 +450,8 @@ internal class MqttMachine<C>(
             lastWrite = now.raw
         }
     }
+
+    override val hasRoom: Boolean get() = inbox.hasRoom
 
     override fun receivedBy(
         id: Int,

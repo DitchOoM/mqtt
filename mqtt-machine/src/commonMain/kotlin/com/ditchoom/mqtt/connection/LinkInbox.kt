@@ -214,19 +214,7 @@ internal class LinkInbox<C>(
 
     /** Moves the settled run at the ring's head to the acknowledgements owed, then admits held messages. */
     fun retire(now: Nanos) {
-        if (keeping !is Keeping.InStore || keeping.ledger.received.canRetire()) {
-            m.places.ring.retire { payload, how ->
-                val id = (payload and 0xFFFF).toInt()
-                val abandoned = how == Settlement.Abandoned
-                m.places.retired(id, how)
-                val reason = if (abandoned) UNSPECIFIED_ERROR else 0
-                if (keeping is Keeping.InStore && payload.toInt() ushr 16 == QoS.ExactlyOnce.level) {
-                    keeping.ledger.received.received(id, reason)
-                } else {
-                    owe(payload.toInt(), reason)
-                }
-            }
-        }
+        if (keeping !is Keeping.InStore || keeping.ledger.received.canRetire()) retireSettled()
         if (keeping is Keeping.InStore) keeping.ledger.received.relieve()
         while (heldCount > 0) {
             val kept = byteSegmentsOf(held[heldHead])
@@ -239,6 +227,28 @@ internal class LinkInbox<C>(
         }
         m.places.publishLag(now)
     }
+
+    /**
+     * As many as there is room for: a server that does not read gets no more messages handled than it can be told of, and the window
+     * stays full until it reads again.
+     */
+    private fun retireSettled() {
+        m.places.ring.retire { payload, how ->
+            if (!hasRoom) return
+            val id = (payload and 0xFFFF).toInt()
+            val abandoned = how == Settlement.Abandoned
+            m.places.retired(id, how)
+            val reason = if (abandoned) UNSPECIFIED_ERROR else 0
+            if (keeping is Keeping.InStore && payload.toInt() ushr 16 == QoS.ExactlyOnce.level) {
+                keeping.ledger.received.received(id, reason)
+            } else {
+                owe(payload.toInt(), reason)
+            }
+        }
+    }
+
+    /** Whether one more acknowledgement can be owed. */
+    val hasRoom: Boolean get() = acksCount < acks.size
 
     /** An acknowledgement of the message [payload] names (identifier, then QoS from bit 16) is owed. */
     private fun owe(

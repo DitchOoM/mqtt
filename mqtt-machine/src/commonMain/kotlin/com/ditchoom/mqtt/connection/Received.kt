@@ -22,7 +22,10 @@ import kotlin.concurrent.atomics.AtomicLongArray
 
 /** What a link does once the store answered; between links, nothing. */
 internal interface StoreAnswers {
-    /** PUBREC for [id] may leave, with [reason]. */
+    /** Whether [receivedBy] has room for one more. */
+    val hasRoom: Boolean
+
+    /** PUBREC for [id] may leave, with [reason]. Only with [hasRoom]. */
     fun receivedBy(
         id: Int,
         reason: Int,
@@ -33,6 +36,8 @@ internal interface StoreAnswers {
     fun release(id: Int)
 
     object NoLink : StoreAnswers {
+        override val hasRoom: Boolean get() = true
+
         override fun receivedBy(
             id: Int,
             reason: Int,
@@ -375,9 +380,9 @@ internal class Received(
 
     // ── each pass ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** The PUBRECs that may leave now go to [link]. */
+    /** The PUBRECs that may leave now go to [link], as many as it has room for; the others stay in line. */
     fun answer(link: StoreAnswers) {
-        while (pubRecsCount > 0) {
+        while (pubRecsCount > 0 && link.hasRoom) {
             val next = pubRecs[pubRecsHead]
             if (next and WAITS != 0) {
                 if (notesDone == 0) break

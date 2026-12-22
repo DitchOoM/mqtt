@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** One test per traced finding of the review of c8a0f5b (mqtt-review-c8a0f5b-2026-12-21.md), each red before its fix. */
@@ -111,6 +113,21 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
             val again = r.packets().single()
             assertEquals(first.substring(2), again.substring(2), "same bytes after the fixed header's first byte")
             assertEquals(first.substring(0, 2).toInt(16) or 0x08, again.substring(0, 2).toInt(16), "only the DUP flag differs")
+        }
+
+    // ── suspicion: a handle taken back keeps that failure when the session ends ───────────────────────────────────
+
+    @Test
+    fun aHandleTakenBackKeepsItsReasonWhenTheSessionEnds() =
+        runTest {
+            val r = ClientRig(proto, this)
+            r.start()
+            val handle = r.mqtt.publishTracked(topic, payload("one"), QOS1, Retain.NotRetained)
+            assertEquals(Retraction.TakenBack, handle.takeBack())
+            r.mqtt.close()
+            r.step()
+            val failed = assertIs<PublishState.Failed>(handle.state.value)
+            assertSame(PublishTakenBack, assertIs<PublishNotSent>(failed.failure).why, "still the take back, not how the session ended")
         }
 }
 

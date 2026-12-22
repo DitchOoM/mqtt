@@ -192,9 +192,16 @@ internal class MqttMachine<C>(
         // link holds none, and a Clean Start = 1 CONNECT keeps none: the broker's claim is a violation. The next CONNECT is clean.
         if (ack.sessionPresent && (m.accepted == MqttMachines.Accepted.Never || m.connectStart == SessionStart.Clean)) {
             m.startOver()
+            // 3.1.1's default asks for a kept session from the start, so a session present on the first link is what an earlier
+            // process left behind, not a broken rule: nothing of it is read or acknowledged (this link says DISCONNECT now, and
+            // the input after this CONNACK is not looked at), and the next link is the clean one that wipes it.
+            if (m.accepted == MqttMachines.Accepted.Never && wire.wipesStaleSession) return replaceLink()
             return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
         }
+        val wipedStale = m.connectStart == SessionStart.Clean && wire.wipesStaleSession
         m.accept()
+        // The clean link that wiped the stale session ends with its connection: it is replaced at once by the one that keeps it.
+        if (wipedStale) return replaceLink()
         connectOwed = phase == Phase.OweConnect
         phase = Phase.Live
         keepAlive = ack.keepAlive(wire.keepAliveSeconds) * NANOS_PER_SECOND
@@ -465,6 +472,13 @@ internal class MqttMachine<C>(
 
     private fun abort() {
         phase = Phase.Aborting
+    }
+
+    /** This link says DISCONNECT and ends as a lost one, so the plan dials again at its first delay. Nothing else is read from it. */
+    private fun replaceLink() {
+        m.record(End.Lost(LossKind.Other))
+        closeReason = wire.normal
+        phase = Phase.OweDisconnect
     }
 
     // ── bytes out ───────────────────────────────────────────────────────────────────────────────────────────────────

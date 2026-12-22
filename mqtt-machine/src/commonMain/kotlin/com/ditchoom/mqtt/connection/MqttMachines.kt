@@ -121,13 +121,13 @@ internal class MqttMachines<C>(
         private set
 
     /** The Clean Start the next CONNECT asks for: the policy's first one until a link is accepted, then its later one, [SessionStart.Clean] after a CONNACK that contradicted what we hold. */
-    internal var connectStart: SessionStart = wire.policy.first
+    internal var connectStart: SessionStart = wire.firstStart
         private set
 
     /** A link was accepted: the session is as the CONNACK said, and the next CONNECT asks as configured. */
     internal fun accept() {
         accepted = Accepted.Once
-        connectStart = wire.policy.later
+        connectStart = wire.laterStart
     }
 
     /** A CONNACK said Session Present for a session we do not hold: the next CONNECT starts clean ([MQTT-3.2.2-4]). */

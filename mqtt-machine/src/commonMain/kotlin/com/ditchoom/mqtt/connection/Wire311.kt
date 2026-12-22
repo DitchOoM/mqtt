@@ -108,7 +108,18 @@ internal class Wire311(
 
     override fun connectSize(): Int = connectBytes
 
-    override val policy: SessionPolicy = connect.sessionPolicy
+    // 3.1.1 has only the Clean Session flag, and a clean session ends with its connection. So the default asks for Clean Session = 0
+    // from the first connect (the first outage must keep the session) and wipes what an earlier process left behind when the CONNACK
+    // shows it (Session Present = 1 while this client holds nothing); close() then makes the broker forget with a short clean connect.
+    private val automatic = connect.sessionPolicy === SessionPolicy.Automatic
+
+    override val firstStart: SessionStart = if (automatic) SessionStart.Resume else connect.sessionPolicy.first
+
+    override val laterStart: SessionStart = if (automatic) SessionStart.Resume else connect.sessionPolicy.later
+
+    override val forgetting: Forgetting = if (automatic) Forgetting.ByCleanConnect else Forgetting.Never
+
+    override val wipesStaleSession: Boolean get() = automatic
 
     override fun writeConnect(
         out: WriteBuffer,

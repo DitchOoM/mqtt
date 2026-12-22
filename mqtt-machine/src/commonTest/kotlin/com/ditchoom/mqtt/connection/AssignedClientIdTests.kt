@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 /** §3.2.2.3.7: a client that gave no identifier is named by the server, and every later CONNECT asks for that name. */
 class AssignedClientIdTests {
     private fun connectBytes(wire: Wire5): String {
-        val written = bytes { wire.writeConnect(it, wire.policy.first) }
+        val written = bytes { wire.writeConnect(it, wire.firstStart) }
         val hex = written.hex()
         assertEquals(wire.connectSize(), hex.length / 2, "the size announced is the size written")
         return hex

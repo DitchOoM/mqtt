@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.Publish311
@@ -29,12 +30,18 @@ import com.ditchoom.mqtt.v5.SubscribeProperties
 import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
@@ -262,10 +269,26 @@ internal fun Mqtt5(
 
 internal class Core311(
     transport: Transport,
-    connect: Mqtt311Connect,
+    private val connect: Mqtt311Connect,
     settings: MqttSettings,
 ) : ClientCore<Unit, Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings) {
     override val plain: Unit get() = Unit
+
+    // 3.1.1 cannot lower a session's expiry in DISCONNECT: a short clean connection, once connected, says DISCONNECT, and the
+    // broker drops the session that client id held.
+    override suspend fun forgetByCleanConnect(remaining: Duration): Boolean {
+        val once = Core311(transport, connect.withSessionStart(SessionStart.Clean), settings.withReconnect(Reconnect.Never))
+        return withTimeoutOrNull(remaining) {
+            coroutineScope {
+                val run = launch { once.run() }
+                once.states.state.first { it is SessionState.Live || it is SessionState.Closed }
+                val live = once.states.state.value is SessionState.Live
+                if (live) once.close(remaining)
+                run.join()
+                live
+            }
+        } ?: false
+    }
 
     override fun newBody(): PublishBody = Publish311(PLACEHOLDER, ReadBuffer.EMPTY_BUFFER, Retain.NotRetained, Delivery.AtMostOnce)
 

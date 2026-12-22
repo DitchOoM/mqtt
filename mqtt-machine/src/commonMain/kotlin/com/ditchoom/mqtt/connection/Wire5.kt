@@ -161,7 +161,13 @@ internal class Wire5(
 
     override fun connectSize(): Int = connectBytes
 
-    override val policy: SessionPolicy = connect.sessionPolicy
+    override val firstStart: SessionStart = connect.sessionPolicy.first
+
+    override val laterStart: SessionStart = connect.sessionPolicy.later
+
+    override val forgetting: Forgetting = if (leavesSessionOpen) Forgetting.InDisconnect else Forgetting.Never
+
+    override val wipesStaleSession: Boolean get() = false
 
     override fun writeConnect(
         out: WriteBuffer,

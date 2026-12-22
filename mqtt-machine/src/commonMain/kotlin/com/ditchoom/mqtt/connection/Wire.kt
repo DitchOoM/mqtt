@@ -20,6 +20,18 @@ import kotlin.jvm.JvmInline
  * whole packet at the input's position without moving it and throws MqttDecodeException for a malformed one.
  */
 
+/** How an orderly close makes the server forget the client's session. */
+internal enum class Forgetting {
+    /** It does not: the app chose a session start (or an expiry) of its own, or a store keeps the session. */
+    Never,
+
+    /** DISCONNECT carries Session Expiry Interval 0 (5.0). */
+    InDisconnect,
+
+    /** A short second connection: CONNECT with Clean Session = 1, then DISCONNECT (3.1.1 has no expiry to lower). */
+    ByCleanConnect,
+}
+
 /** One protocol version's packets, as the machine needs them. [C] is the version's end code. */
 internal interface Wire<C> {
     val version: ProtocolVersion
@@ -38,8 +50,23 @@ internal interface Wire<C> {
 
     fun connectSize(): Int
 
-    /** What the app configured for CONNECT: the first one's Clean Start, and the ones after a link was accepted (see [writeConnect]). */
-    val policy: SessionPolicy
+    /** The Clean Start the CONNECTs ask for until a link is accepted (and the first one). */
+    val firstStart: SessionStart
+
+    /** The Clean Start the CONNECTs ask for once a link was accepted. */
+    val laterStart: SessionStart
+
+    /**
+     * How an orderly close makes the server forget the session. The one place that decides it: a store, once there is one, changes
+     * this to [Forgetting.Never] (close then means "away").
+     */
+    val forgetting: Forgetting
+
+    /**
+     * Whether a CONNACK with Session Present while this client holds nothing is a stale session of an earlier process to wipe (a
+     * clean connect, then back to the kept session) and not a broken rule: 3.1.1 under the default. 5.0 starts clean with an expiry.
+     */
+    val wipesStaleSession: Boolean
 
     /** Writes CONNECT asking for [start]: [sessionStart] normally, [SessionStart.Clean] once the server's CONNACK contradicted the session. */
     fun writeConnect(

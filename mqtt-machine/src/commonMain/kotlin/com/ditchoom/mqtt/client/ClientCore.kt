@@ -16,6 +16,7 @@ import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.DisconnectOp
+import com.ditchoom.mqtt.connection.Forgetting
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.LinkLimits
 import com.ditchoom.mqtt.connection.ListBody
@@ -66,6 +67,7 @@ import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** [com.ditchoom.sansio.Limits.maxInFlightOps] below what a client needs: one caller place plus its own two. */
 public class InFlightTooFew(
@@ -80,7 +82,7 @@ public class InFlightTooFew(
  * to the ordered ring. Version specifics are the four abstract members.
  */
 internal abstract class ClientCore<C, X>(
-    private val transport: Transport,
+    internal val transport: Transport,
     internal val wire: Wire<C>,
     internal val settings: MqttSettings,
 ) : com.ditchoom.mqtt.connection.Inbound {
@@ -88,6 +90,7 @@ internal abstract class ClientCore<C, X>(
         if (settings.limits.maxInFlightOps <= CONTROL_PLACES) throw InFlightTooFew(settings.limits.maxInFlightOps)
     }
 
+    internal val where = Where.Session("mqtt#${SessionNumbers.incrementAndFetch()}")
     internal val states = SessionStates()
 
     /** What the broker holds of the session, once a link is accepted; [MqttConnection.NotConnected] otherwise. Written on the lane. */
@@ -98,7 +101,7 @@ internal abstract class ClientCore<C, X>(
             settings.limits,
             this,
             settings.connAckWithin,
-            settings.peer.rules(Where.Session("mqtt#${SessionNumbers.incrementAndFetch()}")),
+            settings.peer.rules(where),
             transport.memory,
         )
     internal val session: Session = Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer)
@@ -235,6 +238,7 @@ internal abstract class ClientCore<C, X>(
             try {
                 val closed = session.runOn(transport)
                 last = closed.last.asEnd()
+                if (last === End.WeFinished) forgetIfHeld()
                 closed
             } catch (e: Throwable) {
                 // Our own code threw on the lane: the routes end as the session's waiters did, never as a clean end.
@@ -277,7 +281,33 @@ internal abstract class ClientCore<C, X>(
     /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
     fun unsettled(): Int = (settings.limits.maxInFlightOps - CONTROL_PLACES - places.availablePermits).coerceAtLeast(0)
 
+    // When the first close was asked (the transport's clock), the limit it was asked within, and whether a link was up then.
+    private val closeAskedAt = AtomicLong(NOT_ASKED)
+    @Volatile private var closeLimit: Duration = Duration.ZERO
+    @Volatile private var liveWhenAsked = false
+
+    /**
+     * Makes the server forget the session after an orderly close, when [Wire.forgetting] says it must be done with a second
+     * connection (3.1.1): only when a link of ours was accepted and was up when close was asked (a network that is gone cannot be
+     * asked), and only within what is left of the close's limit, so close never takes longer than asked, and a refusal or a
+     * timeout is no failure of the close. The observer is told whether the server was told.
+     */
+    private suspend fun forgetIfHeld() {
+        if (wire.forgetting != Forgetting.ByCleanConnect || machines.accepted != MqttMachines.Accepted.Once) return
+        val spent = (transport.clock.now().raw - closeAskedAt.load()).coerceAtLeast(0).nanoseconds
+        val remaining = closeLimit - spent
+        val told = liveWhenAsked && remaining.isPositive() && forgetByCleanConnect(remaining)
+        settings.peer.observer.seen(MqttSessionForgotten(if (told) ForgetOutcome.Told else ForgetOutcome.NotTold, where))
+    }
+
+    /** Dials once more, clean, and says DISCONNECT, within [remaining]; whether the broker was told. Only 3.1.1 has it. */
+    internal open suspend fun forgetByCleanConnect(remaining: Duration): Boolean = false
+
     fun close(within: Duration = settings.closeWithin) {
+        if (closeAskedAt.compareAndSet(NOT_ASKED, transport.clock.now().raw)) {
+            closeLimit = within
+            liveWhenAsked = machines.online()
+        }
         session.close(within, EndCode.None)
         val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
@@ -1115,6 +1145,7 @@ internal abstract class ClientCore<C, X>(
 
     internal companion object {
         const val CONTROL_PLACES = 2
+        private const val NOT_ASKED = -1L
 
         /** Not a SUBACK code: the lane had no room to ask again, and the readers of that filter end as refused. */
         const val SESSION_FULL_CODE = 0x80

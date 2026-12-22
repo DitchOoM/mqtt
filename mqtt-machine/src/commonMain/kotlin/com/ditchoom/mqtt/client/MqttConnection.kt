@@ -1,5 +1,11 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Where
+
 /**
  * What the broker holds of this client's session, as its CONNACK said (Session Present, §3.2.2.2 in 3.1.1 and §3.2.2.1.1 in
  * 5.0). The subscription never reports missed messages: this is where a lost session shows.
@@ -87,4 +93,30 @@ public sealed interface MqttConnection {
 
         override fun toString(): String = "MqttConnection.Connected5($session, $expiry)"
     }
+}
+
+/** Whether the broker was told to forget the session when the client closed. */
+public sealed interface ForgetOutcome {
+    /** The broker was told: 5.0 by the DISCONNECT's Session Expiry Interval 0 (not observed here), 3.1.1 by a short clean connection that said DISCONNECT. */
+    public object Told : ForgetOutcome {
+        override fun toString(): String = "ForgetOutcome.Told"
+    }
+
+    /** It was not (the link was gone when close was asked, no time was left, or the broker did not answer): the session stays until the broker drops it. */
+    public object NotTold : ForgetOutcome {
+        override fun toString(): String = "ForgetOutcome.NotTold"
+    }
+}
+
+/**
+ * What a 3.1.1 client's close did about the session it held at the broker: told to the observer after the close.
+ * [Level.Info] when told, [Level.Warning] when not.
+ */
+public class MqttSessionForgotten internal constructor(
+    public val outcome: ForgetOutcome,
+    override val at: Where,
+) : Fact() {
+    override val level: Level get() = if (outcome === ForgetOutcome.Told) Level.Info else Level.Warning
+
+    override fun write(out: FactWriter) = out.put("outcome", Shown(outcome.toString()))
 }

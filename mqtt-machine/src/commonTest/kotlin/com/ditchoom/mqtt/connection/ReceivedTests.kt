@@ -175,7 +175,7 @@ abstract class ReceivedTests<C : Any> internal constructor(
             first.rig.live()
             first.feed(pub(q2(1), "m"))
             first.rig.link.lose()
-            first.rig.machines.settle(
+            first.rig.machines.places.settle(
                 first.rig.inbound.ordered[0]
                     .first,
                 Settlement.Done,

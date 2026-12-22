@@ -19,6 +19,7 @@ import com.ditchoom.mqtt.connection.Publish311
 import com.ditchoom.mqtt.connection.Publish5
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.Records
+import com.ditchoom.mqtt.connection.SessionAtServer
 import com.ditchoom.mqtt.connection.StateLives
 import com.ditchoom.mqtt.connection.Subscribe311
 import com.ditchoom.mqtt.connection.Subscribe5
@@ -256,11 +257,11 @@ public abstract class Mqtt internal constructor() {
         }
     }
 
-    @PublishedApi internal fun lagVersion(): Long = core.machines.lagVersionNow()
+    @PublishedApi internal fun lagVersion(): Long = core.machines.places.lagVersionNow()
 
-    @PublishedApi internal fun lagCount(): Long = core.machines.lagCountNow()
+    @PublishedApi internal fun lagCount(): Long = core.machines.places.lagCountNow()
 
-    @PublishedApi internal fun lagSince(): Long = core.machines.lagSinceNow()
+    @PublishedApi internal fun lagSince(): Long = core.machines.places.lagSinceNow()
 
     /**
      * Ends this one client early, without ending its owner: a graceful end that does not wait. DISCONNECT, then no reconnect;
@@ -488,7 +489,7 @@ internal class Core311(
             val outcome =
                 select {
                     run.onAwait { closed ->
-                        if (closed.last === End.WeFinished && once.machines.goodbye == MqttMachines.Goodbye.Said) {
+                        if (closed.last === End.WeFinished && once.machines.atServer.goodbye == SessionAtServer.Goodbye.Said) {
                             ForgetOutcome.Forgotten
                         } else {
                             ForgetOutcome.MayRemain(WhyRemains.Failed(closed.last))

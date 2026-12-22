@@ -1,0 +1,128 @@
+@file:OptIn(MqttEngineApi::class)
+
+package com.ditchoom.mqtt.connection
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.mqtt.Delivery
+import com.ditchoom.mqtt.LentTopicName
+import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.client.MqttViolation
+import com.ditchoom.mqtt.client.onlyRun
+import com.ditchoom.mqtt.store.Leaves
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.CallBuilder
+import com.ditchoom.sansio.Due
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.OrderedRing
+import com.ditchoom.sansio.PeerRules
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.SessionStore
+import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Unretired
+import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.time.Duration
+
+/**
+ * Where inbound PUBLISHes go. Called on the lane: queue the message for the handler and return; never block, never run
+ * user code here. Whoever takes a [Kept] releases it once.
+ */
+internal interface Inbound {
+    /**
+     * A QoS 0 PUBLISH, whole, at the start of [kept], with its [topic] and the Subscription Identifiers it [carries] (valid
+     * for this call only). Nothing is acknowledged.
+     */
+    fun atMostOnce(
+        kept: ByteSegments,
+        topic: InboundTopic,
+        carries: CarriedIds,
+    )
+
+    /**
+     * A QoS 1/2 PUBLISH, whole, at the start of [kept], with its [topic] and the Subscription Identifiers it [carries] (valid
+     * for this call only), holding place [seq]. Its acknowledgement leaves
+     * after [Places.settle] and every earlier place's, in arrival order. [Reception.Waits] only for a session with a store: then
+     * [kept] stays the caller's, who offers it again when [readersChanged].
+     */
+    fun ordered(
+        seq: Seq,
+        kept: ByteSegments,
+        topic: InboundTopic,
+        carries: CarriedIds,
+        from: From,
+    ): Reception
+
+    /** Whether something that waits may be taken now: a subscription came, began to read, or has room again. */
+    fun readersChanged(): Boolean = false
+
+    /** What waits is offered again from here on, oldest first. */
+    fun handingOver() = Unit
+
+    /** [kept] goes on waiting: what comes after it for the same readers does too. True when it has readers. */
+    fun holdBack(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean = true
+
+    /** Whether somebody reads the topic of [kept] now. */
+    fun isRead(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean = true
+
+    /** A CONNACK accepted the link; [resumed] when the server kept the session (Session Present). */
+    fun connected(resumed: Boolean)
+
+    /** The link ended: places not yet retired are dropped (their messages are redelivered on a resumed session). */
+    fun linkEnded()
+
+    /** [op], a message an earlier process left in the store, ended as [outcome]. Its bytes are given back already. */
+    fun restoredEnded(
+        op: RestoredPublish,
+        outcome: MqttOutcome,
+    ) = Unit
+
+    /** A message an earlier process left in the store is over, and its place is free. */
+    fun restoredIsOver() = Unit
+
+    /** As [restoredIsOver], of one that was given up before a link ran it: its place is free when this pass has ended. */
+    fun restoredIsGivenUp() = Unit
+
+    /** A pass of the lane is over, on a link or without one. */
+    fun passEnded() = Unit
+}
+
+/** Where a message that is handed over comes from. */
+internal enum class From {
+    /** The link, just now. */
+    Link,
+
+    /** It waited for a reader. */
+    Waiting,
+}
+
+/** Whether a received message has a handler. */
+internal enum class Reception {
+    Taken,
+
+    /** Taken by a handler that ends with this process, as whoever asked the question does: never stored, however slow it is. */
+    TakenForNow,
+
+    /** Its reader has not come, or has no room, or something before it waits. */
+    Waits,
+}

@@ -238,7 +238,7 @@ abstract class MachineCrashTests<C : Any> internal constructor(
         records = Records.In(Mortal(engine, life), STORE_KEY, { StoredAt(0) }, Watch.Off, Where.Session("rig"), engine.session())
         val rig = Rig(proto, records = records, start = SessionStart.Resume)
         val present =
-            if (rig.machines.connectStart == SessionStart.Resume &&
+            if (rig.machines.atServer.connectStart == SessionStart.Resume &&
                 life.isSecond && knows == Knows.TheSession
             ) {
                 SessionPresent.Present
@@ -286,7 +286,7 @@ abstract class MachineCrashTests<C : Any> internal constructor(
                 app.handed += text
                 app.unsure += text
                 life.moment()
-                rig.machines.settle(seq, Settlement.Done)
+                rig.machines.places.settle(seq, Settlement.Done)
                 handledIn[pass] = text
             }
             if (pass > 20 && inbox.isEmpty() && broker.owesNothing && engine.packets().isEmpty()) return

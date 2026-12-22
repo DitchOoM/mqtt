@@ -231,13 +231,13 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.link.flush()
         assertEquals("", r.written(), "no default timeout")
         assertTrue(!r.link.isEnded)
-        r.machines.lag({ fail("lag shows the stuck handler") }) { unretired, since ->
+        r.machines.places.lag({ fail("lag shows the stuck handler") }) { unretired, since ->
             assertEquals(2, unretired)
             assertEquals(0L, since.raw, "the oldest unfinished waits since it arrived")
         }
         r.settle(r.inbound.ordered[0].first)
         assertEquals(ack(PacketType.PubAck, 7).hex() + ack(PacketType.PubAck, 8).hex(), r.written())
-        r.machines.lag({ }) { n, _ -> fail("$n still unretired") }
+        r.machines.places.lag({ }) { n, _ -> fail("$n still unretired") }
     }
 
     @Test
@@ -279,7 +279,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         val r = Rig(proto, start = SessionStart.Resume)
         r.live()
         r.link.feed(pub(q1(5)))
-        r.machines.settle(r.inbound.ordered[0].first, Settlement.Done)
+        r.machines.places.settle(r.inbound.ordered[0].first, Settlement.Done)
         r.link.lose() // handled, not yet acknowledged
         r.open()
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
@@ -293,7 +293,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         val r = Rig(proto, start = SessionStart.Clean)
         r.live()
         r.link.feed(pub(q1(5)))
-        r.machines.settle(r.inbound.ordered[0].first, Settlement.Done)
+        r.machines.places.settle(r.inbound.ordered[0].first, Settlement.Done)
         r.link.lose()
         r.open()
         r.link.feed(proto.connAck(SessionPresent.Absent, 0xFFFF))
@@ -312,7 +312,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
         r.link.feed(pub(q1(5).redelivered()))
         assertEquals(2, r.inbound.ordered.size)
-        assertEquals(Settle.Superseded, r.machines.settle(first, Settlement.Done))
+        assertEquals(Settle.Superseded, r.machines.places.settle(first, Settlement.Done))
         r.settle(r.inbound.ordered[1].first)
         assertEquals(ack(PacketType.PubAck, 5).hex(), r.written())
     }
@@ -426,7 +426,7 @@ class Mqtt5MachineTest : MachineFlowTests<com.ditchoom.mqtt.v5.DisconnectReason>
         assertTrue(r.link.hasRefused)
         val end = assertIs<ReceiveMaximumExceeded>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(com.ditchoom.mqtt.v5.ReasonCode.ReceiveMaximumExceeded.wire, end.code.wire)
-        r.inbound.ordered.forEach { r.machines.settle(it.first, Settlement.Done) }
+        r.inbound.ordered.forEach { r.machines.places.settle(it.first, Settlement.Done) }
     }
 
     @Test

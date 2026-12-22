@@ -35,7 +35,7 @@ internal class Ledger(
 
     private val subscriptions = HashMap<String, Filed>()
 
-    fun attach(session: Session) = records.attach(session, 4 * m.wire.inboundWindow + 2 * m.byId.size)
+    fun attach(session: Session) = records.attach(session, 4 * m.wire.inboundWindow + 2 * m.sends.byId.size)
 
     val isStopped: Boolean get() = records.isStopped
 
@@ -125,7 +125,7 @@ internal class Ledger(
             op.leaves = Leaves.AtOnce
             op.recording = Recording.Pending
             records.note(op.entry, EntryNote.Leaving, Then.packet(Then.Action.Leaves, op.packetId, m.links))
-            if (isStopped) m.recorded(op, Settlement.Abandoned)
+            if (isStopped) m.sends.recorded(op, Settlement.Abandoned)
         }
     }
 
@@ -133,8 +133,8 @@ internal class Ledger(
         id: Int,
         how: Settlement,
     ) {
-        val op = m.opFor(id)
-        if (op is PublishOp && op.stage == PublishOp.Stage.Queued) m.recorded(op, how)
+        val op = m.sends.opFor(id)
+        if (op is PublishOp && op.stage == PublishOp.Stage.Queued) m.sends.recorded(op, how)
     }
 
     /** The server has [op]'s message: PUBREL leaves once that is stored. */
@@ -210,7 +210,7 @@ internal class Ledger(
     ) {
         val op = leaving.remove(entry) ?: return
         op.entry = Records.In.NO_ENTRY
-        m.left(op, how)
+        m.sends.left(op, how)
     }
 
     /** The session is over and nothing is answered any more. */
@@ -251,7 +251,7 @@ internal class Ledger(
         while (toRelease.size > 0 && records.hasRoomFor(1)) {
             val id = toRelease.first()
             toRelease.remove(id)
-            val op = m.opFor(id)
+            val op = m.sends.opFor(id)
             if (op is PublishOp) records.note(op.entry, EntryNote.PeerHasIt, Then.packet(Then.Action.PubRel, id, m.links))
             if (isStopped) refused(id)
         }
@@ -261,7 +261,7 @@ internal class Ledger(
         id: Int,
         link: StoreAnswers,
     ) {
-        val op = m.opFor(id)
+        val op = m.sends.opFor(id)
         if (op !is PublishOp || op.stage != PublishOp.Stage.Released || op.recording !== Recording.Pending) return
         op.recording = Recording.Stored
         // One read on an earlier link is sent again by the resend.
@@ -270,7 +270,7 @@ internal class Ledger(
 
     // PUBREL without its record could deliver the message twice after a restart: it is never sent, and the server keeps waiting.
     private fun refused(id: Int) {
-        val op = m.opFor(id)
+        val op = m.sends.opFor(id)
         if (op is PublishOp && op.stage == PublishOp.Stage.Released) op.recording = Recording.Refused(records.whyStopped())
     }
 

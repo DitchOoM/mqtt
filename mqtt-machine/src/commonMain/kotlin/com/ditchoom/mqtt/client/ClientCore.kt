@@ -36,6 +36,7 @@ import com.ditchoom.mqtt.connection.Recording
 import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.RestoredPublish
 import com.ditchoom.mqtt.connection.SessionAtBroker
+import com.ditchoom.mqtt.connection.SessionAtServer
 import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
 import com.ditchoom.mqtt.connection.StoredOverLimit
@@ -424,8 +425,8 @@ internal abstract class ClientCore<C, X>(
         if (ask !is CloseAsk.Asked) return sessionLeft(WhyRemains.Failed(last))
         if (ask.within <= Duration.ZERO) return sessionLeft(WhyRemains.Cut)
         val late = transport.clock.now().raw >= ask.until.raw
-        val orderly = last === End.WeFinished && machines.goodbye == MqttMachines.Goodbye.Said
-        val again = wire.forgetting == Forgetting.ByCleanConnect && machines.atBroker == MqttMachines.AtBroker.MayHold
+        val orderly = last === End.WeFinished && machines.atServer.goodbye == SessionAtServer.Goodbye.Said
+        val again = wire.forgetting == Forgetting.ByCleanConnect && machines.atServer.atBroker == SessionAtServer.AtBroker.MayHold
         return when {
             orderly && again && !late -> AtEnd.Told(forgetByCleanConnect(ask.until))
             orderly || late -> sessionLeft(WhyRemains.NotInTime)
@@ -436,11 +437,11 @@ internal abstract class ClientCore<C, X>(
 
     /** What the broker holds of the session when nothing more is said to it: [why], unless the app asked for a kept one. */
     private fun sessionLeft(why: WhyRemains): AtEnd =
-        when (machines.atBroker) {
-            MqttMachines.AtBroker.Nothing -> AtEnd.None
-            MqttMachines.AtBroker.ToldToForget -> AtEnd.Told(ForgetOutcome.Forgotten)
-            MqttMachines.AtBroker.MayHold ->
-                AtEnd.Told(ForgetOutcome.MayRemain(if (machines.keptAsAsked()) WhyRemains.KeptAsAsked else why))
+        when (machines.atServer.atBroker) {
+            SessionAtServer.AtBroker.Nothing -> AtEnd.None
+            SessionAtServer.AtBroker.ToldToForget -> AtEnd.Told(ForgetOutcome.Forgotten)
+            SessionAtServer.AtBroker.MayHold ->
+                AtEnd.Told(ForgetOutcome.MayRemain(if (machines.atServer.keptAsAsked()) WhyRemains.KeptAsAsked else why))
         }
 
     private fun tell(end: AtEnd) {
@@ -1030,7 +1031,7 @@ internal abstract class ClientCore<C, X>(
         val at = op.seq
         // Still that use after its place was read: the place is not the next use's.
         if (op.generation() != generation || session.cancelQueued(at) == QueuedCancel.Cancelled) return
-        machines.lookAgain()
+        machines.sends.lookAgain()
         session.laneWake.wake()
     }
 
@@ -1043,7 +1044,7 @@ internal abstract class ClientCore<C, X>(
             val now = leavers.load()
             if (leavers.compareAndSet(now, now + op)) break
         }
-        machines.lookAgain()
+        machines.sends.lookAgain()
         session.laneWake.wake()
     }
 
@@ -1737,7 +1738,7 @@ internal abstract class ClientCore<C, X>(
             n = catchAllOr(0)
             if (n == 0) {
                 kept.close()
-                if (ordered) machines.settle(seq, Settlement.Done)
+                if (ordered) machines.places.settle(seq, Settlement.Done)
                 return
             }
         }
@@ -1829,7 +1830,7 @@ internal abstract class ClientCore<C, X>(
         if (resolved is InboundTopic.Resolved) resolved.release()
         deliveries.give(p)
         kept.close()
-        if (ordered) machines.settle(seq, how)
+        if (ordered) machines.places.settle(seq, how)
         if (roomWanted.load() != 0) readerCame()
     }
 

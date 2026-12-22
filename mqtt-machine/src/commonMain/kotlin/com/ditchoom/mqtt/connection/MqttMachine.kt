@@ -194,7 +194,7 @@ internal class MqttMachine<C>(
     ) {
         val ack = wire.connAck(bytes)
         if (!ack.accepted) {
-            m.refused()
+            m.atServer.refused()
             m.record(wire.refusal(ack.reason))
             abort()
             return
@@ -207,24 +207,24 @@ internal class MqttMachine<C>(
         if (ack.sessionPresent) {
             val present =
                 when {
-                    m.connectStart == SessionStart.Clean -> StaleSession.Refused
-                    m.accepted == MqttMachines.Accepted.Never -> wire.staleSession
+                    m.atServer.connectStart == SessionStart.Clean -> StaleSession.Refused
+                    m.atServer.accepted == SessionAtServer.Accepted.Never -> wire.staleSession
                     else -> StaleSession.TakenOver
                 }
             when (present) {
                 StaleSession.TakenOver -> Unit
                 StaleSession.Wiped -> {
-                    m.startOver()
+                    m.atServer.startOver()
                     return replaceLink()
                 }
                 StaleSession.Refused -> {
-                    m.startOver()
+                    m.atServer.startOver()
                     return violate(wire.protocolError, SessionPresentAfterCleanStart)
                 }
             }
         }
-        val wipedStale = m.connectStart == SessionStart.Clean && wire.staleSession == StaleSession.Wiped
-        m.accept()
+        val wipedStale = m.atServer.connectStart == SessionStart.Clean && wire.staleSession == StaleSession.Wiped
+        m.atServer.accept()
         // The clean link that wiped the stale session ends with its connection: it is replaced at once by the one that keeps it.
         if (wipedStale) return replaceLink()
         connectOwed = phase == Phase.OweConnect
@@ -234,12 +234,12 @@ internal class MqttMachine<C>(
         quota = ack.receiveMaximum
         unacked = 0
         broker = if (ack.sessionPresent) SessionAtBroker.Kept else SessionAtBroker.Lost
-        acceptedAt = m.stamp()
+        acceptedAt = m.sends.stamp()
         limits = wire.serverLimits
         m.linkLimits(limits)
         m.linkLive(true)
         val waiting = ArrayList<MqttOp>()
-        for (op in m.byId) {
+        for (op in m.sends.byId) {
             when (op) {
                 is PublishOp -> if (op.stage != PublishOp.Stage.Queued) waiting.add(op)
                 is ListOp -> if (op.sent) waiting.add(op)
@@ -252,12 +252,12 @@ internal class MqttMachine<C>(
         } else {
             // The server kept nothing: our sent publishes are gone (3.0.0's SessionDiscarded), and so is its record of
             // what we handled. Subscriptions are asked again.
-            m.serverForgot()
+            m.places.serverForgot()
             resend = waiting.filterIsInstance<ListOp>()
             for (op in waiting) {
-                if (op is PublishOp && op !is RestoredPublish) m.finish(op, MqttOutcome.of(MqttOutcome.SESSION_DISCARDED, 0))
+                if (op is PublishOp && op !is RestoredPublish) m.sends.finish(op, MqttOutcome.of(MqttOutcome.SESSION_DISCARDED, 0))
             }
-            m.sendAnew(waiting.filterIsInstance<RestoredPublish>())
+            m.sends.sendAnew(waiting.filterIsInstance<RestoredPublish>())
         }
         resend = stillWanted(resend)
         resendAt = 0
@@ -275,7 +275,7 @@ internal class MqttMachine<C>(
         val kept = ArrayList<MqttOp>(ops.size)
         for (op in ops) {
             if (op is ListOp && op.standing(brokerFor(op)) === Standing.Unwanted) {
-                m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+                m.sends.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
             } else {
                 kept.add(op)
             }
@@ -293,20 +293,20 @@ internal class MqttMachine<C>(
         type: PacketType,
         ack: AckView,
     ) {
-        val op = m.opFor(ack.id) ?: return unmatched(type, ack.id)
+        val op = m.sends.opFor(ack.id) ?: return unmatched(type, ack.id)
         if (op !is PublishOp) return
         val failed = ack.reason >= 0x80
         when (type) {
             PacketType.PubAck ->
                 if (op.qos == QoS.AtLeastOnce && op.stage == PublishOp.Stage.Sent) {
                     release(op)
-                    m.finish(op, MqttOutcome.of(if (failed) MqttOutcome.REFUSED else MqttOutcome.ACKED, ack.reason))
+                    m.sends.finish(op, MqttOutcome.of(if (failed) MqttOutcome.REFUSED else MqttOutcome.ACKED, ack.reason))
                 }
             PacketType.PubRec ->
                 if (op.qos == QoS.ExactlyOnce && op.stage == PublishOp.Stage.Sent) {
                     if (failed) {
                         release(op)
-                        m.finish(op, MqttOutcome.of(MqttOutcome.REFUSED, ack.reason))
+                        m.sends.finish(op, MqttOutcome.of(MqttOutcome.REFUSED, ack.reason))
                     } else {
                         op.stage = PublishOp.Stage.Released
                         m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.RECEIVED, ack.reason).outcome())
@@ -319,7 +319,7 @@ internal class MqttMachine<C>(
                 if (op.stage == PublishOp.Stage.Released) {
                     release(op)
                     pubRels.remove(ack.id)
-                    m.finish(op, MqttOutcome.of(MqttOutcome.COMPLETED, ack.reason))
+                    m.sends.finish(op, MqttOutcome.of(MqttOutcome.COMPLETED, ack.reason))
                 }
         }
     }
@@ -337,12 +337,12 @@ internal class MqttMachine<C>(
         type: PacketType,
         id: Int,
     ) {
-        if (!m.used.contains(id)) return violate(wire.protocolError, UnknownPacketId(type, id))
+        if (!m.sends.used.contains(id)) return violate(wire.protocolError, UnknownPacketId(type, id))
         if (!m.rules.tolerated(LateDuplicateAck) { Shown("$type id $id") }) violate(wire.protocolError, LateDuplicateAck)
     }
 
     private fun released(id: Int) {
-        m.released(id)
+        m.places.released(id)
         if (keeping !is Keeping.InStore || keeping.ledger.received.serverLetGo(id)) pubComps.add(id)
     }
 
@@ -350,13 +350,13 @@ internal class MqttMachine<C>(
         type: PacketType,
         ack: ListAckView,
     ) {
-        val op = m.opFor(ack.id) ?: return unmatched(type, ack.id)
+        val op = m.sends.opFor(ack.id) ?: return unmatched(type, ack.id)
         if (op !is ListOp || !op.sent) return
         for (code in ack.codes) {
             if (!wire.definedListCode(type, code)) return violate(wire.protocolError, ReservedAckCode(type, code))
         }
         op.codes = ack.codes
-        m.finish(op, MqttOutcome.of(MqttOutcome.ANSWERED, 0))
+        m.sends.finish(op, MqttOutcome.of(MqttOutcome.ANSWERED, 0))
     }
 
     private fun publish(
@@ -425,31 +425,31 @@ internal class MqttMachine<C>(
             kept.close()
             return true
         }
-        when (m.handled[id]) {
+        when (m.places.handled[id]) {
             HandledRecord.IN_PROGRESS -> {
                 // The server sent it again while it is still being handled. Its acknowledgement is already owed, unless the link the
                 // handler started on is gone: then the handler's settle answers this redelivery (see [Orphan]).
-                val orphan = m.orphan(id)
-                val answered = orphan == null || m.adopt(orphan, payload(id, qos), now)
+                val orphan = m.places.orphan(id)
+                val answered = orphan == null || m.places.adopt(orphan, payload(id, qos), now)
                 if (answered) kept.close()
                 return answered
             }
             HandledRecord.DONE, HandledRecord.ABANDONED -> {
                 if (delivery.duplicate) {
                     // Handled before the link died: acknowledge from the record, in order, without running it again.
-                    val how = if (m.handled[id] == HandledRecord.DONE) Settlement.Done else Settlement.Abandoned
-                    return m.reserve(payload(id, qos), now, { false }) { seq ->
+                    val how = if (m.places.handled[id] == HandledRecord.DONE) Settlement.Done else Settlement.Abandoned
+                    return m.places.reserve(payload(id, qos), now, { false }) { seq ->
                         kept.close()
-                        m.ring.settle(seq, how)
+                        m.places.ring.settle(seq, how)
                         true
                     }
                 }
-                m.handled[id] = HandledRecord.NONE
+                m.places.handled[id] = HandledRecord.NONE
                 if (keeping is Keeping.InStore && qos == QoS.ExactlyOnce.level) keeping.ledger.received.namesNewMessage(id)
             }
         }
-        return m.reserve(payload(id, qos), now, { false }) { seq ->
-            m.handled[id] = HandledRecord.IN_PROGRESS
+        return m.places.reserve(payload(id, qos), now, { false }) { seq ->
+            m.places.handled[id] = HandledRecord.IN_PROGRESS
             if (keeping is Keeping.InStore) {
                 keeping.ledger.received.arrived(seq, id, qos, kept, topic, carries)
             } else {
@@ -510,9 +510,9 @@ internal class MqttMachine<C>(
         val buf = out.buffer()
         when (phase) {
             Phase.OweConnect -> {
-                if (buf.remaining() < wire.connectSize(m.connectStart)) return Next.Idle
-                wire.writeConnect(buf, m.connectStart)
-                m.connecting()
+                if (buf.remaining() < wire.connectSize(m.atServer.connectStart)) return Next.Idle
+                wire.writeConnect(buf, m.atServer.connectStart)
+                m.atServer.connecting()
                 lastWrite = now.raw
                 connAckBy = now.after(m.connAckWithin)
                 phase = Phase.AwaitConnAck
@@ -533,8 +533,8 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         if (connectOwed) {
-            if (buf.remaining() < wire.connectSize(m.connectStart)) return
-            wire.writeConnect(buf, m.connectStart)
+            if (buf.remaining() < wire.connectSize(m.atServer.connectStart)) return
+            wire.writeConnect(buf, m.atServer.connectStart)
             connectOwed = false
         }
         if (keeping is Keeping.InStore) keeping.ledger.pass(this)
@@ -549,7 +549,7 @@ internal class MqttMachine<C>(
             // A PUBACK ends the exchange: the id is free, and a later message under it is new, not a redelivery of this one.
             // A PUBREC keeps its record until PUBREL, unless it said no: that ends the exchange too ([MQTT-4.3.3-9]; 3.1.1 cannot say it).
             if (type == PacketType.PubAck || (reason >= UNSPECIFIED_ERROR && wire.version == ProtocolVersion.V5)) {
-                m.handled[entry and 0xFFFF] = HandledRecord.NONE
+                m.places.handled[entry and 0xFFFF] = HandledRecord.NONE
             }
             acksHead = (acksHead + 1) % acks.size
             acksCount--
@@ -565,7 +565,7 @@ internal class MqttMachine<C>(
         while (resendAt < resend.size) {
             val op = resend[resendAt]
             // Finished since the CONNACK (the server answered it before we sent it again): nothing to send.
-            if (m.byId[op.packetId] !== op) {
+            if (m.sends.byId[op.packetId] !== op) {
                 resendAt++
                 continue
             }
@@ -588,7 +588,7 @@ internal class MqttMachine<C>(
             // §4.9.0-2: the link's quota bounds the PUBLISHes of earlier links too, which wait for acknowledgements.
             if (op is PublishOp && op.stage == PublishOp.Stage.Sent) {
                 if (unacked >= quota) break
-                m.tellRemaining(op, now)
+                m.sends.tellRemaining(op, now)
             }
             if (!write(buf, op, redelivery = true)) return
             resendAt++
@@ -604,36 +604,36 @@ internal class MqttMachine<C>(
         }
         // Operations queued after the resends wait for them (§4.4.0-1: original order), the keep alive does not.
         val resending = resendAt < resend.size
-        while (!resending && m.queued > 0) {
-            val op = m.peekQueued()
+        while (!resending && m.sends.queued > 0) {
+            val op = m.sends.peekQueued()
             if (op is DisconnectOp) {
                 if (!word.say(buf, out)) return
                 phase = Phase.Finished
-                m.dequeue()
-                m.saidGoodbye()
+                m.sends.dequeue()
+                m.atServer.saidGoodbye()
                 m.record(End.WeFinished)
-                m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
+                m.sends.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 return
             }
             if (op is ListOp && op.standing(brokerFor(op)) === Standing.Unwanted) {
-                m.dequeue()
-                m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+                m.sends.dequeue()
+                m.sends.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
                 continue
             }
             if (op is PublishOp && op.stage == PublishOp.Stage.Queued && op.isTakenBack()) {
-                m.dequeue()
-                m.unsent(op, MqttOutcome.of(MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
+                m.sends.dequeue()
+                m.sends.unsent(op, MqttOutcome.of(MqttOutcome.NOT_SENT_TAKEN_BACK, 0))
                 continue
             }
             if (refused(op)) {
-                m.dequeue()
+                m.sends.dequeue()
                 continue
             }
             // Its record first: a restarted session must know every packet identifier the server may hold. What is behind it keeps its order.
             if (op.recording === Recording.Pending) break
             if (keeping is Keeping.InStore && op is PublishOp && op.leaves == Leaves.Later) {
                 // All that wait with it, in one commit; one that the store could not note is finished, and out of the queue.
-                keeping.ledger.leaving(m.queuedPublishes())
+                keeping.ledger.leaving(m.sends.queuedPublishes())
                 if (op.leaves == Leaves.Later) break
                 continue
             }
@@ -641,14 +641,14 @@ internal class MqttMachine<C>(
             if (op is PublishOp && op.stage == PublishOp.Stage.Queued) {
                 if (buf.remaining() < op.body.size) return
                 // The claim is the last step before the write: until then the caller can still take the message back.
-                if (!m.claimed(op, now)) {
-                    m.dequeue()
+                if (!m.sends.claimed(op, now)) {
+                    m.sends.dequeue()
                     continue
                 }
-                m.tellRemaining(op, now)
+                m.sends.tellRemaining(op, now)
             }
             if (!write(buf, op, redelivery = false)) return
-            m.dequeue()
+            m.sends.dequeue()
             lastWrite = now.raw
         }
         if (keepAlive > 0 && !pingOutstanding && (pingOwed || now.raw - lastWrite >= keepAlive)) {
@@ -685,7 +685,7 @@ internal class MqttMachine<C>(
             m.session.reach(op.seq, outcome.outcome())
             return true
         }
-        if (op is PublishOp && op.stage == PublishOp.Stage.Queued) m.unsent(op, outcome) else m.finish(op, outcome)
+        if (op is PublishOp && op.stage == PublishOp.Stage.Queued) m.sends.unsent(op, outcome) else m.sends.finish(op, outcome)
         return true
     }
 
@@ -707,12 +707,12 @@ internal class MqttMachine<C>(
                 if (buf.remaining() < op.body.size) return false
                 op.body.write(buf, op.delivery(redelivery))
                 if (op.qos == QoS.AtMostOnce) {
-                    m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
+                    m.sends.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 } else {
                     take(op)
                     if (op.stage == PublishOp.Stage.Queued) {
                         op.stage = PublishOp.Stage.Sent
-                        op.sentAt = m.stamp()
+                        op.sentAt = m.sends.stamp()
                         m.session.reach(op.seq, MqttOutcome.of(MqttOutcome.WRITTEN, 0).outcome())
                     }
                 }
@@ -722,7 +722,7 @@ internal class MqttMachine<C>(
                 op.body.write(buf, op.packetId)
                 if (!op.sent) {
                     op.sent = true
-                    op.sentAt = m.stamp()
+                    op.sentAt = m.sends.stamp()
                 }
             }
             is DisconnectOp -> throw IllegalStateException()
@@ -739,11 +739,11 @@ internal class MqttMachine<C>(
     /** Moves the settled run at the ring's head to the acknowledgements owed, then admits held messages. */
     private fun retire(now: Nanos) {
         if (keeping !is Keeping.InStore || keeping.ledger.received.canRetire()) {
-            m.ring.retire { payload, how ->
+            m.places.ring.retire { payload, how ->
                 val id = (payload and 0xFFFF).toInt()
                 val abandoned = how == Settlement.Abandoned
-                if (keeping is Keeping.InStore) keeping.ledger.received.retired(m.headSeq)
-                m.retired(id, how)
+                if (keeping is Keeping.InStore) keeping.ledger.received.retired(m.places.headSeq)
+                m.places.retired(id, how)
                 val reason = if (abandoned) UNSPECIFIED_ERROR else 0
                 if (keeping is Keeping.InStore && payload.toInt() ushr 16 == QoS.ExactlyOnce.level) {
                     keeping.ledger.received.received(id, reason)
@@ -762,7 +762,7 @@ internal class MqttMachine<C>(
             heldCount--
             heldBytes -= size
         }
-        m.publishLag(now)
+        m.places.publishLag(now)
     }
 
     /** An acknowledgement of the message [payload] names (identifier, then QoS from bit 16) is owed. */
@@ -821,10 +821,10 @@ internal class MqttMachine<C>(
         m.linkLimits(LinkLimits.None)
         aliases.release()
         m.inbound.linkEnded()
-        m.dropQueuedAtMostOnce()
-        m.unlinked()
+        m.sends.dropQueuedAtMostOnce()
+        m.sends.unlinked()
         if (keeping is Keeping.InStore) keeping.ledger.received.linkEnding()
-        m.dropPlaces { id, qos, was -> m.dropped(id, qos, was) }
+        m.places.dropPlaces { id, qos, was -> m.places.dropped(id, qos, was) }
         if (keeping is Keeping.InStore) keeping.ledger.received.linkEnded()
         while (heldCount > 0) {
             byteSegmentsOf(held[heldHead]).close()
@@ -833,7 +833,7 @@ internal class MqttMachine<C>(
             heldCount--
         }
         heldBytes = 0
-        m.publishLag(now)
+        m.places.publishLag(now)
     }
 
     private enum class Phase {

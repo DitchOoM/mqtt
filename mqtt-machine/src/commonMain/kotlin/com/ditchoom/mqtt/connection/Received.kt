@@ -292,9 +292,9 @@ internal class Received(
      * acknowledged once stored: a slow handler does not fill the window, which all topics share.
      */
     fun relieve() {
-        val tooMany = m.unretired() - unacknowledged
+        val tooMany = m.places.unretired() - unacknowledged
         if (tooMany <= 0 || records.isStopped) return
-        for (seq in m.headSeq until m.headSeq + tooMany) {
+        for (seq in m.places.headSeq until m.places.headSeq + tooMany) {
             val at = slot(seq)
             if (finished.loadAt(at) == seq + 1 || shares[at] == 0L) continue
             if (!records.hasRoomFor(1)) return
@@ -303,7 +303,7 @@ internal class Received(
             if (entry < 0) return
             packet.close()
             shares[at] = 0L
-            val payload = m.placeOf(seq)
+            val payload = m.places.placeOf(seq)
             moving[entry] = Moving(Seq(seq), payload and 0xFFFF, (payload ushr 16) and 3)
         }
     }
@@ -320,7 +320,7 @@ internal class Received(
         if (w.then == Offer.Now) offer = Offer.Now
         unread++
         if (w.qos == QoS.ExactlyOnce.level) entryOf[w.id] = -entry
-        val _ = m.ring.settle(seq, Settlement.Done)
+        val _ = m.places.ring.settle(seq, Settlement.Done)
         tellUnread()
     }
 
@@ -339,7 +339,7 @@ internal class Received(
         // Listed before the place is settled: from then on its handler finds the place settled, and this.
         val handled = Orphan(moved.id, moved.seq.raw, entry)
         withHandler = withHandler + handled
-        if (m.ring.settle(moved.seq, Settlement.Done) == Settle.Settled) {
+        if (m.places.ring.settle(moved.seq, Settlement.Done) == Settle.Settled) {
             if (moved.qos == QoS.ExactlyOnce.level) entryOf[moved.id] = -entry
             return
         }
@@ -415,7 +415,7 @@ internal class Received(
     /** What handlers finished since the last pass, of messages whose place is gone. */
     private fun handled() {
         // QoS 2 handlers that outlived their link: the server's repetition is answered without them.
-        for (o in m.orphans()) {
+        for (o in m.places.orphans()) {
             if (o.isNoted || !o.isDone) continue
             o.isNoted = true
             note(o.id, if (o.state.load() == Orphan.ABANDONED) FAILED else 0)
@@ -542,7 +542,7 @@ internal class Received(
         // A later message under the identifier: the server was done with this one, and only that was not stored.
         letGoOf(entryOf.remove(id))
         entryOf[id] = entry
-        m.handled[id] = HandledRecord.DONE
+        m.places.handled[id] = HandledRecord.DONE
     }
 
     // ── telling ─────────────────────────────────────────────────────────────────────────────────────────────────────

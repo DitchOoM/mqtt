@@ -70,7 +70,7 @@ internal fun <C : Any> existingClient(
                 ): Reception {
                     if (handler != Handler.ReportsNothing) log.event("q ${kept.onlyRun().hex()}")
                     if (handler != Handler.LeaksKept) kept.close()
-                    if (handler != Handler.NeverSettles) machines.settle(seq, Settlement.Done)
+                    if (handler != Handler.NeverSettles) machines.places.settle(seq, Settlement.Done)
                     return Reception.Taken
                 }
 

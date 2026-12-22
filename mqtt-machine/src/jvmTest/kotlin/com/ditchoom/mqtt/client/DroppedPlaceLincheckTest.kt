@@ -43,18 +43,18 @@ internal open class DroppedPlaceModel {
     init {
         val session = Session(machines, Limits.Default, Reconnect.Never)
         machines.machine(session, LinkAttempt.First)
-        first = machines.reserve(MESSAGE, Nanos(0), { error("full") }) { it }
-        machines.dropped(ID, QoS.ExactlyOnce.level, Unretired.Open)
+        first = machines.places.reserve(MESSAGE, Nanos(0), { error("full") }) { it }
+        machines.places.dropped(ID, QoS.ExactlyOnce.level, Unretired.Open)
     }
 
-    protected open fun drop() = machines.dropPlaces { id, qos, was -> machines.dropped(id, qos, was) }
+    protected open fun drop() = machines.places.dropPlaces { id, qos, was -> machines.places.dropped(id, qos, was) }
 
     /** The handler finishes, once. */
     @Operation(nonParallelGroup = "handler")
     fun settle(): String {
         if (settled) return "over"
         settled = true
-        return machines.settle(first, Settlement.Done).toString()
+        return machines.places.settle(first, Settlement.Done).toString()
     }
 
     @Operation(nonParallelGroup = "lane")
@@ -62,13 +62,13 @@ internal open class DroppedPlaceModel {
 
     @Operation(nonParallelGroup = "lane")
     fun redeliver(): Boolean {
-        val orphan = machines.orphan(ID) ?: return false
-        return machines.adopt(orphan, MESSAGE, Nanos(0))
+        val orphan = machines.places.orphan(ID) ?: return false
+        return machines.places.adopt(orphan, MESSAGE, Nanos(0))
     }
 
     /** How many acknowledgements leave now. */
     @Operation(nonParallelGroup = "lane")
-    fun acknowledge(): Int = machines.ring.retire { _, how -> machines.retired(ID, how) }
+    fun acknowledge(): Int = machines.places.ring.retire { _, how -> machines.places.retired(ID, how) }
 
     private object Nowhere : Inbound {
         override fun atMostOnce(
@@ -101,12 +101,12 @@ internal class OwnedAfterTheDropModel : DroppedPlaceModel() {
     override fun drop() {
         val open = ArrayList<Pair<Int, Int>>()
         val dropped =
-            machines.ring.reset { payload, was ->
+            machines.places.ring.reset { payload, was ->
                 if (was == Unretired.Open) open += (payload and 0xFFFF).toInt() to ((payload ushr 16) and 3).toInt()
             }
-        machines.ownPlaces()
-        machines.headSeq += dropped
-        for ((id, qos) in open) machines.dropped(id, qos, Unretired.Open)
+        machines.places.ownPlaces()
+        machines.places.headSeq += dropped
+        for ((id, qos) in open) machines.places.dropped(id, qos, Unretired.Open)
     }
 }
 

@@ -86,7 +86,7 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.link.feed(pub(q2(5)))
         val first = r.inbound.ordered[0].first
         r.link.lose()
-        r.machines.settle(first, com.ditchoom.sansio.Settlement.Done)
+        r.machines.places.settle(first, com.ditchoom.sansio.Settlement.Done)
         r.open()
         r.link.feed(proto.connAck(SessionPresent.Present, 0xFFFF))
         r.link.feed(pub(q2(5).redelivered()))
@@ -102,9 +102,9 @@ abstract class ReviewMachineFindingsTests<C : Any> internal constructor(
         r.live()
         r.link.feed(pub(q2(5)))
         val first = r.inbound.ordered[0].first
-        r.machines.dropPlaces { id, qos, was ->
-            r.machines.dropped(id, qos, was)
-            assertEquals(Settle.Settled, r.machines.settle(first, how), "the settle is not lost")
+        r.machines.places.dropPlaces { id, qos, was ->
+            r.machines.places.dropped(id, qos, was)
+            assertEquals(Settle.Settled, r.machines.places.settle(first, how), "the settle is not lost")
         }
         r.link.lose()
         r.open()

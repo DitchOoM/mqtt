@@ -154,7 +154,7 @@ internal class StoredAwayModel {
         val places =
             (1..4).map { id ->
                 val packet = V311.publish(Delivery.atLeastOnce(PacketId.of(id)), "t", "m") as PlatformBuffer
-                machines.reserve(id or (QoS.AtLeastOnce.level shl 16), Nanos(0), { error("full") }) { seq ->
+                machines.places.reserve(id or (QoS.AtLeastOnce.level shl 16), Nanos(0), { error("full") }) { seq ->
                     ledger.received.arrived(seq, id, 1, byteSegmentsOfChunk(packet), InboundTopic.InFrame, CarriedIds.NONE)
                     seq
                 }
@@ -168,7 +168,10 @@ internal class StoredAwayModel {
     fun settle(): String {
         if (isSettling) return "over"
         isSettling = true
-        return machines.settle(first, Settlement.Done).toString().also { hasSettled = true }
+        return machines.places
+            .settle(first, Settlement.Done)
+            .toString()
+            .also { hasSettled = true }
     }
 
     /** The store answers, and the lane's pass hears it. */
@@ -177,9 +180,9 @@ internal class StoredAwayModel {
         for (place in shelf.places) records.settle(place, Settlement.Done)
         shelf.places.clear()
         ledger.pass(StoreAnswers.NoLink)
-        return machines.ring.retire { payload, how ->
-            ledger.received.retired(machines.headSeq)
-            machines.retired((payload and 0xFFFF).toInt(), how)
+        return machines.places.ring.retire { payload, how ->
+            ledger.received.retired(machines.places.headSeq)
+            machines.places.retired((payload and 0xFFFF).toInt(), how)
         }
     }
 

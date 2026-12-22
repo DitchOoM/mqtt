@@ -184,13 +184,13 @@ internal sealed class MqttOp(
 
     final override fun run(now: Nanos) {
         if (this is RestoredPublish && placedAt == 0L) placedBefore(now)
-        if (machines.ran(this)) ran()
+        if (machines.sends.ran(this)) ran()
     }
 
     final override fun stored(
         how: Settlement,
         now: Nanos,
-    ) = machines.recorded(this, how)
+    ) = machines.sends.recorded(this, how)
 
     /** Why the store has no record of it. Lane only, once it was finished as [MqttOutcome.NOT_STORED]. */
     internal fun notStored(): Failure =
@@ -307,11 +307,11 @@ internal abstract class PublishOp(
 
     final override fun cancelled(now: Nanos) {
         givenUp()
-        machines.cancelled(this)
+        machines.sends.cancelled(this)
     }
 
     /** While no link is up and none has run it: it is settled now, or asked again when its lifetime is over. */
-    final override fun offline(now: Nanos): Due = machines.offline(this, now)
+    final override fun offline(now: Nanos): Due = machines.sends.offline(this, now)
 
     /** Who decides whether the session writes this message or its caller takes it back. */
     private val claim = WriteClaim()
@@ -493,7 +493,7 @@ internal class RestoredPublish(
         if (!claimForTakeBack(generation)) return Retraction.TooLate
         val session = machines.session
         if (session.cancelQueued(seq) != QueuedCancel.Cancelled) {
-            machines.lookAgain()
+            machines.sends.lookAgain()
             session.laneWake.wake()
         }
         return Retraction.TakenBack
@@ -565,7 +565,7 @@ internal abstract class ListOp(
 
     /** While no link is up and none has run it: one nobody wants is settled now ([MqttOutcome.WITHDRAWN]), and its place is free. */
     final override fun offline(now: Nanos): Due {
-        if (standing(SessionAtBroker.Kept) === Standing.Unwanted) machines.finish(this, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+        if (standing(SessionAtBroker.Kept) === Standing.Unwanted) machines.sends.finish(this, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
         return Due.Never
     }
 

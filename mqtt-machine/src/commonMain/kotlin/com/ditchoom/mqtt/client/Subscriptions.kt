@@ -349,7 +349,7 @@ internal class Route(
     ) {
         val primary = d.primary
         if (!primary.ordered) atMostOnceQueued.addAndFetch(-1)
-        if (primary.ordered && primary.epoch != core.epochNow() && core.machines.comesAgain(primary.seq, primary.layout)) {
+        if (primary.ordered && primary.epoch != core.epochNow() && core.machines.places.comesAgain(primary.seq, primary.layout)) {
             // The link it came on is gone and its place with it: the server's second copy is handled, not this one.
             core.finish(d, failed = false)
             return

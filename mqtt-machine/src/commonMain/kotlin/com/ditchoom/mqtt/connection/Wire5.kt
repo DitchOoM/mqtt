@@ -15,8 +15,8 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
-import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionPolicy
+import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
@@ -86,6 +86,7 @@ internal class Wire5(
     override val inboundWindow: Int = connect.properties.receiveMaximum.value
     private val keepAlive = connect.keepAlive
     private var clientId = connect.clientId
+
     // Only the default policy and no Session Expiry of the app's own: the session lives as long as this client object ([MQTT-3.1.2-11]
     // reads 0xFFFFFFFF as "does not expire"), and an orderly close tells the server to forget it. Anything the app chose wins.
     private val leavesSessionOpen = connect.sessionPolicy === SessionPolicy.Automatic && connect.properties.sessionExpiry == Interval.Absent

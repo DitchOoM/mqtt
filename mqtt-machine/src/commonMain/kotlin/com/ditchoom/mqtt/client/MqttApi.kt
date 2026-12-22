@@ -6,8 +6,8 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.LentTopicName
+import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicLevelText
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
@@ -151,18 +151,36 @@ public class TopicLevels internal constructor() {
     public operator fun get(index: Int): CharSequence = topic.levelAt(index, text)
 }
 
-/** What a generated reader says about the levels of a topic. */
-public sealed interface LevelRead<out L> {
-    public class Value<out L>(
-        public val levels: L,
-    ) : LevelRead<L>
+/**
+ * Where a generated reader puts the value its levels make: one box for all the messages of a reading, so that reading the levels of a
+ * message makes nothing. The reader answers [found] or [invalid]; what it answered is what [IncomingFrom] acts on.
+ */
+public class LevelBox<L : Any> internal constructor() {
+    internal var value: L? = null  // set by found(); read right after the reader said Value
 
-    public object Invalid : LevelRead<Nothing>
+    /** The levels make [levels]. */
+    public fun found(levels: L): LevelRead {
+        value = levels
+        return LevelRead.Value
+    }
+
+    /** The levels are not what the interface says: a message that came on a topic of the filter but not of its types. */
+    public fun invalid(): LevelRead = LevelRead.Invalid
+}
+
+/** What a generated reader says about the levels of a topic. */
+public sealed interface LevelRead {
+    public object Value : LevelRead
+
+    public object Invalid : LevelRead
 }
 
 /** Turns the levels of a topic into the value of the interface: written by the build, once for each level type. */
-public fun interface LevelReader<out L> {
-    public fun read(levels: TopicLevels): LevelRead<L>
+public fun interface LevelReader<L : Any> {
+    public fun read(
+        levels: TopicLevels,
+        into: LevelBox<L>,
+    ): LevelRead
 }
 
 /**
@@ -190,12 +208,12 @@ public interface IncomingFrom<out Levels, out T> {
 }
 
 /** What [IncomingFrom] is: [this] subscription read with [levels] and [decode]. Called by generated code. */
-public fun <L, T> MqttSubscription.incomingFrom(
+public fun <L : Any, T> MqttSubscription.incomingFrom(
     levels: LevelReader<L>,
     decode: (ReadBuffer) -> T,
 ): IncomingFrom<L, T> = SubscriptionIncomingFrom(this, levels, decode)
 
-private class SubscriptionIncomingFrom<L, T>(
+private class SubscriptionIncomingFrom<L : Any, T>(
     private val subscription: MqttSubscription,
     private val levels: LevelReader<L>,
     private val decode: (ReadBuffer) -> T,
@@ -205,6 +223,7 @@ private class SubscriptionIncomingFrom<L, T>(
 
     // One reader at a time, as on a subscription: one view of the levels for all of its messages.
     private val topicLevels = TopicLevels()
+    private val box = LevelBox<L>()
 
     override suspend fun readEach(each: suspend (L, T) -> Unit): End = readEach({ subscription.countUnreadable() }, each)
 
@@ -213,8 +232,7 @@ private class SubscriptionIncomingFrom<L, T>(
         each: suspend (L, T) -> Unit,
     ): End =
         subscription.readEach { message ->
-            val read = levels.read(topicLevels.of(message.topic))
-            if (read !is LevelRead.Value) {
+            if (levels.read(topicLevels.of(message.topic), box) !== LevelRead.Value) {
                 unreadable(Unreadable.of(InvalidTopicLevel("topic"), message.payload))
                 return@readEach
             }
@@ -227,20 +245,21 @@ private class SubscriptionIncomingFrom<L, T>(
                 unreadable(Unreadable.of(UndecodablePayload(thrown), message.payload))
                 return@readEach
             }
-            each(read.levels, decoded)
+            @Suppress("UNCHECKED_CAST")
+            each(box.value as L, decoded)
         }
 
     override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R> {
         while (true) {
             val got =
                 subscription.read { message ->
-                    val read = levels.read(topicLevels.of(message.topic))
-                    if (read !is LevelRead.Value) {
+                    if (levels.read(topicLevels.of(message.topic), box) !== LevelRead.Value) {
                         subscription.countUnreadable()
                         Got.Bad
                     } else {
                         try {
-                            Got.Message(read.levels, decode(message.payload))
+                            @Suppress("UNCHECKED_CAST")
+                            Got.Message(box.value as L, decode(message.payload))
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (thrown: Throwable) {

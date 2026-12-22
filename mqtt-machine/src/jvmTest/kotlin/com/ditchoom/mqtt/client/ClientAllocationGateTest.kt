@@ -45,6 +45,7 @@ import kotlin.test.assertTrue
  * Everything runs on the test's thread over the kit's scripted transport. Each figure is the least of 8 rounds;
  * `jvmTest` runs them under C2, `jvmTestC1` under C1 only.
  */
+@OptIn(MqttGeneratedApi::class)
 class ClientAllocationGateTest {
     @PublishedApi internal val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private var sink = 0L
@@ -219,6 +220,85 @@ class ClientAllocationGateTest {
         assertEquals(small, large, "${proto.name}: $BATCH more messages per wake cost ${large - small} B over $WAKES wakes")
         assertTrue(small <= WAKES * WAKE_BOUND, "${proto.name}: a wake cost ${small / WAKES} B (bound $WAKE_BOUND)")
     }
+
+    /**
+     * A message received through what generated code builds (`incomingFrom(LevelReader { ... }, decode).readEach { levels, message -> }`)
+     * costs what the same reading costs written by hand against the subscription (the levels read in place from the topic's bytes,
+     * the payload decoded, the handler called): the same number, exactly, for each message, and the same for twice as many per wake.
+     */
+    private fun <C : Any> generatedReceives(proto: Proto<C>) {
+        fun cost(
+            name: String,
+            handler: suspend (com.ditchoom.mqtt.client.MqttSubscription) -> Unit,
+        ): Pair<Long, Long> {
+            val c = live(proto)
+            val loop = Loop()
+            suspend {
+                val sub =
+                    c.mqtt.core
+                        .subscribe(MqttSubscribe(TopicFilter.of("sensors/+/b"), QoS.AtMostOnce))
+                        .fold({ it }, { error("refused $it") })
+                handler(sub)
+            }.startCoroutine(Continuation(loop) { it.getOrThrow() })
+            loop.drain()
+            val written = c.link.writtenHex()
+            c.link.feed(proto.subAck(written.substring(4, 8).toInt(16), QoS.AtMostOnce))
+            loop.drain()
+            val one = proto.publish(Delivery.AtMostOnce, "sensors/7/b", "x".repeat(64))
+
+            fun batch(n: Int): PlatformBuffer {
+                val b = BufferFactory.Default.allocate((one.remaining() * n).bytes)
+                repeat(n) { b.write(one.slice()) }
+                b.resetForRead()
+                return b
+            }
+
+            fun wakes(
+                perWake: Int,
+                bytes: PlatformBuffer,
+            ) = least("${proto.name} QoS 0 receive with levels, $name, $WAKES wakes of $perWake", WAKES * perWake) {
+                for (i in 0 until WAKES) {
+                    bytes.position(0)
+                    c.link.feed(bytes)
+                    loop.drain()
+                }
+            }
+            return wakes(BATCH, batch(BATCH)) to wakes(BATCH * 2, batch(BATCH * 2))
+        }
+
+        val byHand =
+            cost("by hand") { sub ->
+                val text = com.ditchoom.mqtt.TopicLevelText()
+                sub.readEach { message ->
+                    message.topic.levelAt(1, text)
+                    val level = apiParseDecimal(text).toInt()
+                    val decoded = message.payload.remaining()
+                    sink += level + decoded
+                }
+            }
+        val generated =
+            cost("generated shape") { sub ->
+                sub
+                    .incomingFrom(
+                        LevelReader<Int> { levels, into ->
+                            if (levels.count != 3 || !apiIsDecimal(levels[1], -2147483648L, 2147483647L)) {
+                                return@LevelReader into.invalid()
+                            }
+                            into.found(apiParseDecimal(levels[1]).toInt())
+                        },
+                        { it.remaining() },
+                    ).readEach { level, decoded -> sink += level + decoded }
+            }
+        assertEquals(byHand.first, generated.first, "${proto.name}: generated receive ${generated.first} B per wakes; by hand ${byHand.first} B")
+        assertEquals(byHand.second, generated.second, "${proto.name}: at twice the batch: generated ${generated.second} B; by hand ${byHand.second} B")
+        assertEquals(generated.first, generated.second, "${proto.name}: more messages per wake cost more")
+    }
+
+    @Test
+    fun mqtt311GeneratedReceive() = generatedReceives(V311)
+
+    @Test
+    fun mqtt5GeneratedReceive() = generatedReceives(V5)
 
     /** A value of a fixed size 64: the encode of the generated call and the hand-written one are the same bytes. */
     private object Fixed64 : com.ditchoom.buffer.codec.Encoder<Int> {

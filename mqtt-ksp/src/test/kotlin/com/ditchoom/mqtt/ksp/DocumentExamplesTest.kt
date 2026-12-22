@@ -179,7 +179,7 @@ class DocumentExamplesTest {
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
         assertTrue(built.generated.contains("mqtt.publishTracked(topic, image, CalibrationCodec, Confirmed.ExactlyOnce)"), built.generated)
-        assertTrue(built.generated.contains("PublishHandle.notSent(InvalidTopicLevel"), built.generated)
+        assertTrue(built.generated.contains("return PublishHandle.notSent(it)"), built.generated)
     }
 
     @Test

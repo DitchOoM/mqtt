@@ -323,12 +323,24 @@ internal class MqttFront : FrontEnd<MqttModel> {
             )
             return null
         }
-        val handle = fn.returnType?.resolve()?.declaration?.qualifiedName?.asString() == publishHandle.canonicalName
+        val handle =
+            fn.returnType
+                ?.resolve()
+                ?.declaration
+                ?.qualifiedName
+                ?.asString() == publishHandle.canonicalName
         if (handle && delivery == Delivery.AtMostOnce) {
             kit.diagnostics.error("$name: a QoS 0 publish has no handle: it returns Qos0PublishResult", fn.returnType ?: fn)
             return null
         }
-        val wanted = if (handle) publishHandle else if (delivery == Delivery.AtMostOnce) qos0Result else publishResult
+        val wanted =
+            if (handle) {
+                publishHandle
+            } else if (delivery == Delivery.AtMostOnce) {
+                qos0Result
+            } else {
+                publishResult
+            }
         val returned =
             fn.returnType
                 ?.resolve()
@@ -549,7 +561,8 @@ internal class MqttFront : FrontEnd<MqttModel> {
         for (call in model.calls) {
             // A topic with no level is the same text on every call: parsed once, when the API is made, not on each call.
             val fixedTopic =
-                (call as? Call.Publishing)?.takeIf { it.levels.isEmpty() } != null || (call as? Call.Requesting)?.takeIf { it.levels.isEmpty() } != null
+                (call as? Call.Publishing)?.takeIf { it.levels.isEmpty() } != null ||
+                    (call as? Call.Requesting)?.takeIf { it.levels.isEmpty() } != null
             if (fixedTopic) {
                 impl.addProperty(
                     com.squareup.kotlinpoet.PropertySpec
@@ -581,7 +594,11 @@ internal class MqttFront : FrontEnd<MqttModel> {
     }
 
     /** The topic as text: literals, each level's text, `+` for a level nobody passes. */
-    private fun preparedName(call: Call): String = "topicOf" + call.fn.simpleName.asString().replaceFirstChar { it.uppercase() }
+    private fun preparedName(call: Call): String =
+        "topicOf" +
+            call.fn.simpleName
+                .asString()
+                .replaceFirstChar { it.uppercase() }
 
     private fun topicText(
         segments: List<Segment>,
@@ -630,7 +647,14 @@ internal class MqttFront : FrontEnd<MqttModel> {
     ): FunSpec {
         val fn = call.fn
         val b = overriding(call, emptyList())
-        val result = if (call.handle) publishHandle else if (call.delivery == Delivery.AtMostOnce) qos0Result else publishResult
+        val result =
+            if (call.handle) {
+                publishHandle
+            } else if (call.delivery == Delivery.AtMostOnce) {
+                qos0Result
+            } else {
+                publishResult
+            }
         for (p in fn.parameters) b.addParameter(p.name!!.asString(), p.type.resolve().toTypeName())
         b.returns(result)
         for (level in call.levels) {
@@ -784,15 +808,13 @@ internal class MqttFront : FrontEnd<MqttModel> {
         code: PartCode,
     ): CodeBlock {
         val reader = ClassName(CLIENT, "LevelReader")
-        val value = ClassName(CLIENT, "LevelRead", "Value")
-        val invalid = ClassName(CLIENT, "LevelRead", "Invalid")
         // The index in the topic of each level of the template, counted from its first level.
         val indexOf = call.segments.indexOfFirst { it is Segment.Level && it.name == call.freeNames.first() }
-        val b = CodeBlock.builder().add("%T { levels ->\n", reader).indent()
+        val b = CodeBlock.builder().add("%T { levels, into ->\n", reader).indent()
         val needed = call.segments.size
-        b.beginControlFlow("if (levels.count != %L)", needed).addStatement("return@%T %T", reader, invalid).endControlFlow()
-        val onValue = CodeBlock.of("return@%T %T(level)\n", reader, value)
-        val onInvalid = CodeBlock.of("return@%T %T\n", reader, invalid)
+        b.beginControlFlow("if (levels.count != %L)", needed).addStatement("return@%T into.invalid()", reader).endControlFlow()
+        val onValue = CodeBlock.of("return@%T into.found(level)\n", reader)
+        val onInvalid = CodeBlock.of("return@%T into.invalid()\n", reader)
         when (free) {
             is PartRule.Levels -> {
                 val texts =

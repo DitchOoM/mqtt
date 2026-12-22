@@ -113,7 +113,7 @@ class EncodedPublishTests {
             val sent = backgroundScope.launchAnswer { r.mqtt.publishAtMostOnce(topic, "x".repeat(5000), Guessing) }
             r.step()
             val failure = assertIs<Qos0PublishResult.NotSent>(sent()).why
-            assertIs<PacketAboveServerMaximum>(failure)
+            assertIs<EncodingAboveServerMaximum>(failure)
             assertEquals(100L, failure.maximum)
             assertEquals(emptyList(), r.packets(), "nothing was written")
             assertGivenBackWhenTheClientEnds(r, audit, before)

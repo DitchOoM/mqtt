@@ -258,6 +258,18 @@ public class PacketAboveServerMaximum(
 }
 
 /**
+ * A value encoded for a publish needs more payload than the server's Maximum Packet Size [maximum] leaves room for ([payloadRoom] bytes
+ * with this topic and QoS), so it was not sent; how large it would have been is not known: the encoding stopped growing at the room.
+ * Shorten the value, or publish it in parts.
+ */
+public class EncodingAboveServerMaximum(
+    public val maximum: Long,
+    public val payloadRoom: Int,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/EncodingAboveServerMaximum(maximum=$maximum, payloadRoom=$payloadRoom)"
+}
+
+/**
  * The server's CONNACK said it takes topic aliases only up to [maximum] (5.0 Topic Alias Maximum, §3.2.2.3.8; 0 takes none),
  * and this PUBLISH carries [alias]. Nothing was sent. Publish with an alias of at most [maximum], or without one.
  */

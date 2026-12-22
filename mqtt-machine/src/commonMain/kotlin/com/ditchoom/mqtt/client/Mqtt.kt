@@ -170,8 +170,8 @@ public abstract class Mqtt internal constructor() {
         retain: Retain,
         until: Until,
     ): PublishAnswer =
-        growing(core, topic, qos, value, codec, { why -> PublishAnswer.NeverLeft(why) }) { capacity, write ->
-            core.publishWriting(topic, qos, retain, until, capacity, write = write)
+        growing(core, topic, qos, value, codec, { why -> PublishAnswer.NeverLeft(why) }) { capacity ->
+            core.publishEncoding(topic, qos, retain, until, capacity, value, codec)
         }
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
@@ -361,8 +361,8 @@ public class Mqtt5 internal constructor(
         qos: Confirmed,
         decode: (ReadBuffer) -> T,
     ): RequestResult<T> =
-        growing(core, topic, qos.qos, question, codec, { why -> RequestResult.notSent(why) }) { capacity, write ->
-            core.requests.request(topic, qos.qos, decode) { core.draftWriting(capacity, write) }
+        growing(core, topic, qos.qos, question, codec, { why -> RequestResult.notSent(why) }) { capacity ->
+            core.requests.request(topic, qos.qos, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
         }
 
     /** As [requestAtMostOnce], encoding the question as [request] above does. */
@@ -373,8 +373,8 @@ public class Mqtt5 internal constructor(
         decode: (ReadBuffer) -> T,
     ): Qos0RequestResult<T> {
         if (!core.machines.online()) return Qos0RequestResult.notSent(OfflineNow)
-        return growing(core, topic, QoS.AtMostOnce, question, codec, { why -> RequestResult.notSent(why) }) { capacity, write ->
-            core.requests.request(topic, QoS.AtMostOnce, decode) { core.draftWriting(capacity, write) }
+        return growing(core, topic, QoS.AtMostOnce, question, codec, { why -> RequestResult.notSent(why) }) { capacity ->
+            core.requests.request(topic, QoS.AtMostOnce, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
         }.unconfirmed()
     }
 
@@ -386,8 +386,8 @@ public class Mqtt5 internal constructor(
         qos: Confirmed,
         decode: (ReadBuffer) -> T,
     ): RequestHandle<T> =
-        growing(core, topic, qos.qos, question, codec, { why -> RequestHandle.notSent<T>(why) }) { capacity, write ->
-            core.requests.tracked(topic, qos.qos, decode) { core.draftWriting(capacity, write) }
+        growing(core, topic, qos.qos, question, codec, { why -> RequestHandle.notSent<T>(why) }) { capacity ->
+            core.requests.tracked(topic, qos.qos, decode) { core.draftWriting(capacity) { out -> encodeInto(codec, question, out) } }
         }
 
     /** Messages on the reply topic that no open request asked for: late, repeated, or not for this client. Each was acknowledged and ignored. */

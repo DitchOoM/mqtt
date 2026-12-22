@@ -268,8 +268,9 @@ private class SubscriptionIncomingFrom<L, T>(
 
 /**
  * [attempt] with the capacity the value needs, and again with a larger one while the codec runs out of room: an exact size once; else the
- * likely size, doubling up to the server's Maximum Packet Size (above it [failed] gets [PacketAboveServerMaximum], and nothing was queued). A codec
- * that throws gets [EncodingFailed]. [attempt] must queue nothing when [write] throws.
+ * likely size, doubling up to the server's Maximum Packet Size (above it [failed] gets [EncodingAboveServerMaximum], and nothing was queued).
+ * A codec that throws gets [EncodingFailed]. [attempt] must queue nothing when it throws [EncodeOverflow] or [EncodingFailure].
+ * The doublings are counted, at most [MAX_DOUBLINGS]: a mistake in the ceiling answers, it does not spin.
  */
 internal inline fun <T, R> growing(
     core: ClientCore<*, *>,
@@ -278,22 +279,27 @@ internal inline fun <T, R> growing(
     value: T,
     codec: Encoder<T>,
     failed: (Failure) -> R,
-    attempt: (capacity: Int, write: (WriteBuffer) -> Unit) -> R,
+    attempt: (capacity: Int) -> R,
 ): R {
     val size = codec.wireSize(value, EncodeContext.Empty)
     var capacity = initialCapacity(size)
     val limit = core.machines.limitsNow().maximumPacketSize
     val ceiling = payloadCeiling(limit, topic, qos)
+    var doublings = 0
     while (true) {
         try {
-            return attempt(capacity) { out -> encodeInto(codec, value, out) }
+            return attempt(capacity)
         } catch (failure: EncodingFailure) {
             return failed(EncodingFailed(failure.cause))
         } catch (overflow: EncodeOverflow) {
             // An exact size that was too small is the codec's mistake; a guess that was too small is ours: grow it.
             if (size.isExact) return failed(EncodingFailed(overflow.cause))
-            if (capacity >= ceiling) return failed(PacketAboveServerMaximum(capacity + 1, limit, ceiling))
+            if (capacity >= ceiling || doublings >= MAX_DOUBLINGS) return failed(EncodingAboveServerMaximum(limit, ceiling))
             capacity = if (capacity > ceiling / 2) ceiling else capacity * 2
+            doublings++
         }
     }
 }
+
+/** A capacity that starts at 1 and doubles reaches Int.MAX_VALUE in 31 steps: the loop never needs more. */
+internal const val MAX_DOUBLINGS = 31

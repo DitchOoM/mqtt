@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
@@ -490,6 +491,70 @@ internal abstract class ClientCore<C, X>(
         }
         op.until = until
         return place(op) ?: PublishAnswer.Placed
+    }
+
+    /**
+     * As [publishWriting] where the payload is [value] encoded by [codec]: no closure is made to carry them to the writer. An overflow of
+     * the room throws [EncodeOverflow] and a throwing codec [EncodingFailure]; nothing is queued then and the memory is given back.
+     */
+    suspend fun <T> publishEncoding(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        until: Until,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+        extras: X = plain,
+    ): PublishAnswer {
+        if (qos == QoS.AtMostOnce && !machines.online()) return offlineNow
+        if (until !== Until.Placed || !places.tryAcquire()) {
+            return publishEncodingSuspending(topic, qos, retain, until, capacity, value, codec, extras)
+        }
+        val op = publishes.take()
+        val refused =
+            try {
+                prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)
+            } catch (e: Throwable) {
+                owed.release()
+                throw e
+            }
+        if (refused != null) {
+            owed.release()
+            return refused
+        }
+        op.until = until
+        return place(op) ?: PublishAnswer.Placed
+    }
+
+    private suspend fun <T> publishEncodingSuspending(
+        topic: TopicName,
+        qos: QoS,
+        retain: Retain,
+        until: Until,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+        extras: X,
+    ): PublishAnswer {
+        val op = publishes.take()
+        prepare(op, topic, writtenEncoded(op, capacity, value, codec), qos, retain, extras)?.let { return it }
+        return awaitPlace(op, until)
+    }
+
+    private fun <T> writtenEncoded(
+        op: ClientPublish,
+        capacity: Int,
+        value: T,
+        codec: Encoder<T>,
+    ): ReadBuffer {
+        try {
+            encodeInto(codec, value, op.owned.writer(capacity))
+            return op.owned.written()
+        } catch (e: Throwable) {
+            discard(op)
+            throw e
+        }
     }
 
     private suspend fun publishWritingSuspending(

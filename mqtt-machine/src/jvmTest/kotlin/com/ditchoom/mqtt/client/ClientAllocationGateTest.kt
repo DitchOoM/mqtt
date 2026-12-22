@@ -295,7 +295,7 @@ class ClientAllocationGateTest {
         val SIZE =
             com.ditchoom.buffer.codec.WireSize
                 .exact(64.bytes)
-        const val GENERATED_OVERHEAD = 176L
+        const val GENERATED_OVERHEAD = 0L
         const val ROUNDS = 8
         val ZEROS = ByteArray(16_384)
         const val OPS = 10_000

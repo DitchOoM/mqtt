@@ -1,9 +1,11 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.BufferOverflowException
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -74,16 +76,37 @@ internal class EncodingFailure(
     override val cause: Throwable,
 ) : RuntimeException(cause)
 
-internal fun <T> capacityOf(
-    codec: Encoder<T>,
-    value: T,
-): Int =
-    codec.wireSize(value, EncodeContext.Empty).fold(
-        exact = { it.inWholeBytes.toInt() },
-        atLeast = { _, likely -> likely.inWholeBytes.toInt() },
-        atMost = { max, _ -> max.inWholeBytes.toInt() },
-        between = { _, max, _ -> max.inWholeBytes.toInt() },
+/** The value did not fit in the capacity it was given: the caller grows the capacity and encodes again. */
+internal class EncodeOverflow(
+    override val cause: Throwable,
+) : RuntimeException(cause)
+
+/** The first capacity for [size]: exact when exact, else the likely size (at least 1 byte, so that doubling grows). */
+internal fun initialCapacity(size: WireSize): Int =
+    maxOf(
+        1,
+        size.fold(
+            exact = { it.inWholeBytes.toInt() },
+            atLeast = { _, likely -> likely.inWholeBytes.toInt() },
+            atMost = { _, likely -> likely.inWholeBytes.toInt() },
+            between = { _, _, likely -> likely.inWholeBytes.toInt() },
+        ),
     )
+
+/**
+ * The most payload bytes a message to [topic] can hold under the server's Maximum Packet Size [limit] (0: none, then the protocol's 256 MiB):
+ * the smallest header the packet could have is taken away, so a value that fits is never refused here; the exact refusal is the machine's.
+ */
+internal fun payloadCeiling(
+    limit: Long,
+    topic: TopicName,
+    qos: QoS,
+): Int {
+    val protocolMaximum = 256L * 1024 * 1024
+    if (limit == 0L) return protocolMaximum.toInt()
+    val header = 1 + 1 + 2 + topic.utf8Length + (if (qos == QoS.AtMostOnce) 0 else 2)
+    return (minOf(limit, protocolMaximum) - header).coerceAtLeast(1L).toInt()
+}
 
 internal fun <T> encodeInto(
     codec: Encoder<T>,
@@ -94,6 +117,8 @@ internal fun <T> encodeInto(
         codec.encode(out, value, EncodeContext.Empty)
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (overflow: BufferOverflowException) {
+        throw EncodeOverflow(overflow)
     } catch (thrown: Throwable) {
         throw EncodingFailure(thrown)
     }

@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.MqttCodecInternals
@@ -134,8 +135,10 @@ public abstract class Mqtt internal constructor() {
     /**
      * As [publish], where the client encodes [value] with [codec] straight into the memory of the message (its own buffer factory, given back
      * when the message is done, and also when [codec] throws or the publish is [PublishResult.NotSent]): no buffer of the caller's to free.
-     * A codec that throws is [PublishResult.NotSent] with [EncodingFailed]; nothing was sent. A size that is not exact is allocated at its
-     * likely size ([com.ditchoom.buffer.codec.WireSize.likely], its maximum when it has one), and a value that does not fit is an [EncodingFailed] too.
+     * A codec that throws is [PublishResult.NotSent] with [EncodingFailed]; nothing was sent. An exact [com.ditchoom.buffer.codec.WireSize]
+     * is allocated once; otherwise the message starts at its likely size and doubles, from the same factory, until the value fits (the codec
+     * runs again, as buffer's own `encodeToPlatformBuffer` does), up to the server's Maximum Packet Size: above it the answer is
+     * [PublishResult.NotSent] with [PacketAboveServerMaximum] and nothing is queued.
      */
     public suspend fun <T> publish(
         topic: TopicName,
@@ -143,15 +146,7 @@ public abstract class Mqtt internal constructor() {
         codec: Encoder<T>,
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
-    ): PublishResult =
-        try {
-            core
-                .publishWriting(topic, qos.qos, retain, Until.Answered, capacityOf(codec, value)) { out ->
-                    encodeInto(codec, value, out)
-                }.confirmed()
-        } catch (failed: EncodingFailure) {
-            PublishResult.notSent(EncodingFailed(failed.cause))
-        }
+    ): PublishResult = encoded(topic, value, codec, qos.qos, retain, Until.Answered).confirmed()
 
     /** As [publishAtMostOnce], encoding as [publish] above does. */
     public suspend fun <T> publishAtMostOnce(
@@ -159,15 +154,35 @@ public abstract class Mqtt internal constructor() {
         value: T,
         codec: Encoder<T>,
         retain: Retain = Retain.NotRetained,
-    ): Qos0PublishResult =
-        try {
-            core
-                .publishWriting(topic, QoS.AtMostOnce, retain, Until.Written, capacityOf(codec, value)) { out ->
-                    encodeInto(codec, value, out)
-                }.unconfirmed()
-        } catch (failed: EncodingFailure) {
-            Qos0PublishResult.notSent(EncodingFailed(failed.cause))
+    ): Qos0PublishResult = encoded(topic, value, codec, QoS.AtMostOnce, retain, Until.Written).unconfirmed()
+
+    private suspend fun <T> encoded(
+        topic: TopicName,
+        value: T,
+        codec: Encoder<T>,
+        qos: QoS,
+        retain: Retain,
+        until: Until,
+    ): PublishAnswer {
+        val size = codec.wireSize(value, EncodeContext.Empty)
+        var capacity = initialCapacity(size)
+        val ceiling = payloadCeiling(core.machines.limitsNow().maximumPacketSize, topic, qos)
+        while (true) {
+            try {
+                return core.publishWriting(topic, qos, retain, until, capacity) { out -> encodeInto(codec, value, out) }
+            } catch (failed: EncodingFailure) {
+                return PublishAnswer.NeverLeft(EncodingFailed(failed.cause))
+            } catch (overflow: EncodeOverflow) {
+                // An exact size that was too small is the codec's mistake; a guess that was too small is ours: grow it.
+                if (size.isExact) return PublishAnswer.NeverLeft(EncodingFailed(overflow.cause))
+                if (capacity >= ceiling) {
+                    val limit = core.machines.limitsNow().maximumPacketSize
+                    return PublishAnswer.NeverLeft(PacketAboveServerMaximum(capacity + 1, limit, ceiling))
+                }
+                capacity = minOf(if (capacity > ceiling / 2) ceiling else capacity * 2, ceiling)
+            }
         }
+    }
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(

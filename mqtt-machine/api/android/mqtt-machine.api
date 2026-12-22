@@ -334,6 +334,22 @@ public final class com/ditchoom/mqtt/client/MqttOwnerKt {
 	public static synthetic fun connectMqtt5$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/mqtt/v5/Mqtt5Connect;Lcom/ditchoom/mqtt/client/MqttSettings;Lcom/ditchoom/transport/OnThrow;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/mqtt/client/MqttProtocol : com/ditchoom/sansio/Protocol {
+	public static final field Companion Lcom/ditchoom/mqtt/client/MqttProtocol$Companion;
+	public static final field V311 Ljava/lang/String;
+	public static final field V5 Ljava/lang/String;
+	public fun <init> (Lcom/ditchoom/mqtt/v311/Mqtt311Connect;Lcom/ditchoom/mqtt/client/MqttSettings;)V
+	public synthetic fun <init> (Lcom/ditchoom/mqtt/v311/Mqtt311Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/mqtt/v5/Mqtt5Connect;Lcom/ditchoom/mqtt/client/MqttSettings;)V
+	public synthetic fun <init> (Lcom/ditchoom/mqtt/v5/Mqtt5Connect;Lcom/ditchoom/mqtt/client/MqttSettings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun contentParts (Lcom/ditchoom/sansio/CallParts;)Lkotlin/ranges/IntRange;
+	public fun getBytesEncoding ()Lcom/ditchoom/sansio/BytesEncoding;
+	public fun newSession (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/ProtocolSession;
+}
+
+public final class com/ditchoom/mqtt/client/MqttProtocol$Companion {
+}
+
 public final class com/ditchoom/mqtt/client/MqttReconnect {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/client/MqttReconnect;
 	public final fun getDefault ()Lcom/ditchoom/sansio/Reconnect;
@@ -366,6 +382,8 @@ public final class com/ditchoom/mqtt/client/MqttSettings {
 	public final fun withObserver (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/mqtt/client/MqttSettings;
 	public final fun withPeer (Lcom/ditchoom/sansio/PeerPolicy;)Lcom/ditchoom/mqtt/client/MqttSettings;
 	public final fun withReconnect (Lcom/ditchoom/sansio/Reconnect;)Lcom/ditchoom/mqtt/client/MqttSettings;
+	public final fun withReplay (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/SentBytes;)Lcom/ditchoom/mqtt/client/MqttSettings;
+	public static synthetic fun withReplay$default (Lcom/ditchoom/mqtt/client/MqttSettings;Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/SentBytes;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/MqttSettings;
 	public final fun withUnmatched (Lcom/ditchoom/mqtt/client/Unmatched;)Lcom/ditchoom/mqtt/client/MqttSettings;
 }
 

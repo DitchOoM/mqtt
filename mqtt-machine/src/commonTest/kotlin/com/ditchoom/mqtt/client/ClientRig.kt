@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
@@ -25,8 +26,12 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ObserverLane
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -42,6 +47,7 @@ import kotlin.test.assertEquals
  * A client over the test kit's scripted transport on a virtual clock, all on the test's thread: no network. The test
  * plays the broker packet by packet; [step] runs every coroutine that is ready (handlers, waiting callers, the session).
  */
+@OptIn(RecordsRealBytes::class)
 internal class ClientRig<C : Any>(
     val proto: Proto<C>,
     private val scope: TestScope,
@@ -62,37 +68,40 @@ internal class ClientRig<C : Any>(
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
     private val dialled = LeavableDials(transport)
-    val mqtt: Mqtt =
+
+    /** What the client went through, kept to be replayed ([RigReplays]). */
+    val recorder = Recorder(4.MiB, WhenFull.Stop)
+    private val recorded = settings.withReplayIn(BufferFactory.managed(), recorder, SentBytes.Keep)
+
+    /** The client as a replay plays it: the same CONNECT and settings. */
+    val protocol: MqttProtocol
+    val mqtt: Mqtt
+
+    init {
         if (proto === V311) {
-            val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
-            Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings, drains)
-        } else if (automatic) {
-            Mqtt5(
-                dialled,
-                connect5(
-                    Mqtt5Connect("rig")
-                        .withKeepAlive(KeepAlive.seconds(0))
-                        .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
-                ),
-                settings,
-                drains,
-                correlation,
-            )
+            val plain = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
+            val connect = connect311(if (automatic) plain else plain.withSessionPolicy(policy311(start)))
+            mqtt = Mqtt(dialled, connect, recorded, drains)
+            protocol = MqttProtocol(connect, settings)
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
-            Mqtt5(
-                dialled,
+            val plain = Mqtt5Connect("rig").withKeepAlive(KeepAlive.seconds(0))
+            val connect =
                 connect5(
-                    Mqtt5Connect("rig")
-                        .withKeepAlive(KeepAlive.seconds(0))
-                        .withSessionPolicy(policy5(start))
-                        .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
-                ),
-                settings,
-                drains,
-                correlation,
-            )
+                    if (automatic) {
+                        plain.withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum))
+                    } else {
+                        plain
+                            .withSessionPolicy(policy5(start))
+                            .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum))
+                    },
+                )
+            mqtt = Mqtt5(dialled, connect, recorded, drains, correlation)
+            protocol = MqttProtocol(connect, settings)
         }
+        RigReplays.after(scope, this)
+    }
+
     val owner = TestOwner(scope, clock)
     var closed: SessionClosed? = null
     lateinit var owned: OwnedMqtt<Mqtt>

@@ -158,7 +158,10 @@ internal class MqttMachine<C>(
         val live = phase == Phase.Live
         when {
             // Accepted while CONNECT still waits for room too: input never depends on output room (contract rule 3).
-            type == PacketType.ConnAck && (phase == Phase.AwaitConnAck || phase == Phase.OweConnect) -> connAck(bytes, now)
+            type == PacketType.ConnAck && (phase == Phase.AwaitConnAck || phase == Phase.OweConnect) -> {
+                wire.connAckSecrets(bytes) { from, to -> input.readSecret(from, to) }
+                connAck(bytes, now)
+            }
             type == PacketType.PingResp -> wire.checkEmpty()
             type == PacketType.Disconnect -> {
                 m.record(wire.disconnect(bytes))
@@ -268,7 +271,7 @@ internal class MqttMachine<C>(
     private fun stillWanted(ops: List<MqttOp>): List<MqttOp> {
         val kept = ArrayList<MqttOp>(ops.size)
         for (op in ops) {
-            if (op is ListOp && op.standing(brokerFor(op)) === Standing.Unwanted) {
+            if (op is ListOp && m.standing(op, brokerFor(op)) === Standing.Unwanted) {
                 m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
             } else {
                 kept.add(op)
@@ -493,7 +496,7 @@ internal class MqttMachine<C>(
         when (phase) {
             Phase.OweConnect -> {
                 if (buf.remaining() < wire.connectSize(m.connectStart)) return Next.Idle
-                wire.writeConnect(buf, m.connectStart)
+                connect(buf, out)
                 m.connecting()
                 lastWrite = now.raw
                 connAckBy = now.after(m.connAckWithin)
@@ -509,6 +512,16 @@ internal class MqttMachine<C>(
         return next(now)
     }
 
+    /** Writes CONNECT, and says where its secrets are: a recording does not have them. */
+    private fun connect(
+        buf: WriteBuffer,
+        out: Outlet,
+    ) {
+        val from = buf.position()
+        wire.writeConnect(buf, m.connectStart)
+        if (buf is ReadBuffer) wire.connectSecrets(buf, from, buf.position()) { start, end -> out.wroteSecret(start, end) }
+    }
+
     private fun live(
         buf: WriteBuffer,
         out: Outlet,
@@ -516,7 +529,7 @@ internal class MqttMachine<C>(
     ) {
         if (connectOwed) {
             if (buf.remaining() < wire.connectSize(m.connectStart)) return
-            wire.writeConnect(buf, m.connectStart)
+            connect(buf, out)
             connectOwed = false
         }
         retire(now)
@@ -587,7 +600,7 @@ internal class MqttMachine<C>(
                 m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 return
             }
-            if (op is ListOp && op.standing(brokerFor(op)) === Standing.Unwanted) {
+            if (op is ListOp && m.standing(op, brokerFor(op)) === Standing.Unwanted) {
                 m.dequeue()
                 m.finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
                 continue
@@ -756,7 +769,6 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         phase = Phase.Finished
-        m.linkEnded()
         m.linkLimits(LinkLimits.None)
         aliases.release()
         m.inbound.linkEnded()

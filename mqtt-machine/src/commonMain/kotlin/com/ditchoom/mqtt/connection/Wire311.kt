@@ -232,6 +232,35 @@ internal class Wire311(
         reason: Unit,
     ) = Mqtt311EmptyKind.Disconnect.encodeInto(out)
 
+    override fun connectSecrets(
+        packet: ReadBuffer,
+        from: Int,
+        to: Int,
+        each: (from: Int, to: Int) -> Unit,
+    ) = credentialsAtTheEnd(to, username, password, each)
+
+    override fun connAckSecrets(
+        input: ReadBuffer,
+        each: (from: Int, to: Int) -> Unit,
+    ) = Unit
+
+    override fun publishAgain(packet: ReadBuffer): PublishBody {
+        peek(packet, Int.MAX_VALUE)
+        val parts = PublishParts.of(packet, inbound(packet))
+        return Publish311(parts.topic, parts.payload, parts.retain, publishDelivery(packet))
+    }
+
+    override fun listAgain(
+        type: PacketType,
+        filters: List<String>,
+        numbers: List<Int>,
+    ): ListBody =
+        if (type == PacketType.Subscribe) {
+            Subscribe311(filters.mapIndexed { i, it -> Subscription311(TopicFilter.of(it), QoS.entries[numbers[i]]) })
+        } else {
+            Unsubscribe311(filters.map { TopicFilter.of(it) })
+        }
+
     override val normal: Unit get() = Unit
 
     override fun violation(failure: DecodeFailure) = Unit
@@ -320,6 +349,17 @@ internal class Subscribe311(
     override val type: PacketType get() = PacketType.Subscribe
     override val size: Int = Mqtt311Subscribe.wireSize(this.subscriptions)
     override val use: FilterUse get() = FilterUse.Plain
+    private val asked = subscriptions
+
+    override fun save(
+        filter: (String) -> Unit,
+        number: (Int) -> Unit,
+    ) {
+        for (s in asked) {
+            filter(s.filter.toString())
+            number(s.qos.ordinal)
+        }
+    }
 
     override fun write(
         out: WriteBuffer,
@@ -337,6 +377,14 @@ internal class Unsubscribe311(
     override val type: PacketType get() = PacketType.Unsubscribe
     override val size: Int = Mqtt311Unsubscribe(PacketId.of(1), this.filters).wireSize()
     override val use: FilterUse get() = FilterUse.Plain
+    private val asked = filters
+
+    override fun save(
+        filter: (String) -> Unit,
+        number: (Int) -> Unit,
+    ) {
+        for (f in asked) filter(f.toString())
+    }
 
     override fun write(
         out: WriteBuffer,

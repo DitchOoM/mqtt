@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.outcome.Rejected
@@ -9,7 +10,13 @@ import com.ditchoom.sansio.PeerPolicy
 import com.ditchoom.sansio.PeerRuleTolerated
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.Replayable
+import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.Tolerable
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Violation
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -35,15 +42,17 @@ public class MqttSettings private constructor(
      * ([PeerRuleTolerated]) and of what the session did. The one slot every protocol's settings hold.
      */
     public val peer: PeerPolicy<MqttViolation>,
+    private val replay: ReplayKept,
 ) {
-    public fun withLimits(limits: Limits): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
+    public fun withLimits(limits: Limits): MqttSettings =
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer, replay)
 
     public fun withReconnect(reconnect: Reconnect): MqttSettings =
-        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer, replay)
 
-    public fun withConnAckWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, time, closeWithin, unmatched, peer)
+    public fun withConnAckWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, time, closeWithin, unmatched, peer, replay)
 
-    public fun withCloseWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, time, unmatched, peer)
+    public fun withCloseWithin(time: Duration): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, time, unmatched, peer, replay)
 
     /**
      * Also lets [leaf] pass: `tolerate(LateDuplicateAck)`. Only a leaf marked [Tolerable] compiles; each one let through
@@ -55,10 +64,62 @@ public class MqttSettings private constructor(
     public fun withObserver(observer: Observer): MqttSettings = withPeer(peer.withObserver(observer))
 
     public fun withPeer(peer: PeerPolicy<MqttViolation>): MqttSettings =
-        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer, replay)
 
     public fun withUnmatched(unmatched: Unmatched): MqttSettings =
-        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer)
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer, replay)
+
+    /**
+     * These settings keeping every input of the client's session in [recorder], to replay it with [MqttProtocol] on the test kit: the
+     * packets that arrive, the calls the app makes (a payload is kept whole), the room and the time of every turn, how each link ends and
+     * which messages were given back when. The bytes are REAL, copied into the transport's memory and counted in [recorder]'s budget; nothing
+     * is written or sent anywhere by itself. The user name, the password and 5.0's authentication data are never kept: `x` stands in
+     * their place, as many as they are long, also in what is summed. Of the packets the client writes, [sent] keeps a checksum
+     * ([SentBytes.Checksum], the default) or the bytes ([SentBytes.Keep]: a replay then says the first byte that differs). Off (the
+     * default) a call does one check and nothing else.
+     *
+     * 3.1.1's close may make the broker forget with a second, short connection; that one is not recorded.
+     *
+     * ```
+     * val recorder = Recorder(16.MiB, WhenFull.Stop)
+     * @OptIn(RecordsRealBytes::class)
+     * val settings = MqttSettings.Default.withReplay(recorder)
+     * ```
+     */
+    @RecordsRealBytes
+    public fun withReplay(
+        recorder: Recorder<out Replayable>,
+        sent: SentBytes = SentBytes.Checksum,
+    ): MqttSettings =
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer, ReplayKept.In(recorder, sent) { it.memory })
+
+    /** As [withReplay], with the copies in [memory]: a test that counts the transport's. */
+    internal fun withReplayIn(
+        memory: BufferFactory,
+        recorder: Recorder<out Replayable>,
+        sent: SentBytes,
+    ): MqttSettings = MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer, ReplayKept.In(recorder, sent) { memory })
+
+    internal fun withoutReplay(): MqttSettings =
+        MqttSettings(limits, reconnect, connAckWithin, closeWithin, unmatched, peer, ReplayKept.Off)
+
+    /** What a session over [on] keeps its inputs in. */
+    @OptIn(RecordsRealBytes::class)
+    internal fun replaying(on: Transport): Replaying =
+        when (val kept = replay) {
+            ReplayKept.Off -> Replaying.Off
+            is ReplayKept.In -> Replaying.of(kept.recorder, on.clock, kept.memory(on), kept.sent)
+        }
+
+    private sealed interface ReplayKept {
+        object Off : ReplayKept
+
+        class In(
+            val recorder: Recorder<out Replayable>,
+            val sent: SentBytes,
+            val memory: (Transport) -> BufferFactory,
+        ) : ReplayKept
+    }
 
     override fun toString(): String = "MqttSettings($limits, $reconnect, connAck $connAckWithin, close $closeWithin, $unmatched)"
 
@@ -72,6 +133,7 @@ public class MqttSettings private constructor(
                 5.seconds,
                 Unmatched.AckAndCount,
                 PeerPolicy.strict(),
+                ReplayKept.Off,
             )
     }
 }

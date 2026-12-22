@@ -101,6 +101,33 @@ internal interface Wire<C> {
     )
 
     /**
+     * Where the CONNECT just written to [packet], from index [from] to its position, holds secrets (the user name, the password, 5.0's
+     * authentication data): [each] is told where one begins and ends. Allocates nothing for a CONNECT without any.
+     */
+    fun connectSecrets(
+        packet: ReadBuffer,
+        from: Int,
+        to: Int,
+        each: (from: Int, to: Int) -> Unit,
+    )
+
+    /** As [connectSecrets], for the whole CONNACK at [input]'s position: 5.0's authentication data; 3.1.1's has none. */
+    fun connAckSecrets(
+        input: ReadBuffer,
+        each: (from: Int, to: Int) -> Unit,
+    )
+
+    /** The body of a PUBLISH of this client's own, [packet] whole, as a recording has it: what is written again. */
+    fun publishAgain(packet: ReadBuffer): PublishBody
+
+    /** The body of a SUBSCRIBE or UNSUBSCRIBE ([type]) of [filters], as [ListBody.save] described it with [numbers]. */
+    fun listAgain(
+        type: PacketType,
+        filters: List<String>,
+        numbers: List<Int>,
+    ): ListBody
+
+    /**
      * The next packet at [input]'s position: its type and size once all of it is there and within [maxBytes], else how
      * many bytes it needs. The decodes below read the packet the last peek found.
      *
@@ -287,6 +314,12 @@ internal interface ListBody {
 
     /** What its filters use, for the server's Wildcard and Shared Subscription Available. */
     val use: FilterUse
+
+    /** Its filters, and what [Wire.listAgain] needs beside them. Asked only while recording. */
+    fun save(
+        filter: (String) -> Unit,
+        number: (Int) -> Unit,
+    )
 
     fun write(
         out: WriteBuffer,

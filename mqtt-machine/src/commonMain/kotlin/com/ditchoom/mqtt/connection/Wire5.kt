@@ -37,6 +37,7 @@ import com.ditchoom.mqtt.v5.PubRelReason
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.SubAckReason
 import com.ditchoom.mqtt.v5.SubscriptionIdentifier
+import com.ditchoom.mqtt.v5.SubscriptionOptions
 import com.ditchoom.mqtt.v5.UserProperties
 import com.ditchoom.mqtt.wire.AckProperties
 import com.ditchoom.mqtt.wire.ConnAckProperties
@@ -400,6 +401,98 @@ internal class Wire5(
         return if (at == end && found <= into.size) found else IDS_UNKNOWN
     }
 
+    override fun connectSecrets(
+        packet: ReadBuffer,
+        from: Int,
+        to: Int,
+        each: (from: Int, to: Int) -> Unit,
+    ) {
+        credentialsAtTheEnd(to, username, password, each)
+        if (sentProperties.authentication !== Authentication.None) {
+            // Fixed header, "MQTT", level, flags, keep alive: then the properties.
+            val body = from + 1 + vbiBytes(vbi(packet, from + 1, to))
+            authenticationData(packet, body + CONNECT_FIXED, to, each)
+        }
+    }
+
+    override fun connAckSecrets(
+        input: ReadBuffer,
+        each: (from: Int, to: Int) -> Unit,
+    ) {
+        val from = input.position()
+        val limit = input.limit()
+        val body = from + 1 + vbiBytes(vbi(input, from + 1, limit))
+        // Session Present and the reason, then the properties.
+        authenticationData(input, body + 2, limit, each)
+    }
+
+    /** Tells [each] where the Authentication Data (§3.1.2.11.10) is in the property block at [at]; the packet was decoded or made whole before. */
+    private fun authenticationData(
+        input: ReadBuffer,
+        at: Int,
+        limit: Int,
+        each: (from: Int, to: Int) -> Unit,
+    ) {
+        val length = vbi(input, at, limit)
+        if (length <= 0) return
+        var p = at + vbiBytes(length)
+        val end = p + length
+        while (p < end) {
+            val property = input[p++].toInt() and 0xFF
+            p +=
+                when (property) {
+                    PROP_AUTHENTICATION_DATA -> {
+                        val size = u16(input, p, end)
+                        each(p + 2, p + 2 + size)
+                        2 + size
+                    }
+                    PROP_USER_PROPERTY -> {
+                        val name = u16(input, p, end)
+                        4 + name + u16(input, p + 2 + name, end)
+                    }
+                    in ONE_BYTE -> 1
+                    in TWO_BYTES -> 2
+                    in FOUR_BYTES -> 4
+                    // Every other property of a CONNECT or a CONNACK is text or bytes behind two bytes of length.
+                    else -> 2 + u16(input, p, end)
+                }
+        }
+    }
+
+    override fun publishAgain(packet: ReadBuffer): PublishBody {
+        peek(packet, Int.MAX_VALUE)
+        val parts = PublishParts.of(packet, inbound(packet))
+        val w = Mqtt5Publish.head(packet, header).properties(packet)
+        val given =
+            PublishSettings.None
+                .withPayloadFormat(w.payloadFormat)
+                .withMessageExpiry(w.messageExpiry)
+                .withTopicAlias(w.topicAlias)
+                .withResponseTopic(w.responseTopic)
+                .withCorrelationData(w.correlationData)
+                .withUserProperties(w.userProperties)
+                .withContentType(w.contentType)
+        return Publish5(parts.topic, parts.payload, parts.retain, given, publishDelivery(packet))
+    }
+
+    // The options byte as Subscribe5 saved it, built back into the codec's value.
+    @OptIn(MqttCodecInternals::class)
+    override fun listAgain(
+        type: PacketType,
+        filters: List<String>,
+        numbers: List<Int>,
+    ): ListBody =
+        if (type == PacketType.Subscribe) {
+            Subscribe5(
+                filters.mapIndexed { i, it -> Subscription5(TopicFilter.of(it), SubscriptionOptions.wire(numbers[i + 1])) },
+                SubscribeSettings.None,
+                numbers[0],
+                idSupport,
+            )
+        } else {
+            Unsubscribe5(filters.map { TopicFilter.of(it) }, UserProperties.Empty)
+        }
+
     /** The variable byte integer at [at]; -1 when it runs past [limit], [VBI_TOO_LONG] when it is longer than four bytes (§1.5.5). */
     private fun vbi(
         input: ReadBuffer,
@@ -445,6 +538,15 @@ internal class Wire5(
         const val PROP_SUBSCRIPTION_ID = 0x0B
         const val PROP_TOPIC_ALIAS = 0x23
         const val PROP_USER_PROPERTY = 0x26
+        const val PROP_AUTHENTICATION_DATA = 0x16
+
+        // The other properties of a CONNECT and a CONNACK by the width of their value (§2.2.2.2).
+        val ONE_BYTE = setOf(0x17, 0x19, 0x24, 0x25, 0x28, 0x29, 0x2A)
+        val TWO_BYTES = setOf(0x13, 0x21, 0x22)
+        val FOUR_BYTES = setOf(0x11, 0x27)
+
+        /** Protocol name, level, flags and keep alive. */
+        const val CONNECT_FIXED = 10
     }
 
     /** §3.2.2.3: every limit the CONNACK puts on this client; an absent property is the specification's default (none). */
@@ -560,6 +662,19 @@ internal class Subscribe5(
     override val use: FilterUse =
         subscriptions.fold(FilterUse.Plain) { use, s -> use.and(s.filter) }
 
+    private val asked = subscriptions
+
+    override fun save(
+        filter: (String) -> Unit,
+        number: (Int) -> Unit,
+    ) {
+        number(id)
+        for (s in asked) {
+            filter(s.filter.toString())
+            number(s.options.raw)
+        }
+    }
+
     override val type: PacketType get() = PacketType.Subscribe
     override val size: Int get() = if (carries) identifiedSize else plainSize
 
@@ -593,6 +708,14 @@ internal class Unsubscribe5(
     override val type: PacketType get() = PacketType.Unsubscribe
     override val size: Int = Mqtt5Unsubscribe(PacketId.of(1), properties, this.filters).wireSize()
     override val use: FilterUse get() = FilterUse.Plain
+    private val asked = filters
+
+    override fun save(
+        filter: (String) -> Unit,
+        number: (Int) -> Unit,
+    ) {
+        for (f in asked) filter(f.toString())
+    }
 
     override fun write(
         out: WriteBuffer,

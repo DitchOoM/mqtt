@@ -43,6 +43,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.QueuedCancel
+import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
@@ -122,8 +123,15 @@ internal abstract class ClientCore<C, X>(
             settings.peer.rules(where),
             transport.memory,
         )
+    private val replaying: Replaying = settings.replaying(transport)
+
     internal val session: Session =
-        Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer).also { machines.serve(it) }
+        Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer, replaying).also { machines.serve(it) }
+
+    init {
+        val kept = replaying
+        if (kept is Replaying.On) machines.keepIn(kept)
+    }
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
     private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
@@ -271,7 +279,8 @@ internal abstract class ClientCore<C, X>(
             var last: End = End.WeFinished
             val extra = beside(this)
             try {
-                val closed = session.runOn(dialled(this))
+                machines.runsLinksIn(this)
+                val closed = session.runOn(transport)
                 last = closed.last.asEnd()
                 tell(sessionAfter(closed.last))
                 closed
@@ -307,14 +316,6 @@ internal abstract class ClientCore<C, X>(
             }
         }
 
-    /** The transport as the session dials it: what one dial of the session is, beyond one link of [transport]. */
-    private fun dialled(links: CoroutineScope): Transport =
-        when {
-            wire.afterViolation == AfterViolation.SayWhy -> LeavingTransport(transport, machines, links)
-            wire.staleSession == StaleSession.Wiped -> OneConnect(transport, machines, ::isOpen)
-            else -> transport
-        }
-
     /** The QoS the server granted the filter [key] now: [asked] while it is not held (the reader left, or the session ended). */
     internal fun grantedOf(
         key: String,
@@ -340,9 +341,6 @@ internal abstract class ClientCore<C, X>(
     }
 
     private val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
-
-    /** Whether close was not asked yet. */
-    private fun isOpen(): Boolean = closeAsk.load() === CloseAsk.NotYet
 
     /** What is known of the session at the broker once this client is over: [None] when the broker can hold none. */
     private sealed interface AtEnd {
@@ -393,18 +391,9 @@ internal abstract class ClientCore<C, X>(
     /** Dials once more, clean, and says DISCONNECT, until [until] at the latest: what came of it. Only 3.1.1 has it. */
     internal open suspend fun forgetByCleanConnect(until: Nanos): ForgetOutcome = ForgetOutcome.MayRemain(WhyRemains.NoLink)
 
-    /**
-     * What the owner runs when a close is asked while no link exists (a dial is pending): the session finishes a dial it started, and
-     * a dial may never answer, while there is nobody to say goodbye to. Set by the owner that runs the pump.
-     */
-    @Volatile internal var dialPendingClose: (() -> Unit)? = null
-
     fun close(within: Duration = settings.closeWithin) {
         closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Asked(transport.clock.now(), within))
         session.close(within, EndCode.None)
-        // No link, so no goodbye and nothing to wait for: the dial in progress is abandoned. (A link not yet answered by CONNACK has a
-        // machine: it keeps its limit.)
-        if (!machines.hasLink() && states.state.value is SessionState.Connecting) dialPendingClose?.invoke()
         val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
             op.placed(session, seq)

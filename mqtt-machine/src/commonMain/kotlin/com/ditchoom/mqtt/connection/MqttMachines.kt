@@ -4,7 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.client.LeavingTransport
 import com.ditchoom.mqtt.client.MqttViolation
+import com.ditchoom.mqtt.client.OneConnect
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -15,15 +17,19 @@ import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.OrderedRing
 import com.ditchoom.sansio.PeerRules
+import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionStore
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Unretired
+import kotlinx.coroutines.CoroutineScope
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
 
 /**
@@ -118,12 +124,6 @@ internal class MqttMachines<C>(
 
     /** Whether a link is Live now: CONNACK accepted and the link not ending. Before the first CONNACK, between links and while a link is being replaced it is false. Any thread. */
     internal fun online(): Boolean = linkUp.load() == 1
-
-    // 1 from the moment a link's machine is made until that link ends; 0 while a dial has not produced a link. Any thread.
-    private val linkOpen = AtomicInt(0)
-
-    /** Whether a link exists (a dial answered and its machine runs), Live or not yet. False while a dial is pending or the plan waits. Any thread. */
-    internal fun hasLink(): Boolean = linkOpen.load() == 1
 
     /** The link is Live (its CONNACK was accepted) or is not (it is ending or ended). Lane only. */
     internal fun linkLive(live: Boolean) = linkUp.store(if (live) 1 else 0)
@@ -415,6 +415,50 @@ internal class MqttMachines<C>(
 
     // ── MachineFactory ──────────────────────────────────────────────────────────────────────────────────────────────
 
+    // ── what runs the links, and what a recording must know ─────────────────────────────────────────────────────────
+
+    private val linksIn = AtomicReference<LinksIn>(LinksIn.Unsaid)
+
+    private sealed interface LinksIn {
+        object Unsaid : LinksIn
+
+        class Scope(
+            val scope: CoroutineScope,
+        ) : LinksIn
+    }
+
+    /** The scope a link goes on in after the session has left it ([LeavingTransport]): the client's own run. Said before the session runs. */
+    internal fun runsLinksIn(scope: CoroutineScope) = linksIn.store(LinksIn.Scope(scope))
+
+    /** What one dial of the session is, beyond one link of [to]: the one place that says it, for a live session and for a replay. */
+    override fun transport(to: Transport): Transport {
+        val kept = to.replay()
+        if (kept is Replaying.On) keepIn(kept)
+        val links = linksIn.load()
+        return when {
+            wire.afterViolation == AfterViolation.SayWhy && links is LinksIn.Scope -> LeavingTransport(to, this, links.scope)
+            wire.staleSession == StaleSession.Wiped -> OneConnect(to, this)
+            else -> to
+        }
+    }
+
+    private val events = AtomicReference<LaneEvents>(LaneEvents.Off)
+
+    /** What this session's recording is; asked when a call is saved in it. */
+    internal val saving: LaneEvents get() = events.load()
+
+    /** The session's inputs are kept in [replaying], and with them what its callers made the lane do. */
+    internal fun keepIn(replaying: Replaying.On) = events.store(LaneEvents.On(replaying) { session.driven.at })
+
+    /** A replay: [standings] says what the recorded lane was answered. */
+    internal fun recall(standings: LaneEvents.Again) = events.store(standings)
+
+    /** Lane: whether [op] is to be written, asked just before it is; the answer depends on who still reads its filter, so a recording has it. */
+    internal fun standing(
+        op: ListOp,
+        broker: SessionAtBroker,
+    ): Standing = events.load().standing(op, broker)
+
     /** The session these machines are for, before it runs: an offline pass comes before the first link's machine. */
     internal fun serve(session: Session) {
         this.session = session
@@ -428,7 +472,6 @@ internal class MqttMachines<C>(
             this.session = session
             ring = OrderedRing(wire.inboundWindow, session.laneWake)
         }
-        linkOpen.store(1)
         verdict = Verdict.Unset
         this.link = Link.Final
         goodbye = Goodbye.NotSaid
@@ -448,9 +491,6 @@ internal class MqttMachines<C>(
             is End.ByPeer, is End.Violated -> End.Lost(LossKind.Other)
             else -> end
         }
-
-    /** The link's machine has ended. Lane only. */
-    internal fun linkEnded() = linkOpen.store(0)
 
     /** The machine's own account of how its link ended; the first one stands. Lane only. */
     internal fun record(end: Failure) {
@@ -603,7 +643,7 @@ internal class MqttMachines<C>(
 
     private fun lookAfterQueued(now: Nanos) =
         keepQueued { op ->
-            if (op is ListOp && !op.sent && op.standing(SessionAtBroker.Kept) === Standing.Unwanted) {
+            if (op is ListOp && !op.sent && events.load().isUnread(op)) {
                 finish(op, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
                 return@keepQueued false
             }
@@ -666,6 +706,7 @@ internal class MqttMachines<C>(
         op: MqttOp,
         outcome: MqttOutcome,
     ) {
+        if (outcome.kind == MqttOutcome.NOT_SENT_TAKEN_BACK) events.load().takenBack(op)
         if (byId[op.packetId] === op) byId[op.packetId] = null
         session.settle(op.seq, outcome.outcome())
     }

@@ -437,7 +437,7 @@ internal class Core311(
     private val connect: Mqtt311Connect,
     settings: MqttSettings,
     drains: DrainStart = ObserverDrains,
-) : ClientCore<Unit, Unit>(transport, Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)), settings, drains) {
+) : ClientCore<Unit, Unit>(transport, wire311(connect, settings), settings, drains) {
     override val plain: Unit get() = Unit
 
     private val shown = MutableStateFlow<MqttConnection>(MqttConnection.NotConnected)
@@ -455,7 +455,7 @@ internal class Core311(
     // broker drops the session that client id held.
     override suspend fun forgetByCleanConnect(until: Nanos): ForgetOutcome {
         val clean = connect.withSessionPolicy(SessionPolicy.AlwaysClean).withWill(Mqtt311Will.None)
-        val once = Core311(transport, clean, settings.withReconnect(Reconnect.Never), drains)
+        val once = Core311(transport, clean, settings.withReconnect(Reconnect.Never).withoutReplay(), drains)
         return coroutineScope {
             val run = async { once.run() }
             val goodbye =
@@ -505,7 +505,7 @@ internal class Core5(
     drains: DrainStart,
     /** The first half of its requests' Correlation Data: [correlationPrefix], or a number a test knows. */
     correlation: Long,
-) : ClientCore<DisconnectReason, PublishProperties>(transport, Wire5(announced(connect, settings)), settings, drains) {
+) : ClientCore<DisconnectReason, PublishProperties>(transport, wire5(connect, settings), settings, drains) {
     internal val requests = RequestDesk(this, connect, correlation)
 
     override fun beside(scope: CoroutineScope): Job = requests.start(scope)
@@ -552,17 +552,6 @@ internal class Core5(
         )
 
     override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe5(listOf(filter), UserProperties.Empty)
-
-    private companion object {
-        fun announced(
-            connect: Mqtt5Connect,
-            settings: MqttSettings,
-        ): Mqtt5Connect {
-            val asked = connect.properties.receiveMaximum.value
-            val held = settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)
-            return if (asked <= held) connect else connect.withProperties(connect.properties.withReceiveMaximum(ReceiveMaximum.of(held)))
-        }
-    }
 }
 
 /** As [Clock.sleepUntil], and a cancelled caller leaves at once whatever the clock does. */
@@ -573,6 +562,22 @@ private suspend fun Clock.waitUntil(time: Nanos): Unit =
 
 private val PLACEHOLDER = TopicName.of("-")
 private const val MAX_WINDOW = 0xFFFF
+
+/** The packets of a 3.1.1 client: what a live one and a replay write. */
+internal fun wire311(
+    connect: Mqtt311Connect,
+    settings: MqttSettings,
+): Wire311 = Wire311(connect, settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW))
+
+/** The packets of a 5.0 client, whose CONNECT announces no more than the settings hold: what a live one and a replay write. */
+internal fun wire5(
+    connect: Mqtt5Connect,
+    settings: MqttSettings,
+): Wire5 {
+    val asked = connect.properties.receiveMaximum.value
+    val held = settings.limits.maxHeldMessages.coerceAtMost(MAX_WINDOW)
+    return Wire5(if (asked <= held) connect else connect.withProperties(connect.properties.withReceiveMaximum(ReceiveMaximum.of(held))))
+}
 
 /** A delivery of [qos] for sizing a body: the identifier's value does not change the size. */
 private fun sizing(qos: QoS): Delivery =

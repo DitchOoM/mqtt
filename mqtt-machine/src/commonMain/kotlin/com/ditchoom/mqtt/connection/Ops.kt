@@ -163,20 +163,11 @@ internal sealed class MqttOp(
 
     final override fun reached(milestone: OpResult) = milestone(MqttOutcome.of(milestone))
 
-    /** What a recording keeps of the call: its kind, and a PUBLISH's QoS. The payload and topic are the caller's, lent only for the call. */
-    final override fun save(into: CallBuilder) {
-        when (this) {
-            is PublishOp -> {
-                val _ = into.kind("publish").number(qos.ordinal.toLong())
-            }
-            is ListOp -> {
-                val _ = into.kind(if (body.type == PacketType.Subscribe) "subscribe" else "unsubscribe")
-            }
-            is DisconnectOp -> {
-                val _ = into.kind("disconnect")
-            }
-        }
-    }
+    /**
+     * What a recording keeps of the call, which a replay makes again from it ([MqttReplays]): a PUBLISH whole as it was given, its payload
+     * a part of its own; a SUBSCRIBE's or UNSUBSCRIBE's filters and options. Asked only while recording.
+     */
+    final override fun save(into: CallBuilder) = SavedCall.save(this, into)
 
     private companion object {
         const val NO_PLACE = -1L
@@ -345,7 +336,11 @@ internal abstract class ListOp(
 
     /** While no link is up and none has run it: one nobody wants is settled now ([MqttOutcome.WITHDRAWN]), and its place is free. */
     final override fun offline(now: Nanos): Due {
-        if (standing(SessionAtBroker.Kept) === Standing.Unwanted) machines.finish(this, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+        if (machines.standing(this, SessionAtBroker.Kept) ===
+            Standing.Unwanted
+        ) {
+            machines.finish(this, MqttOutcome.of(MqttOutcome.WITHDRAWN, 0))
+        }
         return Due.Never
     }
 

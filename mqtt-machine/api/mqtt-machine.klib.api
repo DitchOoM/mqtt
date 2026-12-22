@@ -1070,6 +1070,24 @@ final class com.ditchoom.mqtt.client/MqttMessage { // com.ditchoom.mqtt.client/M
     final fun toString(): kotlin/String // com.ditchoom.mqtt.client/MqttMessage.toString|toString(){}[0]
 }
 
+final class com.ditchoom.mqtt.client/MqttProtocol : com.ditchoom.sansio/Protocol { // com.ditchoom.mqtt.client/MqttProtocol|null[0]
+    constructor <init>(com.ditchoom.mqtt.v311/Mqtt311Connect, com.ditchoom.mqtt.client/MqttSettings = ...) // com.ditchoom.mqtt.client/MqttProtocol.<init>|<init>(com.ditchoom.mqtt.v311.Mqtt311Connect;com.ditchoom.mqtt.client.MqttSettings){}[0]
+    constructor <init>(com.ditchoom.mqtt.v5/Mqtt5Connect, com.ditchoom.mqtt.client/MqttSettings = ...) // com.ditchoom.mqtt.client/MqttProtocol.<init>|<init>(com.ditchoom.mqtt.v5.Mqtt5Connect;com.ditchoom.mqtt.client.MqttSettings){}[0]
+
+    final val bytesEncoding // com.ditchoom.mqtt.client/MqttProtocol.bytesEncoding|{}bytesEncoding[0]
+        final fun <get-bytesEncoding>(): com.ditchoom.sansio/BytesEncoding // com.ditchoom.mqtt.client/MqttProtocol.bytesEncoding.<get-bytesEncoding>|<get-bytesEncoding>(){}[0]
+
+    final fun contentParts(com.ditchoom.sansio/CallParts): kotlin.ranges/IntRange // com.ditchoom.mqtt.client/MqttProtocol.contentParts|contentParts(com.ditchoom.sansio.CallParts){}[0]
+    final fun newSession(kotlin/Function1<kotlin/Any, kotlin/Unit>): com.ditchoom.sansio/ProtocolSession // com.ditchoom.mqtt.client/MqttProtocol.newSession|newSession(kotlin.Function1<kotlin.Any,kotlin.Unit>){}[0]
+
+    final object Companion { // com.ditchoom.mqtt.client/MqttProtocol.Companion|null[0]
+        final const val V311 // com.ditchoom.mqtt.client/MqttProtocol.Companion.V311|{}V311[0]
+            final fun <get-V311>(): kotlin/String // com.ditchoom.mqtt.client/MqttProtocol.Companion.V311.<get-V311>|<get-V311>(){}[0]
+        final const val V5 // com.ditchoom.mqtt.client/MqttProtocol.Companion.V5|{}V5[0]
+            final fun <get-V5>(): kotlin/String // com.ditchoom.mqtt.client/MqttProtocol.Companion.V5.<get-V5>|<get-V5>(){}[0]
+    }
+}
+
 final class com.ditchoom.mqtt.client/MqttSessionLeft : com.ditchoom.sansio/Fact { // com.ditchoom.mqtt.client/MqttSessionLeft|null[0]
     final val at // com.ditchoom.mqtt.client/MqttSessionLeft.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.mqtt.client/MqttSessionLeft.at.<get-at>|<get-at>(){}[0]
@@ -1103,6 +1121,7 @@ final class com.ditchoom.mqtt.client/MqttSettings { // com.ditchoom.mqtt.client/
     final fun withObserver(com.ditchoom.sansio/Observer): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withObserver|withObserver(com.ditchoom.sansio.Observer){}[0]
     final fun withPeer(com.ditchoom.sansio/PeerPolicy<com.ditchoom.mqtt.client/MqttViolation>): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withPeer|withPeer(com.ditchoom.sansio.PeerPolicy<com.ditchoom.mqtt.client.MqttViolation>){}[0]
     final fun withReconnect(com.ditchoom.sansio/Reconnect): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withReconnect|withReconnect(com.ditchoom.sansio.Reconnect){}[0]
+    final fun withReplay(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/SentBytes = ...): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withReplay|withReplay(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.SentBytes){}[0]
     final fun withUnmatched(com.ditchoom.mqtt.client/Unmatched): com.ditchoom.mqtt.client/MqttSettings // com.ditchoom.mqtt.client/MqttSettings.withUnmatched|withUnmatched(com.ditchoom.mqtt.client.Unmatched){}[0]
 
     final object Companion { // com.ditchoom.mqtt.client/MqttSettings.Companion|null[0]

@@ -202,7 +202,6 @@ internal class OwnedMqtt<M : Mqtt>(
                 }
             }
         pumping.store(job)
-        core.dialPendingClose = { pumping.load()?.cancel() }
     }
 
     /** Asks the session to close in order, without waiting: what a block's cancellation and [Mqtt.close] do. */

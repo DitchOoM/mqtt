@@ -75,6 +75,23 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
             r.step()
             assertEquals(0, audit.live, "a publish that never got a place keeps no bytes: $audit")
         }
+
+    // ── 11: a publisher already waiting for a place is refused when the link drops, as a new caller is ────────────
+
+    @Test
+    fun aPublisherWaitingForAPlaceIsRefusedWhenTheLinkDrops() =
+        runTest {
+            val r = ClientRig(proto, this, onePlace())
+            r.live()
+            r.mqtt.publishTracked(topic, payload("m1"), QOS1, Retain.NotRetained)
+            r.step()
+            val waiting = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("m2"), QOS1) }
+            r.step()
+            r.link.lose()
+            r.step()
+            val failure = waiting().fold({ error("expected a refusal, got $it") }, { it })
+            assertTrue(failure is PublishNotSent && failure.why is PublishQueueFull, "refused like a new caller while offline: $failure")
+        }
 }
 
 class Mqtt311ReviewFindingsTest : ReviewFindingsTests<Unit>(V311)

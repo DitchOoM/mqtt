@@ -301,7 +301,8 @@ class EntryNotOver(
  * - **Settling.** The place of everything taken is settled exactly once, in append order: [Settlement.Done] after its pass ended,
  *   possibly during a later one, or [Settlement.Abandoned] as soon as the engine stops. Once a place is abandoned every later one is
  *   too, and [state] is [StoreState.Stopped].
- * - **Durability.** [Settlement.Done] means "as durable as this engine promises", which is the engine's own setting.
+ * - **Durability.** [Settlement.Done] means "as durable as the engine promised for that pass". The promise is the engine's own setting and
+ *   may change between two passes; what was settled under a weaker one keeps only that.
  * - **Crashes.** What a store holds after a crash is a beginning of what was appended, without holes. It has everything settled
  *   [Settlement.Done], for every crash the engine promises to survive. It may have records whose place was not settled, or was
  *   [Settlement.Abandoned].

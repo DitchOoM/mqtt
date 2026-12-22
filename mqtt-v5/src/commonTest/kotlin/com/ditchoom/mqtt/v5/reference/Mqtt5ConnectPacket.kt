@@ -56,7 +56,7 @@ fun Mqtt5Connect.encodeInto(out: WriteBuffer) {
 }
 
 private fun Mqtt5Connect.flags(): Int {
-    var f = if (sessionStart == SessionStart.Clean) 0b10 else 0
+    var f = if (sessionPolicy.first == SessionStart.Clean) 0b10 else 0
     val w = will
     if (w is Mqtt5Will.Message) f = f or 0b100 or (w.qos.level shl 3) or (if (w.retain == Retain.Retained) 0b10_0000 else 0)
     return f or

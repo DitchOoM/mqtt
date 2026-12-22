@@ -63,6 +63,12 @@ public abstract class Mqtt internal constructor() {
     /** The session's life: Idle, Connecting, Live, Waiting (to dial again), Closing, Closed. */
     public val state: StateFlow<SessionState> get() = core.states.state
 
+    /**
+     * Whether a link is accepted, and what the broker holds of the session when it came up ([BrokerSession.Kept] or
+     * [BrokerSession.Fresh]: Session Present). A subscription never reports missed messages; a lost session shows here.
+     */
+    public val connection: StateFlow<MqttConnection> get() = core.connection
+
     /** Handlers that threw or ran past their bound: each such message was acknowledged with a failure, not redelivered. */
     public val handlerFailures: SharedFlow<HandlerFailure> get() = core.failures.asSharedFlow()
 
@@ -258,6 +264,8 @@ internal class Core311(
         extras: Unit,
     ) = (body as Publish311).reset(topic, payload, retain, sizing(qos))
 
+    override fun connectedAs(session: BrokerSession): MqttConnection.Connected = MqttConnection.Connected311(session)
+
     override fun subscribeBody(held: Held) = Subscribe311(listOf(Mqtt311Subscription(held.filter, held.qos)))
 
     override fun unsubscribeBody(filter: TopicFilter) = Unsubscribe311(listOf(filter))
@@ -281,6 +289,9 @@ internal class Core5(
         retain: Retain,
         extras: PublishProperties,
     ) = (body as Publish5).reset(topic, payload, retain, extras, sizing(qos))
+
+    override fun connectedAs(session: BrokerSession): MqttConnection.Connected =
+        MqttConnection.Connected5(session, (wire as Wire5).grantedExpiry)
 
     // The held options are the 5.0 options byte (Mqtt5.subscribe's), built back into the codec's value.
     @OptIn(MqttCodecInternals::class)

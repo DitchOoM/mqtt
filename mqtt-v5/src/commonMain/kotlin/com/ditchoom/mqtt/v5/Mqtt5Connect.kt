@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
 
@@ -56,12 +57,12 @@ sealed interface Mqtt5Credentials {
 
 /**
  * A 5.0 CONNECT (§3.1). Built from a client identifier, then `with…` for the rest: defaults are a
- * 60 s keep alive, a clean start, no will, no credentials and [ConnectProperties.Default].
+ * 60 s keep alive, [SessionPolicy.Automatic], no will, no credentials and [ConnectProperties.Default].
  */
 class Mqtt5Connect private constructor(
     val clientId: String,
     val keepAlive: KeepAlive,
-    val sessionStart: SessionStart,
+    val sessionPolicy: SessionPolicy,
     val will: Mqtt5Will,
     val credentials: Mqtt5Credentials,
     val properties: ConnectProperties,
@@ -69,23 +70,24 @@ class Mqtt5Connect private constructor(
     constructor(clientId: String) : this(
         clientId,
         KeepAlive.seconds(60),
-        SessionStart.Clean,
+        SessionPolicy.Automatic,
         Mqtt5Will.None,
         Mqtt5Credentials.None,
         ConnectProperties.Default,
     )
 
-    fun withKeepAlive(v: KeepAlive) = Mqtt5Connect(clientId, v, sessionStart, will, credentials, properties)
+    fun withKeepAlive(v: KeepAlive) = Mqtt5Connect(clientId, v, sessionPolicy, will, credentials, properties)
 
-    fun withSessionStart(v: SessionStart) = Mqtt5Connect(clientId, keepAlive, v, will, credentials, properties)
+    /** Sends [v] on every CONNECT: what the app chose always wins over the default ([SessionPolicy.Automatic]). */
+    fun withSessionStart(v: SessionStart) = Mqtt5Connect(clientId, keepAlive, SessionPolicy.always(v), will, credentials, properties)
 
-    fun withWill(v: Mqtt5Will) = Mqtt5Connect(clientId, keepAlive, sessionStart, v, credentials, properties)
+    fun withWill(v: Mqtt5Will) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, v, credentials, properties)
 
-    fun withCredentials(v: Mqtt5Credentials) = Mqtt5Connect(clientId, keepAlive, sessionStart, will, v, properties)
+    fun withCredentials(v: Mqtt5Credentials) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, will, v, properties)
 
-    fun withProperties(v: ConnectProperties) = Mqtt5Connect(clientId, keepAlive, sessionStart, will, credentials, v)
+    fun withProperties(v: ConnectProperties) = Mqtt5Connect(clientId, keepAlive, sessionPolicy, will, credentials, v)
 
-    override fun toString(): String = "Mqtt5Connect($clientId, $keepAlive, $sessionStart, $will, $credentials, $properties)"
+    override fun toString(): String = "Mqtt5Connect($clientId, $keepAlive, $sessionPolicy, $will, $credentials, $properties)"
 
     companion object
 }

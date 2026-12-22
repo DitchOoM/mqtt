@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
 
@@ -50,27 +51,29 @@ sealed interface Mqtt311Credentials {
 
 /**
  * A 3.1.1 CONNECT (§3.1). Built from a client identifier, then `with…` for the rest:
- * defaults are a 60 s keep alive, a clean session, no will and no credentials.
+ * defaults are a 60 s keep alive, [SessionPolicy.Automatic], no will and no credentials.
  */
 class Mqtt311Connect private constructor(
     val clientId: String,
     val keepAlive: KeepAlive,
-    val sessionStart: SessionStart,
+    val sessionPolicy: SessionPolicy,
     val will: Mqtt311Will,
     val credentials: Mqtt311Credentials,
 ) {
-    constructor(clientId: String) : this(clientId, KeepAlive.seconds(60), SessionStart.Clean, Mqtt311Will.None, Mqtt311Credentials.None)
+    constructor(clientId: String) : this(clientId, KeepAlive.seconds(60), SessionPolicy.Automatic, Mqtt311Will.None, Mqtt311Credentials.None)
 
-    fun withKeepAlive(keepAlive: KeepAlive): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionStart, will, credentials)
+    fun withKeepAlive(keepAlive: KeepAlive): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionPolicy, will, credentials)
 
-    fun withSessionStart(sessionStart: SessionStart): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionStart, will, credentials)
+    /** Sends [sessionStart] on every CONNECT: what the app chose always wins over the default ([SessionPolicy.Automatic]). */
+    fun withSessionStart(sessionStart: SessionStart): Mqtt311Connect =
+        Mqtt311Connect(clientId, keepAlive, SessionPolicy.always(sessionStart), will, credentials)
 
-    fun withWill(will: Mqtt311Will): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionStart, will, credentials)
+    fun withWill(will: Mqtt311Will): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionPolicy, will, credentials)
 
     fun withCredentials(credentials: Mqtt311Credentials): Mqtt311Connect =
-        Mqtt311Connect(clientId, keepAlive, sessionStart, will, credentials)
+        Mqtt311Connect(clientId, keepAlive, sessionPolicy, will, credentials)
 
-    override fun toString(): String = "Mqtt311Connect($clientId, $keepAlive, $sessionStart, $will, $credentials)"
+    override fun toString(): String = "Mqtt311Connect($clientId, $keepAlive, $sessionPolicy, $will, $credentials)"
 
     companion object
 }

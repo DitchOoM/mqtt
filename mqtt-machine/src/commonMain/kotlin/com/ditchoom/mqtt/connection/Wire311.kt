@@ -15,6 +15,7 @@ import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
@@ -89,7 +90,7 @@ internal class Wire311(
             is Mqtt311Will.Message -> Connect311Flags.of(start, willTopic, w.qos, w.retain, username, password)
         }
 
-    private val flags: Connect311Flags = flagsFor(connect.sessionStart)
+    private val flags: Connect311Flags = flagsFor(SessionStart.Resume)
     private val cleanFlags: Connect311Flags = flagsFor(SessionStart.Clean)
 
     private val connectBytes = Mqtt311Connect.wireSize(flags, clientId, willTopic, willPayload, username, password)
@@ -107,7 +108,7 @@ internal class Wire311(
 
     override fun connectSize(): Int = connectBytes
 
-    override val sessionStart: SessionStart = connect.sessionStart
+    override val policy: SessionPolicy = connect.sessionPolicy
 
     override fun writeConnect(
         out: WriteBuffer,

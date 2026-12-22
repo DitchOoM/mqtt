@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
@@ -139,7 +140,7 @@ class Mqtt311RoundTripTest {
         val d = Mqtt311Connect.decode(input, peek(input).ready())
         assertEquals("x", d.clientId)
         assertEquals(10, d.keepAlive.seconds)
-        assertEquals(SessionStart.Clean, d.sessionStart)
+        assertEquals(SessionPolicy.AlwaysClean, d.sessionPolicy)
         val w = assertIs<Mqtt311Will.Message>(d.will)
         assertEquals(TopicName.of("w"), w.topic)
         assertEquals(QoS.AtLeastOnce, w.qos)

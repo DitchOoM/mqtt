@@ -16,6 +16,7 @@ import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
@@ -23,6 +24,7 @@ import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.client.ConnectRefused
 import com.ditchoom.mqtt.client.ConnectRefusedForNow
+import com.ditchoom.mqtt.client.SessionExpiry
 import com.ditchoom.mqtt.v5.Authentication
 import com.ditchoom.mqtt.v5.Availability
 import com.ditchoom.mqtt.v5.ConnAckReason
@@ -84,7 +86,16 @@ internal class Wire5(
     override val inboundWindow: Int = connect.properties.receiveMaximum.value
     private val keepAlive = connect.keepAlive
     private var clientId = connect.clientId
-    private val properties = wireProperties(connect.properties)
+    // Only the default policy and no Session Expiry of the app's own: the session lives as long as this client object ([MQTT-3.1.2-11]
+    // reads 0xFFFFFFFF as "does not expire"), and an orderly close tells the server to forget it. Anything the app chose wins.
+    private val leavesSessionOpen = connect.sessionPolicy === SessionPolicy.Automatic && connect.properties.sessionExpiry == Interval.Absent
+    private val sentProperties =
+        if (leavesSessionOpen) connect.properties.withSessionExpiry(Interval.seconds(DOES_NOT_EXPIRE)) else connect.properties
+    private val properties = wireProperties(sentProperties)
+
+    /** The Session Expiry Interval of the link that is up: the CONNACK's when it lowered ours (§3.2.2.3.2), else the one CONNECT asked for. */
+    internal var grantedExpiry: SessionExpiry = SessionExpiry.ofSeconds(sentProperties.sessionExpiry.fold({ 0L }, { it }))
+        private set
     private val willProperties: WireWillProperties =
         when (val w = connect.will) {
             Mqtt5Will.None -> WireWillProperties.None
@@ -120,7 +131,7 @@ internal class Wire5(
             is Mqtt5Will.Message -> ConnectFlags.of(start, willTopic, w.qos, w.retain, username, password)
         }
 
-    private val flags: ConnectFlags = flagsFor(connect.sessionStart)
+    private val flags: ConnectFlags = flagsFor(SessionStart.Resume)
     private val cleanFlags: ConnectFlags = flagsFor(SessionStart.Clean)
 
     private var connectBytes = connectSizeOf()
@@ -149,7 +160,7 @@ internal class Wire5(
 
     override fun connectSize(): Int = connectBytes
 
-    override val sessionStart: SessionStart = connect.sessionStart
+    override val policy: SessionPolicy = connect.sessionPolicy
 
     override fun writeConnect(
         out: WriteBuffer,
@@ -176,6 +187,7 @@ internal class Wire5(
         idSupport.current =
             if (p.subscriptionIdentifiers == Availability.NotAvailable) SubscriptionIds.Unsupported else SubscriptionIds.Supported
         serverLimits = limitsOf(p)
+        grantedExpiry = SessionExpiry.ofSeconds(p.sessionExpiry.fold({ sentProperties.sessionExpiry.fold({ 0L }, { it }) }, { it }))
         // §3.2.2.3.7: the server named a session for a client that gave no name; every later CONNECT asks for that session.
         val assigned = p.assignedClientIdentifier
         if (clientId.isEmpty() && assigned is TextProperty.Present) {
@@ -410,8 +422,16 @@ internal class Wire5(
     }
 
     private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
-        if (reason == ReasonCode.NormalDisconnection) Mqtt5Disconnect.Normal else Mqtt5Disconnect(reason, DisconnectProperties.None)
+        when {
+            // §3.14.2.2.2: lowering the expiry to 0 is allowed at DISCONNECT, and makes the server forget the session now.
+            reason == ReasonCode.NormalDisconnection && leavesSessionOpen ->
+                Mqtt5Disconnect(reason, DisconnectProperties.None.withSessionExpiry(Interval.seconds(0)))
+            reason == ReasonCode.NormalDisconnection -> Mqtt5Disconnect.Normal
+            else -> Mqtt5Disconnect(reason, DisconnectProperties.None)
+        }
 }
+
+private const val DOES_NOT_EXPIRE = 0xFFFF_FFFFL
 
 /** A 5.0 PUBLISH to send. Sized (and so checked) when built. */
 internal class Publish5(

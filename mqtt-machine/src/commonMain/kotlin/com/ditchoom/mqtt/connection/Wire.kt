@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -37,8 +38,8 @@ internal interface Wire<C> {
 
     fun connectSize(): Int
 
-    /** The Clean Start the app configured: what every CONNECT asks for, unless the session overrides it (see [writeConnect]). */
-    val sessionStart: SessionStart
+    /** What the app configured for CONNECT: the first one's Clean Start, and the ones after a link was accepted (see [writeConnect]). */
+    val policy: SessionPolicy
 
     /** Writes CONNECT asking for [start]: [sessionStart] normally, [SessionStart.Clean] once the server's CONNACK contradicted the session. */
     fun writeConnect(

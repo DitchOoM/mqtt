@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
@@ -33,7 +34,7 @@ class Mqtt5RoundTripTest {
             val d = assertIs<Mqtt5Connect>(decodeAny(encodeAny(c)))
             assertEquals(c.clientId, d.clientId)
             assertEquals(c.keepAlive, d.keepAlive)
-            assertEquals(c.sessionStart, d.sessionStart)
+            assertEquals(c.sessionPolicy.first, d.sessionPolicy.first)
             assertEquals(c.will::class, d.will::class)
             assertEquals(c.credentials::class, d.credentials::class)
             assertEquals(c.properties.toString(), d.properties.toString().replace("client-first", "client-first"))
@@ -55,7 +56,7 @@ class Mqtt5RoundTripTest {
         val auth = assertIs<Authentication.Method>(p.authentication)
         assertEquals("SCRAM-SHA-1", auth.method)
         assertContentEquals("client-first".encodeToByteArray(), assertIs<BinaryProperty.Present>(auth.data).bytes.remainingBytes())
-        assertEquals(SessionStart.Resume, d.sessionStart)
+        assertEquals(SessionPolicy.AlwaysResume, d.sessionPolicy)
         assertEquals(KeepAlive.Off, d.keepAlive)
     }
 

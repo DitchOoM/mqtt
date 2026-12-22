@@ -198,6 +198,60 @@ class ValueOutOfRange(
 /** Whether the server discards or resumes session state: 3.1.1 Clean Session, 5.0 Clean Start. */
 enum class SessionStart { Clean, Resume }
 
+/**
+ * What a client asks for in CONNECT, over its life. [Automatic] is the default: without a store, the first connect of a client
+ * object starts clean (nothing of ours is at the broker) and each reconnect of the same object resumes (so a short outage
+ * loses nothing). A value the app chose ([AlwaysClean], [AlwaysResume]) is sent on every CONNECT and always wins.
+ *
+ * MQTT 5.0 under [Automatic] asks for a Session Expiry Interval of 0xFFFFFFFF (the session does not expire; the broker may
+ * lower it in its CONNACK, and the lower value is the one in force), and an orderly close sends DISCONNECT with expiry 0 so the
+ * broker forgets the session. A process that starts again is a new client object: its first connect is clean ([MQTT-3.2.2-4]).
+ * What a client id left behind: a random client id names a session nobody will resume. If the process is killed without close(),
+ * the broker keeps that session (and queues QoS 1/2 messages for it) until its own limit removes it, because "does not expire" is
+ * what was asked for. Use a fixed client id for a client that must pick up where it was, and close() it when it is done. An expiry
+ * the app chose in CONNECT replaces all of this: it is sent as chosen and close() leaves the session as it is.
+ */
+sealed interface SessionPolicy {
+    /** The [SessionStart] of the first CONNECT, and of every one until a link is accepted. */
+    val first: SessionStart
+
+    /** The [SessionStart] of the CONNECTs after a link was accepted. */
+    val later: SessionStart
+
+    /** Clean on the first connect of a client object, resume on each of its reconnects. */
+    object Automatic : SessionPolicy {
+        override val first: SessionStart get() = SessionStart.Clean
+        override val later: SessionStart get() = SessionStart.Resume
+
+        override fun toString(): String = "SessionPolicy.Automatic"
+    }
+
+    /** Clean on every CONNECT. */
+    object AlwaysClean : SessionPolicy {
+        override val first: SessionStart get() = SessionStart.Clean
+        override val later: SessionStart get() = SessionStart.Clean
+
+        override fun toString(): String = "SessionPolicy.AlwaysClean"
+    }
+
+    /** Resume on every CONNECT. */
+    object AlwaysResume : SessionPolicy {
+        override val first: SessionStart get() = SessionStart.Resume
+        override val later: SessionStart get() = SessionStart.Resume
+
+        override fun toString(): String = "SessionPolicy.AlwaysResume"
+    }
+
+    companion object {
+        /** The policy that sends [start] on every CONNECT. */
+        fun always(start: SessionStart): SessionPolicy =
+            when (start) {
+                SessionStart.Clean -> AlwaysClean
+                SessionStart.Resume -> AlwaysResume
+            }
+    }
+}
+
 /** The MQTT Client Identifier of a connection (the identity of its session on one broker). */
 @JvmInline
 value class ClientId(

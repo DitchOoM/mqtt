@@ -87,6 +87,9 @@ internal abstract class ClientCore<C, X>(
     }
 
     internal val states = SessionStates()
+
+    /** What the broker holds of the session, once a link is accepted; [MqttConnection.NotConnected] otherwise. Written on the lane. */
+    internal val connection = MutableStateFlow<MqttConnection>(MqttConnection.NotConnected)
     internal val machines =
         MqttMachines(
             wire,
@@ -910,7 +913,11 @@ internal abstract class ClientCore<C, X>(
         carries: CarriedIds,
     ) = deliver(kept, topic, carries, seq, ordered = true)
 
+    /** The state of a link just accepted, with the broker's word on the session. */
+    abstract fun connectedAs(session: BrokerSession): MqttConnection.Connected
+
     override fun connected(resumed: Boolean) {
+        connection.value = connectedAs(if (resumed) BrokerSession.Kept else BrokerSession.Fresh)
         if (resumed) return
         // A fresh session holds no subscriptions: ask again for every answered one.
         askAgain(
@@ -923,6 +930,7 @@ internal abstract class ClientCore<C, X>(
     }
 
     override fun linkEnded() {
+        connection.value = MqttConnection.NotConnected
         linkEnds.value = epoch.addAndFetch(1)
     }
 

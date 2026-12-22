@@ -11,6 +11,7 @@ const sidebars: SidebarsConfig = {
         'core-concepts/mqtt-client',
         'core-concepts/connection-options',
         'core-concepts/persistence',
+        'core-concepts/sessions',
       ],
     },
     {

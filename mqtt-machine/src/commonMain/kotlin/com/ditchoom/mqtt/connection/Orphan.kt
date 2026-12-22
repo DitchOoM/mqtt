@@ -19,24 +19,25 @@ internal class Orphan(
 
     /**
      * The handler's settle ([how]), from any thread. Open: it is recorded, for a redelivery that comes later. Settled already: it
-     * says so. Linked to a place a redelivery reserved: [answerPlace] settles that place; when the place was dropped with its link
-     * ([Settle.Superseded]) the lane puts this orphan back to open next, so it looks again, until the orphan is open or no longer
-     * [listed].
+     * says so. Linked to a place a redelivery reserved: [answerPlace] settles that place. When the place was dropped with its link
+     * ([Settle.Superseded]) the lane had put this orphan back to open before it dropped the place, so the next look finds that; a
+     * place still named after it was superseded was retired: nothing waits for this settle.
      */
     fun settle(
         how: Settlement,
-        listed: () -> Boolean,
         answerPlace: (Long) -> Settle,
     ): Settle {
+        var superseded = NOTHING
         while (true) {
             val s = state.load()
+            if (s == superseded) return Settle.Superseded
             when (kind(s)) {
                 OPEN -> if (state.compareAndSet(s, if (how == Settlement.Done) DONE else ABANDONED)) return Settle.Settled
                 DONE, ABANDONED -> return Settle.AlreadySettled
                 else -> {
                     val settled = answerPlace(place(s))
                     if (settled != Settle.Superseded) return settled
-                    if (!listed()) return Settle.Superseded
+                    superseded = s
                 }
             }
         }
@@ -56,7 +57,10 @@ internal class Orphan(
         }
     }
 
-    /** The lane's side: the link ended and dropped the redelivery's place: the orphan waits for its handler again. */
+    /** Whether place [seq], which a redelivery reserved, waits for this orphan's handler. */
+    fun answers(seq: Long): Boolean = state.load() == linked(seq)
+
+    /** The lane's side: the link ended and the redelivery's place is dropped next: the orphan waits for its handler again. */
     fun linkEnded() {
         val seen = state.load()
         if (isLinked(seen)) state.compareAndSet(seen, OPEN)
@@ -67,6 +71,9 @@ internal class Orphan(
         const val DONE = 1L
         const val ABANDONED = 2L
         private const val LINKED = 3L
+
+        /** No state: a [LINKED] kind of place -1. */
+        private const val NOTHING = -1L
 
         fun linked(seq: Long): Long = (seq shl 2) or LINKED
 

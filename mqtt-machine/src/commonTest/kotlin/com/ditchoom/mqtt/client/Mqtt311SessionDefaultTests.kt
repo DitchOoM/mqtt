@@ -69,15 +69,11 @@ class Mqtt311SessionDefaultTests {
             first.feed(V311.connAck(SessionPresent.Present, 0xFFFF))
             r.step()
             assertEquals("e000", first.writtenHex().replace(Regex("\\|[A-Za-z]+\\|"), ""), "DISCONNECT only")
-            r.clock.advance(60_000_000_000)
-            r.step()
             val wipe = r.transport.open()
             assertTrue(flags(wipe.writtenHex()) and cleanBit != 0, "the wipe is a clean connect")
             wipe.feed(V311.connAck(SessionPresent.Absent, 0xFFFF))
             r.step()
             assertEquals(MqttConnection.NotConnected, r.mqtt.connection.value, "the clean link is replaced, never used")
-            r.clock.advance(60_000_000_000)
-            r.step()
             val kept = r.transport.open()
             assertEquals(0, flags(kept.writtenHex()) and cleanBit, "and the session is kept from here")
             kept.feed(V311.connAck(SessionPresent.Absent, 0xFFFF))
@@ -126,7 +122,7 @@ class Mqtt311SessionDefaultTests {
             assertEquals("e000", forget.writtenHex().replace(Regex("\\|[A-Za-z]+\\|"), ""))
             forget.finish()
             r.step()
-            assertEquals(ForgetOutcome.Told, awaitForgotten().single().outcome)
+            assertEquals(ForgetOutcome.Forgotten, awaitForgotten().single().outcome)
         }
 
     @Test
@@ -138,12 +134,12 @@ class Mqtt311SessionDefaultTests {
             r.step()
             r.mqtt.close()
             r.step()
-            assertEquals(ForgetOutcome.NotTold, awaitForgotten().single().outcome)
+            assertEquals(ForgetOutcome.MayRemain(WhyRemains.NoLink), awaitForgotten().single().outcome)
             assertEquals(1, r.transport.dials, "nothing dialled for it")
         }
 
     @Test
-    fun aSessionStartTheAppChoseTurnsAllOfItOff() =
+    fun aSessionTheAppChoseToKeepStaysAndTheObserverIsTold() =
         runTest {
             val r = ClientRig(V311, this, settings(), start = SessionStart.Resume)
             r.live()
@@ -153,7 +149,7 @@ class Mqtt311SessionDefaultTests {
             assertEquals(listOf("e000"), r.packets())
             r.link.finish()
             r.step()
-            assertEquals(emptyList(), forgotten())
+            assertEquals(ForgetOutcome.MayRemain(WhyRemains.KeptAsAsked), forgotten().single().outcome)
             assertEquals(1, r.transport.dials)
         }
 }

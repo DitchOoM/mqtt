@@ -582,34 +582,24 @@ public final class com/ditchoom/mqtt/SessionKey {
 }
 
 public abstract interface class com/ditchoom/mqtt/SessionPolicy {
-	public static final field Companion Lcom/ditchoom/mqtt/SessionPolicy$Companion;
-	public abstract fun getFirst ()Lcom/ditchoom/mqtt/SessionStart;
-	public abstract fun getLater ()Lcom/ditchoom/mqtt/SessionStart;
 }
 
-public final class com/ditchoom/mqtt/SessionPolicy$AlwaysClean : com/ditchoom/mqtt/SessionPolicy {
+public final class com/ditchoom/mqtt/SessionPolicy$AlwaysClean : com/ditchoom/mqtt/SessionPolicy$WithoutState {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/SessionPolicy$AlwaysClean;
-	public fun getFirst ()Lcom/ditchoom/mqtt/SessionStart;
-	public fun getLater ()Lcom/ditchoom/mqtt/SessionStart;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/mqtt/SessionPolicy$AlwaysResume : com/ditchoom/mqtt/SessionPolicy {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/SessionPolicy$AlwaysResume;
-	public fun getFirst ()Lcom/ditchoom/mqtt/SessionStart;
-	public fun getLater ()Lcom/ditchoom/mqtt/SessionStart;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/SessionPolicy$Automatic : com/ditchoom/mqtt/SessionPolicy {
+public final class com/ditchoom/mqtt/SessionPolicy$Automatic : com/ditchoom/mqtt/SessionPolicy$WithoutState {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/SessionPolicy$Automatic;
-	public fun getFirst ()Lcom/ditchoom/mqtt/SessionStart;
-	public fun getLater ()Lcom/ditchoom/mqtt/SessionStart;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/mqtt/SessionPolicy$Companion {
-	public final fun always (Lcom/ditchoom/mqtt/SessionStart;)Lcom/ditchoom/mqtt/SessionPolicy;
+public abstract interface class com/ditchoom/mqtt/SessionPolicy$WithoutState : com/ditchoom/mqtt/SessionPolicy {
 }
 
 public final class com/ditchoom/mqtt/SessionPresent : java/lang/Enum {

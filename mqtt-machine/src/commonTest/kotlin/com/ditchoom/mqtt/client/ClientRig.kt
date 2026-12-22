@@ -14,18 +14,26 @@ import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.hex
+import com.ditchoom.mqtt.connection.policy311
+import com.ditchoom.mqtt.connection.policy5
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.SubscriptionOptions
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.SessionClosed
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.TestScope
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.startCoroutine
 import kotlin.test.assertEquals
 
 /**
@@ -41,29 +49,38 @@ internal class ClientRig<C : Any>(
     automatic: Boolean = false,
     topicAliasMaximum: Int = 0,
     memory: BufferFactory = BufferFactory.managed(),
+    /** What a test changes in the 3.1.1 CONNECT the rig made. */
+    connect311: (Mqtt311Connect) -> Mqtt311Connect = { it },
+    /** What a test changes in the 5.0 CONNECT the rig made. */
+    connect5: (Mqtt5Connect) -> Mqtt5Connect = { it },
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
+    private val dialled = LeavableDials(transport)
     val mqtt: Mqtt =
         if (proto === V311) {
             val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
-            Mqtt(transport, if (automatic) connect else connect.withSessionStart(start), settings)
+            Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings)
         } else if (automatic) {
             Mqtt5(
-                transport,
-                Mqtt5Connect("rig")
-                    .withKeepAlive(KeepAlive.seconds(0))
-                    .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
+                dialled,
+                connect5(
+                    Mqtt5Connect("rig")
+                        .withKeepAlive(KeepAlive.seconds(0))
+                        .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
+                ),
                 settings,
             )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
             Mqtt5(
-                transport,
-                Mqtt5Connect("rig")
-                    .withKeepAlive(KeepAlive.seconds(0))
-                    .withSessionStart(start)
-                    .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
+                dialled,
+                connect5(
+                    Mqtt5Connect("rig")
+                        .withKeepAlive(KeepAlive.seconds(0))
+                        .withSessionPolicy(policy5(start))
+                        .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
+                ),
                 settings,
             )
         }
@@ -196,6 +213,16 @@ internal class ClientRig<C : Any>(
 
         val QOS1 = QoS.AtLeastOnce
     }
+}
+
+/** [to], whose dials a cancelled session leaves at once, as a real transport's are left: the scripted ones only end when the test ends them. */
+private class LeavableDials(
+    private val to: VirtualTransport,
+) : Transport by to {
+    override suspend fun run(session: Driven): Failure =
+        suspendCancellableCoroutine { waiter ->
+            suspend { to.run(session) }.startCoroutine(Continuation(waiter.context) { waiter.resumeWith(it) })
+        }
 }
 
 /** Starts [block] and answers a getter for its result, which must be in by the time it is called. */

@@ -194,7 +194,7 @@ final class com.ditchoom.mqtt.v311/Mqtt311Connect { // com.ditchoom.mqtt.v311/Mq
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v311/Mqtt311Connect.toString|toString(){}[0]
     final fun withCredentials(com.ditchoom.mqtt.v311/Mqtt311Credentials): com.ditchoom.mqtt.v311/Mqtt311Connect // com.ditchoom.mqtt.v311/Mqtt311Connect.withCredentials|withCredentials(com.ditchoom.mqtt.v311.Mqtt311Credentials){}[0]
     final fun withKeepAlive(com.ditchoom.mqtt/KeepAlive): com.ditchoom.mqtt.v311/Mqtt311Connect // com.ditchoom.mqtt.v311/Mqtt311Connect.withKeepAlive|withKeepAlive(com.ditchoom.mqtt.KeepAlive){}[0]
-    final fun withSessionStart(com.ditchoom.mqtt/SessionStart): com.ditchoom.mqtt.v311/Mqtt311Connect // com.ditchoom.mqtt.v311/Mqtt311Connect.withSessionStart|withSessionStart(com.ditchoom.mqtt.SessionStart){}[0]
+    final fun withSessionPolicy(com.ditchoom.mqtt/SessionPolicy): com.ditchoom.mqtt.v311/Mqtt311Connect // com.ditchoom.mqtt.v311/Mqtt311Connect.withSessionPolicy|withSessionPolicy(com.ditchoom.mqtt.SessionPolicy){}[0]
     final fun withWill(com.ditchoom.mqtt.v311/Mqtt311Will): com.ditchoom.mqtt.v311/Mqtt311Connect // com.ditchoom.mqtt.v311/Mqtt311Connect.withWill|withWill(com.ditchoom.mqtt.v311.Mqtt311Will){}[0]
 
     final object Companion // com.ditchoom.mqtt.v311/Mqtt311Connect.Companion|null[0]

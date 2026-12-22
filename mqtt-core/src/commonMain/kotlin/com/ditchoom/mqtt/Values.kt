@@ -199,56 +199,39 @@ class ValueOutOfRange(
 enum class SessionStart { Clean, Resume }
 
 /**
- * What a client asks for in CONNECT, over its life. [Automatic] is the default: without a store, the first connect of a client
- * object starts clean (nothing of ours is at the broker) and each reconnect of the same object resumes (so a short outage
- * loses nothing). A value the app chose ([AlwaysClean], [AlwaysResume]) is sent on every CONNECT and always wins.
+ * What a client asks of its session at the server, over its life. [Automatic] is the default. What the app chose is what is sent.
  *
  * MQTT 5.0 under [Automatic] asks for a Session Expiry Interval of 0xFFFFFFFF (the session does not expire; the broker may
  * lower it in its CONNACK, and the lower value is the one in force), and an orderly close sends DISCONNECT with expiry 0 so the
- * broker forgets the session. A process that starts again is a new client object: its first connect is clean ([MQTT-3.2.2-4]).
- * What a client id left behind: a random client id names a session nobody will resume. If the process is killed without close(),
+ * broker forgets the session. An expiry the app chose in CONNECT is sent as chosen, and close() leaves the session as it is.
+ * A process that starts again is a new client object and resumes nothing ([MQTT-3.2.2-4]).
+ * What a client id leaves behind: a random client id names a session nobody will resume. If the process is killed without close(),
  * the broker keeps that session (and queues QoS 1/2 messages for it) until its own limit removes it, because "does not expire" is
- * what was asked for. Use a fixed client id for a client that must pick up where it was, and close() it when it is done. An expiry
- * the app chose in CONNECT replaces all of this: it is sent as chosen and close() leaves the session as it is.
+ * what was asked for. Use a fixed client id for a client that must pick up where it was, and close() it when it is done.
  */
 sealed interface SessionPolicy {
-    /** The [SessionStart] of the first CONNECT, and of every one until a link is accepted. */
-    val first: SessionStart
+    /**
+     * What a client that keeps no session state of its own may ask on either version. MQTT 5.0 makes a client without state close
+     * the connection when the server still holds a session ([MQTT-3.2.2-4]), so 5.0 offers no other policy without a store.
+     */
+    sealed interface WithoutState : SessionPolicy
 
-    /** The [SessionStart] of the CONNECTs after a link was accepted. */
-    val later: SessionStart
-
-    /** Clean on the first connect of a client object, resume on each of its reconnects. */
-    object Automatic : SessionPolicy {
-        override val first: SessionStart get() = SessionStart.Clean
-        override val later: SessionStart get() = SessionStart.Resume
-
+    /** Nothing of an earlier process is resumed; each reconnect of this client object resumes the session it began. */
+    object Automatic : WithoutState {
         override fun toString(): String = "SessionPolicy.Automatic"
     }
 
     /** Clean on every CONNECT. */
-    object AlwaysClean : SessionPolicy {
-        override val first: SessionStart get() = SessionStart.Clean
-        override val later: SessionStart get() = SessionStart.Clean
-
+    object AlwaysClean : WithoutState {
         override fun toString(): String = "SessionPolicy.AlwaysClean"
     }
 
-    /** Resume on every CONNECT. */
+    /**
+     * Resume on every CONNECT, the first one of a new process included: whatever session the server holds under this client id is
+     * taken over with what it queued. MQTT 3.1.1 only: it has no rule against it, and clients without state use it that way.
+     */
     object AlwaysResume : SessionPolicy {
-        override val first: SessionStart get() = SessionStart.Resume
-        override val later: SessionStart get() = SessionStart.Resume
-
         override fun toString(): String = "SessionPolicy.AlwaysResume"
-    }
-
-    companion object {
-        /** The policy that sends [start] on every CONNECT. */
-        fun always(start: SessionStart): SessionPolicy =
-            when (start) {
-                SessionStart.Clean -> AlwaysClean
-                SessionStart.Resume -> AlwaysResume
-            }
     }
 }
 

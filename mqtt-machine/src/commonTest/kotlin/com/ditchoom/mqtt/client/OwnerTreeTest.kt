@@ -6,8 +6,8 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.V311
@@ -71,7 +71,7 @@ class OwnerTreeTest {
         scope
             .connectMqtt(
                 transport,
-                Mqtt311Connect("owner-tree").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(SessionStart.Clean),
+                Mqtt311Connect("owner-tree").withKeepAlive(KeepAlive.seconds(0)).withSessionPolicy(SessionPolicy.AlwaysClean),
                 settings,
                 pump = owner.dispatcher,
             ).fold({ it }, { error("not opened: $it") })
@@ -239,7 +239,7 @@ class OwnerTreeTest {
             val refused =
                 net.connectMqtt(
                     world.transport,
-                    Mqtt311Connect("late").withSessionStart(SessionStart.Clean),
+                    Mqtt311Connect("late").withSessionPolicy(SessionPolicy.AlwaysClean),
                     MqttSettings.Default,
                     pump = world.owner.dispatcher,
                 )
@@ -258,7 +258,7 @@ class OwnerTreeTest {
                         connectionScope(world.owner.config) {
                             connectMqtt(
                                 world.transport,
-                                Mqtt311Connect("block").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(SessionStart.Clean),
+                                Mqtt311Connect("block").withKeepAlive(KeepAlive.seconds(0)).withSessionPolicy(SessionPolicy.AlwaysClean),
                                 pump = world.owner.dispatcher,
                             ) {
                                 seen = this

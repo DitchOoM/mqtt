@@ -35,6 +35,7 @@ import com.ditchoom.mqtt.connection.OverLimit
 import com.ditchoom.mqtt.connection.PublishBody
 import com.ditchoom.mqtt.connection.PublishOp
 import com.ditchoom.mqtt.connection.SessionAtBroker
+import com.ditchoom.mqtt.connection.StaleSession
 import com.ditchoom.mqtt.connection.Standing
 import com.ditchoom.mqtt.connection.SubscriptionIds
 import com.ditchoom.mqtt.connection.Wire
@@ -62,6 +63,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -75,7 +77,6 @@ import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.nanoseconds
 
 /** [com.ditchoom.sansio.Limits.maxInFlightOps] below what a client needs: one caller place plus its own two. */
 public class InFlightTooFew(
@@ -102,7 +103,8 @@ internal abstract class ClientCore<C, X>(
     internal val states = SessionStates()
 
     /** What the broker holds of the session, once a link is accepted; [MqttConnection.NotConnected] otherwise. Written on the lane. */
-    internal val connection = MutableStateFlow<MqttConnection>(MqttConnection.NotConnected)
+    abstract val connection: StateFlow<MqttConnection>
+
     internal val machines =
         MqttMachines(
             wire,
@@ -128,6 +130,9 @@ internal abstract class ClientCore<C, X>(
             }
         }
 
+    /** Every publish operation this client made; the pool gives each one use after another. */
+    internal fun everMade(): List<ClientPublish> = everMade.load()
+
     // The QoS 1/2 publishes not finished: how many, and their bytes. Any thread.
     private val outgoingCounted = AtomicInt(0)
     private val outgoingHeld = AtomicLong(0)
@@ -143,15 +148,15 @@ internal abstract class ClientCore<C, X>(
     internal fun outgoing(): List<OutgoingPublish> {
         val out = ArrayList<OutgoingPublish>()
         for (op in everMade.load()) {
-            val word = op.claimWord()
-            val generation = word ushr 2
-            if (op.visibleGeneration != generation || op.claimOver(word)) continue
+            val generation = op.visibleGeneration
+            if (!op.isUnfinished(generation)) continue
             val qos = op.qos
             if (qos == QoS.AtMostOnce) continue
             val topic = op.topic
             val size = op.body.payloadBytes
             val since = op.placedAt
-            if (op.claimWord() != word || op.visibleGeneration != generation) continue
+            // Still that use, whatever became of it meanwhile (its first write included): what was read is its own.
+            if (!op.isUnfinished(generation)) continue
             out += OutgoingPublish(topic, qos, size, Nanos(since), Origin.ThisRun, op, generation)
         }
         return out
@@ -159,17 +164,25 @@ internal abstract class ClientCore<C, X>(
 
     /** [op] is a QoS 1/2 publish that is about to be queued: it is counted until it ends. */
     private fun counted(op: ClientPublish) {
-        if (op.qos == QoS.AtMostOnce || !op.counting.compareAndSet(0, 1)) return
+        if (op.qos == QoS.AtMostOnce) return
         op.countedBytes = op.heldBytes
         outgoingCounted.incrementAndFetch()
         outgoingHeld.addAndFetch(op.countedBytes)
+        op.countedUse.store(op.generation())
     }
 
-    /** [op] ended (whichever of its ends comes first): not counted any more. */
-    internal fun uncounted(op: ClientPublish) {
-        if (!op.counting.compareAndSet(1, 0)) return
+    /**
+     * Use [generation] of [op], counted with [bytes], ended (whichever of its ends comes first): not counted any more. A use that
+     * is over already changes nothing, also when the operation has its next use by now.
+     */
+    internal fun uncounted(
+        op: ClientPublish,
+        generation: Long,
+        bytes: Long,
+    ) {
+        if (!op.countedUse.compareAndSet(generation, ClientPublish.NOT_COUNTED)) return
         outgoingCounted.decrementAndFetch()
-        outgoingHeld.addAndFetch(-op.countedBytes)
+        outgoingHeld.addAndFetch(-bytes)
     }
 
     // The bytes of every message in the queue, counted against Limits.maxQueuedSendBytes.
@@ -244,13 +257,23 @@ internal abstract class ClientCore<C, X>(
                 }
             var last: End = End.WeFinished
             try {
-                val closed = session.runOn(transport)
+                val closed =
+                    session.runOn(
+                        if (wire.staleSession ==
+                            StaleSession.Wiped
+                        ) {
+                            OneConnect(transport, machines, ::isOpen)
+                        } else {
+                            transport
+                        },
+                    )
                 last = closed.last.asEnd()
-                if (last === End.WeFinished) forgetIfHeld()
+                tell(sessionAfter(closed.last))
                 closed
             } catch (e: Throwable) {
                 // Our own code threw on the lane: the routes end as the session's waiters did, never as a clean end.
                 if (e !is CancellationException) last = End.Threw(e)
+                tell(sessionLeft(if (e is CancellationException) WhyRemains.Cut else WhyRemains.Failed(last)))
                 throw e
             } finally {
                 val over = book.takeAll()
@@ -289,38 +312,74 @@ internal abstract class ClientCore<C, X>(
     /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
     fun unsettled(): Int = (settings.limits.maxInFlightOps - CONTROL_PLACES - places.availablePermits).coerceAtLeast(0)
 
-    // When the first close was asked (the transport's clock), the limit it was asked within, and whether a link was up then.
-    private val closeAskedAt = AtomicLong(NOT_ASKED)
+    /** Whether close was asked: when (the transport's clock) and within what limit, as the first one asked. */
+    private sealed interface CloseAsk {
+        object NotYet : CloseAsk
 
-    @Volatile private var closeLimit: Duration = Duration.ZERO
-
-    @Volatile private var liveWhenAsked = false
-
-    /**
-     * Makes the server forget the session after an orderly close, when [Wire.forgetting] says it must be done with a second
-     * connection (3.1.1): only when a link of ours was accepted and was up when close was asked (a network that is gone cannot be
-     * asked), and only within what is left of the close's limit, so close never takes longer than asked, and a refusal or a
-     * timeout is no failure of the close. The observer is told whether the server was told.
-     */
-    private suspend fun forgetIfHeld() {
-        if (wire.forgetting != Forgetting.ByCleanConnect || machines.accepted != MqttMachines.Accepted.Once) return
-        val spent = (transport.clock.now().raw - closeAskedAt.load()).coerceAtLeast(0).nanoseconds
-        val remaining = closeLimit - spent
-        val told = liveWhenAsked && remaining.isPositive() && forgetByCleanConnect(remaining)
-        // The observer's contract: facts reach it on its own delivery job, never on this coroutine's (the caller's) thread.
-        Watch.of(settings.peer.observer, ObserverDrains).tell {
-            MqttSessionForgotten(if (told) ForgetOutcome.Told else ForgetOutcome.NotTold, where)
+        class Asked(
+            at: Nanos,
+            val within: Duration,
+        ) : CloseAsk {
+            val until: Nanos = Nanos(at.raw + within.inWholeNanoseconds.coerceIn(0, Long.MAX_VALUE - at.raw))
         }
     }
 
-    /** Dials once more, clean, and says DISCONNECT, within [remaining]; whether the broker was told. Only 3.1.1 has it. */
-    internal open suspend fun forgetByCleanConnect(remaining: Duration): Boolean = false
+    private val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
+
+    /** Whether close was not asked yet. */
+    private fun isOpen(): Boolean = closeAsk.load() === CloseAsk.NotYet
+
+    /** What is known of the session at the broker once this client is over: [None] when the broker can hold none. */
+    private sealed interface AtEnd {
+        object None : AtEnd
+
+        class Told(
+            val outcome: ForgetOutcome,
+        ) : AtEnd
+    }
+
+    /**
+     * What the broker holds of the session now that this client ended with [last]. On 3.1.1 it is made to forget with a second
+     * connection ([Forgetting.ByCleanConnect]): only when a link carried our DISCONNECT, and only within what is left of the
+     * close's limit, so close never takes longer than asked, and a refusal or a timeout is no failure of the close.
+     */
+    private suspend fun sessionAfter(last: Failure): AtEnd {
+        val ask = closeAsk.load()
+        if (ask !is CloseAsk.Asked) return sessionLeft(WhyRemains.Failed(last))
+        if (ask.within <= Duration.ZERO) return sessionLeft(WhyRemains.Cut)
+        val late = transport.clock.now().raw >= ask.until.raw
+        val orderly = last === End.WeFinished && machines.goodbye == MqttMachines.Goodbye.Said
+        val again = wire.forgetting == Forgetting.ByCleanConnect && machines.atBroker == MqttMachines.AtBroker.MayHold
+        return when {
+            orderly && again && !late -> AtEnd.Told(forgetByCleanConnect(ask.until))
+            orderly || late -> sessionLeft(WhyRemains.NotInTime)
+            last === End.WeFinished -> sessionLeft(WhyRemains.NoLink)
+            else -> sessionLeft(WhyRemains.Failed(last))
+        }
+    }
+
+    /** What the broker holds of the session when nothing more is said to it: [why], unless the app asked for a kept one. */
+    private fun sessionLeft(why: WhyRemains): AtEnd =
+        when (machines.atBroker) {
+            MqttMachines.AtBroker.Nothing -> AtEnd.None
+            MqttMachines.AtBroker.ToldToForget -> AtEnd.Told(ForgetOutcome.Forgotten)
+            MqttMachines.AtBroker.MayHold ->
+                AtEnd.Told(ForgetOutcome.MayRemain(if (machines.keptAsAsked()) WhyRemains.KeptAsAsked else why))
+        }
+
+    private fun tell(end: AtEnd) {
+        when (end) {
+            AtEnd.None -> Unit
+            // The observer's contract: facts reach it on its own delivery job, never on this coroutine's thread.
+            is AtEnd.Told -> Watch.of(settings.peer.observer, ObserverDrains).tell { MqttSessionForgotten(end.outcome, where) }
+        }
+    }
+
+    /** Dials once more, clean, and says DISCONNECT, until [until] at the latest: what came of it. Only 3.1.1 has it. */
+    internal open suspend fun forgetByCleanConnect(until: Nanos): ForgetOutcome = ForgetOutcome.MayRemain(WhyRemains.NoLink)
 
     fun close(within: Duration = settings.closeWithin) {
-        if (closeAskedAt.compareAndSet(NOT_ASKED, transport.clock.now().raw)) {
-            closeLimit = within
-            liveWhenAsked = machines.online()
-        }
+        closeAsk.compareAndSet(CloseAsk.NotYet, CloseAsk.Asked(transport.clock.now(), within))
         session.close(within, EndCode.None)
         val op = ClientDisconnect(machines)
         session.reserve(op, {}, {}) { seq ->
@@ -676,7 +735,7 @@ internal abstract class ClientCore<C, X>(
     }
 
     internal fun recycle(op: ClientPublish) {
-        uncounted(op)
+        uncounted(op, op.generation(), op.countedBytes)
         op.waiter = null
         op.tracker = null
         // A message taken back gave its bytes back when it was taken back: one compare-and-set decides which of the two does.
@@ -1013,11 +1072,14 @@ internal abstract class ClientCore<C, X>(
         carries: CarriedIds,
     ) = deliver(kept, topic, carries, seq, ordered = true)
 
-    /** The state of a link just accepted, with the broker's word on the session. */
-    abstract fun connectedAs(session: BrokerSession): MqttConnection.Connected
+    /** [connection] says that a link was accepted, with the broker's word on the session. */
+    abstract fun showConnected(session: BrokerSession)
+
+    /** [connection] says that no link is accepted. */
+    abstract fun showNotConnected()
 
     override fun connected(resumed: Boolean) {
-        connection.value = connectedAs(if (resumed) BrokerSession.Kept else BrokerSession.Fresh)
+        showConnected(if (resumed) BrokerSession.Kept else BrokerSession.Fresh)
         if (resumed) return
         // A fresh session holds no subscriptions: ask again for every answered one.
         askAgain(
@@ -1030,7 +1092,7 @@ internal abstract class ClientCore<C, X>(
     }
 
     override fun linkEnded() {
-        connection.value = MqttConnection.NotConnected
+        showNotConnected()
         linkEnds.value = epoch.addAndFetch(1)
     }
 
@@ -1156,7 +1218,6 @@ internal abstract class ClientCore<C, X>(
 
     internal companion object {
         const val CONTROL_PLACES = 2
-        private const val NOT_ASKED = -1L
 
         /** Not a SUBACK code: the lane had no room to ask again, and the readers of that filter end as refused. */
         const val SESSION_FULL_CODE = 0x80
@@ -1188,9 +1249,15 @@ internal class ClientPublish(
     /** The generation of the use that is placed in the queue (set once its fields are final); older until then. */
     @Volatile var visibleGeneration: Long = -1
 
-    /** 1 while this use is counted in the outgoing totals. */
-    val counting = AtomicInt(0)
+    /** The generation of the use that is counted in the outgoing totals; [NOT_COUNTED] when none is. */
+    val countedUse = AtomicLong(NOT_COUNTED)
     var countedBytes: Long = 0
+
+    /** Whether use [generation] is this operation's current one and not over. Its first write does not change that. */
+    fun isUnfinished(generation: Long): Boolean {
+        val word = claimWord()
+        return word ushr 2 == generation && !claimOver(word)
+    }
 
     /** Where this use is now, for a handle that names its [generation]: never another use's. */
     fun outgoingState(generation: Long): OutgoingState {
@@ -1202,7 +1269,7 @@ internal class ClientPublish(
                 Stage.Sent, Stage.Held -> PublishState.Open.Written
                 Stage.Released -> pubRec
             }
-        return if (claimWord() == word) OutgoingState.Open(state) else OutgoingState.Over
+        return if (isUnfinished(generation)) OutgoingState.Open(state) else OutgoingState.Over
     }
 
     /** [block] over a copy of the payload of use [generation] ([length] bytes), or [gone] when that use is not the one in the memory. */
@@ -1217,11 +1284,9 @@ internal class ClientPublish(
         val copy: ReadBuffer
         owned.pin()
         try {
-            val before = claimWord()
-            if (before ushr 2 != generation || claimOver(before)) return gone()
+            if (!isUnfinished(generation)) return gone()
             copy = owned.copyOut(length)
-            val after = claimWord()
-            if (after ushr 2 != generation || claimOver(after)) return gone()
+            if (!isUnfinished(generation)) return gone()
         } finally {
             owned.unpin()
         }
@@ -1240,7 +1305,7 @@ internal class ClientPublish(
         val bytes = heldBytes
         val handle = tracker
         if (!claimForTakeBack(generation)) return Retraction.TooLate
-        core.uncounted(this)
+        core.uncounted(this, generation, bytes)
         core.giveBytes(bytes)
         handle?.value = PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack))
         core.wake()
@@ -1328,6 +1393,10 @@ internal class ClientPublish(
         val w = waiter ?: return
         waiter = null
         w.resume(result)
+    }
+
+    companion object {
+        const val NOT_COUNTED = -1L
     }
 }
 

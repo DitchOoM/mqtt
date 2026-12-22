@@ -18,6 +18,7 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.Unretired
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -127,15 +128,78 @@ internal class MqttMachines<C>(
     /** A link was accepted: the session is as the CONNACK said, and the next CONNECT asks as configured. */
     internal fun accept() {
         accepted = Accepted.Once
+        atBroker = if (wire.outlivesLink(connectStart)) AtBroker.MayHold else AtBroker.Nothing
         connectStart = wire.laterStart
     }
 
     /** A CONNACK said Session Present for a session we do not hold: the next CONNECT starts clean ([MQTT-3.2.2-4]). */
     internal fun startOver() {
+        atBroker = AtBroker.MayHold
         connectStart = SessionStart.Clean
     }
 
     internal enum class Accepted { Never, Once }
+
+    /** What the broker holds of this client id once the link is gone, as far as this client can know. */
+    internal enum class AtBroker {
+        Nothing,
+
+        /** A CONNECT that asked for a session to be kept was written, or a CONNACK said that one is present. */
+        MayHold,
+
+        /** As [MayHold], and an orderly DISCONNECT said to keep it no longer (5.0, Session Expiry Interval 0). */
+        ToldToForget,
+    }
+
+    internal var atBroker: AtBroker = AtBroker.Nothing
+        private set
+    private var beforeConnect: AtBroker = AtBroker.Nothing
+
+    /** Whether the last link that came up ended with our DISCONNECT. */
+    internal enum class Goodbye { NotSaid, Said }
+
+    internal var goodbye: Goodbye = Goodbye.NotSaid
+        private set
+
+    /** The CONNECT is written: from here on the broker may have it, CONNACK or not. */
+    internal fun connecting() {
+        beforeConnect = atBroker
+        if (wire.outlivesLink(connectStart)) atBroker = AtBroker.MayHold
+    }
+
+    /** A CONNACK refused the CONNECT: it made no session, and what there was before it is unchanged. */
+    internal fun refused() {
+        atBroker = beforeConnect
+    }
+
+    /** Our orderly DISCONNECT is written on a link that was accepted. */
+    internal fun saidGoodbye() {
+        goodbye = Goodbye.Said
+        if (atBroker == AtBroker.MayHold && wire.forgetting == Forgetting.InDisconnect) atBroker = AtBroker.ToldToForget
+    }
+
+    /** Whether the broker may hold a session because this client asked, by its own choice, for one that is kept. */
+    internal fun keptAsAsked(): Boolean = wire.forgetting == Forgetting.Never && wire.outlivesLink(wire.laterStart)
+
+    /** Whether the link that ended last is to be replaced at once by the next one of the same connect. */
+    internal enum class Link { Final, Replaced }
+
+    /** What becomes of the link that is up, or was up last: [Link.Replaced] once its machine said so. */
+    internal var link: Link = Link.Final
+        private set
+
+    /** The link that is up ends here, and the next one of the same connect takes its place ([OneConnect]). */
+    internal fun replaceLink() {
+        link = Link.Replaced
+        goodbye = Goodbye.Said
+    }
+
+    /** The dial that ended with [end] made no link that reached a machine of ours: [end] is why, not how an earlier link of the connect ended. */
+    internal fun notReached(end: Failure) {
+        verdict = Verdict.Set(fromLink(end))
+        goodbye = Goodbye.NotSaid
+        this.link = Link.Final
+    }
 
     // ── inbound, across links (lane) ────────────────────────────────────────────────────────────────────────────────
     internal lateinit var ring: OrderedRing
@@ -182,22 +246,112 @@ internal class MqttMachines<C>(
         return null
     }
 
-    /** Lane: [id]'s QoS 2 place [old] was dropped with its link while its handler still ran. */
-    internal fun orphaned(
-        id: Int,
-        old: Long,
-    ) {
-        orphans = orphans + Orphan(id, old)
+    /**
+     * Lane: a redelivery of [orphan]'s message, whose handler started on an earlier link and has not finished (or finished since).
+     * The handler does not run again. A place is reserved for the redelivery, which the handler's settle answers; when it has
+     * settled already, the redelivery is acknowledged from that. False when the window is full.
+     */
+    internal fun adopt(
+        orphan: Orphan,
+        payload: Int,
+        now: Nanos,
+    ): Boolean {
+        // This link's redelivery already waits for it.
+        if (Orphan.isLinked(orphan.state.load())) return true
+        return reserve(payload, now, { false }) { seq ->
+            // The handler finished first: answer from what it said.
+            orphan.adopt(seq.raw) { how -> ring.settle(seq, how) }
+            true
+        }
     }
 
     /** Lane: nothing is owed for [id] any more. */
     internal fun forgetOrphan(id: Int) {
-        val at = orphans.indexOfFirst { it.id == id }
-        if (at >= 0) orphans = Array(orphans.size - 1) { i -> orphans[if (i < at) i else i + 1] }
+        if (orphans.any { it.id == id }) orphans = orphans.filter { it.id != id }.toTypedArray()
+    }
+
+    /** Lane: the server let go of [id] (PUBREL). An orphan a place of this link waits on stays: its handler's settle is that place's. */
+    internal fun released(id: Int) {
+        handled[id] = HandledRecord.NONE
+        if (orphans.any { it.id == id && !Orphan.isLinked(it.state.load()) }) forgetOrphan(id)
     }
 
     internal fun forgetOrphans() {
         orphans = NO_ORPHANS
+    }
+
+    // The payload of each unretired place, by its number, and the number the ring gives the next one: which places a link leaves open. Lane only.
+    private val placed = IntArray(wire.inboundWindow)
+    private var nextSeq = 0L
+
+    /** Lane: reserves the ring's next place for the message [payload] names (identifier, then QoS from bit 16). */
+    internal inline fun <R> reserve(
+        payload: Int,
+        now: Nanos,
+        full: () -> R,
+        reserved: (Seq) -> R,
+    ): R =
+        ring.reserve(payload.toLong(), now, full) { seq ->
+            placed[(seq.raw % placed.size).toInt()] = payload
+            nextSeq = seq.raw + 1
+            reserved(seq)
+        }
+
+    /** Lane: the ring's oldest place, of message [id], was settled [how] and is retired: its record says so, and nothing else is owed. */
+    internal fun retired(
+        id: Int,
+        how: Settlement,
+    ) {
+        headSeq++
+        forgetOrphan(id)
+        handled[id] = if (how == Settlement.Abandoned) HandledRecord.ABANDONED else HandledRecord.DONE
+    }
+
+    /**
+     * Lane: the link ended: drops every unretired place, oldest first; [each] runs right after a place was dropped. Every open QoS 2
+     * place has its [Orphan] listed, and waiting, before the first place is dropped: a handler that settles during the drop is either
+     * in time for its place or finds the orphan, never neither.
+     */
+    internal inline fun dropPlaces(each: (id: Int, qos: Int, was: Unretired) -> Unit) {
+        ownPlaces()
+        ring.reset { payload, was ->
+            headSeq++
+            val id = (payload and 0xFFFF).toInt()
+            if (was != Unretired.Open) forgetOrphan(id)
+            each(id, ((payload ushr 16) and 3).toInt(), was)
+        }
+    }
+
+    /** Lane: gives every unretired QoS 2 place an open [Orphan]: the one it was reserved for, or a new one. */
+    internal fun ownPlaces() {
+        val before = orphans
+        val made = ArrayList<Orphan>()
+        for (seq in headSeq until nextSeq) {
+            val payload = placed[(seq % placed.size).toInt()]
+            if ((payload ushr 16) and 3 != QoS.ExactlyOnce.level) continue
+            if (before.none { it.answers(seq) }) made += Orphan(payload and 0xFFFF, seq)
+        }
+        if (made.isNotEmpty()) orphans = before + made
+        for (o in before) o.linkEnded()
+    }
+
+    /**
+     * Lane: what the record of [id] says once its place was dropped with its link: a handled message is recorded (its redelivery is
+     * acknowledged from the record), an open QoS 1 one is forgotten (its redelivery runs the handler again, at least once), an open
+     * QoS 2 one is still being handled: its handler runs once, and its late settle answers the redelivery (see [Orphan]).
+     */
+    internal fun dropped(
+        id: Int,
+        qos: Int,
+        was: Unretired,
+    ) {
+        handled[id] =
+            when {
+                was == Unretired.Done -> HandledRecord.DONE
+                was == Unretired.Abandoned -> HandledRecord.ABANDONED
+                qos == QoS.ExactlyOnce.level -> HandledRecord.IN_PROGRESS
+                else -> HandledRecord.NONE
+            }
     }
 
     private fun settleOrphan(
@@ -205,7 +359,7 @@ internal class MqttMachines<C>(
         how: Settlement,
     ): Settle {
         val o = orphans.firstOrNull { it.old == old } ?: return Settle.Superseded
-        return o.settle(how, { orphans.any { it === o } }) { place -> ring.settle(Seq(place), how) }
+        return o.settle(how) { place -> ring.settle(Seq(place), how) }
     }
 
     /**
@@ -254,6 +408,8 @@ internal class MqttMachines<C>(
             ring = OrderedRing(wire.inboundWindow, session.laneWake)
         }
         verdict = Verdict.Unset
+        this.link = Link.Final
+        goodbye = Goodbye.NotSaid
         return MqttMachine(this)
     }
 
@@ -337,7 +493,9 @@ internal class MqttMachines<C>(
 
     internal fun stamp(): Long = ++stamps
 
-    private var links = 0
+    /** How many links reached a machine of this session. */
+    internal var links = 0
+        private set
 
     /** The number of the next link's machine: 1, 2, … so a link tells its own quota's holders from an earlier link's. */
     internal fun nextLink(): Int = ++links

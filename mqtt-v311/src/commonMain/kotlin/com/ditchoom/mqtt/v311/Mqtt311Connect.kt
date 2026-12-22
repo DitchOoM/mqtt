@@ -8,7 +8,6 @@ import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.SessionPolicy
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicName
 
 /** The Will of a 3.1.1 CONNECT (§3.1.2.5): none, or a message the server publishes if we vanish. */
@@ -66,9 +65,9 @@ class Mqtt311Connect private constructor(
 
     fun withKeepAlive(keepAlive: KeepAlive): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionPolicy, will, credentials)
 
-    /** Sends [sessionStart] on every CONNECT: what the app chose always wins over the default ([SessionPolicy.Automatic]). */
-    fun withSessionStart(sessionStart: SessionStart): Mqtt311Connect =
-        Mqtt311Connect(clientId, keepAlive, SessionPolicy.always(sessionStart), will, credentials)
+    /** What the CONNECTs ask of the session; a client without a name ([clientId] empty) is clean whatever this says ([MQTT-3.1.3-7]). */
+    fun withSessionPolicy(sessionPolicy: SessionPolicy): Mqtt311Connect =
+        Mqtt311Connect(clientId, keepAlive, sessionPolicy, will, credentials)
 
     fun withWill(will: Mqtt311Will): Mqtt311Connect = Mqtt311Connect(clientId, keepAlive, sessionPolicy, will, credentials)
 

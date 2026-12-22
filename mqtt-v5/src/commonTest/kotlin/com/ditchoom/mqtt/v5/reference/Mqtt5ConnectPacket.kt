@@ -17,7 +17,7 @@ import com.ditchoom.mqtt.MqttText
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
-import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.TextKind
 import com.ditchoom.mqtt.WireField
 
@@ -55,8 +55,9 @@ fun Mqtt5Connect.encodeInto(out: WriteBuffer) {
     }
 }
 
+/** The automatic policy is written, and read, as the CONNECT of a reconnect: Clean Start = 0. */
 private fun Mqtt5Connect.flags(): Int {
-    var f = if (sessionPolicy.first == SessionStart.Clean) 0b10 else 0
+    var f = if (sessionPolicy === SessionPolicy.AlwaysClean) 0b10 else 0
     val w = will
     if (w is Mqtt5Will.Message) f = f or 0b100 or (w.qos.level shl 3) or (if (w.retain == Retain.Retained) 0b10_0000 else 0)
     return f or
@@ -172,11 +173,11 @@ fun Mqtt5Connect.Companion.decode(
             else -> Mqtt5Credentials.None
         }
     r.expectEnd(WireField.Password)
-    val session = if (flags and 0b10 != 0) SessionStart.Clean else SessionStart.Resume
+    val session = if (flags and 0b10 != 0) SessionPolicy.AlwaysClean else SessionPolicy.Automatic
     val properties = if (afterProperties == propertiesAt + 1) ConnectProperties.Default else propertySink.build()
     return Mqtt5Connect(clientId)
         .withKeepAlive(keepAlive)
-        .withSessionStart(session)
+        .withSessionPolicy(session)
         .withWill(will)
         .withCredentials(credentials)
         .withProperties(properties)

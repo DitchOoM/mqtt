@@ -35,7 +35,6 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Shown
-import com.ditchoom.sansio.Unretired
 import com.ditchoom.sansio.Want
 
 /**
@@ -184,21 +183,36 @@ internal class MqttMachine<C>(
     ) {
         val ack = wire.connAck(bytes)
         if (!ack.accepted) {
+            m.refused()
             m.record(wire.refusal(ack.reason))
             abort()
             return
         }
-        // [MQTT-3.2.2-4]: Session Present = 1 needs a session of ours to be present. A client that never had an accepted
-        // link holds none, and a Clean Start = 1 CONNECT keeps none: the broker's claim is a violation. The next CONNECT is clean.
-        if (ack.sessionPresent && (m.accepted == MqttMachines.Accepted.Never || m.connectStart == SessionStart.Clean)) {
-            m.startOver()
-            // 3.1.1's default asks for a kept session from the start, so a session present on the first link is what an earlier
-            // process left behind, not a broken rule: nothing of it is read or acknowledged (this link says DISCONNECT now, and
-            // the input after this CONNACK is not looked at), and the next link is the clean one that wipes it.
-            if (m.accepted == MqttMachines.Accepted.Never && wire.wipesStaleSession) return replaceLink()
-            return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+        // Session Present = 1 needs a session of ours to be present: a Clean Start = 1 CONNECT keeps none ([MQTT-3.2.2-1]), and a client
+        // that never had an accepted link holds none ([MQTT-3.2.2-4]). The broker's claim is a violation, and the next CONNECT is clean.
+        // 3.1.1 asks for a kept session from the start, so there a session present on the first link is what an earlier process left
+        // behind, not a broken rule. The app takes it over by its policy, or it is wiped: then nothing of it is read or acknowledged
+        // (this link says DISCONNECT now, and the input after this CONNACK is not looked at), and the next link is the clean one.
+        if (ack.sessionPresent) {
+            val present =
+                when {
+                    m.connectStart == SessionStart.Clean -> StaleSession.Refused
+                    m.accepted == MqttMachines.Accepted.Never -> wire.staleSession
+                    else -> StaleSession.TakenOver
+                }
+            when (present) {
+                StaleSession.TakenOver -> Unit
+                StaleSession.Wiped -> {
+                    m.startOver()
+                    return replaceLink()
+                }
+                StaleSession.Refused -> {
+                    m.startOver()
+                    return violate(wire.protocolError, UnexpectedPacket(PacketType.ConnAck))
+                }
+            }
         }
-        val wipedStale = m.connectStart == SessionStart.Clean && wire.wipesStaleSession
+        val wipedStale = m.connectStart == SessionStart.Clean && wire.staleSession == StaleSession.Wiped
         m.accept()
         // The clean link that wiped the stale session ends with its connection: it is replaced at once by the one that keeps it.
         if (wipedStale) return replaceLink()
@@ -314,8 +328,7 @@ internal class MqttMachine<C>(
     }
 
     private fun released(id: Int) {
-        m.handled[id] = HandledRecord.NONE
-        m.forgetOrphan(id)
+        m.released(id)
         pubComps.add(id)
     }
 
@@ -398,17 +411,15 @@ internal class MqttMachine<C>(
                 // The server sent it again while it is still being handled. Its acknowledgement is already owed, unless the link the
                 // handler started on is gone: then the handler's settle answers this redelivery (see [Orphan]).
                 val orphan = m.orphan(id)
-                if (orphan == null) {
-                    kept.close()
-                    return true
-                }
-                return adopt(orphan, kept, payload(id, qos), now)
+                val answered = orphan == null || m.adopt(orphan, payload(id, qos), now)
+                if (answered) kept.close()
+                return answered
             }
             HandledRecord.DONE, HandledRecord.ABANDONED -> {
                 if (delivery.duplicate) {
                     // Handled before the link died: acknowledge from the record, in order, without running it again.
                     val how = if (m.handled[id] == HandledRecord.DONE) Settlement.Done else Settlement.Abandoned
-                    return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
+                    return m.reserve(payload(id, qos), now, { false }) { seq ->
                         kept.close()
                         m.ring.settle(seq, how)
                         true
@@ -417,33 +428,9 @@ internal class MqttMachine<C>(
                 m.handled[id] = HandledRecord.NONE
             }
         }
-        return m.ring.reserve(payload(id, qos), now, { false }) { seq ->
+        return m.reserve(payload(id, qos), now, { false }) { seq ->
             m.handled[id] = HandledRecord.IN_PROGRESS
             m.inbound.ordered(seq, kept, topic, carries)
-            true
-        }
-    }
-
-    /**
-     * A redelivery of QoS 2 message [orphan]: its handler started on an earlier link and has not finished (or finished since).
-     * The handler does not run again. A place is reserved for the redelivery, which the handler's settle answers; when it has
-     * settled already, the redelivery is acknowledged from that.
-     */
-    private fun adopt(
-        orphan: Orphan,
-        kept: ByteSegments,
-        payload: Long,
-        now: Nanos,
-    ): Boolean {
-        if (Orphan.isLinked(orphan.state.load())) {
-            // This link's redelivery already waits for it.
-            kept.close()
-            return true
-        }
-        return m.ring.reserve(payload, now, { false }) { seq ->
-            kept.close()
-            // The handler finished first: answer from what it said.
-            orphan.adopt(seq.raw) { how -> m.ring.settle(seq, how) }
             true
         }
     }
@@ -470,9 +457,10 @@ internal class MqttMachine<C>(
         phase = Phase.Aborting
     }
 
-    /** This link says DISCONNECT and ends as a lost one, so the plan dials again at its first delay. Nothing else is read from it. */
+    /** This link says DISCONNECT and the next one of the same connect takes its place ([OneConnect]). Nothing else is read from it. */
     private fun replaceLink() {
-        m.record(End.Lost(LossKind.Other))
+        m.record(End.WeFinished)
+        m.replaceLink()
         closeReason = wire.normal
         phase = Phase.OweDisconnect
     }
@@ -488,8 +476,9 @@ internal class MqttMachine<C>(
         val buf = out.buffer()
         when (phase) {
             Phase.OweConnect -> {
-                if (buf.remaining() < wire.connectSize()) return Next.Idle
+                if (buf.remaining() < wire.connectSize(m.connectStart)) return Next.Idle
                 wire.writeConnect(buf, m.connectStart)
+                m.connecting()
                 lastWrite = now.raw
                 connAckBy = now.after(m.connAckWithin)
                 phase = Phase.AwaitConnAck
@@ -512,7 +501,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         if (connectOwed) {
-            if (buf.remaining() < wire.connectSize()) return
+            if (buf.remaining() < wire.connectSize(m.connectStart)) return
             wire.writeConnect(buf, m.connectStart)
             connectOwed = false
         }
@@ -577,6 +566,7 @@ internal class MqttMachine<C>(
                 wire.writeDisconnect(buf, wire.normal)
                 out.cut(Mark.Finished)
                 m.dequeue()
+                m.saidGoodbye()
                 m.record(End.WeFinished)
                 m.finish(op, MqttOutcome.of(MqttOutcome.WRITTEN, 0))
                 phase = Phase.Finished
@@ -726,9 +716,7 @@ internal class MqttMachine<C>(
         m.ring.retire { payload, how ->
             val id = (payload and 0xFFFF).toInt()
             val abandoned = how == Settlement.Abandoned
-            m.headSeq++
-            m.forgetOrphan(id)
-            m.handled[id] = if (abandoned) HandledRecord.ABANDONED else HandledRecord.DONE
+            m.retired(id, how)
             val reason = if (abandoned) UNSPECIFIED_ERROR else 0
             acks[(acksHead + acksCount) % acks.size] = payload.toInt() or (reason shl 18)
             acksCount++
@@ -782,28 +770,7 @@ internal class MqttMachine<C>(
         aliases.release()
         m.inbound.linkEnded()
         m.dropQueuedAtMostOnce()
-        // Unretired places are dropped: a handled one is recorded (its redelivery is acknowledged from the record), an
-        // open QoS 1 one is forgotten (its redelivery runs the handler again, at least once), an open QoS 2 one is kept as an
-        // orphan: its handler runs once, and its late settle answers the redelivery (see [Orphan]).
-        m.ring.reset { payload, was ->
-            val id = (payload and 0xFFFF).toInt()
-            val seq = m.headSeq++
-            val orphan = m.orphan(id)
-            if (was == Unretired.Done || was == Unretired.Abandoned) {
-                m.handled[id] = if (was == Unretired.Done) HandledRecord.DONE else HandledRecord.ABANDONED
-                if (orphan != null) m.forgetOrphan(id)
-            } else if (((payload ushr 16) and 3).toInt() == QoS.ExactlyOnce.level) {
-                m.handled[id] = HandledRecord.IN_PROGRESS
-                if (orphan == null) {
-                    m.orphaned(id, seq)
-                } else {
-                    // The redelivery's place was dropped too: the orphan waits for its handler again.
-                    orphan.linkEnded()
-                }
-            } else {
-                m.handled[id] = HandledRecord.NONE
-            }
-        }
+        m.dropPlaces { id, qos, was -> m.dropped(id, qos, was) }
         while (heldCount > 0) {
             byteSegmentsOf(held[heldHead]).close()
             held[heldHead] = 0L
@@ -836,4 +803,4 @@ internal class MqttMachine<C>(
 private fun payload(
     id: Int,
     qos: Int,
-): Long = (id or (qos shl 16)).toLong()
+): Int = id or (qos shl 16)

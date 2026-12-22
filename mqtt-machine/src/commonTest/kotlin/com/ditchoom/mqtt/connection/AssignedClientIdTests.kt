@@ -19,7 +19,7 @@ class AssignedClientIdTests {
     private fun connectBytes(wire: Wire5): String {
         val written = bytes { wire.writeConnect(it, wire.firstStart) }
         val hex = written.hex()
-        assertEquals(wire.connectSize(), hex.length / 2, "the size announced is the size written")
+        assertEquals(wire.connectSize(wire.firstStart), hex.length / 2, "the size announced is the size written")
         return hex
     }
 

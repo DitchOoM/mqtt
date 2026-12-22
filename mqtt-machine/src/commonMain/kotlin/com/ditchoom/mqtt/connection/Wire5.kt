@@ -94,7 +94,7 @@ internal class Wire5(
         if (leavesSessionOpen) connect.properties.withSessionExpiry(Interval.seconds(DOES_NOT_EXPIRE)) else connect.properties
     private val properties = wireProperties(sentProperties)
 
-    /** The Session Expiry Interval of the link that is up: the CONNACK's when it lowered ours (§3.2.2.3.2), else the one CONNECT asked for. */
+    /** The Session Expiry Interval of the link that is up, or was up last: the CONNACK's when it lowered ours (§3.2.2.3.2), else the one CONNECT asked for. */
     internal var grantedExpiry: SessionExpiry = SessionExpiry.ofSeconds(sentProperties.sessionExpiry.fold({ 0L }, { it }))
         private set
     private val willProperties: WireWillProperties =
@@ -159,17 +159,34 @@ internal class Wire5(
 
     override fun message(nibble: Int): PacketType = Mqtt5Frames.message(nibble)
 
-    override fun connectSize(): Int = connectBytes
+    override fun connectSize(start: SessionStart): Int = connectBytes
 
-    override val firstStart: SessionStart = connect.sessionPolicy.first
+    override val firstStart: SessionStart get() = SessionStart.Clean
 
-    override val laterStart: SessionStart = connect.sessionPolicy.later
+    override val laterStart: SessionStart =
+        when (connect.sessionPolicy) {
+            SessionPolicy.Automatic -> SessionStart.Resume
+            SessionPolicy.AlwaysClean -> SessionStart.Clean
+        }
 
     override val forgetting: Forgetting = if (leavesSessionOpen) Forgetting.InDisconnect else Forgetting.Never
 
-    override val wipesStaleSession: Boolean get() = false
+    override val staleSession: StaleSession get() = StaleSession.Refused
+
+    override fun outlivesLink(start: SessionStart): Boolean = grantedExpiry !== SessionExpiry.EndsWithConnection
+
+    private fun askedExpiry(): SessionExpiry = SessionExpiry.ofSeconds(sentProperties.sessionExpiry.fold({ 0L }, { it }))
 
     override fun writeConnect(
+        out: WriteBuffer,
+        start: SessionStart,
+    ) {
+        // Until its CONNACK says otherwise, what this CONNECT asks for is in force, not what an earlier link was granted.
+        grantedExpiry = askedExpiry()
+        encodeConnect(out, start)
+    }
+
+    private fun encodeConnect(
         out: WriteBuffer,
         start: SessionStart,
     ) = Mqtt5Connect.encodeInto(

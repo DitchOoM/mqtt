@@ -12,6 +12,7 @@ import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
@@ -137,7 +138,7 @@ internal object V311 : Proto<Unit> {
         start: SessionStart,
         window: Int,
         topicAliasMaximum: Int,
-    ) = Wire311(Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(keepAlive)).withSessionStart(start), window)
+    ) = Wire311(Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(keepAlive)).withSessionPolicy(policy311(start)), window)
 
     override fun connAck(
         present: SessionPresent,
@@ -206,7 +207,7 @@ internal object V5 : Proto<DisconnectReason> {
         return Wire5(
             Mqtt5Connect("rig")
                 .withKeepAlive(KeepAlive.seconds(keepAlive))
-                .withSessionStart(start)
+                .withSessionPolicy(policy5(start))
                 .withProperties(
                     ConnectProperties.Default
                         .withSessionExpiry(expiry)
@@ -304,6 +305,14 @@ internal object V5 : Proto<DisconnectReason> {
             SubscribeProperties.None,
         )
 }
+
+/** 3.1.1: [SessionStart.Resume] is the app's own Clean Session = 0 on every CONNECT. */
+internal fun policy311(start: SessionStart): SessionPolicy =
+    if (start == SessionStart.Clean) SessionPolicy.AlwaysClean else SessionPolicy.AlwaysResume
+
+/** 5.0: without a store, [SessionStart.Resume] is what the default does from the second CONNECT on. */
+internal fun policy5(start: SessionStart): SessionPolicy.WithoutState =
+    if (start == SessionStart.Clean) SessionPolicy.AlwaysClean else SessionPolicy.Automatic
 
 private fun sample(qos: QoS): Delivery =
     when (qos) {

@@ -24,7 +24,7 @@ dependencies {
     ksp(libs.buffer.codec.processor)
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.socket.tcp)
+    implementation(libs.socket.tcp)
     testImplementation(project(":mqtt-testkit"))
 }
 

@@ -89,10 +89,13 @@ jobs:
       # linuxX64Test for native test-execution parity (JVM behaviour differs from native memory/lifecycle).
       - name: Run JVM / JS / Android / Linux-native tests
         run: >-
-          ./gradlew ktlintCheck
-          jvmTest jsNodeTest jsBrowserTest
-          testDebugUnitTest
-          linuxX64Test
+          ./gradlew --continue
+          :mqtt-core:ktlintCheck :mqtt-v311:ktlintCheck :mqtt-v5:ktlintCheck :mqtt-wire:ktlintCheck :mqtt-machine:ktlintCheck :mqtt-testkit:ktlintCheck
+          :mqtt-core:jvmTest :mqtt-v311:jvmTest :mqtt-v5:jvmTest :mqtt-wire:jvmTest :mqtt-machine:jvmTest :mqtt-testkit:jvmTest
+          :mqtt-core:jsNodeTest :mqtt-v311:jsNodeTest :mqtt-v5:jsNodeTest :mqtt-wire:jsNodeTest :mqtt-machine:jsNodeTest :mqtt-testkit:jsNodeTest
+          :mqtt-core:jsBrowserTest :mqtt-v311:jsBrowserTest :mqtt-v5:jsBrowserTest :mqtt-wire:jsBrowserTest :mqtt-machine:jsBrowserTest :mqtt-testkit:jsBrowserTest
+          :mqtt-core:testDebugUnitTest :mqtt-v311:testDebugUnitTest :mqtt-v5:testDebugUnitTest :mqtt-wire:testDebugUnitTest :mqtt-machine:testDebugUnitTest :mqtt-testkit:testDebugUnitTest
+          :mqtt-core:linuxX64Test :mqtt-v311:linuxX64Test :mqtt-v5:linuxX64Test :mqtt-wire:linuxX64Test :mqtt-machine:linuxX64Test :mqtt-testkit:linuxX64Test
           -PmqttBroker="$MQTT_BROKER"
           ${{ inputs.gradle-args }}
 
@@ -107,13 +110,3 @@ jobs:
       - name: Verify dependencies resolved from Maven Central only
         if: inputs.upstream == 'central'
         run: ./gradlew verifyCentralOnly ${{ inputs.gradle-args }}
-
-      - name: Publish to Maven Local
-        run: ./gradlew publishToMavenLocal --no-build-cache ${{ inputs.gradle-args }}
-
-      - name: Upload Maven local artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: maven-local-linux
-          path: ~/.m2/repository/com/ditchoom
-          retention-days: 3

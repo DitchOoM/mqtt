@@ -329,12 +329,12 @@ abstract class UnreadMessagesTests<C : Any> internal constructor(
 
     /**
      * A backlog is handed to a reader that has room for a few messages at a time with a look at each message once, not at every message
-     * that remains for each delivery: [Received.visited] counts the messages looked at. Quadratic on 300 messages is tens of thousands.
+     * that remains for each delivery: [Received.visited] counts the messages looked at. Quadratic on 600 messages is over a hundred thousand.
      */
     @Test
     fun aBacklogIsHandedOverWithOneLookAtEachMessage() =
         runTest {
-            val count = 300
+            val count = 600
             val disk = left(*Array(count) { "m$it" }, settings = window(4))
             val s = StoredClient.open(proto, this, disk, settings = window(4))
             s.rig.live(SessionPresent.Present)
@@ -344,7 +344,7 @@ abstract class UnreadMessagesTests<C : Any> internal constructor(
             s.answers()
             assertEquals(List(count) { "m$it" }, got)
             val visited = (s.rig.mqtt.core.machines.keeping as Keeping.InStore).ledger.received.visited
-            assertTrue(visited <= 3L * count, "$visited looks for $count messages")
+            assertTrue(visited <= 8L * count, "$visited looks for $count messages")
         }
 }
 

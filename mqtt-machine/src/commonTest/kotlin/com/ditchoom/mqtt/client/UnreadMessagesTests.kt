@@ -10,6 +10,7 @@ import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.client.ClientRig.Companion.q1
 import com.ditchoom.mqtt.client.ClientRig.Companion.q2
+import com.ditchoom.mqtt.connection.Keeping
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
@@ -28,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 private fun ReadBuffer.text() = hex().chunked(2).joinToString("") { it.toInt(16).toChar().toString() }
 
@@ -323,6 +325,26 @@ abstract class UnreadMessagesTests<C : Any> internal constructor(
                 s.answers()
                 memory.assertNoneLive()
             }
+        }
+
+    /**
+     * A backlog is handed to a reader that has room for a few messages at a time with a look at each message once, not at every message
+     * that remains for each delivery: [Received.visited] counts the messages looked at. Quadratic on 300 messages is tens of thousands.
+     */
+    @Test
+    fun aBacklogIsHandedOverWithOneLookAtEachMessage() =
+        runTest {
+            val count = 300
+            val disk = left(*Array(count) { "m$it" }, settings = window(4))
+            val s = StoredClient.open(proto, this, disk, settings = window(4))
+            s.rig.live(SessionPresent.Present)
+            val got = ArrayList<String>()
+            reader(s, into = got)
+            s.grants()
+            s.answers()
+            assertEquals(List(count) { "m$it" }, got)
+            val visited = (s.rig.mqtt.core.machines.keeping as Keeping.InStore).ledger.received.visited
+            assertTrue(visited <= 3L * count, "$visited looks for $count messages")
         }
 }
 

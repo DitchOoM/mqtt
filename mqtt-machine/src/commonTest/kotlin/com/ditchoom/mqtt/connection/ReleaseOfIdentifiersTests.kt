@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.QoS
@@ -40,7 +41,7 @@ class ReleaseOfIdentifiersTests {
         for (n in 1 until slots) r.link.feed(pubComp(n))
         assertEquals("", r.written(), "one PUBCOMP is still missing")
         r.link.feed(pubComp(slots))
-        assertEquals(V311.publish(com.ditchoom.mqtt.Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+        assertEquals(V311.publish(Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
     }
 
     @Test
@@ -58,7 +59,7 @@ class ReleaseOfIdentifiersTests {
         val r = Rig(V311)
         val (_, id) = r.publish(QoS.ExactlyOnce)
         r.live(SessionPresent.Absent)
-        assertEquals(V311.publish(com.ditchoom.mqtt.Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+        assertEquals(V311.publish(Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
     }
 
     /** A network that failed in that round trip is no reason to wipe the session: it is asked once more, and the next CONNECT is clean after that. */
@@ -74,7 +75,7 @@ class ReleaseOfIdentifiersTests {
         r.link.lose()
         assertEquals(SessionStart.Clean, r.machines.atServer.connectStart, "a server that never answers is not asked a third time")
         r.live(SessionPresent.Absent)
-        assertEquals(V311.publish(com.ditchoom.mqtt.Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+        assertEquals(V311.publish(Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
     }
 
     @Test
@@ -107,5 +108,25 @@ class ReleaseOfIdentifiersTests {
         r.link.lose()
         r.live(SessionPresent.Present)
         assertEquals(SessionStart.Resume, r.machines.atServer.connectStart, "our own DISCONNECT is not a try that failed")
+    }
+
+    /**
+     * The other half of what the client lost: what the server held for it. A PUBREL for a message the client has no record of is answered
+     * with PUBCOMP and delivers nothing ([MQTT-4.3.3-3]); a PUBLISH it has no record of is a new message, also with DUP, so the application
+     * may see one twice when the record was lost between its handling and the server's PUBREC.
+     */
+    @Test
+    fun whatTheServerSendsAgainOfTheLostHalfIsAnsweredAsTheSpecSays() {
+        val r = Rig(V311)
+        r.live(SessionPresent.Present)
+        for (n in 1..slots) r.link.feed(pubComp(n))
+        r.written()
+        r.link.feed(V311.ack(PacketType.PubRel, 9, 0))
+        assertEquals(V311.ack(PacketType.PubComp, 9, 0).hex(), r.written())
+        assertEquals(0, r.inbound.ordered.size, "handled before, so nothing is delivered again")
+        r.link.feed(V311.publish(Delivery.exactlyOnce(PacketId.of(5)).redelivered(), "t/a", "again"))
+        assertEquals(1, r.inbound.ordered.size, "no record of it: a new message")
+        r.settle(r.inbound.ordered.single().first)
+        assertEquals(V311.ack(PacketType.PubRec, 5, 0).hex(), r.written())
     }
 }

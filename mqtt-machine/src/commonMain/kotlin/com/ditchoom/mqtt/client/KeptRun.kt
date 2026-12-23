@@ -1,7 +1,10 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 
 /**
  * The one run of a kept PUBLISH, read in place on the lane that kept it: the inlet keeps a packet as one run over its
@@ -10,7 +13,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 internal fun ByteSegments.onlyRun(): ReadBuffer {
     var only: ReadBuffer = ReadBuffer.EMPTY_BUFFER
     var runs = 0
-    forEachRun {
+    forEachRunInPlace {
         only = it
         runs++
     }

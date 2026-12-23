@@ -63,7 +63,7 @@ internal class LinkOutbox<C>(
     private val pubRels = IdQueue()
 
     /** What this link owes before it writes a PUBLISH: PUBREL for every identifier, when the session was taken over from a lost half. */
-    private sealed interface Releasing {
+    internal sealed interface Releasing {
         object No : Releasing
 
         class Yes(
@@ -71,7 +71,8 @@ internal class LinkOutbox<C>(
         ) : Releasing
     }
 
-    private var releasing: Releasing = Releasing.No
+    internal var releasing: Releasing = Releasing.No
+        private set
 
     /** The link took over a session this client holds nothing of: no PUBLISH goes out before PUBREL for each of [slots] identifiers is answered. */
     fun releaseAll(slots: Int) {

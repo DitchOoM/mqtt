@@ -86,8 +86,8 @@ internal class LinkOutbox<C>(
     inline fun writeReleases(
         buf: WriteBuffer,
         wrote: () -> Unit,
-    ): Boolean {
-        return when (val r = releasing) {
+    ): Boolean =
+        when (val r = releasing) {
             Releasing.No -> true
             is Releasing.Yes -> {
                 val before = r.ids.written
@@ -96,7 +96,6 @@ internal class LinkOutbox<C>(
                 room
             }
         }
-    }
 
     /** The link is accepted: its server takes [receiveMaximum] unacknowledged PUBLISHes, and what its CONNACK said else. */
     fun opened(receiveMaximum: Int) {
@@ -146,8 +145,8 @@ internal class LinkOutbox<C>(
     }
 
     /** Whether PUBCOMP for [id] answered a PUBREL of the release; the last one ends it. */
-    private fun released(id: Int): Boolean {
-        return when (val r = releasing) {
+    private fun released(id: Int): Boolean =
+        when (val r = releasing) {
             Releasing.No -> false
             is Releasing.Yes -> {
                 val answered = r.ids.answered(id)
@@ -158,7 +157,6 @@ internal class LinkOutbox<C>(
                 answered
             }
         }
-    }
 
     /** [op] is acknowledged: the server no longer holds its place in the quota, if this link gave it one. */
     private fun release(op: PublishOp) {

@@ -29,7 +29,8 @@ class ReaderQueuesTests {
     private suspend fun open(): Process<Unit> {
         val p = Process.open(V311, window = 64)
         p.rig.live(SessionPresent.Present)
-        p.rig.inbound.readers.name(::readersOf)
+        p.rig.inbound.readers
+            .name(::readersOf)
         return p
     }
 
@@ -38,7 +39,13 @@ class ReaderQueuesTests {
         text: String,
     ) = V311.publish(Delivery.atLeastOnce(PacketId.of(id)), "t/a", text)
 
-    private fun Process<Unit>.handedLetters() = rig.inbound.ordered.map { it.second.takeLast(2).toInt(16).toChar() }
+    private fun Process<Unit>.handedLetters() =
+        rig.inbound.ordered.map {
+            it.second
+                .takeLast(2)
+                .toInt(16)
+                .toChar()
+        }
 
     private fun Process<Unit>.has(room: Readers) {
         rig.inbound.readers.room = room

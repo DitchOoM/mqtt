@@ -208,7 +208,11 @@ class Mqtt311SessionReviewTests {
             val r = rig { it.withSessionPolicy(SessionPolicy.AlwaysResume) }
             r.live(SessionPresent.Present)
             assertEquals(BrokerSession.Kept, assertIs<MqttConnection.Connected>(r.mqtt.connection.value).session)
-            assertEquals((1..1024).map { r.ack(PacketType.PubRel, it) }, r.packets(), "every identifier the broker may hold is released first")
+            assertEquals(
+                (1..1024).map { r.ack(PacketType.PubRel, it) },
+                r.packets(),
+                "every identifier the broker may hold is released first",
+            )
             r.publishIn(ClientRig.q1(7).redelivered(), "t/a", "queued")
             assertEquals(listOf(r.ack(PacketType.PubAck, 7)), r.packets(), "acknowledged, as any message no subscription matches")
             assertEquals(1L, r.mqtt.unmatched)

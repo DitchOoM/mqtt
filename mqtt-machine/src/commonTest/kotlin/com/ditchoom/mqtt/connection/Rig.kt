@@ -626,7 +626,15 @@ internal class ReadersModel(
         isNewTable = true
     }
 
-    fun of(kept: ByteSegments): Readers = named(kept.onlyRun().hex().takeLast(2).toInt(16).toChar())
+    fun of(kept: ByteSegments): Readers =
+        named(
+            kept
+                .onlyRun()
+                .hex()
+                .takeLast(2)
+                .toInt(16)
+                .toChar(),
+        )
 
     fun mayTake(wants: Readers): Boolean = wants.bits and behind == 0L && wants.bits and room.bits == wants.bits
 

@@ -126,7 +126,11 @@ class ReleaseOfIdentifiersTests {
         assertEquals(0, r.inbound.ordered.size, "handled before, so nothing is delivered again")
         r.link.feed(V311.publish(Delivery.exactlyOnce(PacketId.of(5)).redelivered(), "t/a", "again"))
         assertEquals(1, r.inbound.ordered.size, "no record of it: a new message")
-        r.settle(r.inbound.ordered.single().first)
+        r.settle(
+            r.inbound.ordered
+                .single()
+                .first,
+        )
         assertEquals(V311.ack(PacketType.PubRec, 5, 0).hex(), r.written())
     }
 }

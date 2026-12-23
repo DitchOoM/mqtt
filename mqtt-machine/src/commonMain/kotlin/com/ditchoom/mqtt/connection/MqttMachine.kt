@@ -507,9 +507,17 @@ internal class MqttMachine<C>(
                 } else {
                     Next.wakeAt(Nanos(connAckBy))
                 }
-            Phase.Live -> live(now).let { if (disconnectBy == Long.MAX_VALUE) it else sooner(it, disconnectBy) }.let { if (outbox.isReleasing) sooner(it, releaseBy) else it }
+            Phase.Live -> wakeOfLive(now)
             else -> Next.Idle
         }
+
+    /** Of a link that is Live: the keep alive's wake, and at the latest when DISCONNECT leaves and when the release must be answered. */
+    private fun wakeOfLive(now: Nanos): Next {
+        var next = live(now)
+        if (disconnectBy != Long.MAX_VALUE) next = sooner(next, disconnectBy)
+        if (outbox.isReleasing) next = sooner(next, releaseBy)
+        return next
+    }
 
     /** [next], and a wake at [by] at the latest. */
     private fun sooner(

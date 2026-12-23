@@ -409,7 +409,7 @@ internal class MqttMachine<C>(
         // The PUBRELs of this link's PUBRECs go even while a resend waits for quota: they are what frees it.
         if (!outbox.writePubRels(buf) { lastWrite = now.raw }) return
         // Operations queued after the resends wait for them (§4.4.0-1: original order), the keep alive does not.
-        val resending = releasing || resendAt < resend.size
+        val resending = resendAt < resend.size
         while (!resending && m.sends.queued > 0) {
             val op = m.sends.peekQueued()
             if (op is DisconnectOp) {
@@ -436,6 +436,8 @@ internal class MqttMachine<C>(
                 m.sends.dequeue()
                 continue
             }
+            // Until every identifier is released nothing is written but the DISCONNECT, which has nothing of the lost half to wait behind.
+            if (releasing) break
             // Its record first: a restarted session must know every packet identifier the server may hold. What is behind it keeps its order.
             if (op.recording === Recording.Pending) break
             if (keeping is Keeping.InStore && op is PublishOp && op.leaves == Leaves.Later) {
@@ -542,7 +544,8 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         phase = Phase.Finished
-        if (outbox.isReleasing) m.atServer.releaseInterrupted()
+        // Our own DISCONNECT ends it as well: only a link the server or the network ended is a try that failed.
+        if (outbox.isReleasing && m.atServer.goodbye == SessionAtServer.Goodbye.NotSaid) m.atServer.releaseInterrupted()
         m.linkEnded()
         m.linkLimits(LinkLimits.None)
         inbox.dropAliases()

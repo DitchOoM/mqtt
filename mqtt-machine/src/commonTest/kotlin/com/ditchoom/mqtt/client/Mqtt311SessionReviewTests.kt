@@ -201,13 +201,14 @@ class Mqtt311SessionReviewTests {
             assertEquals(2, r.transport.dials)
         }
 
-    /** 3.1.1 sections 3.1.2.4 and 3.2.2.2: a kept session the app asked for is taken over, with what the broker queued for it. */
+    /** 3.1.1 sections 3.1.2.4 and 3.2.2.2: a kept session the app asked for is taken over, with what the broker queued for it; the identifiers it may hold are released first. */
     @Test
     fun alwaysResumeTakesOverTheSessionOfAnEarlierProcessAndWhatItQueued() =
         runTest {
             val r = rig { it.withSessionPolicy(SessionPolicy.AlwaysResume) }
             r.live(SessionPresent.Present)
             assertEquals(BrokerSession.Kept, assertIs<MqttConnection.Connected>(r.mqtt.connection.value).session)
+            assertEquals((1..1024).map { r.ack(PacketType.PubRel, it) }, r.packets(), "every identifier the broker may hold is released first")
             r.publishIn(ClientRig.q1(7).redelivered(), "t/a", "queued")
             assertEquals(listOf(r.ack(PacketType.PubAck, 7)), r.packets(), "acknowledged, as any message no subscription matches")
             assertEquals(1L, r.mqtt.unmatched)

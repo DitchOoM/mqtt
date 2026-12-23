@@ -1,0 +1,111 @@
+@file:OptIn(MqttEngineApi::class)
+
+package com.ditchoom.mqtt.connection
+
+import com.ditchoom.mqtt.PacketId
+import com.ditchoom.mqtt.PacketType
+import com.ditchoom.mqtt.QoS
+import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.Limits
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * 3.1.1 `AlwaysResume` over a session the client holds nothing of: the server may hold the identifier of a QoS 2 message it got from the
+ * lost half, and until PUBREL a PUBLISH under it is taken for a repetition and swallowed ([MQTT-4.3.3-2]). So PUBREL for every identifier
+ * the client can use goes first, and each is answered with PUBCOMP ([MQTT-4.3.3-3]) before the first PUBLISH.
+ */
+class ReleaseOfIdentifiersTests {
+    private val slots = Limits.Default.maxInFlightOps
+
+    private fun pubRel(id: Int) = V311.ack(PacketType.PubRel, id, 0).hex()
+
+    private fun pubComp(id: Int) = V311.ack(PacketType.PubComp, id, 0)
+
+    private val everyPubRel = (1..slots).joinToString("") { pubRel(it) }
+
+    @Test
+    fun noPublishGoesOutBeforeEveryIdentifierIsAnswered() {
+        val r = Rig(V311)
+        val (_, id) = r.publish(QoS.ExactlyOnce)
+        r.live(SessionPresent.Present)
+        assertEquals(everyPubRel, r.written(), "PUBREL for each identifier, in one write")
+        for (n in 1 until slots) r.link.feed(pubComp(n))
+        assertEquals("", r.written(), "one PUBCOMP is still missing")
+        r.link.feed(pubComp(slots))
+        assertEquals(V311.publish(com.ditchoom.mqtt.Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+    }
+
+    @Test
+    fun aPubCompTwiceDoesNotCountForAnother() {
+        val r = Rig(V311)
+        r.publish(QoS.ExactlyOnce)
+        r.live(SessionPresent.Present)
+        r.written()
+        for (n in 1 until slots) r.link.feed(pubComp(1))
+        assertEquals("", r.written(), "the same identifier answered $slots times releases only one")
+    }
+
+    @Test
+    fun aServerThatHoldsNoSessionHasNothingToRelease() {
+        val r = Rig(V311)
+        val (_, id) = r.publish(QoS.ExactlyOnce)
+        r.live(SessionPresent.Absent)
+        assertEquals(V311.publish(com.ditchoom.mqtt.Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+    }
+
+    /** A network that failed in that round trip is no reason to wipe the session: it is asked once more, and the next CONNECT is clean after that. */
+    @Test
+    fun aLinkThatEndsBeforeTheAnswerReleasesAgainAndThenWipes() {
+        val r = Rig(V311)
+        val (_, id) = r.publish(QoS.ExactlyOnce)
+        r.live(SessionPresent.Present)
+        r.link.finish()
+        assertEquals(SessionStart.Resume, r.machines.atServer.connectStart)
+        r.live(SessionPresent.Present)
+        assertEquals(everyPubRel, r.written(), "owed again on the next link")
+        r.link.finish()
+        assertEquals(SessionStart.Clean, r.machines.atServer.connectStart, "a server that never answers is not asked a third time")
+        r.live(SessionPresent.Absent)
+        assertEquals(V311.publish(com.ditchoom.mqtt.Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+    }
+
+    @Test
+    fun anAnsweredReleaseIsNotOwedOnTheNextLink() {
+        val r = Rig(V311)
+        r.live(SessionPresent.Present)
+        for (n in 1..slots) r.link.feed(pubComp(n))
+        r.written()
+        r.link.finish()
+        r.live(SessionPresent.Present)
+        assertEquals("", r.written(), "the identifiers are released once for a session")
+    }
+
+    @Test
+    fun aServerThatNeverAnswersEndsTheLinkAsAHandshakeUnanswered() {
+        val r = Rig(V311)
+        r.live(SessionPresent.Present)
+        r.link.advance(15.seconds.inWholeNanoseconds)
+        assertTrue(r.link.isEnded)
+        assertEquals(LossKind.HandshakeUnanswered, assertIs<End.Lost>(r.machines.verdict(End.WeReset(EndCode.None))).why)
+    }
+
+    @Test
+    fun aCloseDoesNotWaitForTheReleaseAndIsNoFailedTry() {
+        val r = Rig(V311)
+        r.live(SessionPresent.Present)
+        r.written()
+        r.submit(RecDisconnect(r.machines))
+        assertEquals(V311.disconnect(Unit).hex(), r.written())
+        r.link.finish()
+        r.live(SessionPresent.Present)
+        assertEquals(SessionStart.Resume, r.machines.atServer.connectStart, "our own DISCONNECT is not a try that failed")
+    }
+}

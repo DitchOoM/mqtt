@@ -62,36 +62,73 @@ class ReleaseOfIdentifiersTests {
         assertEquals(V311.publish(Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
     }
 
-    /** A network that failed in that round trip is no reason to wipe the session: it is asked once more, and the next CONNECT is clean after that. */
+    /** The session is taken over without a QoS 2 publish: nothing is released, and QoS 0 and 1 go out at once. */
     @Test
-    fun aLinkThatEndsBeforeTheAnswerReleasesAgainAndThenWipes() {
+    fun noQosTwoPublishMeansNoRelease() {
         val r = Rig(V311)
-        val (_, id) = r.publish(QoS.ExactlyOnce)
+        val (_, id) = r.publish(QoS.AtLeastOnce)
+        r.live(SessionPresent.Present)
+        assertEquals(V311.publish(Delivery.atLeastOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+    }
+
+    /** A QoS 1 publish behind a QoS 2 one waits for it, as the queue's order says; one before it goes at once; an acknowledgement never waits. */
+    @Test
+    fun qosOneBeforeTheFirstQosTwoGoesAtOnceAndBehindItWaits() {
+        val r = Rig(V311)
+        val (_, one) = r.publish(QoS.AtLeastOnce)
+        val (_, two) = r.publish(QoS.ExactlyOnce)
+        val (_, later) = r.publish(QoS.AtLeastOnce)
+        r.live(SessionPresent.Present)
+        assertEquals(
+            V311.publish(Delivery.atLeastOnce(PacketId.of(one.value)), "t/a", "p").hex() + everyPubRel,
+            r.written(),
+            "the QoS 1 before it, then the release; the QoS 2 and the QoS 1 behind it wait",
+        )
+        for (n in 1..slots) r.link.feed(pubComp(n))
+        assertEquals(
+            V311.publish(Delivery.exactlyOnce(PacketId.of(two.value)), "t/a", "p").hex() +
+                V311.publish(Delivery.atLeastOnce(PacketId.of(later.value)), "t/a", "p").hex(),
+            r.written(),
+        )
+    }
+
+    /** A network that failed in that round trip is asked again; a server that never answers is not asked a third time, and nothing is wiped. */
+    @Test
+    fun aLinkThatEndsBeforeTheAnswerReleasesAgainAndThenEndsTheQosTwoPublishesKeepingTheSession() {
+        val r = Rig(V311)
+        val (op, _) = r.publish(QoS.ExactlyOnce)
         r.live(SessionPresent.Present)
         r.link.lose()
         assertEquals(SessionStart.Resume, r.machines.atServer.connectStart)
         r.live(SessionPresent.Present)
         assertEquals(everyPubRel, r.written(), "owed again on the next link")
         r.link.lose()
-        assertEquals(SessionStart.Clean, r.machines.atServer.connectStart, "a server that never answers is not asked a third time")
-        r.live(SessionPresent.Absent)
-        assertEquals(V311.publish(Delivery.exactlyOnce(PacketId.of(id.value)), "t/a", "p").hex(), r.written())
+        assertEquals(
+            SessionStart.Resume,
+            r.machines.atServer.connectStart,
+            "the session is kept: nothing is wiped for a release that failed",
+        )
+        assertEquals(MqttOutcome.NOT_SENT_RELEASE_FAILED, op.rec.settled?.kind)
+        assertEquals(listOf(2), r.inbound.releaseFailures)
     }
 
     @Test
     fun anAnsweredReleaseIsNotOwedOnTheNextLink() {
         val r = Rig(V311)
+        r.publish(QoS.ExactlyOnce)
         r.live(SessionPresent.Present)
         for (n in 1..slots) r.link.feed(pubComp(n))
         r.written()
+        assertEquals(listOf(slots), r.inbound.releases)
         r.link.lose()
         r.live(SessionPresent.Present)
-        assertEquals("", r.written(), "the identifiers are released once for a session")
+        assertTrue(!r.written().contains(everyPubRel), "the identifiers are released once for a session")
     }
 
     @Test
     fun aServerThatNeverAnswersEndsTheLinkAsAHandshakeUnanswered() {
         val r = Rig(V311)
+        r.publish(QoS.ExactlyOnce)
         r.live(SessionPresent.Present)
         r.link.advance(15.seconds.inWholeNanoseconds)
         assertTrue(r.link.isEnded)
@@ -101,6 +138,7 @@ class ReleaseOfIdentifiersTests {
     @Test
     fun aCloseDoesNotWaitForTheReleaseAndIsNoFailedTry() {
         val r = Rig(V311)
+        r.publish(QoS.ExactlyOnce)
         r.live(SessionPresent.Present)
         r.written()
         r.submit(RecDisconnect(r.machines))
@@ -119,8 +157,6 @@ class ReleaseOfIdentifiersTests {
     fun whatTheServerSendsAgainOfTheLostHalfIsAnsweredAsTheSpecSays() {
         val r = Rig(V311)
         r.live(SessionPresent.Present)
-        for (n in 1..slots) r.link.feed(pubComp(n))
-        r.written()
         r.link.feed(V311.ack(PacketType.PubRel, 9, 0))
         assertEquals(V311.ack(PacketType.PubComp, 9, 0).hex(), r.written())
         assertEquals(0, r.inbound.ordered.size, "handled before, so nothing is delivered again")

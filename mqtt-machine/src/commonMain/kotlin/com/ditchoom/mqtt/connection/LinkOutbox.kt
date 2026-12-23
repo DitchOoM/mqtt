@@ -92,15 +92,14 @@ internal class LinkOutbox<C>(
     val isReleasing: Boolean get() = releasing is Releasing.Yes
 
     /** Begins an owed release; true if it began now. */
-    fun beginRelease(): Boolean {
-        return when (val r = releasing) {
+    fun beginRelease(): Boolean =
+        when (val r = releasing) {
             Releasing.No, is Releasing.Yes -> false
             is Releasing.Owed -> {
                 releasing = Releasing.Yes(IdRelease(r.slots))
                 true
             }
         }
-    }
 
     /** Writes the PUBRELs of the release not yet written, telling [wrote] if any; false when there is no room for the next. */
     inline fun writeReleases(

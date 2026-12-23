@@ -437,6 +437,11 @@ internal class MqttMachine<C>(
             // The first QoS 2 PUBLISH of a session taken over from a lost half begins the release, and waits for it; what is queued behind it
             // waits too, so that the order of the queue is the order on the wire. QoS 0 and 1 before it, and every acknowledgement, go on.
             if (op is PublishOp && op.qos == QoS.ExactlyOnce && op.stage == PublishOp.Stage.Queued && outbox.mustRelease) {
+                // A close does not wait for the release: the QoS 2 publishes that wait for it end as not sent, and DISCONNECT goes.
+                if (m.sends.disconnectQueued()) {
+                    m.sends.releaseFailed()
+                    continue
+                }
                 if (outbox.beginRelease()) releaseBy = now.after(m.connAckWithin)
                 if (!outbox.writeReleases(buf) { lastWrite = now.raw }) return
                 break

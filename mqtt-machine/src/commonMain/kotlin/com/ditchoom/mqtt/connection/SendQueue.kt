@@ -386,6 +386,12 @@ internal class SendQueue(
     /** The op holding [id], or null for a free identifier or one past the table (a peer may name any 16-bit value). */
     internal fun opFor(id: Int): MqttOp? = if (id < byId.size) byId[id] else null
 
+    /** Whether a DISCONNECT waits in the queue. */
+    internal fun disconnectQueued(): Boolean {
+        for (i in 0 until queued) if (queue[(queueHead + i) % queue.size] is DisconnectOp) return true
+        return false
+    }
+
     internal fun peekQueued(): MqttOp = queue[queueHead]!!
 
     /** The PUBLISHes that wait for their first write, in order. */

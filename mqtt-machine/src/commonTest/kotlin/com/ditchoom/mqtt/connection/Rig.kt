@@ -408,6 +408,17 @@ internal class RecordingInbound : Inbound {
 
     override fun readersChanged(): Boolean = changed.also { changed = false }
 
+    val releases = ArrayList<Int>()
+    val releaseFailures = ArrayList<Int>()
+
+    override fun identifiersReleased(count: Int) {
+        releases += count
+    }
+
+    override fun releaseNotAnswered(tries: Int) {
+        releaseFailures += tries
+    }
+
     /** A model of readers for tests of what waits for whom: which each message waits for, which have room, and the order they keep. */
     val readers = ReadersModel { changed = true }
 

@@ -21,6 +21,7 @@ import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
 import com.ditchoom.mqtt.connection.PacketCopy
 import com.ditchoom.mqtt.connection.PublishBody
+import com.ditchoom.mqtt.connection.Readers
 import com.ditchoom.mqtt.connection.Reception
 import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.RestoredPublish
@@ -706,6 +707,44 @@ internal abstract class ClientCore<C, X>(
         return n > 0
     }
 
+    override fun readersOf(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Readers {
+        var n = matching(kept, InboundTopic.InFrame, carries)
+        if (n == 0) n = catchAllOr(EXPECTED)
+        if (n <= 0) return Readers.None
+        val present = book.snapshot().present
+        var readers = Readers.None
+        var isNamed = present.size < CATCH_ALL
+        for (i in 0 until n) {
+            val r = matched[i]!!
+            matched[i] = null
+            val at = if (r === catchAll) CATCH_ALL else present.indexOfFirst { it === r }
+            if (at < 0) isNamed = false else readers += Readers.at(at)
+        }
+        return if (isNamed) readers else Readers.None
+    }
+
+    override fun tableChanged(): Boolean = book.snapshot() !== offeredTo
+
+    override fun readersWithRoom(wanted: Readers): Readers {
+        var open = Readers.None
+        val present = offeredTo.present
+        for (at in 0 until minOf(present.size, CATCH_ALL)) if (at in wanted && hasRoomFor(present[at])) open += Readers.at(at)
+        val all = catchAll
+        if (all != null && CATCH_ALL in wanted && hasRoomFor(all)) open += Readers.at(CATCH_ALL)
+        return open
+    }
+
+    /** Whether [r] takes a message that waited now; if it has no reader, it will say when it has room. */
+    private fun hasRoomFor(r: Route): Boolean {
+        if (r.handoff.endedWith() != null || !r.isRead) return false
+        if (r.handoff.hasRoom()) return true
+        roomWanted.store(1)
+        return false
+    }
+
     override fun isRead(
         kept: ByteSegments,
         carries: CarriedIds,
@@ -767,6 +806,9 @@ internal abstract class ClientCore<C, X>(
 
         /** No number of subscriptions: the message waits for one. */
         const val EXPECTED = -1
+
+        /** The position of the catch-all among the readers of [Readers]: after those of the table, which has fewer. */
+        const val CATCH_ALL = Readers.MAX - 1
 
         /** Not a SUBACK code: the lane had no room to ask again, and the readers of that filter end as refused. */
         const val SESSION_FULL_CODE = 0x80

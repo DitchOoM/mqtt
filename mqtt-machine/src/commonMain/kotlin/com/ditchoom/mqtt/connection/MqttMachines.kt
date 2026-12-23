@@ -291,6 +291,9 @@ internal class MqttMachines<C>(
         kept: ByteSegments,
     ): Reception = inbound.ordered(seq, kept, InboundTopic.InFrame, read(kept), From.Waiting)
 
+    /** The readers the message [kept] waits for. */
+    internal fun readersOf(kept: ByteSegments): Readers = inbound.readersOf(kept, read(kept))
+
     /** A message goes on waiting. */
     internal fun holdBack(kept: ByteSegments): Boolean = inbound.holdBack(kept, read(kept))
 

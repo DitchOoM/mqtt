@@ -86,6 +86,25 @@ internal interface Inbound {
         carries: CarriedIds,
     ): Boolean = true
 
+    /**
+     * The readers [kept] waits for, as [Readers] of the table [tableChanged] watches: the ones it must go to once each has room, and
+     * behind which it waits for each of them. [Readers.None] for one that has no reader in the table (an earlier process' reader that has
+     * not come), or whose readers cannot be told apart ([Readers.MAX] and more): it is looked at again only when the table changed.
+     */
+    fun readersOf(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Readers = Readers.None
+
+    /** Whether the readers' table is not the one what waits was offered to last: every message that waits is looked at again. */
+    fun tableChanged(): Boolean = true
+
+    /**
+     * Of [wanted], the readers that could take a message now: they have room and began to read. A reader of [wanted] that has no room
+     * is asked to wake the lane when it has.
+     */
+    fun readersWithRoom(wanted: Readers): Readers = Readers.None
+
     /** Whether somebody reads the topic of [kept] now. */
     fun isRead(
         kept: ByteSegments,

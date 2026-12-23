@@ -137,9 +137,67 @@ internal class Received(
         /** When it came. */
         val at: StoredAt,
         var unread: Unread = Unread.NotCounted,
-    ) {
+    ) : Linked() {
         /** What follows once the store has it: [Offer.Now] when somebody reads it already. */
         var then = Offer.WhenReadersChange
+
+        /** The readers it waits for, while [Index.Valid]. */
+        var readers = Readers.None
+    }
+
+    /** A place in [Line]: the one before and the one after, so that a message leaves it in one step wherever it is. */
+    private open class Linked {
+        var after: Linked = this
+        var before: Linked = this
+    }
+
+    /** The messages that wait, oldest first. Nothing is allocated per message, and removing one costs one step, whichever it is. */
+    private class Line : Iterable<Waiting> {
+        private val ends = Linked()
+        var size = 0
+            private set
+
+        fun isNotEmpty(): Boolean = size != 0
+
+        fun add(w: Waiting) {
+            w.before = ends.before
+            w.after = ends
+            ends.before.after = w
+            ends.before = w
+            size++
+        }
+
+        fun remove(w: Waiting) {
+            w.before.after = w.after
+            w.after.before = w.before
+            w.after = w
+            w.before = w
+            size--
+        }
+
+        fun clear() {
+            while (ends.after !== ends) remove(ends.after as Waiting)
+        }
+
+        /** The oldest for which [which] holds, or null. */
+        inline fun firstOrNull(which: (Waiting) -> Boolean): Waiting? {
+            for (w in this) if (which(w)) return w
+            return null
+        }
+
+        /** In order; the one just given may be [remove]d meanwhile. */
+        override fun iterator(): Iterator<Waiting> =
+            object : Iterator<Waiting> {
+                private var next = ends.after
+
+                override fun hasNext(): Boolean = next !== ends
+
+                override fun next(): Waiting {
+                    val w = next as Waiting
+                    next = w.after
+                    return w
+                }
+            }
     }
 
     // Those of them that are being stored; how many the store has; and those it had no room for, oldest first: a window at most, however
@@ -163,7 +221,23 @@ internal class Received(
     private var offer = Offer.WhenReadersChange
 
     /** In arrival order; what is handed over keeps that order for each subscription. */
-    private var waiting = ArrayList<Waiting>()
+    private val waiting = Line()
+
+    /** Whether [queues] say, for each reader, what waits for it. */
+    private enum class Index { Valid, Stale }
+
+    private var index = Index.Stale
+
+    /**
+     * For each reader of the table, by its position, what waits for it, oldest first: a message that waits for several readers is in the queue of
+     * each. What may go to a reader is the front of its queue, so a reader that has room is not looked past messages that wait for others, and
+     * delivering a backlog costs a look at each message once, not at all of them for each delivery.
+     */
+    private val queues = Array(Readers.MAX) { ArrayDeque<Waiting>() }
+
+    /** How many messages were looked at to hand them over, summed over every pass. */
+    var visited = 0L
+        private set
 
     // ── stored messages that a handler has ──────────────────────────────────────────────────────────────────────────
 
@@ -215,7 +289,8 @@ internal class Received(
                 kept.close()
                 val now = records.now()
                 val w = Waiting(own.packet, id, qos, Where.AtPlace(seq), now, m.inbound.waits(own.packet, now))
-                waiting += w
+                waiting.add(w)
+                if (index == Index.Valid) enqueue(w)
                 if (!store(w, seq)) unstored.addLast(w)
             }
         }
@@ -252,24 +327,96 @@ internal class Received(
         if (waiting.isNotEmpty() && (offer == Offer.Now || m.inbound.readersChanged())) handOver()
     }
 
-    /** Hands what waits to whoever reads it now. What stays holds back what came after it for the same readers. */
+    /**
+     * Hands what waits to whoever reads it now. What stays holds back what came after it for the same readers. When the table of readers is
+     * the one it was offered to last, only the readers that have room are looked at, each at the front of its queue; else every message is.
+     */
     private fun handOver() {
         offer = Offer.WhenReadersChange
+        val isTheSameTable = index == Index.Valid && !m.inbound.tableChanged()
         m.inbound.handingOver()
-        val left = ArrayList<Waiting>()
+        if (isTheSameTable) handOverToReaders() else handOverAll()
+    }
+
+    /** Every message that waits, in order; then the queues are made again. */
+    private fun handOverAll() {
         for (w in waiting) {
-            val reception =
-                when (val at = w.where) {
-                    is Where.AtPlace -> handOver(at.seq, w)
-                    is Where.BeingStored -> {
-                        w.then = if (m.holdBack(w.packet)) Offer.Now else Offer.WhenReadersChange
-                        Reception.Waits
-                    }
-                    is Where.Stored -> handOverStored(at.entry, w)
-                }
-            if (reception == Reception.Waits) left += w
+            visited++
+            if (attempt(w) != Reception.Waits) waiting.remove(w)
         }
-        waiting = left
+        reindex()
+    }
+
+    /** One message offered to whoever reads it now. */
+    private fun attempt(w: Waiting): Reception =
+        when (val at = w.where) {
+            is Where.AtPlace -> handOver(at.seq, w)
+            is Where.BeingStored -> {
+                w.then = if (m.holdBack(w.packet)) Offer.Now else Offer.WhenReadersChange
+                Reception.Waits
+            }
+            is Where.Stored -> handOverStored(at.entry, w)
+        }
+
+    /** The readers that have room take what is in front of their queue, as long as it is in front of the queue of every reader it waits for. */
+    private fun handOverToReaders() {
+        var wanted = Readers.None
+        for (b in 0 until Readers.MAX) if (queues[b].isNotEmpty()) wanted += Readers.at(b)
+        do {
+            var isProgress = false
+            val open = m.inbound.readersWithRoom(wanted)
+            for (b in 0 until Readers.MAX) {
+                if (b !in open) continue
+                val q = queues[b]
+                while (q.isNotEmpty()) {
+                    val w = q.first()
+                    if (!isFirstForAll(w)) break
+                    visited++
+                    if (attempt(w) == Reception.Waits) break
+                    dequeue(w)
+                    waiting.remove(w)
+                    isProgress = true
+                }
+            }
+        } while (isProgress)
+        // What is still in front holds back what comes after it for the same readers, also when they have no room yet.
+        for (b in 0 until Readers.MAX) {
+            if (queues[b].isEmpty()) continue
+            visited++
+            val _ = m.holdBack(queues[b].first().packet)
+        }
+    }
+
+    private fun isFirstForAll(w: Waiting): Boolean {
+        var bits = w.readers.bits
+        while (bits != 0L) {
+            if (queues[bits.countTrailingZeroBits()].first() !== w) return false
+            bits = bits and (bits - 1)
+        }
+        return true
+    }
+
+    private fun dequeue(w: Waiting) {
+        var bits = w.readers.bits
+        while (bits != 0L) {
+            queues[bits.countTrailingZeroBits()].removeFirst()
+            bits = bits and (bits - 1)
+        }
+    }
+
+    private fun enqueue(w: Waiting) {
+        w.readers = m.readersOf(w.packet)
+        var bits = w.readers.bits
+        while (bits != 0L) {
+            queues[bits.countTrailingZeroBits()].addLast(w)
+            bits = bits and (bits - 1)
+        }
+    }
+
+    private fun reindex() {
+        for (q in queues) q.clear()
+        for (w in waiting) enqueue(w)
+        index = Index.Valid
     }
 
     private fun handOver(
@@ -488,22 +635,19 @@ internal class Received(
 
     /** The places are dropped next. What the server still answers for and nobody handles is forgotten here: it sends it again. */
     fun linkEnding() {
-        val left = ArrayList<Waiting>()
+        index = Index.Stale
         for (w in waiting) {
             val seq =
                 when (val at = w.where) {
                     is Where.AtPlace -> at.seq
                     is Where.BeingStored -> at.seq.also { records.note(at.entry, EntryNote.Over) }
-                    is Where.Stored -> {
-                        left += w
-                        continue
-                    }
+                    is Where.Stored -> continue
                 }
             unhanded += seq.raw
             w.unread.over()
             w.packet.close()
+            waiting.remove(w)
         }
-        waiting = left
         // Deleted, and not acknowledged: the server sends it again, and it is let go of then.
         beingStored.takeAll { w -> if (w.then == Offer.Never) unhanded += (w.where as Where.BeingStored).seq.raw }
         unstored.clear()
@@ -553,7 +697,8 @@ internal class Received(
                 continue
             }
             if (isNamed) names(id, -message.entry)
-            waiting += Waiting(byteSegmentsOfChunk(message.packet), id, delivery.qos.level, Where.Stored(message.entry), at = message.at)
+            waiting.add(Waiting(byteSegmentsOfChunk(message.packet), id, delivery.qos.level, Where.Stored(message.entry), at = message.at))
+            index = Index.Stale
             message.taken()
             unread++
         }
@@ -587,15 +732,12 @@ internal class Received(
      * is acknowledged in its turn.
      */
     fun delete(which: (Unread) -> Boolean): Deleted {
-        val left = ArrayList<Waiting>()
+        index = Index.Stale
         val entries = ArrayList<Deleted.Entry>()
         var messages = 0
         var bytes = 0L
         for (w in waiting) {
-            if (!which(w.unread)) {
-                left += w
-                continue
-            }
+            if (!which(w.unread)) continue
             messages++
             bytes += w.packet.size.inWholeBytes
             w.unread.over()
@@ -615,8 +757,8 @@ internal class Received(
                 }
             }
             w.packet.close()
+            waiting.remove(w)
         }
-        waiting = left
         return Deleted(messages, bytes, entries)
     }
 
@@ -669,8 +811,9 @@ internal class Received(
 
     /** No client came of it: what was restored is given back. */
     fun letGo() {
+        index = Index.Stale
         for (w in waiting) w.packet.close()
-        waiting = ArrayList()
+        waiting.clear()
     }
 
     /** The session is over: what the store has stays there for the next one. */

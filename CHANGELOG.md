@@ -49,7 +49,7 @@ Describe your messages as an interface and the build writes the calls; see the g
   Only the application does that. `MqttStore.inMemory` answers a `Kept`.
 - `Mqtt.endSession()` leaves for good: the store forgets the session in one record, then the broker is told. If the store could not, no
   publish ends as `SessionEnded`: the next run sends them.
-- 3.1.1 with `AlwaysResume` and a store that has nothing for the client id: the broker's old session is wiped before a new one begins.
+- 3.1.1 with `AlwaysResume` and nothing held (a store that has nothing for the client id, or no store): the broker's session is taken over, not wiped, so what it queued and its subscriptions stay. PUBREL for every identifier the client can use goes first and no PUBLISH before each PUBCOMP is in (one round trip), because the broker may hold such an identifier from an unfinished QoS 2 message and would drop a new one under it. A broker that closes the link or answers nothing twice gets a clean connect instead.
 - A received message goes to its handler first and is acknowledged after it. It is stored only when nobody has subscribed yet in this run, or when
   more than three quarters of the window are unacknowledged. QoS 1 writes nothing otherwise; QoS 2 writes its packet identifier.
 - `close()` with a store hands over no further message and gives the handlers at work half of `closeWithin` before DISCONNECT, so that a later run

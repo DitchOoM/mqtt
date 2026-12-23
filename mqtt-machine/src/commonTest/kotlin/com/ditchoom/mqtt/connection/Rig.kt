@@ -378,7 +378,12 @@ internal class RecordingInbound : Inbound {
         carries: CarriedIds,
         from: From,
     ): Reception {
-        if (reception == Reception.Waits) return reception
+        if (readers.isModelled) {
+            val wants = readers.of(kept)
+            if (!readers.mayTake(wants)) return readers.waits(wants)
+        } else if (reception == Reception.Waits) {
+            return reception
+        }
         record(carries)
         packets[seq] = PacketCopy.of(kept, BufferFactory.managed())
         ordered += seq to kept.onlyRun().hex()
@@ -402,6 +407,25 @@ internal class RecordingInbound : Inbound {
     private var changed = true
 
     override fun readersChanged(): Boolean = changed.also { changed = false }
+
+    /** A model of readers for tests of what waits for whom: which each message waits for, which have room, and the order they keep. */
+    val readers = ReadersModel { changed = true }
+
+    override fun readersOf(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Readers = if (readers.isModelled) readers.of(kept) else Readers.None
+
+    override fun tableChanged(): Boolean = !readers.isModelled || readers.isNewTable
+
+    override fun handingOver() = readers.handingOver()
+
+    override fun readersWithRoom(wanted: Readers): Readers = Readers(readers.room.bits and wanted.bits)
+
+    override fun holdBack(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean = readers.holdBack(kept)
 
     override fun isRead(
         kept: ByteSegments,
@@ -570,5 +594,54 @@ internal class Rig<C : Any>(
     ) {
         machines.places.settle(seq, how)
         link.flush()
+    }
+}
+
+/**
+ * Readers as a client has them, for a test: [of] says which readers a message waits for (by its last character), [room] which of them take
+ * a message now. A message that waits holds back every later one that shares a reader, until the next pass offers what waits again.
+ */
+internal class ReadersModel(
+    private val changed: () -> Unit,
+) {
+    private var named: (Char) -> Readers = { Readers.None }
+
+    var isModelled = false
+        private set
+
+    var isNewTable = true
+
+    private var behind = 0L
+
+    var room = Readers.None
+        set(value) {
+            field = value
+            changed()
+        }
+
+    /** Says which readers each message waits for. The table is new until a pass has offered what waits to it. */
+    fun name(readers: (Char) -> Readers) {
+        named = readers
+        isModelled = true
+        isNewTable = true
+    }
+
+    fun of(kept: ByteSegments): Readers = named(kept.onlyRun().hex().takeLast(2).toInt(16).toChar())
+
+    fun mayTake(wants: Readers): Boolean = wants.bits and behind == 0L && wants.bits and room.bits == wants.bits
+
+    fun waits(wants: Readers): Reception {
+        behind = behind or wants.bits
+        return Reception.Waits
+    }
+
+    fun holdBack(kept: ByteSegments): Boolean {
+        behind = behind or of(kept).bits
+        return true
+    }
+
+    fun handingOver() {
+        behind = 0L
+        isNewTable = false
     }
 }

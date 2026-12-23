@@ -76,6 +76,49 @@ internal class SessionAtServer(
 
     internal enum class Accepted { Never, Once }
 
+    /**
+     * Whether the server may hold QoS 2 identifiers of this session that this client has lost track of (it took over a session it holds
+     * nothing of), so that PUBREL for each is owed before any is used again.
+     */
+    internal sealed interface Release {
+        object None : Release
+
+        /** Owed; [failed] links ended before every PUBREL was answered. */
+        class Owed(
+            val failed: Int,
+        ) : Release
+    }
+
+    internal var release: Release = Release.None
+        private set
+
+    /** A CONNACK said Session Present for a session this client holds nothing of, and it is taken over: the identifiers are released first. */
+    internal fun owesRelease() {
+        if (release === Release.None) release = Release.Owed(0)
+    }
+
+    /** Every identifier is released, or the server holds no session: nothing is owed. */
+    internal fun released() {
+        release = Release.None
+    }
+
+    /**
+     * A link ended while PUBREL was owed and not all answered. A server that closes on one, or never answers it, is asked [MAX_RELEASE_TRIES]
+     * times; then the next CONNECT is clean: the session is wiped, which is the only way left to have no identifier of it held.
+     */
+    internal fun releaseInterrupted() {
+        when (val owed = release) {
+            Release.None -> Unit
+            is Release.Owed ->
+                if (owed.failed + 1 >= MAX_RELEASE_TRIES) {
+                    release = Release.None
+                    startOver()
+                } else {
+                    release = Release.Owed(owed.failed + 1)
+                }
+        }
+    }
+
     /** What the broker holds of this client id once the link is gone, as far as this client can know. */
     internal enum class AtBroker {
         Nothing,
@@ -117,4 +160,8 @@ internal class SessionAtServer(
 
     /** Whether the broker may hold a session because this client asked, by its own choice, for one that is kept. */
     internal fun keptAsAsked(): Boolean = wire.forgetting == Forgetting.Never && wire.outlivesLink(wire.laterStart)
+
+    private companion object {
+        const val MAX_RELEASE_TRIES = 2
+    }
 }

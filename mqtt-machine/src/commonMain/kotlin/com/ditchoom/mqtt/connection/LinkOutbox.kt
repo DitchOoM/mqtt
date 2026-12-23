@@ -62,6 +62,41 @@ internal class LinkOutbox<C>(
 
     private val pubRels = IdQueue()
 
+    /** What this link owes before it writes a PUBLISH: PUBREL for every identifier, when the session was taken over from a lost half. */
+    private sealed interface Releasing {
+        object No : Releasing
+
+        class Yes(
+            val ids: IdRelease,
+        ) : Releasing
+    }
+
+    private var releasing: Releasing = Releasing.No
+
+    /** The link took over a session this client holds nothing of: no PUBLISH goes out before PUBREL for each of [slots] identifiers is answered. */
+    fun releaseAll(slots: Int) {
+        releasing = Releasing.Yes(IdRelease(slots))
+    }
+
+    /** Whether PUBREL of an identifier is still owed or unanswered: nothing else is written. */
+    val isReleasing: Boolean get() = releasing is Releasing.Yes
+
+    /** Writes the PUBRELs of the release not yet written, telling [wrote] if any; false when there is no room for the next. */
+    fun writeReleases(
+        buf: WriteBuffer,
+        wrote: () -> Unit,
+    ): Boolean {
+        return when (val r = releasing) {
+            Releasing.No -> true
+            is Releasing.Yes -> {
+                val before = r.ids.written
+                val room = r.ids.write(buf, wire)
+                if (r.ids.written != before) wrote()
+                room
+            }
+        }
+    }
+
     /** The link is accepted: its server takes [receiveMaximum] unacknowledged PUBLISHes, and what its CONNACK said else. */
     fun opened(receiveMaximum: Int) {
         quota = receiveMaximum
@@ -79,6 +114,7 @@ internal class LinkOutbox<C>(
         type: PacketType,
         ack: AckView,
     ) {
+        if (type == PacketType.PubComp && released(ack.id)) return
         val op = m.sends.opFor(ack.id) ?: return unmatched(type, ack.id)
         if (op !is PublishOp) return
         val failed = ack.reason >= 0x80
@@ -105,6 +141,21 @@ internal class LinkOutbox<C>(
                     pubRels.remove(ack.id)
                     m.sends.finish(op, MqttOutcome.of(MqttOutcome.COMPLETED, ack.reason))
                 }
+        }
+    }
+
+    /** Whether PUBCOMP for [id] answered a PUBREL of the release; the last one ends it. */
+    private fun released(id: Int): Boolean {
+        return when (val r = releasing) {
+            Releasing.No -> false
+            is Releasing.Yes -> {
+                val answered = r.ids.answered(id)
+                if (answered && r.ids.isDone) {
+                    releasing = Releasing.No
+                    m.atServer.released()
+                }
+                answered
+            }
         }
     }
 

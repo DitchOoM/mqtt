@@ -74,6 +74,9 @@ internal class MqttMachine<C>(
     private var acceptedAt = 0L
     private var connAckBy = 0L
 
+    // When the PUBCOMPs of the release must be in, while the link owes it (a server that answers none is a handshake unanswered).
+    private var releaseBy = Long.MAX_VALUE
+
     // When bytes were read last, and how a link we leave on our own account ends ([leave]): until then it is the word of our
     // own close, which the session's close limit cuts.
     private var readAt = Nanos(0)
@@ -191,11 +194,17 @@ internal class MqttMachine<C>(
             val present =
                 when {
                     m.atServer.connectStart == SessionStart.Clean -> StaleSession.Refused
+                    // A link before this one ended with the release unanswered: it is owed again.
+                    m.atServer.release is SessionAtServer.Release.Owed -> StaleSession.Released
                     m.atServer.accepted == SessionAtServer.Accepted.Never -> wire.staleSession
                     else -> StaleSession.TakenOver
                 }
             when (present) {
                 StaleSession.TakenOver -> Unit
+                StaleSession.Released -> {
+                    m.atServer.owesRelease()
+                    releaseBy = now.after(m.connAckWithin)
+                }
                 StaleSession.Wiped -> {
                     m.atServer.startOver()
                     return replaceLink()
@@ -206,6 +215,8 @@ internal class MqttMachine<C>(
                 }
             }
         }
+        // A session that is not there has no identifiers to release.
+        if (!ack.sessionPresent) m.atServer.released()
         val wipedStale = m.atServer.connectStart == SessionStart.Clean && wire.staleSession == StaleSession.Wiped
         m.atServer.accept()
         // The clean link that wiped the stale session ends with its connection: it is replaced at once by the one that keeps it.
@@ -215,6 +226,7 @@ internal class MqttMachine<C>(
         keepAlive = ack.keepAlive(wire.keepAliveSeconds) * NANOS_PER_SECOND
         lastWrite = now.raw
         outbox.opened(ack.receiveMaximum)
+        if (m.atServer.release is SessionAtServer.Release.Owed) outbox.releaseAll(m.session.slots)
         broker = if (ack.sessionPresent) SessionAtBroker.Kept else SessionAtBroker.Lost
         acceptedAt = m.sends.stamp()
         m.linkLimits(wire.serverLimits)
@@ -363,7 +375,10 @@ internal class MqttMachine<C>(
             val isMoreDue = !inbox.hasRoom
             if (!inbox.write(buf) { lastWrite = now.raw }) return
         } while (isMoreDue)
-        while (resendAt < resend.size) {
+        // A session taken over from a lost half: no PUBLISH goes out, not even a resend, before every identifier is released.
+        if (!outbox.writeReleases(buf) { lastWrite = now.raw }) return
+        val releasing = outbox.isReleasing
+        while (!releasing && resendAt < resend.size) {
             val op = resend[resendAt]
             // Finished since the CONNACK (the server answered it before we sent it again): nothing to send.
             if (m.sends.byId[op.packetId] !== op) {
@@ -394,7 +409,7 @@ internal class MqttMachine<C>(
         // The PUBRELs of this link's PUBRECs go even while a resend waits for quota: they are what frees it.
         if (!outbox.writePubRels(buf) { lastWrite = now.raw }) return
         // Operations queued after the resends wait for them (§4.4.0-1: original order), the keep alive does not.
-        val resending = resendAt < resend.size
+        val resending = releasing || resendAt < resend.size
         while (!resending && m.sends.queued > 0) {
             val op = m.sends.peekQueued()
             if (op is DisconnectOp) {
@@ -490,7 +505,7 @@ internal class MqttMachine<C>(
                 } else {
                     Next.wakeAt(Nanos(connAckBy))
                 }
-            Phase.Live -> live(now).let { if (disconnectBy == Long.MAX_VALUE) it else sooner(it, disconnectBy) }
+            Phase.Live -> live(now).let { if (disconnectBy == Long.MAX_VALUE) it else sooner(it, disconnectBy) }.let { if (outbox.isReleasing) sooner(it, releaseBy) else it }
             else -> Next.Idle
         }
 
@@ -503,6 +518,11 @@ internal class MqttMachine<C>(
     /** Of a link that is Live: what the keep alive waits for. */
     private fun live(now: Nanos): Next =
         when {
+            outbox.isReleasing && now.raw >= releaseBy -> {
+                m.record(End.Lost(LossKind.HandshakeUnanswered)) // the broker never answered PUBREL of the session it said it holds
+                phase = Phase.Aborting
+                Next.abort(abortWith)
+            }
             keepAlive == 0L -> Next.Idle
             pingOutstanding && now.raw >= pingAnswerBy -> {
                 m.record(End.Lost(LossKind.KeepAliveUnanswered))
@@ -522,6 +542,7 @@ internal class MqttMachine<C>(
         now: Nanos,
     ) {
         phase = Phase.Finished
+        if (outbox.isReleasing) m.atServer.releaseInterrupted()
         m.linkEnded()
         m.linkLimits(LinkLimits.None)
         inbox.dropAliases()

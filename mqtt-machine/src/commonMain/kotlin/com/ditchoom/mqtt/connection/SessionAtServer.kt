@@ -102,64 +102,28 @@ internal class SessionAtServer(
         release = Release.None
     }
 
+    /** What a link that ended during the release means. */
+    internal enum class Tried { Again, GaveUp }
+
     /**
-     * A link ended while PUBREL was owed and not all answered. A server that closes on one, or never answers it, is asked [MAX_RELEASE_TRIES]
-     * times; then the next CONNECT is clean: the session is wiped, which is the only way left to have no identifier of it held.
+     * A link ended while PUBREL was written and not all answered. The next link owes it again; after [MAX_RELEASE_TRIES] in a row the
+     * QoS 2 publishes that wait are ended (the session is kept, never wiped for this) and the count starts again for later ones.
      */
-    internal fun releaseInterrupted() {
+    internal fun releaseInterrupted(): Tried =
         when (val owed = release) {
-            Release.None -> Unit
+            Release.None -> Tried.Again
             is Release.Owed ->
                 if (owed.failed + 1 >= MAX_RELEASE_TRIES) {
-                    release = Release.None
-                    startOver()
+                    release = Release.Owed(0)
+                    Tried.GaveUp
                 } else {
                     release = Release.Owed(owed.failed + 1)
+                    Tried.Again
                 }
         }
-    }
 
-    /** What the broker holds of this client id once the link is gone, as far as this client can know. */
-    internal enum class AtBroker {
-        Nothing,
-
-        /** A CONNECT that asked for a session to be kept was written, or a CONNACK said that one is present. */
-        MayHold,
-
-        /** As [MayHold], and an orderly DISCONNECT said to keep it no longer (5.0, Session Expiry Interval 0). */
-        ToldToForget,
-    }
-
-    internal var atBroker: AtBroker = AtBroker.Nothing
-        private set
-    private var beforeConnect: AtBroker = AtBroker.Nothing
-
-    /** Whether the last link that came up ended with our DISCONNECT. */
-    internal enum class Goodbye { NotSaid, Said }
-
-    internal var goodbye: Goodbye = Goodbye.NotSaid
-
-    /** The CONNECT is written: from here on the broker may have it, CONNACK or not. */
-    internal fun connecting() {
-        beforeConnect = atBroker
-        if (wire.outlivesLink(connectStart)) atBroker = AtBroker.MayHold
-    }
-
-    /** A CONNACK refused the CONNECT: it made no session, and what there was before it is unchanged. */
-    internal fun refused() {
-        atBroker = beforeConnect
-    }
-
-    /** Our orderly DISCONNECT is written on a link that was accepted. */
-    internal fun saidGoodbye(session: SessionWord = SessionWord.Plan) {
-        goodbye = Goodbye.Said
-        val forgets =
-            wire.forgetting == Forgetting.InDisconnect || (session == SessionWord.Ends && wire.endsSessionBy == Forgetting.InDisconnect)
-        if (atBroker == AtBroker.MayHold && forgets) atBroker = AtBroker.ToldToForget
-    }
-
-    /** Whether the broker may hold a session because this client asked, by its own choice, for one that is kept. */
-    internal fun keptAsAsked(): Boolean = wire.forgetting == Forgetting.Never && wire.outlivesLink(wire.laterStart)
+    /** How many links in a row end unanswered before the QoS 2 publishes that wait are ended. */
+    internal val releaseTries: Int get() = MAX_RELEASE_TRIES
 
     private companion object {
         const val MAX_RELEASE_TRIES = 2

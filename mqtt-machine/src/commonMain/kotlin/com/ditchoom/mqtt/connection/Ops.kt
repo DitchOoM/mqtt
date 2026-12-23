@@ -103,6 +103,9 @@ internal value class MqttOutcome(
 
         /** A PUBLISH written, not answered: the app ended the session, so it is not sent again, and it may have arrived. */
         const val SENT_SESSION_ENDED = 18
+
+        /** A QoS 2 PUBLISH never written: the server did not answer the release of the identifiers (links ended first), and the session is kept. */
+        const val NOT_SENT_RELEASE_FAILED = 19
         private val NAMES =
             arrayOf(
                 "?",
@@ -124,6 +127,7 @@ internal value class MqttOutcome(
                 "StillStored",
                 "NotSentSessionEnded",
                 "SentSessionEnded",
+                "NotSentReleaseFailed",
             )
 
         fun of(

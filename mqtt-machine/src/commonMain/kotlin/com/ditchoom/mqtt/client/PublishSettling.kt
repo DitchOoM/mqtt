@@ -149,6 +149,7 @@ internal fun <C, X> ClientCore<C, X>.overOf(
         MqttOutcome.STILL_STORED -> PublishAnswer.InTheStore(machines.whyStillStored())
         MqttOutcome.NOT_SENT_SESSION_ENDED -> PublishAnswer.NeverLeft(SessionEnded)
         MqttOutcome.SENT_SESSION_ENDED -> PublishAnswer.MayHaveArrived(SessionEnded)
+        MqttOutcome.NOT_SENT_RELEASE_FAILED -> PublishAnswer.NeverLeft(IdentifiersNotReleased)
         else -> PublishAnswer.MayHaveArrived(SessionDiscarded)
     }
 

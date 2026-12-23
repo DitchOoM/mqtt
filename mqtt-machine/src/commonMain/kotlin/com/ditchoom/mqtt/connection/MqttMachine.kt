@@ -203,7 +203,6 @@ internal class MqttMachine<C>(
                 StaleSession.TakenOver -> Unit
                 StaleSession.Released -> {
                     m.atServer.owesRelease()
-                    releaseBy = now.after(m.connAckWithin)
                 }
                 StaleSession.Wiped -> {
                     m.atServer.startOver()
@@ -226,7 +225,7 @@ internal class MqttMachine<C>(
         keepAlive = ack.keepAlive(wire.keepAliveSeconds) * NANOS_PER_SECOND
         lastWrite = now.raw
         outbox.opened(ack.receiveMaximum)
-        if (m.atServer.release is SessionAtServer.Release.Owed) outbox.releaseAll(m.session.slots)
+        if (m.atServer.release is SessionAtServer.Release.Owed) outbox.owesRelease(m.session.slots)
         broker = if (ack.sessionPresent) SessionAtBroker.Kept else SessionAtBroker.Lost
         acceptedAt = m.sends.stamp()
         m.linkLimits(wire.serverLimits)
@@ -375,10 +374,9 @@ internal class MqttMachine<C>(
             val isMoreDue = !inbox.hasRoom
             if (!inbox.write(buf) { lastWrite = now.raw }) return
         } while (isMoreDue)
-        // A session taken over from a lost half: no PUBLISH goes out, not even a resend, before every identifier is released.
+        // The release of a session taken over from a lost half goes on while anything else is written.
         if (!outbox.writeReleases(buf) { lastWrite = now.raw }) return
-        val releasing = outbox.isReleasing
-        while (!releasing && resendAt < resend.size) {
+        while (resendAt < resend.size) {
             val op = resend[resendAt]
             // Finished since the CONNACK (the server answered it before we sent it again): nothing to send.
             if (m.sends.byId[op.packetId] !== op) {
@@ -436,8 +434,13 @@ internal class MqttMachine<C>(
                 m.sends.dequeue()
                 continue
             }
-            // Until every identifier is released nothing is written but the DISCONNECT, which has nothing of the lost half to wait behind.
-            if (releasing) break
+            // The first QoS 2 PUBLISH of a session taken over from a lost half begins the release, and waits for it; what is queued behind it
+            // waits too, so that the order of the queue is the order on the wire. QoS 0 and 1 before it, and every acknowledgement, go on.
+            if (op is PublishOp && op.qos == QoS.ExactlyOnce && op.stage == PublishOp.Stage.Queued && outbox.mustRelease) {
+                if (outbox.beginRelease()) releaseBy = now.after(m.connAckWithin)
+                if (!outbox.writeReleases(buf) { lastWrite = now.raw }) return
+                break
+            }
             // Its record first: a restarted session must know every packet identifier the server may hold. What is behind it keeps its order.
             if (op.recording === Recording.Pending) break
             if (keeping is Keeping.InStore && op is PublishOp && op.leaves == Leaves.Later) {
@@ -553,7 +556,15 @@ internal class MqttMachine<C>(
     ) {
         phase = Phase.Finished
         // Our own DISCONNECT ends it as well: only a link the server or the network ended is a try that failed.
-        if (outbox.isReleasing && m.atServer.goodbye == SessionAtServer.Goodbye.NotSaid) m.atServer.releaseInterrupted()
+        if (outbox.isReleasing && m.atServer.goodbye == SessionAtServer.Goodbye.NotSaid) {
+            when (m.atServer.releaseInterrupted()) {
+                SessionAtServer.Tried.Again -> Unit
+                SessionAtServer.Tried.GaveUp -> {
+                    m.sends.releaseFailed()
+                    m.inbound.releaseNotAnswered(m.atServer.releaseTries)
+                }
+            }
+        }
         m.linkEnded()
         m.linkLimits(LinkLimits.None)
         inbox.dropAliases()

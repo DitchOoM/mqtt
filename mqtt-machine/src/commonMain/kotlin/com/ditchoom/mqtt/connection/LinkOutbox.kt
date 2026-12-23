@@ -62,10 +62,16 @@ internal class LinkOutbox<C>(
 
     private val pubRels = IdQueue()
 
-    /** What this link owes before it writes a PUBLISH: PUBREL for every identifier, when the session was taken over from a lost half. */
+    /** What this link owes before it writes its first QoS 2 PUBLISH: PUBREL for every identifier, when the session was taken over from a lost half. */
     internal sealed interface Releasing {
         object No : Releasing
 
+        /** Owed for [slots] identifiers, not begun: nothing else waits for it, but a QoS 2 PUBLISH. */
+        class Owed(
+            val slots: Int,
+        ) : Releasing
+
+        /** Begun: PUBREL is written (the rest as room allows) and PUBCOMP for each is awaited. */
         class Yes(
             val ids: IdRelease,
         ) : Releasing
@@ -74,13 +80,27 @@ internal class LinkOutbox<C>(
     internal var releasing: Releasing = Releasing.No
         private set
 
-    /** The link took over a session this client holds nothing of: no PUBLISH goes out before PUBREL for each of [slots] identifiers is answered. */
-    fun releaseAll(slots: Int) {
-        releasing = Releasing.Yes(IdRelease(slots))
+    /** The link took over a session this client holds nothing of: no QoS 2 PUBLISH goes out before PUBREL for each of [slots] identifiers is answered. */
+    fun owesRelease(slots: Int) {
+        releasing = Releasing.Owed(slots)
     }
 
-    /** Whether PUBREL of an identifier is still owed or unanswered: nothing else is written. */
+    /** Whether a QoS 2 PUBLISH must wait for the release. */
+    val mustRelease: Boolean get() = releasing !is Releasing.No
+
+    /** Whether PUBREL of an identifier is written or unanswered: the answer is awaited. */
     val isReleasing: Boolean get() = releasing is Releasing.Yes
+
+    /** Begins an owed release; true if it began now. */
+    fun beginRelease(): Boolean {
+        return when (val r = releasing) {
+            Releasing.No, is Releasing.Yes -> false
+            is Releasing.Owed -> {
+                releasing = Releasing.Yes(IdRelease(r.slots))
+                true
+            }
+        }
+    }
 
     /** Writes the PUBRELs of the release not yet written, telling [wrote] if any; false when there is no room for the next. */
     inline fun writeReleases(
@@ -88,7 +108,7 @@ internal class LinkOutbox<C>(
         wrote: () -> Unit,
     ): Boolean =
         when (val r = releasing) {
-            Releasing.No -> true
+            Releasing.No, is Releasing.Owed -> true
             is Releasing.Yes -> {
                 val before = r.ids.written
                 val room = r.ids.write(buf, wire)
@@ -147,12 +167,13 @@ internal class LinkOutbox<C>(
     /** Whether PUBCOMP for [id] answered a PUBREL of the release; the last one ends it. */
     private fun released(id: Int): Boolean =
         when (val r = releasing) {
-            Releasing.No -> false
+            Releasing.No, is Releasing.Owed -> false
             is Releasing.Yes -> {
                 val answered = r.ids.answered(id)
                 if (answered && r.ids.isDone) {
                     releasing = Releasing.No
                     m.atServer.released()
+                    m.inbound.identifiersReleased(r.ids.slots)
                 }
                 answered
             }

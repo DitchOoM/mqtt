@@ -12,7 +12,7 @@ import com.ditchoom.mqtt.PacketType
  * written at once, so it costs one round trip however many messages wait. Lane only.
  */
 internal class IdRelease(
-    private val slots: Int,
+    val slots: Int,
 ) {
     private val awaiting = IdSet()
 

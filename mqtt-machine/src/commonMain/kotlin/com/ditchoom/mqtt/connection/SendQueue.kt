@@ -175,6 +175,14 @@ internal class SendQueue(
         return ended
     }
 
+    /** The server did not answer the release of the identifiers: each QoS 2 PUBLISH still waiting for its first write is not sent. Lane only. */
+    internal fun releaseFailed() =
+        keepQueued { op ->
+            if (op !is PublishOp || op.qos != QoS.ExactlyOnce || op.stage != PublishOp.Stage.Queued) return@keepQueued true
+            unsent(op, MqttOutcome.of(MqttOutcome.NOT_SENT_RELEASE_FAILED, 0))
+            false
+        }
+
     /** How many QoS 1 and 2 publishes are not over: what [endForGood] would end now. Lane only. */
     internal fun unfinished(): Int = byId.count { it is PublishOp && it.qos != QoS.AtMostOnce }
 

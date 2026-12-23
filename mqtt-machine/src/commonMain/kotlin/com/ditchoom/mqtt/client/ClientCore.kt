@@ -796,6 +796,10 @@ internal abstract class ClientCore<C, X>(
         )
     }
 
+    override fun identifiersReleased(count: Int) = tellOf { MqttIdentifiersReleased(count, where) }
+
+    override fun releaseNotAnswered(tries: Int) = tellOf { MqttReleaseNotAnswered(tries, where) }
+
     override fun linkEnded() {
         showNotConnected()
         linkEnds.value = epoch.addAndFetch(1)

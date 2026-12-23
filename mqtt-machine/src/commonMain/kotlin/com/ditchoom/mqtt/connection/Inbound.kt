@@ -111,6 +111,12 @@ internal interface Inbound {
         carries: CarriedIds,
     ): Boolean = true
 
+    /** Every one of [count] identifiers of a session taken over from a lost half is released: QoS 2 publishes may go out. */
+    fun identifiersReleased(count: Int) = Unit
+
+    /** [tries] links in a row ended before the server answered the release: the QoS 2 publishes that waited are ended, the session is kept. */
+    fun releaseNotAnswered(tries: Int) = Unit
+
     /** A CONNACK accepted the link; [resumed] when the server kept the session (Session Present). */
     fun connected(resumed: Boolean)
 

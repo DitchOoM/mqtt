@@ -82,7 +82,7 @@ internal class LinkOutbox<C>(
     val isReleasing: Boolean get() = releasing is Releasing.Yes
 
     /** Writes the PUBRELs of the release not yet written, telling [wrote] if any; false when there is no room for the next. */
-    fun writeReleases(
+    inline fun writeReleases(
         buf: WriteBuffer,
         wrote: () -> Unit,
     ): Boolean {

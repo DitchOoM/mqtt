@@ -1790,6 +1790,17 @@ final class com.ditchoom.mqtt.client/Mqtt5 : com.ditchoom.mqtt.client/Mqtt { // 
     final suspend fun publishAtMostOnce(com.ditchoom.mqtt/TopicName, com.ditchoom.buffer/ReadBuffer, com.ditchoom.mqtt/Retain, com.ditchoom.mqtt.v5/PublishProperties): com.ditchoom.mqtt.client/Qos0PublishResult // com.ditchoom.mqtt.client/Mqtt5.publishAtMostOnce|publishAtMostOnce(com.ditchoom.mqtt.TopicName;com.ditchoom.buffer.ReadBuffer;com.ditchoom.mqtt.Retain;com.ditchoom.mqtt.v5.PublishProperties){}[0]
 }
 
+final class com.ditchoom.mqtt.client/MqttIdentifiersReleased : com.ditchoom.sansio/Fact { // com.ditchoom.mqtt.client/MqttIdentifiersReleased|null[0]
+    final val at // com.ditchoom.mqtt.client/MqttIdentifiersReleased.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.mqtt.client/MqttIdentifiersReleased.at.<get-at>|<get-at>(){}[0]
+    final val identifiers // com.ditchoom.mqtt.client/MqttIdentifiersReleased.identifiers|{}identifiers[0]
+        final fun <get-identifiers>(): kotlin/Int // com.ditchoom.mqtt.client/MqttIdentifiersReleased.identifiers.<get-identifiers>|<get-identifiers>(){}[0]
+    final val level // com.ditchoom.mqtt.client/MqttIdentifiersReleased.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.mqtt.client/MqttIdentifiersReleased.level.<get-level>|<get-level>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.mqtt.client/MqttIdentifiersReleased.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.mqtt.client/MqttMessage { // com.ditchoom.mqtt.client/MqttMessage|null[0]
     final val duplicate // com.ditchoom.mqtt.client/MqttMessage.duplicate|{}duplicate[0]
         final fun <get-duplicate>(): kotlin/Boolean // com.ditchoom.mqtt.client/MqttMessage.duplicate.<get-duplicate>|<get-duplicate>(){}[0]
@@ -1820,6 +1831,17 @@ final class com.ditchoom.mqtt.client/MqttMessagesUnread : com.ditchoom.sansio/Fa
         final fun <get-oldest>(): com.ditchoom.mqtt/TopicName // com.ditchoom.mqtt.client/MqttMessagesUnread.oldest.<get-oldest>|<get-oldest>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.mqtt.client/MqttMessagesUnread.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.mqtt.client/MqttReleaseNotAnswered : com.ditchoom.sansio/Fact { // com.ditchoom.mqtt.client/MqttReleaseNotAnswered|null[0]
+    final val at // com.ditchoom.mqtt.client/MqttReleaseNotAnswered.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.mqtt.client/MqttReleaseNotAnswered.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.mqtt.client/MqttReleaseNotAnswered.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.mqtt.client/MqttReleaseNotAnswered.level.<get-level>|<get-level>(){}[0]
+    final val tries // com.ditchoom.mqtt.client/MqttReleaseNotAnswered.tries|{}tries[0]
+        final fun <get-tries>(): kotlin/Int // com.ditchoom.mqtt.client/MqttReleaseNotAnswered.tries.<get-tries>|<get-tries>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.mqtt.client/MqttReleaseNotAnswered.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.mqtt.client/MqttSessionLeft : com.ditchoom.sansio/Fact { // com.ditchoom.mqtt.client/MqttSessionLeft|null[0]
@@ -2318,6 +2340,10 @@ final value class com.ditchoom.mqtt.v5/LentPublishProperties { // com.ditchoom.m
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.mqtt.v5/LentPublishProperties.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.mqtt.v5/LentPublishProperties.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.mqtt.v5/LentPublishProperties.toString|toString(){}[0]
+}
+
+final object com.ditchoom.mqtt.client/IdentifiersNotReleased : com.ditchoom.mqtt.client/MqttUnavailable { // com.ditchoom.mqtt.client/IdentifiersNotReleased|null[0]
+    final fun toString(): kotlin/String // com.ditchoom.mqtt.client/IdentifiersNotReleased.toString|toString(){}[0]
 }
 
 final object com.ditchoom.mqtt.client/LateDuplicateAck : com.ditchoom.mqtt.client/MqttTolerable { // com.ditchoom.mqtt.client/LateDuplicateAck|null[0]

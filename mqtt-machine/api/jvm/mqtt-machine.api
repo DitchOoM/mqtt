@@ -182,6 +182,11 @@ public final class com/ditchoom/mqtt/client/HandlerFailure$TimedOut : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/mqtt/client/IdentifiersNotReleased : com/ditchoom/mqtt/client/MqttUnavailable {
+	public static final field INSTANCE Lcom/ditchoom/mqtt/client/IdentifiersNotReleased;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/mqtt/client/InFlightTooFew : java/lang/IllegalArgumentException {
 	public fun <init> (I)V
 	public final fun getAsked ()I
@@ -520,6 +525,13 @@ public final class com/ditchoom/mqtt/client/MqttConnection$NotConnected : com/di
 public abstract interface annotation class com/ditchoom/mqtt/client/MqttGeneratedApi : java/lang/annotation/Annotation {
 }
 
+public final class com/ditchoom/mqtt/client/MqttIdentifiersReleased : com/ditchoom/sansio/Fact {
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getIdentifiers ()I
+	public fun getLevel-al5wPf0 ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/mqtt/client/MqttMessage {
 	public final fun getDuplicate ()Z
 	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
@@ -557,6 +569,13 @@ public final class com/ditchoom/mqtt/client/MqttReconnect {
 }
 
 public abstract interface class com/ditchoom/mqtt/client/MqttRejected : com/ditchoom/outcome/Rejected {
+}
+
+public final class com/ditchoom/mqtt/client/MqttReleaseNotAnswered : com/ditchoom/sansio/Fact {
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getTries ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/mqtt/client/MqttSessionLeft : com/ditchoom/sansio/Fact {

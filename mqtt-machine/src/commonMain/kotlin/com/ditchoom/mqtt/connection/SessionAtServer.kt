@@ -125,6 +125,48 @@ internal class SessionAtServer(
     /** How many links in a row end unanswered before the QoS 2 publishes that wait are ended. */
     internal val releaseTries: Int get() = MAX_RELEASE_TRIES
 
+    /** What the broker holds of this client id once the link is gone, as far as this client can know. */
+    internal enum class AtBroker {
+        Nothing,
+
+        /** A CONNECT that asked for a session to be kept was written, or a CONNACK said that one is present. */
+        MayHold,
+
+        /** As [MayHold], and an orderly DISCONNECT said to keep it no longer (5.0, Session Expiry Interval 0). */
+        ToldToForget,
+    }
+
+    internal var atBroker: AtBroker = AtBroker.Nothing
+        private set
+    private var beforeConnect: AtBroker = AtBroker.Nothing
+
+    /** Whether the last link that came up ended with our DISCONNECT. */
+    internal enum class Goodbye { NotSaid, Said }
+
+    internal var goodbye: Goodbye = Goodbye.NotSaid
+
+    /** The CONNECT is written: from here on the broker may have it, CONNACK or not. */
+    internal fun connecting() {
+        beforeConnect = atBroker
+        if (wire.outlivesLink(connectStart)) atBroker = AtBroker.MayHold
+    }
+
+    /** A CONNACK refused the CONNECT: it made no session, and what there was before it is unchanged. */
+    internal fun refused() {
+        atBroker = beforeConnect
+    }
+
+    /** Our orderly DISCONNECT is written on a link that was accepted. */
+    internal fun saidGoodbye(session: SessionWord = SessionWord.Plan) {
+        goodbye = Goodbye.Said
+        val forgets =
+            wire.forgetting == Forgetting.InDisconnect || (session == SessionWord.Ends && wire.endsSessionBy == Forgetting.InDisconnect)
+        if (atBroker == AtBroker.MayHold && forgets) atBroker = AtBroker.ToldToForget
+    }
+
+    /** Whether the broker may hold a session because this client asked, by its own choice, for one that is kept. */
+    internal fun keptAsAsked(): Boolean = wire.forgetting == Forgetting.Never && wire.outlivesLink(wire.laterStart)
+
     private companion object {
         const val MAX_RELEASE_TRIES = 2
     }

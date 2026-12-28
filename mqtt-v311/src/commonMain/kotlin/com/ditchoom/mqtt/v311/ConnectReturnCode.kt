@@ -3,6 +3,7 @@
 package com.ditchoom.mqtt.v311
 
 import com.ditchoom.mqtt.MqttCodecInternals
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.WireCode
 
 /** A CONNACK return code (§3.2.2.3). Frozen: the 3.1.1 set never grows; other bytes are [Unrecognized]. */
@@ -12,6 +13,17 @@ sealed interface ConnectReturnCode : WireCode {
     override val wire: Long get() = raw.toLong()
 
     override val name: String get() = toString()
+
+    /** The same words as 5.0's: 4 and 5 want a login, 3 is a server that is not there, the others are a no (6 and above, which 3.1.1 does not define, a broken server). */
+    override val kind: FailureKind
+        get() =
+            when (raw) {
+                0 -> FailureKind.noConnection
+                1, 2 -> FailureKind.declined
+                3 -> FailureKind.noConnection
+                4, 5 -> FailureKind.loginNeeded
+                else -> FailureKind.peerBroken
+            }
 
     object Accepted : ConnectReturnCode {
         override val raw: Int get() = 0

@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
@@ -12,8 +13,10 @@ import com.ditchoom.sansio.Where
  * is kept as it is: what the server queued and the subscriptions stay, and QoS 0 and 1 publishes are not affected. A QoS 2 publish
  * made later tries the release again. Publishing at QoS 1 needs no release.
  */
-public object IdentifiersNotReleased : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/IdentifiersNotReleased"
+public object IdentifiersNotReleased : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.noConnection
+
+    override fun toString(): String = "Failure/Mqtt/IdentifiersNotReleased"
 }
 
 /**

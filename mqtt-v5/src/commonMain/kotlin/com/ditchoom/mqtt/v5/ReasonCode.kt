@@ -1,6 +1,7 @@
 package com.ditchoom.mqtt.v5
 
 import com.ditchoom.mqtt.QoS
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.WireCode
 
 /**
@@ -16,6 +17,14 @@ sealed interface ReasonCode : WireCode {
 
     /** The case's name, as the 5.0 specification spells it with the spaces left out. */
     override val name: String get() = toString()
+
+    /**
+     * What a refusal with this code asks of the caller: a login ([FailureKind.Declined.LoginNeeded]: 0x86, 0x87, 0x8C), nothing but time
+     * ([FailureKind.Busy]: 0x89, 0x96, 0x97, 0x9F), a server that is not there ([FailureKind.NoConnection]: 0x88, 0x8B), a server that broke
+     * the protocol or says we did ([FailureKind.PeerBroken]: 0x81, 0x82, 0x91 to 0x94), and for every other failure code a no
+     * ([FailureKind.Declined]), so that a banned client does not dial for ever. A code below 0x80 is no failure: [FailureKind.NoConnection].
+     */
+    override val kind: FailureKind get() = reasonKind(raw)
 
     /** Codes of 0x80 and above report a failure (§2.4). */
     val isFailure: Boolean get() = raw >= 0x80
@@ -445,3 +454,12 @@ private object ReasonTables {
         return table
     }
 }
+
+private fun reasonKind(raw: Int): FailureKind =
+    when (raw) {
+        0x86, 0x87, 0x8C -> FailureKind.loginNeeded
+        0x88, 0x8B -> FailureKind.noConnection
+        0x89, 0x96, 0x97, 0x9F -> FailureKind.busy
+        0x81, 0x82, 0x91, 0x92, 0x93, 0x94 -> FailureKind.peerBroken
+        else -> if (raw >= 0x80) FailureKind.declined else FailureKind.noConnection
+    }

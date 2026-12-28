@@ -14,8 +14,8 @@ import com.ditchoom.mqtt.TopicLevelText
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
 import kotlin.coroutines.cancellation.CancellationException
 
 /*
@@ -66,15 +66,19 @@ public annotation class TopicLevel
 /** A topic level that is not the text its type writes: sending refused it, nothing left. Never a thrown exception. */
 public class InvalidTopicLevel(
     public val level: String,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/InvalidTopicLevel($level)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Mqtt/InvalidTopicLevel($level)"
 }
 
 /** The codec threw while encoding the message: [cause] says what. Nothing was sent. */
 public class EncodingFailed(
     public val cause: Throwable,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/EncodingFailed(${cause::class.simpleName}: ${cause.message})"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Mqtt/EncodingFailed(${cause::class.simpleName}: ${cause.message})"
 }
 
 /** [codec]'s throw, carried out of the queue's write step so that only an encode failure is turned into [EncodingFailed]. */

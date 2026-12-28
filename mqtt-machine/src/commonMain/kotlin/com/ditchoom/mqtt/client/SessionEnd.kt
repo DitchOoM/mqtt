@@ -1,14 +1,17 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.store.StoreFailure
+import com.ditchoom.outcome.FailureKind
 
 /**
  * The call or message belongs to a session that its app ended with [Mqtt.endSession]. A publish that had not left was never sent
  * ([PublishResult.NotSent]); one that had been written and not answered may have arrived ([PublishResult.SentNoAck]). Neither is sent
  * again: the store forgot it. Publishing it again on a new client makes a new message.
  */
-public object SessionEnded : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/SessionEnded"
+public object SessionEnded : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.stopped
+
+    override fun toString(): String = "Failure/Mqtt/SessionEnded"
 }
 
 /**

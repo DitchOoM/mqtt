@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.WireCode
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -92,15 +93,19 @@ public enum class ReplyTopicSource {
  */
 public class NoReplyTopic(
     public val from: ReplyTopicSource,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/NoReplyTopic(from=$from)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Mqtt/NoReplyTopic(from=$from)"
 }
 
 /** The server refused the subscription to the reply topic with [code], so no response could come. The next request asks for it again. */
 public class ReplyTopicRefused(
     public val code: WireCode,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/ReplyTopicRefused(code=${code.name})"
+) : MqttFailure {
+    override val kind: FailureKind get() = code.kind
+
+    override fun toString(): String = "Failure/Mqtt/ReplyTopicRefused(code=${code.name})"
 }
 
 /** What a received message asks for: see [Mqtt5.requestOf]. */

@@ -250,7 +250,7 @@ internal sealed interface Join {
     ) : Join
 
     class Refused(
-        val failure: MqttRejected,
+        val failure: MqttFailure,
     ) : Join
 }
 

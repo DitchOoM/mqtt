@@ -2,7 +2,6 @@ package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
-import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.PeerPolicy

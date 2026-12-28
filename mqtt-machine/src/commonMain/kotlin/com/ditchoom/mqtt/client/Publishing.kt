@@ -5,9 +5,9 @@ import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Limit
-import com.ditchoom.outcome.Rejected
-import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.ProtocolAuthor
 import com.ditchoom.outcome.WireCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,8 +146,10 @@ public class PublishHandle internal constructor(
 /** The message was never acknowledged by the broker, so it cannot have completed: [result] is how it ended. */
 public class NotAcked(
     public val result: PublishResult.Unacked,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/NotAcked(result=$result)"
+) : MqttFailure {
+    override val kind: FailureKind get() = result.failureKind()
+
+    override fun toString(): String = "Failure/Mqtt/NotAcked(result=$result)"
 }
 
 /** What [PublishHandle.takeBack] did. */
@@ -190,18 +192,24 @@ internal interface Retractable {
 }
 
 /** A QoS 0 publish while no link is up (before the first CONNACK, between links, or while the link is being replaced): QoS 0 is never queued. */
-public object OfflineNow : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/OfflineNow"
+public object OfflineNow : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.noConnection
+
+    override fun toString(): String = "Failure/Mqtt/OfflineNow"
 }
 
 /** A 5.0 message whose Message Expiry Interval ran out while it waited: it was dropped from the queue (§3.3.2.3.3). */
-public object MessageExpired : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/MessageExpired"
+public object MessageExpired : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Mqtt/MessageExpired"
 }
 
 /** The caller took the message back with [PublishHandle.takeBack]. */
-public object PublishTakenBack : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishTakenBack"
+public object PublishTakenBack : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.stopped
+
+    override fun toString(): String = "Failure/Mqtt/PublishTakenBack"
 }
 
 /**
@@ -213,21 +221,26 @@ public class PublishQueueFull(
     public val allowed: Long,
     public val held: Long,
     public val asked: Long,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishQueueFull(limit=$limit, allowed=$allowed, held=$held, asked=$asked)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.busy
+
+    override fun toString(): String = "Failure/Mqtt/PublishQueueFull(limit=$limit, allowed=$allowed, held=$held, asked=$asked)"
 }
 
-/** What MQTT refused for good: the same call cannot succeed as sent. The one sealed parent under [Rejected] of this module. */
-public sealed interface MqttRejected : Rejected
-
-/** What MQTT may answer later: the same call may work. The one sealed parent under [Unavailable] of this module. */
-public sealed interface MqttUnavailable : Unavailable
+/**
+ * Every failure of this module, and the one sealed root of them: ask [kind] what to do, or `when` over the cases. The kind says whether
+ * the same call may work later ([FailureKind.retry]); whether a message may have arrived is told by its [PublishResult], not by the kind.
+ */
+@OptIn(ProtocolAuthor::class)
+public sealed interface MqttFailure : Failure
 
 /** What the core answers when the server refused a subscribe's filter; the public result is [SubscribeResult.Refused]. */
 internal class SubscribeRefused(
     public val code: WireCode,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/SubscribeRefused(code=${code.name})"
+) : MqttFailure {
+    override val kind: FailureKind get() = code.kind
+
+    override fun toString(): String = "Failure/Mqtt/SubscribeRefused(code=${code.name})"
 }
 
 /**
@@ -237,8 +250,10 @@ internal class SubscribeRefused(
  */
 public class FilterHeldWithOtherOptions(
     public val filter: TopicFilter,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/FilterHeldWithOtherOptions(filter=$filter)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Mqtt/FilterHeldWithOtherOptions(filter=$filter)"
 }
 
 /**
@@ -249,16 +264,20 @@ public class FilterHeldWithOtherOptions(
 public class QosAboveServerMaximum(
     public val requested: QoS,
     public val maximum: QoS,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/QosAboveServerMaximum(requested=$requested, maximum=$maximum)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Mqtt/QosAboveServerMaximum(requested=$requested, maximum=$maximum)"
 }
 
 /**
  * The server's CONNACK said it keeps no retained messages (5.0 Retain Available 0, §3.2.2.3.5), and this PUBLISH asks it to.
  * Nothing was sent; the retain flag is never dropped for the caller. Publish without retain.
  */
-public object RetainNotAvailable : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/RetainNotAvailable"
+public object RetainNotAvailable : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Mqtt/RetainNotAvailable"
 }
 
 /**
@@ -270,9 +289,11 @@ public class PacketAboveServerMaximum(
     public val size: Int,
     public val maximum: Long,
     public val payloadRoom: Int,
-) : MqttRejected {
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
     override fun toString(): String =
-        "Failure/Rejected/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum, payloadRoom=$payloadRoom)"
+        "Failure/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum, payloadRoom=$payloadRoom)"
 }
 
 /**
@@ -283,8 +304,10 @@ public class PacketAboveServerMaximum(
 public class EncodingAboveServerMaximum(
     public val maximum: Long,
     public val payloadRoom: Int,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/EncodingAboveServerMaximum(maximum=$maximum, payloadRoom=$payloadRoom)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Mqtt/EncodingAboveServerMaximum(maximum=$maximum, payloadRoom=$payloadRoom)"
 }
 
 /**
@@ -294,24 +317,30 @@ public class EncodingAboveServerMaximum(
 public class TopicAliasAboveServerMaximum(
     public val alias: Int,
     public val maximum: Int,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/TopicAliasAboveServerMaximum(alias=$alias, maximum=$maximum)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/Mqtt/TopicAliasAboveServerMaximum(alias=$alias, maximum=$maximum)"
 }
 
 /**
  * The server's CONNACK said it takes no wildcard subscription (5.0 Wildcard Subscription Available 0, §3.2.2.3.11), and the
  * filter has one. Nothing was sent. Subscribe to exact topics.
  */
-public object WildcardsNotAvailable : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/WildcardsNotAvailable"
+public object WildcardsNotAvailable : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Mqtt/WildcardsNotAvailable"
 }
 
 /**
  * The server's CONNACK said it takes no shared subscription (5.0 Shared Subscription Available 0, §3.2.2.3.13), and the
  * filter is one. Nothing was sent. Subscribe to the topic without `$share`.
  */
-public object SharedSubscriptionsNotAvailable : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/SharedSubscriptionsNotAvailable"
+public object SharedSubscriptionsNotAvailable : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Mqtt/SharedSubscriptionsNotAvailable"
 }
 
 /**
@@ -320,9 +349,11 @@ public object SharedSubscriptionsNotAvailable : MqttRejected {
  * have received it before. Another connection could take it; publishing it again may work.
  */
 public class PublishNotResent(
-    public val because: MqttRejected,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishNotResent(because=$because)"
+    public val because: MqttFailure,
+) : MqttFailure {
+    override val kind: FailureKind get() = because.kind
+
+    override fun toString(): String = "Failure/Mqtt/PublishNotResent(because=$because)"
 }
 
 /**
@@ -331,16 +362,20 @@ public class PublishNotResent(
  */
 public class ConnectRefused(
     public val code: WireCode,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/ConnectRefused(code=${code.name})"
+) : MqttFailure {
+    override val kind: FailureKind get() = code.kind
+
+    override fun toString(): String = "Failure/Mqtt/ConnectRefused(code=${code.name})"
 }
 
 /**
  * It was sent, then the server started a fresh session (CONNACK without Session Present): the server forgot it, and it is
  * not sent again. It may or may not have been delivered. Publishing it again may work.
  */
-public object SessionDiscarded : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/SessionDiscarded"
+public object SessionDiscarded : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.declined
+
+    override fun toString(): String = "Failure/Mqtt/SessionDiscarded"
 }
 
 /**
@@ -349,15 +384,19 @@ public object SessionDiscarded : MqttUnavailable {
  */
 public class SessionOverfull(
     public val limit: Int,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/SessionOverfull(limit=$limit)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.busy
+
+    override fun toString(): String = "Failure/Mqtt/SessionOverfull(limit=$limit)"
 }
 
 /** The server refused CONNECT with [code] for a reason that may pass (server unavailable or busy, quota or rate exceeded): dial again. */
 public class ConnectRefusedForNow(
     public val code: WireCode,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/ConnectRefusedForNow(code=${code.name})"
+) : MqttFailure {
+    override val kind: FailureKind get() = code.kind
+
+    override fun toString(): String = "Failure/Mqtt/ConnectRefusedForNow(code=${code.name})"
 }
 
 /** A message handler that did not finish: its QoS 1/2 message was acknowledged with a failure and is not redelivered. */

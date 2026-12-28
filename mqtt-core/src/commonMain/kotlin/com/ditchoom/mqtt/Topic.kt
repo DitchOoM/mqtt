@@ -5,13 +5,21 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.text.writeText
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.ProtocolAuthor
 
-/** The topic was refused: [problem] says which rule its bytes broke. */
+/** Every failure of this module, and the one sealed root of them. */
+@OptIn(ProtocolAuthor::class)
+sealed interface MqttCoreFailure : Failure
+
+/** The topic was refused: [problem] says which rule its bytes broke. Not what the broker holds but what the caller wrote: the call is wrong. */
 class InvalidTopic(
     val problem: TopicProblem,
-) : Rejected {
-    override fun toString(): String = "Failure/Rejected/InvalidTopic(problem=$problem)"
+) : MqttCoreFailure {
+    override val kind: FailureKind get() = FailureKind.wrongCall
+
+    override fun toString(): String = "Failure/InvalidTopic(problem=$problem)"
 }
 
 /** [InvalidTopic] thrown, by [TopicName.of] and [TopicFilter.of], which are for literals and tests; everything else returns it. */

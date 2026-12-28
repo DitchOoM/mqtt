@@ -37,7 +37,6 @@ kotlin {
     tvosSimulatorArm64()
     watchosSimulatorArm64()
     if (codecs) {
-        iosX64()
         watchosDeviceArm64()
     }
 

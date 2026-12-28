@@ -29,6 +29,7 @@ import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoreTail
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.mqtt.store.WarnAt
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
@@ -155,22 +156,28 @@ public sealed interface DiscardResult {
  */
 public class MqttStoreRefused(
     public val why: StoreFailure.Refusal,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/MqttStoreRefused(why=$why)"
+) : MqttFailure {
+    override val kind: FailureKind get() = why.failureKind()
+
+    override fun toString(): String = "Failure/Mqtt/MqttStoreRefused(why=$why)"
 }
 
 /** The store has no room for the message, for [limit]. It was not sent. */
 public class StoreIsFull(
     public val limit: StoreLimit,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/StoreIsFull(limit=$limit)"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.busy
+
+    override fun toString(): String = "Failure/Mqtt/StoreIsFull(limit=$limit)"
 }
 
 /** The store stopped, for good, because of [why]: what it cannot keep is not sent. Open the client anew. */
 public class StoreIsStopped(
     public val why: StoreFailure.AtWork,
-) : MqttUnavailable {
-    override fun toString(): String = "Failure/Unavailable/Mqtt/StoreIsStopped(why=$why)"
+) : MqttFailure {
+    override val kind: FailureKind get() = why.failureKind()
+
+    override fun toString(): String = "Failure/Mqtt/StoreIsStopped(why=$why)"
 }
 
 /** The store a client has open. */

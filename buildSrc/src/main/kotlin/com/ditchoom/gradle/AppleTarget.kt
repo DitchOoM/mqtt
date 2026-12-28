@@ -13,7 +13,6 @@ enum class AppleTarget(
     MacosArm64("macosArm64", "macos_arm64", { macosArm64() }),
     IosArm64("iosArm64", "ios_arm64", { iosArm64() }),
     IosSimulatorArm64("iosSimulatorArm64", "ios_simulator_arm64", { iosSimulatorArm64() }),
-    IosX64("iosX64", "ios_x64", { iosX64() }),
     TvosArm64("tvosArm64", "tvos_arm64", { tvosArm64() }),
     TvosSimulatorArm64("tvosSimulatorArm64", "tvos_simulator_arm64", { tvosSimulatorArm64() }),
     WatchosDeviceArm64("watchosDeviceArm64", "watchos_device_arm64", { watchosDeviceArm64() }),

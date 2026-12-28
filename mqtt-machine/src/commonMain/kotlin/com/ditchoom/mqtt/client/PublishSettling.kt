@@ -160,7 +160,7 @@ internal fun <C, X> ClientCore<C, X>.publishOverLimit(
     op: PublishOp,
     kind: Int,
 ): Failure {
-    val why: MqttRejected =
+    val why: MqttFailure =
         when (over) {
             OverLimit.MaximumQoS -> QosAboveServerMaximum(op.qos, QoS.entries[limit.toInt()])
             OverLimit.RetainAvailable -> RetainNotAvailable

@@ -49,7 +49,6 @@ kotlin {
         AppleTarget.MacosArm64,
         AppleTarget.IosArm64,
         AppleTarget.IosSimulatorArm64,
-        AppleTarget.IosX64,
         AppleTarget.TvosArm64,
         AppleTarget.TvosSimulatorArm64,
         AppleTarget.WatchosDeviceArm64,

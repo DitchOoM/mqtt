@@ -6,7 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.FailureKind
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -50,8 +50,10 @@ internal fun managedCopy(
 /** The payload could not be decoded by the decoder the caller gave: [cause] is what it threw. */
 public class UndecodablePayload(
     public val cause: Throwable,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/UndecodablePayload(${cause::class.simpleName}: ${cause.message})"
+) : MqttFailure {
+    override val kind: FailureKind get() = FailureKind.peerBroken
+
+    override fun toString(): String = "Failure/Mqtt/UndecodablePayload(${cause::class.simpleName}: ${cause.message})"
 }
 
 /**

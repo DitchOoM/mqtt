@@ -5,83 +5,216 @@ import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlin.time.Duration
 
 /**
- * Where an outgoing PUBLISH is. [Queued] (no session yet, or the server's window is full), [Sending] (with the session's
- * writer), [Written] (in the link's output), then [Acked] (QoS 1), or [Received] and [Completed] (QoS 2); or [Failed].
+ * Where an outgoing QoS 1 or 2 PUBLISH is: [Open] while the client still has work to do for it, [Ended] once it has none. The two
+ * are different types, so a state that is over cannot be taken for one that is not.
  */
 public sealed interface PublishState {
-    /** Waiting for a session or for room in the server's window. Also a [Milestone]: answers as soon as it is placed. */
-    public object Queued : Milestone {
-        override fun toString(): String = "Queued"
+    /** Not finished: the client still has something to send or to hear for this message. */
+    public sealed interface Open : PublishState {
+        /** Waiting for a session or for room in the server's window. */
+        public object Queued : Open {
+            override fun toString(): String = "Open.Queued"
+        }
+
+        /** Handed to the session's writer. */
+        public object Sending : Open {
+            override fun toString(): String = "Open.Sending"
+        }
+
+        /** Written to the link for the first time. */
+        public object Written : Open {
+            override fun toString(): String = "Open.Written"
+        }
+
+        /**
+         * QoS 2 only: the broker's PUBREC ("I have it"; the message will not be duplicated from here). PUBREL and PUBCOMP are still
+         * to come, and the client does them alone, across reconnects. This is where [PublishResult.Acked] is answered.
+         */
+        public class Acked internal constructor(
+            public val reason: AckReason,
+        ) : Open {
+            override fun toString(): String = "Open.Acked($reason)"
+        }
     }
 
-    /** Handed to the session's writer. */
-    public object Sending : PublishState {
-        override fun toString(): String = "Sending"
-    }
+    /** Finished: the handle will not move again. */
+    public sealed interface Ended : PublishState {
+        /** QoS 1: the broker's PUBACK. */
+        public class Acked internal constructor(
+            public val reason: AckReason,
+        ) : Ended {
+            override fun toString(): String = "Ended.Acked($reason)"
+        }
 
-    /** Written to the link for the first time. The default milestone of QoS 0. */
-    public object Written : Milestone {
-        override fun toString(): String = "Written"
-    }
+        /** QoS 2: the broker's PUBCOMP, after the PUBREC that carried [reason]. */
+        public class Completed internal constructor(
+            public val reason: AckReason,
+        ) : Ended {
+            override fun toString(): String = "Ended.Completed($reason)"
+        }
 
-    /** QoS 1: the server's PUBACK. The default milestone of QoS 1. */
-    public object Acked : Milestone {
-        override fun toString(): String = "Acked"
-    }
+        /** It was never acknowledged: refused, never sent, or sent without an answer. [result] says which. */
+        public class Failed internal constructor(
+            public val result: PublishResult.Unacked,
+        ) : Ended {
+            override fun toString(): String = "Ended.Failed($result)"
+        }
 
-    /** QoS 2: the server's PUBREC; the message will not be duplicated from here. */
-    public object Received : Milestone {
-        override fun toString(): String = "Received"
-    }
-
-    /** QoS 2: the server's PUBCOMP. The default milestone of QoS 2. */
-    public object Completed : Milestone {
-        override fun toString(): String = "Completed"
-    }
-
-    /** It did not happen, for [failure]: an [MqttRejected] or [MqttUnavailable] leaf, or the session's [com.ditchoom.outcome.End]. */
-    public class Failed(
-        public val failure: Failure,
-    ) : PublishState {
-        override fun toString(): String = "Failed($failure)"
+        /** QoS 2: PUBREC came (with [reason]), and PUBCOMP did not: [why]. */
+        public class NotCompleted internal constructor(
+            public val reason: AckReason,
+            public val why: Failure,
+        ) : Ended {
+            override fun toString(): String = "Ended.NotCompleted($reason, $why)"
+        }
     }
 }
 
-/** A [PublishState] a publish can wait for: [PublishState.Queued], `Written`, `Acked`, `Received` or `Completed`. */
-public sealed interface Milestone : PublishState
+/** A QoS 1 or 2 publish; the QoS 0 publish has no handle, nobody confirms it. */
+public enum class Confirmed(
+    internal val qos: QoS,
+) {
+    AtLeastOnce(QoS.AtLeastOnce),
+    ExactlyOnce(QoS.ExactlyOnce),
+}
 
-/** [until] is not a milestone a [qos] PUBLISH reaches (QoS 0 has no Acked; QoS 1 has no Received). */
-public class MilestoneOutOfReach(
-    public val qos: QoS,
-    public val until: Milestone,
-) : IllegalArgumentException() {
-    override val message: String get() = "a $qos PUBLISH never reaches $until"
+/** A publish followed past its answer: [state] moves through the [PublishState]s, ending in an [PublishState.Ended]. */
+public class PublishHandle internal constructor(
+    public val state: StateFlow<PublishState>,
+    private val from: Retractable,
+    private val generation: Long,
+) {
+    /**
+     * Takes the message back: [Retraction.TakenBack] when nothing of it was written, and this client will not write it. It then ends as
+     * [PublishResult.NotSent] with [PublishTakenBack], and its place and its bytes go back; a client with a store says that once the
+     * store has let go of the message, or [PublishResult.StillStored] when it stops before. [Retraction.TooLate] once the session began to write it, or when it is
+     * over. Decided by one compare-and-set against the session's writer: exactly one of the two wins.
+     */
+    public fun takeBack(): Retraction = from.takeBack(generation)
+
+    /** The broker's first answer (QoS 1: PUBACK, QoS 2: PUBREC), or how it ended without one. Cancelling it leaves the publish alone. */
+    public suspend fun await(): PublishResult =
+        state
+            .mapNotNull { s ->
+                when (s) {
+                    PublishState.Open.Queued, PublishState.Open.Sending, PublishState.Open.Written -> null
+                    is PublishState.Open.Acked -> PublishResult.acked(s.reason)
+                    is PublishState.Ended.Acked -> PublishResult.acked(s.reason)
+                    is PublishState.Ended.Completed -> PublishResult.acked(s.reason)
+                    is PublishState.Ended.NotCompleted -> PublishResult.acked(s.reason)
+                    is PublishState.Ended.Failed -> s.result
+                }
+            }.first()
+
+    /**
+     * How it ended after the broker's first answer: [PublishCompletion.Completed] at PUBCOMP (QoS 2) or at PUBACK (QoS 1, which has
+     * no second answer), else [PublishCompletion.NotCompleted] with why not. A message that was never acknowledged did not
+     * complete: [NotAcked] carries its [PublishResult].
+     */
+    public suspend fun awaitCompletion(): PublishCompletion =
+        state
+            .mapNotNull { s ->
+                when (s) {
+                    is PublishState.Open -> null
+                    is PublishState.Ended.Acked -> PublishCompletion.Completed
+                    is PublishState.Ended.Completed -> PublishCompletion.Completed
+                    is PublishState.Ended.NotCompleted -> PublishCompletion.notCompleted(s.why)
+                    is PublishState.Ended.Failed -> PublishCompletion.notCompleted(NotAcked(s.result))
+                }
+            }.first()
+
+    override fun toString(): String = "PublishHandle(${state.value})"
+
+    public companion object {
+        /** A handle that ended as soon as it was made, as [PublishResult.NotSent] for [why]: nothing was queued. */
+        public fun notSent(why: Failure): PublishHandle =
+            PublishHandle(MutableStateFlow(PublishState.Ended.Failed(PublishResult.NotSent(why))), NothingToTakeBack, 0)
+    }
+}
+
+/** The message was never acknowledged by the broker, so it cannot have completed: [result] is how it ended. */
+public class NotAcked(
+    public val result: PublishResult.Unacked,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/NotAcked(result=$result)"
+}
+
+/** What [PublishHandle.takeBack] did. */
+public enum class Retraction {
+    /** Nothing of the message was written, and this client will not write it. */
+    TakenBack,
+
+    /** The session began to write it, or it was over: it was left as it was. */
+    TooLate,
+}
+
+/** Who follows one use of a pooled publish through its [PublishState]s. Called on the lane, or by the caller that placed it or took it back. */
+internal interface PublishTracker {
+    fun moved(to: PublishState)
+}
+
+/** Asked once, just before a question is placed as use [generation] of [from]: false when it was given up, and it is not placed. */
+internal fun interface PlacementClaim {
+    fun placed(
+        from: Retractable,
+        generation: Long,
+    ): Boolean
+}
+
+/** The tracker of a [PublishHandle]: shows the state. The first end stands: a message taken back keeps that reason, however the session ends. */
+internal class ShownState(
+    private val shown: MutableStateFlow<PublishState>,
+) : PublishTracker {
+    override fun moved(to: PublishState) {
+        while (true) {
+            val now = shown.value
+            if (now is PublishState.Ended || shown.compareAndSet(now, to)) return
+        }
+    }
+}
+
+/** What a [PublishHandle] takes a message back from. */
+internal interface Retractable {
+    fun takeBack(generation: Long): Retraction
+}
+
+/** A QoS 0 publish while no link is up (before the first CONNACK, between links, or while the link is being replaced): QoS 0 is never queued. */
+public object OfflineNow : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/OfflineNow"
+}
+
+/** A 5.0 message whose Message Expiry Interval ran out while it waited: it was dropped from the queue (§3.3.2.3.3). */
+public object MessageExpired : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/MessageExpired"
+}
+
+/** The caller took the message back with [PublishHandle.takeBack]. */
+public object PublishTakenBack : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishTakenBack"
 }
 
 /**
- * A publish reached [milestone]. [reason] is the server's success code where the milestone is its answer: [WireCode] 0
- * (5.0 also keeps `NoMatchingSubscribers`, 0x10). 5.0 callers read it as `ReasonCode` with `Published.reason5`
- * (`com.ditchoom.mqtt.v5`). Shared instances: answering one allocates nothing.
+ * The publish queue is full: [limit] ([Limit.QueuedSendBytes] for the total bytes, [Limit.InFlightOps] for the messages) allows
+ * [allowed], [held] is in it now and this publish asked for [asked] more (its packet's bytes, or one message). Nothing was queued.
  */
-public class Published internal constructor(
-    public val milestone: Milestone,
-    public val reason: WireCode,
-) {
-    override fun toString(): String = "Published($milestone, ${reason.name})"
-}
-
-/** A publish followed past its answer: [state] moves through the [PublishState]s, ending in a final one. */
-public class PublishHandle internal constructor(
-    public val state: StateFlow<PublishState>,
-) {
-    override fun toString(): String = "PublishHandle(${state.value})"
+public class PublishQueueFull(
+    public val limit: Limit,
+    public val allowed: Long,
+    public val held: Long,
+    public val asked: Long,
+) : MqttUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Mqtt/PublishQueueFull(limit=$limit, allowed=$allowed, held=$held, asked=$asked)"
 }
 
 /** What MQTT refused for good: the same call cannot succeed as sent. The one sealed parent under [Rejected] of this module. */
@@ -90,21 +223,8 @@ public sealed interface MqttRejected : Rejected
 /** What MQTT may answer later: the same call may work. The one sealed parent under [Unavailable] of this module. */
 public sealed interface MqttUnavailable : Unavailable
 
-/**
- * The server answered a PUBLISH with a failure [code] (5.0, 0x80 and above; a `PubAckReason`). Never on 3.1.1. 5.0 callers
- * read it typed with `PublishRefused.reason5` (`com.ditchoom.mqtt.v5`).
- */
-public class PublishRefused(
-    public val code: WireCode,
-) : MqttRejected {
-    override fun toString(): String = "Failure/Rejected/Mqtt/PublishRefused(code=${code.name})"
-}
-
-/**
- * The server refused a subscribe's filter with [code]: a `SubAckReason` on 5.0, a `SubAckReturnCode` (0x80) on 3.1.1. 5.0
- * callers read it typed with `SubscribeRefused.reason5` (`com.ditchoom.mqtt.v5`).
- */
-public class SubscribeRefused(
+/** What the core answers when the server refused a subscribe's filter; the public result is [SubscribeResult.Refused]. */
+internal class SubscribeRefused(
     public val code: WireCode,
 ) : MqttRejected {
     override fun toString(): String = "Failure/Rejected/Mqtt/SubscribeRefused(code=${code.name})"
@@ -153,6 +273,18 @@ public class PacketAboveServerMaximum(
 ) : MqttRejected {
     override fun toString(): String =
         "Failure/Rejected/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum, payloadRoom=$payloadRoom)"
+}
+
+/**
+ * A value encoded for a publish needs more payload than the server's Maximum Packet Size [maximum] leaves room for ([payloadRoom] bytes
+ * with this topic and QoS), so it was not sent; how large it would have been is not known: the encoding stopped growing at the room.
+ * Shorten the value, or publish it in parts.
+ */
+public class EncodingAboveServerMaximum(
+    public val maximum: Long,
+    public val payloadRoom: Int,
+) : MqttRejected {
+    override fun toString(): String = "Failure/Rejected/Mqtt/EncodingAboveServerMaximum(maximum=$maximum, payloadRoom=$payloadRoom)"
 }
 
 /**

@@ -1,0 +1,19 @@
+name: "Mosquitto for the broker tests"
+description: >-
+  Starts Mosquitto from the runner's Ubuntu packages on 127.0.0.1:1883 and names it in MQTT_BROKER, for
+  -PmqttBroker. The broker tests fail on CI without a broker, so every job that runs jvmTest uses this.
+runs:
+  using: composite
+  steps:
+    - name: Start Mosquitto
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The package starts a service of its own on the same port: the tests' broker is ours, with the config in this repository.
+        sudo apt-get update -q
+        sudo apt-get install -yq --no-install-recommends mosquitto mosquitto-clients
+        sudo systemctl stop mosquitto
+        mosquitto -d -c "$GITHUB_WORKSPACE/.github/mosquitto/broker-tests.conf"
+        # -W bounds the wait: a broker that does not answer fails here, not in the tests.
+        mosquitto_sub -h 127.0.0.1 -p 1883 -V mqttv5 -t '$SYS/broker/version' -C 1 -W 15
+        echo "MQTT_BROKER=127.0.0.1:1883" >> "$GITHUB_ENV"

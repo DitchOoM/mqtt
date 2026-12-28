@@ -81,10 +81,13 @@ jobs:
           done
           printf "## Downstream canary\n%b" "$summary" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Mosquitto for the broker tests
+        uses: ./.github/actions/mosquitto
+
       - name: Build and test mqtt against the snapshots
         run: >-
           ./gradlew ktlintCheck jvmTest jsNodeTest testDebugUnitTest linuxX64Test
-          --no-configuration-cache
+          -PmqttBroker="$MQTT_BROKER" --no-configuration-cache
 
       - name: Upload reports
         if: failure()

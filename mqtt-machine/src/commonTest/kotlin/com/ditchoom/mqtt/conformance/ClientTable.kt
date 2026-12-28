@@ -74,7 +74,7 @@ internal abstract class ClientTable<C : Any>(
     ) = proto.ack(type, id, 0)
 
     /** What the client writes to end the connection over a violation: nothing on 3.1.1, a DISCONNECT with its reason on 5.0. */
-    protected abstract fun closing(): String
+    protected abstract fun closing(): List<String>
 
     protected fun common(
         qos1: String,
@@ -92,7 +92,7 @@ internal abstract class ClientTable<C : Any>(
                 "MQTT-4.8.0-1",
                 "a PUBLISH before CONNACK closes the link",
                 pub(Delivery.AtMostOnce),
-                lines = listOf("wrote(${closing()})", "ended(UnexpectedPacket)"),
+                lines = closing() + listOf("ended(UnexpectedPacket)"),
             ),
             clause(
                 "§3.2.0",
@@ -111,7 +111,7 @@ internal abstract class ClientTable<C : Any>(
                 "a second CONNACK closes the link",
                 connAck,
                 connAck,
-                lines = listOf("wrote(${closing()})", "ended(UnexpectedPacket)"),
+                lines = closing() + listOf("ended(UnexpectedPacket)"),
             ),
             clause("§3.13", "a PINGRESP after CONNACK is accepted", connAck, proto.pingResp(), lines = emptyList()),
             clause(
@@ -127,7 +127,7 @@ internal abstract class ClientTable<C : Any>(
                 "a PINGREQ from the server closes the link",
                 connAck,
                 proto.pingReq(),
-                lines = listOf("wrote(${closing()})", "ended(UnexpectedPacket)"),
+                lines = closing() + listOf("ended(UnexpectedPacket)"),
             ),
             clause(
                 qos1,
@@ -163,41 +163,41 @@ internal abstract class ClientTable<C : Any>(
                 "an acknowledgement for a PUBLISH never sent is refused",
                 connAck,
                 ack(PacketType.PubAck, 7),
-                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+                lines = closing() + listOf("ended(UnknownPacketId)"),
             ),
             clause(
                 "§4.3.3",
                 "a PUBREC for a PUBLISH never sent is refused",
                 connAck,
                 ack(PacketType.PubRec, 7),
-                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+                lines = closing() + listOf("ended(UnknownPacketId)"),
             ),
             clause(
                 "§4.3.3",
                 "a PUBCOMP for a PUBLISH never sent is refused",
                 connAck,
                 ack(PacketType.PubComp, 7),
-                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+                lines = closing() + listOf("ended(UnknownPacketId)"),
             ),
             clause(
                 "§3.9",
                 "a SUBACK for a SUBSCRIBE never sent is refused",
                 connAck,
                 proto.subAck(3, com.ditchoom.mqtt.QoS.AtLeastOnce),
-                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+                lines = closing() + listOf("ended(UnknownPacketId)"),
             ),
             clause(
                 "§3.11",
                 "an UNSUBACK for an UNSUBSCRIBE never sent is refused",
                 connAck,
                 proto.unsubAck(3),
-                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+                lines = closing() + listOf("ended(UnknownPacketId)"),
             ),
             subscribed(
                 "§3.9.3",
                 "a SUBACK entry the version reserves is refused",
                 proto.subAckRaw(1, 0x05),
-                lines = listOf("wrote(${closing()})", "ended(ReservedAckCode)"),
+                lines = closing() + listOf("ended(ReservedAckCode)"),
             ),
             subscribed(
                 "§3.9.3",
@@ -210,14 +210,14 @@ internal abstract class ClientTable<C : Any>(
                 "a second PUBACK for a PUBLISH that finished is refused as a late duplicate",
                 ack(PacketType.PubAck, 1),
                 ack(PacketType.PubAck, 1),
-                lines = listOf("wrote(${closing()})", "ended(LateDuplicateAck)"),
+                lines = closing() + listOf("ended(LateDuplicateAck)"),
             ),
             subscribed(
                 "§3.9",
                 "a second SUBACK for a SUBSCRIBE that finished is refused as a late duplicate",
                 proto.subAck(1, com.ditchoom.mqtt.QoS.AtLeastOnce),
                 proto.subAck(1, com.ditchoom.mqtt.QoS.AtLeastOnce),
-                lines = listOf("wrote(${closing()})", "ended(LateDuplicateAck)"),
+                lines = closing() + listOf("ended(LateDuplicateAck)"),
             ),
         )
 
@@ -265,13 +265,13 @@ internal abstract class ClientTable<C : Any>(
                 "an acknowledgement for a PUBLISH never sent is still refused when late duplicates are tolerated",
                 connAck,
                 ack(PacketType.PubAck, 7),
-                lines = listOf("wrote(${closing()})", "ended(UnknownPacketId)"),
+                lines = closing() + listOf("ended(UnknownPacketId)"),
             ),
             subscribed(
                 "§3.9.3",
                 "a SUBACK entry the version reserves is still refused when late duplicates are tolerated",
                 proto.subAckRaw(1, 0x05),
-                lines = listOf("wrote(${closing()})", "ended(ReservedAckCode)"),
+                lines = closing() + listOf("ended(ReservedAckCode)"),
             ),
         )
 
@@ -303,6 +303,8 @@ internal abstract class ClientTable<C : Any>(
                 else -> link.lose()
             }
         }
+        // The client said goodbye and reads no more: the server closes, as it must (5.0 [MQTT-3.14.4-1]).
+        if (link.hasRefused && !link.isEnded) link.finish()
         val lines = ArrayList<String>()
         for (kept in r.inbound.atMostOnce) lines += "delivered($kept)"
         // An ordered delivery waits for its handler: settle each, in arrival order, and the acknowledgement is written.
@@ -319,20 +321,20 @@ internal abstract class ClientTable<C : Any>(
 }
 
 internal class Mqtt311ClientTable : ClientTable<Unit>(V311, MQTT_311, "mqtt311-client") {
-    override fun closing() = "e000"
+    override fun closing() = emptyList<String>()
 
     override fun rows() = common("MQTT-4.3.2-2", "MQTT-4.3.3-2")
 }
 
 internal class Mqtt5ClientTable : ClientTable<com.ditchoom.mqtt.v5.DisconnectReason>(V5, MQTT_5, "mqtt5-client") {
-    override fun closing() = "e00182"
+    override fun closing() = listOf("wrote(e00182)")
 
     override fun rows() = common("MQTT-4.3.2-4", "MQTT-4.3.3-8")
 }
 
 internal class Mqtt311LenientClientTable :
     ClientTable<Unit>(V311, MQTT_311, "mqtt311-client-lenient", PeerPolicy.strict<MqttViolation>().tolerate(LateDuplicateAck)) {
-    override fun closing() = "e000"
+    override fun closing() = emptyList<String>()
 
     override fun rows() = lenientRows()
 }
@@ -344,7 +346,7 @@ internal class Mqtt5LenientClientTable :
         "mqtt5-client-lenient",
         PeerPolicy.strict<MqttViolation>().tolerate(LateDuplicateAck),
     ) {
-    override fun closing() = "e00182"
+    override fun closing() = listOf("wrote(e00182)")
 
     override fun rows() = lenientRows()
 }

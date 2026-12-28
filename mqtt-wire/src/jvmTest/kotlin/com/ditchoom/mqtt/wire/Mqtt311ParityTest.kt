@@ -11,8 +11,8 @@ import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.v311.ConnectReturnCode
@@ -147,7 +147,7 @@ class Mqtt311ParityTest {
             val connects =
                 listOf(
                     OracleConnect("client-1"),
-                    OracleConnect("").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(SessionStart.Resume),
+                    OracleConnect("").withKeepAlive(KeepAlive.seconds(0)).withSessionPolicy(SessionPolicy.AlwaysResume),
                     OracleConnect(
                         "c",
                     ).withWill(Mqtt311Will.Message(TopicName.of("will/t"), bufferOf(payload), QoS.AtLeastOnce, Retain.Retained)),

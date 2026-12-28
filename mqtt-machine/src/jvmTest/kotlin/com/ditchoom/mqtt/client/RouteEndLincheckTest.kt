@@ -51,7 +51,7 @@ class RouteEndModel {
     fun deliver() {
         made.incrementAndGet()
         val d = Delivery()
-        d.kept = counted()
+        d.kept.put(counted())
         d.ordered = false
         d.layout = InboundView(0)
         d.primary = d

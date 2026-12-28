@@ -24,7 +24,8 @@ class Mqtt5SplitTest {
                         { fail("ready with $k of ${bytes.size}: ${bytes.toHex()}") },
                         { it },
                     )
-                assertTrue(need > k, "need $need at $k of ${bytes.toHex()}")
+                // The dump is made for a failure only: for every prefix of the largest sample it is what this test would spend its time on.
+                if (need <= k) fail("need $need at $k of ${bytes.toHex()}")
                 assertTrue(need <= bytes.size, "need $need > ${bytes.size}")
             }
             input.setLimit(bytes.size)

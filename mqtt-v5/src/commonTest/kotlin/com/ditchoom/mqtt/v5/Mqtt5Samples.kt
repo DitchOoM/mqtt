@@ -6,8 +6,8 @@ import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
@@ -90,13 +90,13 @@ object Mqtt5Samples {
         val out = ArrayList<Mqtt5Connect>()
         for (w in wills) {
             for (c in credentials) {
-                out.add(Mqtt5Connect("client-1").withWill(w).withCredentials(c))
+                out.add(Mqtt5Connect("client-1").withSessionPolicy(SessionPolicy.AlwaysClean).withWill(w).withCredentials(c))
             }
         }
         out.add(
             Mqtt5Connect("")
                 .withKeepAlive(KeepAlive.Off)
-                .withSessionStart(SessionStart.Resume)
+                .withSessionPolicy(SessionPolicy.Automatic)
                 .withProperties(fullConnectProperties),
         )
         out.add(

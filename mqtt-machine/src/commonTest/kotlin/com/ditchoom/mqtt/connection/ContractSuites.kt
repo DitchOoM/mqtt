@@ -66,10 +66,12 @@ internal fun <C : Any> existingClient(
                     kept: ByteSegments,
                     topic: InboundTopic,
                     carries: CarriedIds,
-                ) {
+                    from: From,
+                ): Reception {
                     if (handler != Handler.ReportsNothing) log.event("q ${kept.onlyRun().hex()}")
                     if (handler != Handler.LeaksKept) kept.close()
-                    if (handler != Handler.NeverSettles) machines.settle(seq, Settlement.Done)
+                    if (handler != Handler.NeverSettles) machines.places.settle(seq, Settlement.Done)
+                    return Reception.Taken
                 }
 
                 override fun connected(resumed: Boolean) = Unit
@@ -77,7 +79,8 @@ internal fun <C : Any> existingClient(
                 override fun linkEnded() = Unit
             }
         val limits = Limits.Default.withMaxMessageBytes(maxMessageBytes.bytes)
-        machines = MqttMachines(proto.wire(0, SessionStart.Clean, 16), limits, inbound, 15.seconds, memory = BufferFactory.Default)
+        machines =
+            MqttMachines(proto.wire(0, SessionStart.Clean, 16), limits, inbound, 15.seconds, 5.seconds, memory = BufferFactory.Default)
         val driven = Session(machines, limits, Reconnect.Never).driven
         driven.opened(LinkInfo.ByteStream, LaneWake { }, Nanos(0))
         object : Machine {

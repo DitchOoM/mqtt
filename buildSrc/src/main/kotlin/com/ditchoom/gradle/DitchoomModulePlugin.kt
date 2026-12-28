@@ -136,10 +136,11 @@ class DitchoomModulePlugin : Plugin<Project> {
         project.afterEvaluate {
             if (isRunningOnGithub) {
                 if (HostManager.hostIsLinux) {
+                    val targets = declaredAppleTargets()
                     tasks.named("generateMetadataFileForKotlinMultiplatformPublication") {
                         doLast {
                             val moduleFile = outputs.files.singleFile
-                            AppleMetadataInjector.inject(moduleFile, project.version.toString(), artifactName)
+                            AppleMetadataInjector.inject(moduleFile, project.version.toString(), artifactName, targets)
                         }
                     }
                 }

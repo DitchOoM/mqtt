@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
@@ -14,7 +15,9 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
@@ -53,22 +56,13 @@ import com.ditchoom.mqtt.wire.Mqtt311Subscription as WireSubscription311
 internal class Wire311(
     connect: Connect311,
     override val inboundWindow: Int,
+    lives: StateLives = StateLives.WithClient,
 ) : GeneratedWire<Unit>(ProtocolVersion.V311) {
     override val reasons: Reasons = Reasons311
 
     override val keepAliveSeconds: Int = connect.keepAlive.seconds
     private val keepAlive = connect.keepAlive
     private val clientId = connect.clientId
-    private val willTopic: TextProperty =
-        when (val w = connect.will) {
-            Mqtt311Will.None -> TextProperty.Absent
-            is Mqtt311Will.Message -> TextProperty.Present(w.topic.toString())
-        }
-    private val willPayload: BinaryProperty =
-        when (val w = connect.will) {
-            Mqtt311Will.None -> BinaryProperty.Absent
-            is Mqtt311Will.Message -> BinaryProperty.Present(w.payload)
-        }
     private val username: TextProperty =
         when (val c = connect.credentials) {
             Mqtt311Credentials.None -> TextProperty.Absent
@@ -80,13 +74,51 @@ internal class Wire311(
             Mqtt311Credentials.None, is Mqtt311Credentials.Username -> BinaryProperty.Absent
             is Mqtt311Credentials.UsernameAndPassword -> BinaryProperty.Present(c.password)
         }
-    private val flags: Connect311Flags =
-        when (val w = connect.will) {
-            Mqtt311Will.None -> Connect311Flags.of(connect.sessionStart, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
-            is Mqtt311Will.Message -> Connect311Flags.of(connect.sessionStart, willTopic, w.qos, w.retain, username, password)
-        }
 
-    private val connectBytes = Mqtt311Connect.wireSize(flags, clientId, willTopic, willPayload, username, password)
+    // A server refuses Clean Session = 0 from a client without a name (section 3.1.3.1): such a client is always clean, whatever was asked.
+    private val policy = if (connect.clientId.isEmpty()) SessionPolicy.AlwaysClean else connect.sessionPolicy
+
+    // 3.1.1 has only the Clean Session flag, and a clean session ends with its connection. So the default asks for Clean Session = 0
+    // from the first connect (the first outage must keep the session) and wipes what an earlier process left behind when the CONNACK
+    // shows it (Session Present = 1 while this client holds nothing); close() then makes the broker forget with a short clean connect.
+    private val automatic = policy === SessionPolicy.Automatic
+
+    private val kept = connectOf(SessionStart.Resume, connect.will)
+
+    // Under the default a clean CONNECT only wipes: it is not the client's own connection, so it carries no Will a break would publish.
+    private val clean = connectOf(SessionStart.Clean, if (automatic) Mqtt311Will.None else connect.will)
+
+    /** What one CONNECT of this client says of the session and the Will, and its size. */
+    private class Asks(
+        val flags: Connect311Flags,
+        val willTopic: TextProperty,
+        val willPayload: BinaryProperty,
+        val size: Int,
+    )
+
+    private fun connectOf(
+        start: SessionStart,
+        will: Mqtt311Will,
+    ): Asks {
+        val topic: TextProperty
+        val payload: BinaryProperty
+        val flags: Connect311Flags
+        when (will) {
+            Mqtt311Will.None -> {
+                topic = TextProperty.Absent
+                payload = BinaryProperty.Absent
+                flags = Connect311Flags.of(start, topic, QoS.AtMostOnce, Retain.NotRetained, username, password)
+            }
+            is Mqtt311Will.Message -> {
+                topic = TextProperty.Present(will.topic.toString())
+                payload = BinaryProperty.Present(will.payload)
+                flags = Connect311Flags.of(start, topic, will.qos, will.retain, username, password)
+            }
+        }
+        return Asks(flags, topic, payload, Mqtt311Connect.wireSize(flags, clientId, topic, payload, username, password))
+    }
+
+    private fun asks(start: SessionStart): Asks = if (start == SessionStart.Clean) clean else kept
 
     override val pastWindow: PastWindow get() = PastWindow.Held
 
@@ -99,22 +131,50 @@ internal class Wire311(
 
     override fun message(nibble: Int): PacketType = Mqtt311Frames.message(nibble)
 
-    override fun connectSize(): Int = connectBytes
+    override fun connectSize(start: SessionStart): Int = asks(start).size
 
-    override fun writeConnect(out: WriteBuffer) =
+    override val firstStart: SessionStart = if (policy === SessionPolicy.AlwaysClean) SessionStart.Clean else SessionStart.Resume
+
+    override val laterStart: SessionStart get() = firstStart
+
+    override val forgetting: Forgetting = if (automatic && lives == StateLives.WithClient) Forgetting.ByCleanConnect else Forgetting.Never
+
+    // 3.1.1 has no expiry to lower: its session ends with a CONNECT of the same client id and Clean Session = 1 (§3.1.2.4, [MQTT-3.1.2-6]).
+    override val endsSessionBy: Forgetting get() = Forgetting.ByCleanConnect
+
+    override val afterViolation: AfterViolation get() = AfterViolation.JustClose
+
+    override val staleSession: StaleSession =
+        when (policy) {
+            SessionPolicy.Automatic -> StaleSession.Wiped
+            // What the client lost of the session (a store that was emptied, a process that ended) leaves identifiers the server still holds:
+            // they are released before any is used, and the queued messages and subscriptions stay ([MQTT-4.1.0-1], [MQTT-4.3.3-3]).
+            SessionPolicy.AlwaysResume -> StaleSession.Released
+            SessionPolicy.AlwaysClean -> StaleSession.Refused
+        }
+
+    // Clean Session = 1 ends the session with its connection (section 3.1.2.4).
+    override fun outlivesLink(start: SessionStart): Boolean = start == SessionStart.Resume
+
+    override fun writeConnect(
+        out: WriteBuffer,
+        start: SessionStart,
+    ) {
+        val asks = asks(start)
         Mqtt311Connect.encodeInto(
             out,
             ProtocolNameLength.Four,
             ProtocolName.Mqtt,
             ProtocolLevel311.V311,
-            flags,
+            asks.flags,
             keepAlive,
             clientId,
-            willTopic,
-            willPayload,
+            asks.willTopic,
+            asks.willPayload,
             username,
             password,
         )
+    }
 
     override fun connAck(input: ReadBuffer): ConnAckView {
         val ack = Mqtt311ConnAck.decode(input, header)
@@ -131,6 +191,8 @@ internal class Wire311(
         val head = Mqtt311Publish.head(input, frame)
         return InboundView.of(frame.flags, frame.headerBytes + 2, head.topicLength, head.payloadOffset(input))
     }
+
+    override fun stored(packet: PlatformBuffer): StoredPublish = StoredPublish(packet, inbound(packet), 0, StoredPublish.ExpiryAt.Nowhere)
 
     override fun ack(input: ReadBuffer): AckView = AckView(ackKind(header.typeNibble).decode(input, header).packetId.value)
 
@@ -172,11 +234,15 @@ internal class Wire311(
 
     override fun writePingRequest(out: WriteBuffer) = Mqtt311EmptyKind.PingReq.encodeInto(out)
 
-    override fun disconnectSize(reason: Unit): Int = Mqtt311EmptyKind.Disconnect.wireSize()
+    override fun disconnectSize(
+        reason: Unit,
+        session: SessionWord,
+    ): Int = Mqtt311EmptyKind.Disconnect.wireSize()
 
     override fun writeDisconnect(
         out: WriteBuffer,
         reason: Unit,
+        session: SessionWord,
     ) = Mqtt311EmptyKind.Disconnect.encodeInto(out)
 
     override val normal: Unit get() = Unit
@@ -224,7 +290,9 @@ internal class Publish311(
     private var payload: ReadBuffer,
     retain: Retain,
     delivery: Delivery,
-) : PublishBody {
+) : HeadedBody {
+    private var sizedAs = delivery
+
     override var retain: Retain = retain
         private set
 
@@ -233,7 +301,14 @@ internal class Publish311(
 
     override val topicAlias: Int get() = 0
 
-    override val payloadBytes: Int get() = payload.remaining()
+    override var payloadBytes: Int = payload.remaining()
+        private set
+
+    override val emptySize: Int get() = emptySize(topic, sizedAs)
+
+    override val lifetime: Lifetime get() = Lifetime.Forever
+
+    override fun remaining(seconds: Long) = Unit
 
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
@@ -245,6 +320,8 @@ internal class Publish311(
         size = Mqtt311Publish.wireSize(delivery, topic.toString(), payload.remaining())
         this.topic = topic
         this.payload = payload
+        this.payloadBytes = payload.remaining()
+        this.sizedAs = delivery
         this.retain = retain
     }
 
@@ -252,6 +329,18 @@ internal class Publish311(
         out: WriteBuffer,
         delivery: Delivery,
     ) = Mqtt311Publish.encodeInto(out, delivery, retain, topic.toString(), payload)
+
+    override fun writeEmpty(
+        out: WriteBuffer,
+        delivery: Delivery,
+    ) = Mqtt311Publish.encodeInto(out, delivery, retain, topic.toString(), ReadBuffer.EMPTY_BUFFER)
+
+    companion object {
+        fun emptySize(
+            topic: TopicName,
+            delivery: Delivery,
+        ): Int = Mqtt311Publish.wireSize(delivery, topic.toString(), 0)
+    }
 }
 
 /** A 3.1.1 SUBSCRIBE to send. */
@@ -290,6 +379,8 @@ internal class Unsubscribe311(
 /** 3.1.1's names for reason bytes: a PUBACK carries none, a SUBACK entry is a return code. */
 private object Reasons311 : Reasons {
     override val successes: Array<WireCode> = arrayOf(MqttCode.Success)
+
+    override fun ackReason(code: WireCode): com.ditchoom.mqtt.client.AckReason = com.ditchoom.mqtt.client.AckReason.NoCode
 
     override fun answered(raw: Int): WireCode = MqttCode.Unnamed(raw)
 

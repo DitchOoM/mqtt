@@ -1,9 +1,9 @@
 package com.ditchoom.mqtt.conformance
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.mqtt.MqttDecodeException
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
@@ -23,7 +23,7 @@ internal data class Events(
 internal fun wire(text: String): ReadBuffer {
     val clean = text.filter { !it.isWhitespace() }
     require(clean.length % 2 == 0) { "odd number of hex digits in $text" }
-    val out = BufferFactory.Default.allocate((clean.length / 2).coerceAtLeast(1).bytes)
+    val out = BufferFactory.managed().allocate((clean.length / 2).coerceAtLeast(1).bytes)
     for (i in 0 until clean.length / 2) out.writeByte(clean.substring(2 * i, 2 * i + 2).toInt(16).toByte())
     out.resetForRead()
     return out
@@ -109,7 +109,7 @@ internal class Arrivals {
 
     /** The unread bytes as a buffer positioned at their first byte. */
     fun view(): ReadBuffer {
-        val out = BufferFactory.Default.allocate(unread.coerceAtLeast(1).bytes)
+        val out = BufferFactory.managed().allocate(unread.coerceAtLeast(1).bytes)
         out.writeBytes(held, from, unread)
         out.resetForRead()
         return out

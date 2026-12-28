@@ -2,32 +2,21 @@ package com.ditchoom.gradle
 
 import java.io.File
 
+/** Names the Apple targets a Mac publishes in the root module's metadata, which the Linux host writes. */
 object AppleMetadataInjector {
-    private val appleTargets =
-        listOf(
-            "iosArm64" to "ios_arm64",
-            "iosSimulatorArm64" to "ios_simulator_arm64",
-            "iosX64" to "ios_x64",
-            "macosArm64" to "macos_arm64",
-            "macosX64" to "macos_x64",
-            "tvosArm64" to "tvos_arm64",
-            "tvosSimulatorArm64" to "tvos_simulator_arm64",
-            "tvosX64" to "tvos_x64",
-            "watchosArm64" to "watchos_arm64",
-            "watchosSimulatorArm64" to "watchos_simulator_arm64",
-            "watchosX64" to "watchos_x64",
-        )
-
     @Suppress("UNCHECKED_CAST")
     fun inject(
         moduleFile: File,
         version: String,
         artifactId: String,
+        targets: List<AppleTarget>,
     ) {
         val json = groovy.json.JsonSlurper().parseText(moduleFile.readText()) as MutableMap<String, Any>
         val variants = json["variants"] as MutableList<Any>
 
-        appleTargets.forEach { (gradleName, konanName) ->
+        targets.forEach { target ->
+            val gradleName = target.gradleName
+            val konanName = target.konanName
             val moduleName = "$artifactId-${gradleName.lowercase()}"
             val availableAt =
                 mapOf(

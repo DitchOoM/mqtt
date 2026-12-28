@@ -21,7 +21,8 @@ import kotlin.time.Duration.Companion.seconds
  *   least 3: two places are kept for the client's own SUBSCRIBE-again and DISCONNECT); `maxHeldMessages` is the inbound
  *   window (5.0: the Receive Maximum announced, at most what CONNECT asks).
  * - [reconnect]: when to dial again after a link ends, within a budget of dials ([MqttReconnect.Default]).
- * - [connAckWithin]: how long CONNECT waits for CONNACK. [closeWithin]: how long [Mqtt.close] waits for the link to end.
+ * - [connAckWithin]: how long CONNECT waits for CONNACK. [closeWithin]: how long [Mqtt.close] waits for the link to end,
+ *   and with a store for the handlers that are at work.
  * - [unmatched]: what happens to a message no subscription matches.
  */
 public class MqttSettings private constructor(

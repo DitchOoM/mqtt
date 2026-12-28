@@ -13,10 +13,9 @@ import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.client.ConnectRefused
 import com.ditchoom.mqtt.client.ConnectRefusedForNow
 import com.ditchoom.mqtt.client.MalformedPacket
-import com.ditchoom.mqtt.client.PublishRefused
+import com.ditchoom.mqtt.client.OfflineNow
 import com.ditchoom.mqtt.client.ReceiveMaximumExceeded
 import com.ditchoom.mqtt.client.SessionDiscarded
-import com.ditchoom.mqtt.client.SubscribeRefused
 import com.ditchoom.mqtt.client.UnexpectedPacket
 import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.v5.ReasonCode
@@ -82,8 +81,7 @@ abstract class ClientContract(
     override val failures: Failures
         get() =
             Failures.of(
-                PublishRefused(ReasonCode.UnspecifiedError),
-                SubscribeRefused(ReasonCode.UnspecifiedError),
+                OfflineNow,
                 ConnectRefused(ReasonCode.NotAuthorized),
                 SessionDiscarded,
                 ConnectRefusedForNow(ReasonCode.ServerBusy),

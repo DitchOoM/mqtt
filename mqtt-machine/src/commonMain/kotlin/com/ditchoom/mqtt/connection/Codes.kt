@@ -37,8 +37,11 @@ internal sealed class MqttCode(
  * version's code vocabulary, so a 3.1.1 app never touches 5.0's tables (and a 5.0 app never touches 3.1.1's).
  */
 internal interface Reasons {
-    /** The success codes a PUBLISH's answer shares one [com.ditchoom.mqtt.client.Published] each for: [MqttCode.Success] first. */
+    /** The success codes a PUBLISH's answer shares one [com.ditchoom.mqtt.client.AckReason] each for: [MqttCode.Success] first. */
     val successes: Array<WireCode>
+
+    /** What a PUBACK or PUBREC with [code] tells the caller: nothing on 3.1.1 (its packets carry no code), the code itself on 5.0. */
+    fun ackReason(code: WireCode): com.ditchoom.mqtt.client.AckReason
 
     /** The code for a success-range byte that is not one of [successes]. */
     fun answered(raw: Int): WireCode

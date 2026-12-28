@@ -1,9 +1,9 @@
 package com.ditchoom.mqtt.conformance
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.sansio.testkit.conformance.Case
@@ -202,7 +202,7 @@ internal abstract class TopicTable(
     }
 
     private fun buffer(bytes: ByteArray): ReadBuffer {
-        val b = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1).bytes)
+        val b = BufferFactory.managed().allocate(bytes.size.coerceAtLeast(1).bytes)
         b.writeBytes(bytes, 0, bytes.size)
         b.resetForRead()
         return b

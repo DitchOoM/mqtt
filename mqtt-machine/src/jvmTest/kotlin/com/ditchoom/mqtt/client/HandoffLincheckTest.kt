@@ -64,6 +64,7 @@ class NoRecheckHandoffModel {
 class PoolModel {
     private class Item : Pooled {
         override var nextFree: Pooled? = null
+        override val inPool = kotlin.concurrent.atomics.AtomicInt(0)
         val held = AtomicBoolean(false)
     }
 
@@ -98,6 +99,73 @@ class PoolModel {
     }
 }
 
+/**
+ * The pool at the end of a run: [Pool.drain] frees what the pool holds while publishers still take and give back. An object
+ * a taker holds is never handed to the drain's `each` (which frees its buffer), and the other way round.
+ */
+class PoolDrainModel {
+    private class Item : Pooled {
+        override var nextFree: Pooled? = null
+        override val inPool = kotlin.concurrent.atomics.AtomicInt(0)
+        val held = AtomicBoolean(false)
+    }
+
+    private val pool = Pool { Item() }
+
+    init {
+        repeat(2) { pool.give(Item()) }
+    }
+
+    @Operation
+    fun takeHoldGive() {
+        val item = pool.take()
+        check(item.held.compareAndSet(false, true)) { "handed to a taker while it is being freed" }
+        item.held.set(false)
+        pool.give(item)
+    }
+
+    @Operation
+    fun drain() {
+        pool.drain { check(it.held.compareAndSet(false, true)) { "freed while a taker holds it" }.also { _ -> it.held.set(false) } }
+    }
+}
+
+/**
+ * The op pool under cancellation, as `ClientCore.acquirePlace` uses it: a publish takes an op, waits for a place, and gives the
+ * op back on every way out, once. A caller cancelled while it waits must not give its op back a second time (two later
+ * publishes would share it): [Pool.give] refuses a second give, which fails the run, and no op is held by two publishes at once.
+ */
+class PublishPoolCancellationModel {
+    private class Item : Pooled {
+        override var nextFree: Pooled? = null
+        override val inPool = kotlin.concurrent.atomics.AtomicInt(0)
+        val held = AtomicBoolean(false)
+    }
+
+    private val places = kotlinx.coroutines.sync.Semaphore(1)
+    private val pool = Pool { Item() }
+
+    init {
+        repeat(2) { pool.give(Item()) }
+    }
+
+    @Operation(cancellableOnSuspension = true)
+    suspend fun publish() {
+        val op = pool.take()
+        check(op.held.compareAndSet(false, true)) { "two publishes hold one op" }
+        try {
+            places.acquire()
+        } catch (e: Throwable) {
+            op.held.set(false)
+            pool.give(op)
+            throw e
+        }
+        op.held.set(false)
+        pool.give(op)
+        places.release()
+    }
+}
+
 private fun options() =
     ModelCheckingOptions()
         .iterations(60)
@@ -122,4 +190,14 @@ class NoRecheckHandoffLincheckTest {
 class PoolLincheckTest {
     @Test
     fun noObjectIsHeldTwice() = options().threads(3).check(PoolModel::class.java)
+}
+
+class PoolDrainLincheckTest {
+    @Test
+    fun noObjectIsFreedWhileATakerHoldsIt() = options().threads(3).check(PoolDrainModel::class.java)
+}
+
+class PublishPoolCancellationLincheckTest {
+    @Test
+    fun aCancelledPublishGivesItsOpBackOnceAndNoOpIsHeldTwice() = options().threads(3).check(PublishPoolCancellationModel::class.java)
 }

@@ -8,6 +8,7 @@ import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.connection.HandOut
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.InboundView
 import com.ditchoom.outcome.End
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
@@ -40,6 +42,18 @@ public class MqttMessage internal constructor() {
     private var payloadAt = 0
     private var end = 0
     private var flags = 0
+
+    /** The packet's own buffer, its whole extent readable: what the 5.0 view of the properties reads by absolute index. */
+    internal val received: ReadBuffer
+        get() {
+            packet.setLimit(end)
+            return packet
+        }
+
+    /** Where the property block starts (its length first) and ends: the same place on 3.1.1, which has none. */
+    internal var propertiesAt = 0
+        private set
+    internal val propertiesEnd: Int get() = payloadAt
 
     public val qos: QoS
         get() =
@@ -86,6 +100,7 @@ public class MqttMessage internal constructor() {
                 topicLength = topic.name.utf8Length
             }
         }
+        propertiesAt = start + layout.topicOffset + layout.topicLength + (if (layout.flags and QOS_BITS != 0) 2 else 0)
         payloadAt = start + layout.payloadOffset
         end = bytes.limit()
         flags = layout.flags
@@ -93,10 +108,18 @@ public class MqttMessage internal constructor() {
 
     internal fun unbind() {
         packet = ReadBuffer.EMPTY_BUFFER
+        // Nothing is left to read: no properties, and an empty payload.
+        propertiesAt = 0
+        payloadAt = 0
+        end = 0
         LentTopicName.close(lent)
     }
 
     override fun toString(): String = "MqttMessage($qos, $retain, topic=$topicLength B, payload=${end - payloadAt} B)"
+
+    private companion object {
+        const val QOS_BITS = 0b0110
+    }
 }
 
 /**
@@ -112,8 +135,18 @@ public interface MqttSubscription : ReceiveStream<MqttMessage> {
     /** The filter as subscribed. */
     public val filter: TopicFilter
 
+    /**
+     * The QoS the server granted this filter (its SUBACK): at most what was asked for, lower when the server takes the filter at
+     * a lower QoS (3.1.1 §3.9.3; 5.0 §3.9.3). Never silent: the same value for every reader of one filter, and it changes when a
+     * fresh session asks again and the server answers differently. After the filter is gone, what it last was.
+     */
+    public val granted: QoS
+
     /** QoS 0 messages dropped because [MqttSubscribe.atMostOnceQueue] was full. */
     public val dropped: Long
+
+    /** Messages that did not decode and that no `unreadable` handler of [readEach] took: counted here, never silently dropped. */
+    public val unreadable: Long
 
     /** Sends UNSUBSCRIBE and ends this stream ([End.WeFinished]); messages still queued are acknowledged unhandled. */
     public suspend fun unsubscribe(): CallResult<Unit>
@@ -133,9 +166,10 @@ public class AlreadyReceiving(
  */
 internal class Delivery : Pooled {
     override var nextFree: Pooled? = null
+    override val inPool = AtomicInt(0)
 
-    // The raw handle of the kept packet: a value class cannot be lateinit, and a handle holds no sentinel object.
-    var kept: Long = 0L
+    /** The kept packet; on the primary only. */
+    val kept = HeldPacket()
     var seq: Seq = Seq(0)
     var ordered: Boolean = false
     var layout: InboundView = InboundView(0)
@@ -151,6 +185,9 @@ internal class Delivery : Pooled {
     var primary: Delivery = this
     val pending = AtomicInt(0)
     val abandoned = AtomicInt(0)
+
+    /** Whether its handlers get it; on the primary only. */
+    val handOut = HandOut()
 }
 
 /**
@@ -163,6 +200,8 @@ internal class Route(
     internal val request: MqttSubscribe,
     capacity: Int,
     private val matcher: EncodedTopic,
+    /** How long its messages mean something. */
+    val lasts: ClientCore.Lasts = ClientCore.Lasts.WithTheSession,
 ) : MqttSubscription {
     internal val handoff = Handoff<Delivery>(capacity)
     private val message = MqttMessage()
@@ -181,6 +220,21 @@ internal class Route(
 
     override val filter: TopicFilter get() = request.filter
     override val dropped: Long get() = droppedCount.load()
+    private val unreadableCount = AtomicLong(0)
+    override val unreadable: Long get() = unreadableCount.load()
+
+    fun countUnreadable() {
+        unreadableCount.addAndFetch(1)
+    }
+
+    override val granted: QoS
+        get() {
+            val now = core.grantedOf(key, lastGranted)
+            lastGranted = now
+            return now
+        }
+
+    @Volatile private var lastGranted: QoS = request.qos
     override val state: StateFlow<StreamState> = flow.asStateFlow()
 
     /** Lane: whether this route's filter matches the topic at [at], [length] bytes of [bytes]. */
@@ -226,8 +280,28 @@ internal class Route(
         drainIfIdle()
     }
 
+    /** Whether a message that waited may go to this reader. */
+    private enum class Reads { NotYet, Begun }
+
+    @Volatile private var reads = Reads.NotYet
+
+    /** Whether the application receives, or did: a subscription that ends before that has not seen what waited for it. */
+    val isRead: Boolean get() = reads == Reads.Begun
+
+    /** Lane: something that waits is for this reader too, so what comes after it waits as well. */
+    var turn = Turn.Next
+
+    enum class Turn { Next, Behind }
+
+    private fun beginsToRead() {
+        if (reads == Reads.Begun) return
+        reads = Reads.Begun
+        core.readerCame()
+    }
+
     override suspend fun readEach(each: FlowCollector<MqttMessage>): End {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
+        beginsToRead()
         try {
             while (true) {
                 val d = handoff.take() ?: return endedWith()
@@ -241,6 +315,7 @@ internal class Route(
 
     override suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R> {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
+        beginsToRead()
         try {
             while (true) {
                 val d = handoff.take() ?: return Outcome.failed(endedWith())
@@ -259,6 +334,15 @@ internal class Route(
 
     override suspend fun unsubscribe(): CallResult<Unit> = core.unsubscribe(this)
 
+    /**
+     * Leaves without waiting for the broker: nothing more is routed here, and the filter's UNSUBSCRIBE goes out when nobody else reads it
+     * (never when it was not sent, e.g. a subscribe made and left while offline). Not suspending, so a cancelled caller can do it.
+     */
+    fun leave() {
+        core.callerLeft(this)
+        core.takeBackIfOrphaned(key, Place.Wanted)
+    }
+
     /** The end the hand-off took: this stream's. */
     private fun endedWith(): End = handoff.endedWith()!!
 
@@ -269,8 +353,12 @@ internal class Route(
     ) {
         val primary = d.primary
         if (!primary.ordered) atMostOnceQueued.addAndFetch(-1)
-        if (primary.ordered && primary.epoch != core.epochNow()) {
-            // The link it came on is gone and its place with it: the server redelivers it, so it is not handled here.
+        if (primary.ordered && primary.epoch != core.epochNow() && core.machines.places.comesAgain(primary.seq, primary.layout)) {
+            // The link it came on is gone and its place with it: the server's second copy is handled, not this one.
+            core.finish(d, failed = false)
+            return
+        }
+        if (!primary.handOut.begins(core.machines.handlers)) {
             core.finish(d, failed = false)
             return
         }
@@ -319,7 +407,7 @@ internal class Route(
                 while (true) {
                     val d = handoff.poll() ?: break
                     if (!d.primary.ordered) atMostOnceQueued.addAndFetch(-1)
-                    core.finish(d, failed = false)
+                    core.drop(d)
                 }
             } finally {
                 handoff.unclaim()

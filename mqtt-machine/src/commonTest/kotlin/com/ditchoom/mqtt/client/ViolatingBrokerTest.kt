@@ -80,7 +80,7 @@ class ViolatingBrokerTest {
             val owner = ConnectionScope(backgroundScope, config)
             broker(net, config, UnknownPacketId(com.ditchoom.mqtt.PacketType.PubAck, 7))
             val mqtt = client(owner, net, config, MqttSettings.Default)
-            val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), QoS.AtLeastOnce) }
+            val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), Confirmed.AtLeastOnce) }
             runCurrent()
             advanceTimeBy(5.seconds)
             val closed = mqtt.state.first { it is SessionState.Closed } as SessionState.Closed
@@ -97,7 +97,7 @@ class ViolatingBrokerTest {
             broker(net, config, LateDuplicateAck)
             val seen = RecordingObserver()
             val mqtt = client(owner, net, config, MqttSettings.Default.tolerate(LateDuplicateAck).withObserver(seen))
-            val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), QoS.AtLeastOnce) }
+            val published = async { mqtt.publish(TopicName.of("a/b"), "x".toReadBuffer(), Confirmed.AtLeastOnce) }
             runCurrent()
             advanceTimeBy(5.seconds)
             assertTrue(published.isCompleted, "the first PUBACK settled the publish")

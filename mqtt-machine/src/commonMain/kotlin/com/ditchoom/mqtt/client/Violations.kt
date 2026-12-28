@@ -131,6 +131,15 @@ public object LateDuplicateAck : MqttTolerable {
     override fun toString(): String = render()
 }
 
+/** The server said Session Present = 1 where the client holds no session at the server (MQTT-3.2.2-1: after Clean Start = 1; MQTT-3.2.2-4: no link was ever accepted). */
+public object SessionPresentAfterCleanStart : MqttViolation {
+    override val code: WireCode get() = MqttCode.ProtocolError
+    override val spec: SpecRef get() = SpecRef("MQTT 5.0 section 3.2.2.1.1, 3.1.1 section 3.2.2.2 (MQTT-3.2.2-1)")
+    override val path: String get() = "Mqtt/Session/SessionPresentAfterCleanStart"
+
+    override fun toString(): String = render()
+}
+
 /** What MQTT declares about its violations: every leaf, the one that may be relaxed, and the server bytes that provoke each. */
 public object MqttConformance : Conformance<MqttViolation> {
     override val protocol: String get() = "Mqtt"
@@ -144,5 +153,6 @@ public object MqttConformance : Conformance<MqttViolation> {
             ReservedAckCode(PacketType.SubAck, 0x05),
             UnknownPacketId(PacketType.PubAck, 1),
             LateDuplicateAck,
+            SessionPresentAfterCleanStart,
         )
 }

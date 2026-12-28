@@ -86,6 +86,16 @@ internal open class FilterBookModel {
         takeBack()
     }
 
+    /** The application drops the filter: refused while somebody reads it. A reader that comes after asks anew. */
+    @Operation(nonParallelGroup = "broker")
+    fun drop() {
+        when (val claim = book.drop(key)) {
+            DropClaim.NotHeld -> Unit
+            DropClaim.BeingRead -> Unit
+            is DropClaim.Won -> sendUnsubscribe(claim.leaving)
+        }
+    }
+
     /** The lane is about to write the oldest SUBSCRIBE: it goes out when somebody still reads the filter. */
     @Operation(nonParallelGroup = "broker")
     fun write() {
@@ -95,7 +105,7 @@ internal open class FilterBookModel {
                 sendSubscribe(asked.held.qos)
                 push(askedQueue, asked)
             }
-            Withdrawal.Gone -> Unit
+            Withdrawal.Gone, Withdrawal.Dropped -> Unit
             is Withdrawal.Restored -> takeBack()
             is Withdrawal.Unwinding -> error("never written is never unwound: $withdrawal")
         }
@@ -126,6 +136,8 @@ internal open class FilterBookModel {
     /** The broker answers the oldest UNSUBSCRIBE. */
     @Operation(nonParallelGroup = "broker")
     fun answerUnsubscribe() {
+        // In the order they came: a SUBSCRIBE that is out was written before.
+        if (askedQueue.get().isNotEmpty()) return
         val leaving = pop(leavingQueue) ?: return
         brokerQos.set(NONE)
         unsubscribesOut.decrementAndGet()

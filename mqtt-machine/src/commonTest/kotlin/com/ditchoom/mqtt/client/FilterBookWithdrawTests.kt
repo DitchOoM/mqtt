@@ -66,7 +66,7 @@ class FilterBookWithdrawTests {
         val send = assertIs<Join.Send>(book.enter(sender, 0))
         book.withdraw(sender)
         assertSame(Withdrawal.Gone, book.withdrawAsk(key, send.asking, Heard.Never))
-        assertSame(Withdrawal.StillRead, book.withdrawAsk(key, send.asking, Heard.Never), "the filter no longer waits on it")
+        assertSame(Withdrawal.Dropped, book.withdrawAsk(key, send.asking, Heard.Never), "the filter no longer waits on it")
     }
 
     @Test
@@ -104,5 +104,23 @@ class FilterBookWithdrawTests {
         assertEquals(QoS.AtMostOnce, restored.held.qos)
         assertTrue(restored.held.routes.isEmpty())
         assertIs<Claim.Won>(book.claim(key), "nobody reads what the broker holds: it is taken back")
+    }
+
+    /** The application drops the filter after a reader's raise left it and before the raise is written: behind the UNSUBSCRIBE nothing may be written. */
+    @Test
+    fun aSubscribeOfADroppedFilterIsNeverWritten() {
+        val first = route(QoS.AtMostOnce)
+        assertTrue(book.grant(key, assertIs<Join.Send>(book.enter(first, 0)).asking))
+        assertSame(DropClaim.BeingRead, book.drop(key))
+        val raiser = route(QoS.AtLeastOnce)
+        val raise = assertIs<Join.Send>(book.enter(raiser, 0))
+        book.withdraw(first)
+        book.withdraw(raiser)
+        val won = assertIs<DropClaim.Won>(book.drop(key))
+        assertSame(Withdrawal.Dropped, book.withdrawAsk(key, raise.asking, Heard.Never))
+        assertSame(DropClaim.NotHeld, book.drop(key), "once")
+        assertIs<Join.Wait>(book.enter(route(), 0), "a new reader waits for the UNSUBACK")
+        book.left(key, won.leaving)
+        assertSame(Held.Absent, book.snapshot().find(key))
     }
 }

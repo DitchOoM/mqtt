@@ -2,6 +2,7 @@
 
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.wire.FramePeek
@@ -15,17 +16,21 @@ import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TextProperty
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.WireField
 import com.ditchoom.mqtt.client.ConnectRefused
 import com.ditchoom.mqtt.client.ConnectRefusedForNow
+import com.ditchoom.mqtt.client.SessionExpiry
 import com.ditchoom.mqtt.v5.Authentication
 import com.ditchoom.mqtt.v5.Availability
 import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.DisconnectReason
+import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Credentials
 import com.ditchoom.mqtt.v5.Mqtt5Will
 import com.ditchoom.mqtt.v5.PubAckReason
@@ -60,6 +65,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
+import kotlin.concurrent.Volatile
 import com.ditchoom.mqtt.v5.ConnectProperties as ConnectSettings
 import com.ditchoom.mqtt.v5.Mqtt5Connect as Connect5
 import com.ditchoom.mqtt.v5.Mqtt5Subscription as Subscription5
@@ -75,14 +81,32 @@ import com.ditchoom.mqtt.wire.WillProperties as WireWillProperties
 /** MQTT 5.0 over the generated codecs. Its end code is the DISCONNECT reason; our window is the Receive Maximum. */
 internal class Wire5(
     connect: Connect5,
+    lives: StateLives = StateLives.WithClient,
 ) : GeneratedWire<DisconnectReason>(ProtocolVersion.V5) {
     override val reasons: Reasons = Reasons5
 
     override val keepAliveSeconds: Int = connect.keepAlive.seconds
     override val inboundWindow: Int = connect.properties.receiveMaximum.value
     private val keepAlive = connect.keepAlive
-    private var clientId = connect.clientId
-    private val properties = wireProperties(connect.properties)
+
+    /** The client identifier: CONNECT's own, or the one the server assigned (§3.2.2.3.7). Written on the lane, before the link is shown as accepted. */
+    @Volatile internal var clientId = connect.clientId
+        private set
+
+    /** The last CONNACK's Response Information (§3.2.2.3.15): text of the server's, sent only when CONNECT asked for it. Written as [clientId]. */
+    @Volatile internal var responseInformation: TextProperty = TextProperty.Absent
+        private set
+
+    // Only the default policy and no Session Expiry of the app's own: the session lives as long as this client object ([MQTT-3.1.2-11]
+    // reads 0xFFFFFFFF as "does not expire"), and an orderly close tells the server to forget it. Anything the app chose wins.
+    private val leavesSessionOpen = connect.sessionPolicy === SessionPolicy.Automatic && connect.properties.sessionExpiry == Interval.Absent
+    private val sentProperties =
+        if (leavesSessionOpen) connect.properties.withSessionExpiry(Interval.seconds(DOES_NOT_EXPIRE)) else connect.properties
+    private val properties = wireProperties(sentProperties)
+
+    /** The Session Expiry Interval of the link that is up, or was up last: the CONNACK's when it lowered ours (§3.2.2.3.2), else the one CONNECT asked for. */
+    internal var grantedExpiry: SessionExpiry = SessionExpiry.ofSeconds(sentProperties.sessionExpiry.fold({ 0L }, { it }))
+        private set
     private val willProperties: WireWillProperties =
         when (val w = connect.will) {
             Mqtt5Will.None -> WireWillProperties.None
@@ -110,11 +134,16 @@ internal class Wire5(
             is Mqtt5Credentials.Password -> BinaryProperty.Present(c.password)
             is Mqtt5Credentials.UsernameAndPassword -> BinaryProperty.Present(c.password)
         }
-    private val flags: ConnectFlags =
-        when (val w = connect.will) {
-            Mqtt5Will.None -> ConnectFlags.of(connect.sessionStart, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
-            is Mqtt5Will.Message -> ConnectFlags.of(connect.sessionStart, willTopic, w.qos, w.retain, username, password)
+    private val configuredWill = connect.will
+
+    private fun flagsFor(start: SessionStart): ConnectFlags =
+        when (val w = configuredWill) {
+            Mqtt5Will.None -> ConnectFlags.of(start, willTopic, QoS.AtMostOnce, Retain.NotRetained, username, password)
+            is Mqtt5Will.Message -> ConnectFlags.of(start, willTopic, w.qos, w.retain, username, password)
         }
+
+    private val flags: ConnectFlags = flagsFor(SessionStart.Resume)
+    private val cleanFlags: ConnectFlags = flagsFor(SessionStart.Clean)
 
     private var connectBytes = connectSizeOf()
 
@@ -140,24 +169,63 @@ internal class Wire5(
 
     override fun message(nibble: Int): PacketType = Mqtt5Frames.message(nibble)
 
-    override fun connectSize(): Int = connectBytes
+    override fun connectSize(start: SessionStart): Int = connectBytes
 
-    override fun writeConnect(out: WriteBuffer) =
-        Mqtt5Connect.encodeInto(
-            out,
-            ProtocolNameLength.Four,
-            ProtocolName.Mqtt,
-            ProtocolLevel.V5,
-            flags,
-            keepAlive,
-            properties,
-            clientId,
-            willProperties,
-            willTopic,
-            willPayload,
-            username,
-            password,
-        )
+    override val firstStart: SessionStart get() = SessionStart.Clean
+
+    override val laterStart: SessionStart =
+        when (connect.sessionPolicy) {
+            SessionPolicy.Automatic -> SessionStart.Resume
+            SessionPolicy.AlwaysClean -> SessionStart.Clean
+        }
+
+    override val forgetting: Forgetting =
+        if (leavesSessionOpen &&
+            lives == StateLives.WithClient
+        ) {
+            Forgetting.InDisconnect
+        } else {
+            Forgetting.Never
+        }
+
+    // §3.14.2.2.2: lowering the expiry to 0 is allowed at DISCONNECT whatever CONNECT asked for (it is only a non-zero one that CONNECT's 0 forbids).
+    override val endsSessionBy: Forgetting get() = Forgetting.InDisconnect
+
+    override val afterViolation: AfterViolation get() = AfterViolation.SayWhy
+
+    override val staleSession: StaleSession get() = StaleSession.Refused
+
+    override fun outlivesLink(start: SessionStart): Boolean = grantedExpiry !== SessionExpiry.EndsWithConnection
+
+    private fun askedExpiry(): SessionExpiry = SessionExpiry.ofSeconds(sentProperties.sessionExpiry.fold({ 0L }, { it }))
+
+    override fun writeConnect(
+        out: WriteBuffer,
+        start: SessionStart,
+    ) {
+        // Until its CONNACK says otherwise, what this CONNECT asks for is in force, not what an earlier link was granted.
+        grantedExpiry = askedExpiry()
+        encodeConnect(out, start)
+    }
+
+    private fun encodeConnect(
+        out: WriteBuffer,
+        start: SessionStart,
+    ) = Mqtt5Connect.encodeInto(
+        out,
+        ProtocolNameLength.Four,
+        ProtocolName.Mqtt,
+        ProtocolLevel.V5,
+        if (start == SessionStart.Clean) cleanFlags else flags,
+        keepAlive,
+        properties,
+        clientId,
+        willProperties,
+        willTopic,
+        willPayload,
+        username,
+        password,
+    )
 
     override fun connAck(input: ReadBuffer): ConnAckView {
         val ack = Mqtt5ConnAck.decode(input, header)
@@ -165,6 +233,8 @@ internal class Wire5(
         idSupport.current =
             if (p.subscriptionIdentifiers == Availability.NotAvailable) SubscriptionIds.Unsupported else SubscriptionIds.Supported
         serverLimits = limitsOf(p)
+        responseInformation = p.responseInformation
+        grantedExpiry = SessionExpiry.ofSeconds(p.sessionExpiry.fold({ sentProperties.sessionExpiry.fold({ 0L }, { it }) }, { it }))
         // §3.2.2.3.7: the server named a session for a client that gave no name; every later CONNECT asks for that session.
         val assigned = p.assignedClientIdentifier
         if (clientId.isEmpty() && assigned is TextProperty.Present) {
@@ -260,12 +330,16 @@ internal class Wire5(
 
     override fun writePingRequest(out: WriteBuffer) = Mqtt5PingKind.PingReq.encodeInto(out)
 
-    override fun disconnectSize(reason: DisconnectReason): Int = disconnectOf(reason).wireSize()
+    override fun disconnectSize(
+        reason: DisconnectReason,
+        session: SessionWord,
+    ): Int = disconnectOf(reason, session).wireSize()
 
     override fun writeDisconnect(
         out: WriteBuffer,
         reason: DisconnectReason,
-    ) = disconnectOf(reason).encodeInto(out)
+        session: SessionWord,
+    ) = disconnectOf(reason, session).encodeInto(out)
 
     override val normal: DisconnectReason get() = ReasonCode.NormalDisconnection
 
@@ -321,25 +395,58 @@ internal class Wire5(
                     found++
                     at += vbiBytes(id)
                 }
-                PROP_PAYLOAD_FORMAT -> at += 1
-                PROP_TOPIC_ALIAS -> at += 2
-                PROP_MESSAGE_EXPIRY -> at += 4
-                PROP_RESPONSE_TOPIC, PROP_CONTENT_TYPE, PROP_CORRELATION_DATA -> {
-                    val size = u16(input, at, end)
-                    if (size < 0) return IDS_UNKNOWN
-                    at += 2 + size
+                else -> {
+                    at = past(property, input, at, end)
+                    if (at < 0) return IDS_UNKNOWN
                 }
-                PROP_USER_PROPERTY -> {
-                    val name = u16(input, at, end)
-                    if (name < 0) return IDS_UNKNOWN
-                    val value = u16(input, at + 2 + name, end)
-                    if (value < 0) return IDS_UNKNOWN
-                    at += 4 + name + value
-                }
-                else -> return IDS_UNKNOWN
             }
         }
         return if (at == end && found <= into.size) found else IDS_UNKNOWN
+    }
+
+    /** Where the value of [property] at [at] ends; -1 when it is no property of a PUBLISH, or runs past [end]. */
+    private fun past(
+        property: Int,
+        input: ReadBuffer,
+        at: Int,
+        end: Int,
+    ): Int =
+        when (property) {
+            PROP_PAYLOAD_FORMAT -> at + 1
+            PROP_TOPIC_ALIAS -> at + 2
+            PROP_MESSAGE_EXPIRY -> at + 4
+            PROP_RESPONSE_TOPIC, PROP_CONTENT_TYPE, PROP_CORRELATION_DATA -> u16(input, at, end).let { if (it < 0) -1 else at + 2 + it }
+            PROP_USER_PROPERTY -> {
+                val name = u16(input, at, end)
+                val value = if (name < 0) -1 else u16(input, at + 2 + name, end)
+                if (value < 0) -1 else at + 4 + name + value
+            }
+            else -> -1
+        }
+
+    // Our own packet, which the codec wrote: its properties are well formed and none of them is a Subscription Identifier.
+    override fun stored(packet: PlatformBuffer): StoredPublish {
+        val view = inbound(packet)
+        val lengthAt = view.topicOffset + view.topicLength + 2
+        val length = vbi(packet, lengthAt, view.payloadOffset)
+        var at = lengthAt + vbiBytes(length)
+        val end = at + length
+        var alias = 0
+        var expiry: StoredPublish.ExpiryAt = StoredPublish.ExpiryAt.Nowhere
+        while (at in 0 until end) {
+            val property = packet[at].toInt() and 0xFF
+            at++
+            when (property) {
+                PROP_TOPIC_ALIAS -> alias = u16(packet, at, end)
+                PROP_MESSAGE_EXPIRY -> {
+                    var seconds = 0L
+                    for (i in 0..3) seconds = (seconds shl 8) or (packet[at + i].toLong() and 0xFF)
+                    expiry = StoredPublish.ExpiryAt.Byte(at, seconds)
+                }
+            }
+            at = past(property, packet, at, end)
+        }
+        return StoredPublish(packet, view, alias, expiry)
     }
 
     /** The variable byte integer at [at]; -1 when it runs past [limit], [VBI_TOO_LONG] when it is longer than four bytes (§1.5.5). */
@@ -398,9 +505,20 @@ internal class Wire5(
         return limits.withMaximumPacketSize(p.maximumPacketSize.fold({ 0L }, { it }))
     }
 
-    private fun disconnectOf(reason: DisconnectReason): Mqtt5Disconnect =
-        if (reason == ReasonCode.NormalDisconnection) Mqtt5Disconnect.Normal else Mqtt5Disconnect(reason, DisconnectProperties.None)
+    private fun disconnectOf(
+        reason: DisconnectReason,
+        session: SessionWord,
+    ): Mqtt5Disconnect =
+        when {
+            // §3.14.2.2.2: lowering the expiry to 0 is allowed at DISCONNECT, and makes the server forget the session now.
+            reason == ReasonCode.NormalDisconnection && (session == SessionWord.Ends || forgetting == Forgetting.InDisconnect) ->
+                Mqtt5Disconnect(reason, DisconnectProperties.None.withSessionExpiry(Interval.seconds(0)))
+            reason == ReasonCode.NormalDisconnection -> Mqtt5Disconnect.Normal
+            else -> Mqtt5Disconnect(reason, DisconnectProperties.None)
+        }
 }
+
+private const val DOES_NOT_EXPIRE = 0xFFFF_FFFFL
 
 /** A 5.0 PUBLISH to send. Sized (and so checked) when built. */
 internal class Publish5(
@@ -409,19 +527,31 @@ internal class Publish5(
     retain: Retain,
     properties: PublishSettings,
     delivery: Delivery,
-) : PublishBody {
+) : HeadedBody {
+    private var sizedAs = delivery
+
+    private var given = properties
     private var properties = wireProperties(properties)
 
     override var retain: Retain = retain
         private set
 
-    override val payloadBytes: Int get() = payload.remaining()
+    override var payloadBytes: Int = payload.remaining()
+        private set
+
+    override val emptySize: Int get() = Mqtt5Publish.wireSize(sizedAs, topic.toString(), this.properties, 0)
 
     override var topicAlias: Int = properties.topicAlias.fold({ 0 }, { it })
         private set
 
     override var size: Int = Mqtt5Publish.wireSize(delivery, topic.toString(), this.properties, payload.remaining())
         private set
+
+    override var lifetime: Lifetime = lifetimeOf(properties)
+        private set
+
+    // The seconds the next write carries; the lifetime itself until the lane says what is left.
+    private var left: Lifetime = Lifetime.Forever
 
     /** This body, now [topic] with [payload] at [delivery]. Checks (and may throw) before changing anything. */
     fun reset(
@@ -431,19 +561,51 @@ internal class Publish5(
         properties: PublishSettings,
         delivery: Delivery,
     ) {
-        val wire = wireProperties(properties)
+        // The same block again (a question's, made once for each pooled operation): what it holds may have changed, its shape has not.
+        val wire = if (properties === given) this.properties else wireProperties(properties)
         size = Mqtt5Publish.wireSize(delivery, topic.toString(), wire, payload.remaining())
+        this.given = properties
         this.properties = wire
         this.topicAlias = properties.topicAlias.fold({ 0 }, { it })
+        this.lifetime = lifetimeOf(properties)
+        this.left = Lifetime.Forever
         this.topic = topic
         this.payload = payload
+        this.payloadBytes = payload.remaining()
+        this.sizedAs = delivery
         this.retain = retain
     }
 
     override fun write(
         out: WriteBuffer,
         delivery: Delivery,
-    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), properties, payload)
+    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), carried(), payload)
+
+    override fun writeEmpty(
+        out: WriteBuffer,
+        delivery: Delivery,
+    ) = Mqtt5Publish.encodeInto(out, delivery, retain, topic.toString(), carried(), ReadBuffer.EMPTY_BUFFER)
+
+    override fun remaining(seconds: Long) {
+        left = Lifetime.seconds(seconds)
+    }
+
+    // The properties as written: with the expiry the lane set, when it set one different from the message's own (a message that
+    // waited carries what is left of its lifetime; one written at once carries its own, allocating nothing).
+    private fun carried(): WirePublishProperties =
+        left.fold({ properties }) { now ->
+            lifetime.fold({ properties }) { own -> if (own == now) properties else properties.withMessageExpiry(Interval.seconds(now)) }
+        }
+
+    companion object {
+        fun emptySize(
+            topic: TopicName,
+            properties: PublishSettings,
+            delivery: Delivery,
+        ): Int = Mqtt5Publish.wireSize(delivery, topic.toString(), wireProperties(properties), 0)
+
+        private fun lifetimeOf(p: PublishSettings): Lifetime = p.messageExpiry.fold({ Lifetime.Forever }, { Lifetime.seconds(it) })
+    }
 }
 
 /**
@@ -550,20 +712,26 @@ private fun wireProperties(p: PublishSettings): WirePublishProperties =
     if (p === PublishSettings.None) {
         WirePublishProperties.None
     } else {
-        WirePublishProperties.None
-            .withPayloadFormat(p.payloadFormat)
-            .withMessageExpiry(p.messageExpiry)
-            .withTopicAlias(p.topicAlias)
-            .withResponseTopic(p.responseTopic)
-            .withCorrelationData(p.correlationData)
-            .withUserProperties(p.userProperties)
-            .withSubscriptionIdentifiers(p.subscriptionIdentifiers)
-            .withContentType(p.contentType)
+        // Each call copies the block: only for what is set.
+        var w = WirePublishProperties.None
+        if (p.payloadFormat != w.payloadFormat) w = w.withPayloadFormat(p.payloadFormat)
+        if (p.messageExpiry != w.messageExpiry) w = w.withMessageExpiry(p.messageExpiry)
+        if (p.topicAlias != w.topicAlias) w = w.withTopicAlias(p.topicAlias)
+        if (p.responseTopic !== w.responseTopic) w = w.withResponseTopic(p.responseTopic)
+        if (p.correlationData !== w.correlationData) w = w.withCorrelationData(p.correlationData)
+        if (p.userProperties !== w.userProperties) w = w.withUserProperties(p.userProperties)
+        if (p.subscriptionIdentifiers !== w.subscriptionIdentifiers) w = w.withSubscriptionIdentifiers(p.subscriptionIdentifiers)
+        if (p.contentType !== w.contentType) w = w.withContentType(p.contentType)
+        w
     }
 
 /** 5.0's names for reason bytes: the typed views of §2.4 for each packet. */
 private object Reasons5 : Reasons {
     override val successes: Array<WireCode> = arrayOf(ReasonCode.Success, ReasonCode.NoMatchingSubscribers)
+
+    override fun ackReason(code: WireCode): com.ditchoom.mqtt.client.AckReason =
+        com.ditchoom.mqtt.client.AckReason
+            .given(code)
 
     override fun answered(raw: Int): WireCode = PubAckReason.of(raw)
 

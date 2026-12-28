@@ -42,7 +42,7 @@ class SubscriptionIdViolationTests {
         val r = live()
         r.link.feed(publish(0x0B, 0x00))
         assertEquals(V5.disconnect(ReasonCode.ProtocolError).hex(), r.written())
-        assertTrue(r.link.isEnded)
+        assertTrue(r.link.hasRefused)
         assertTrue(r.inbound.topics.isEmpty())
         val end = r.violated()
         assertEquals(ReasonCode.ProtocolError.wire, end.code.wire)

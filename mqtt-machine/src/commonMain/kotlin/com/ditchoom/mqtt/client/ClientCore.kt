@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, MqttEngineApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -6,60 +6,73 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
-import com.ditchoom.buffer.pool.handleOf
-import com.ditchoom.mqtt.EncodedTopic
-import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
+import com.ditchoom.mqtt.connection.AfterViolation
 import com.ditchoom.mqtt.connection.CarriedIds
-import com.ditchoom.mqtt.connection.DisconnectOp
+import com.ditchoom.mqtt.connection.Forgetting
+import com.ditchoom.mqtt.connection.From
 import com.ditchoom.mqtt.connection.InboundTopic
-import com.ditchoom.mqtt.connection.LinkLimits
 import com.ditchoom.mqtt.connection.ListBody
-import com.ditchoom.mqtt.connection.ListOp
+import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.connection.MqttMachines
 import com.ditchoom.mqtt.connection.MqttOutcome
-import com.ditchoom.mqtt.connection.OverLimit
+import com.ditchoom.mqtt.connection.PacketCopy
 import com.ditchoom.mqtt.connection.PublishBody
-import com.ditchoom.mqtt.connection.PublishOp
-import com.ditchoom.mqtt.connection.SessionAtBroker
-import com.ditchoom.mqtt.connection.Standing
-import com.ditchoom.mqtt.connection.SubscriptionIds
+import com.ditchoom.mqtt.connection.Readers
+import com.ditchoom.mqtt.connection.Reception
+import com.ditchoom.mqtt.connection.Records
+import com.ditchoom.mqtt.connection.RestoredPublish
+import com.ditchoom.mqtt.connection.SessionAtServer
+import com.ditchoom.mqtt.connection.StaleSession
+import com.ditchoom.mqtt.connection.Turn
+import com.ditchoom.mqtt.connection.Unread
 import com.ditchoom.mqtt.connection.Wire
+import com.ditchoom.mqtt.connection.after
+import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
-import com.ditchoom.sansio.Settlement
+import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Transport
-import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.asEnd
-import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Session
 import com.ditchoom.sansio.call.SessionStates
 import com.ditchoom.sansio.call.rules
-import kotlinx.coroutines.CancellableContinuation
+import com.ditchoom.sansio.tell
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.coroutines.resume
 import kotlin.time.Duration
 
 /** [com.ditchoom.sansio.Limits.maxInFlightOps] below what a client needs: one caller place plus its own two. */
@@ -75,47 +88,159 @@ public class InFlightTooFew(
  * to the ordered ring. Version specifics are the four abstract members.
  */
 internal abstract class ClientCore<C, X>(
-    private val transport: Transport,
+    internal val transport: Transport,
     internal val wire: Wire<C>,
     internal val settings: MqttSettings,
+    /** What starts the job that hands facts to the observer: off the caller's thread by default; a test rig drains where it can see it. */
+    internal val drains: DrainStart = ObserverDrains,
+    /** What it keeps beyond the process. */
+    records: Records = Records.None,
 ) : com.ditchoom.mqtt.connection.Inbound {
     init {
         if (settings.limits.maxInFlightOps <= CONTROL_PLACES) throw InFlightTooFew(settings.limits.maxInFlightOps)
     }
 
+    internal val where = if (records is Records.In) records.at else SessionNumbers.next()
     internal val states = SessionStates()
+
+    /** What the broker holds of the session, once a link is accepted; [MqttConnection.NotConnected] otherwise. Written on the lane. */
+    abstract val connection: StateFlow<MqttConnection>
+
     internal val machines =
         MqttMachines(
             wire,
             settings.limits,
             this,
             settings.connAckWithin,
-            settings.peer.rules(Where.Session("mqtt#${SessionNumbers.incrementAndFetch()}")),
+            settings.closeWithin,
+            settings.peer.rules(where),
             transport.memory,
+            records,
+            CONTROL_PLACES,
         )
-    internal val session: Session = Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer)
+    internal val session: Session =
+        Session(machines, settings.limits, settings.reconnect, states, settings.peer.observer).also { machines.serve(it) }
 
     /** Callers' places; the last [CONTROL_PLACES] are the lane's own (SUBSCRIBE again, DISCONNECT). */
-    private val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
+    internal val places = Semaphore(settings.limits.maxInFlightOps - CONTROL_PLACES)
+
+    init {
+        val now = transport.clock.now()
+        for (op in machines.restored) op.placedBefore(now)
+        // What an earlier process left has places already.
+        val left = machines.stored.outbound.size + machines.stored.sent.size
+        repeat(left) { check(places.tryAcquire()) { "the machines let $left stored messages in" } }
+    }
+
+    override fun restoredIsOver() = owed.release()
+
+    override fun restoredIsGivenUp() {
+        givenUp++
+    }
+
     internal val answers = PublishAnswers(wire.reasons)
-    private val publishes = Pool { ClientPublish(this) }
-    private val deliveries = Pool { Delivery() }
-    private val book = FilterBook()
+    internal val made = Made<ClientPublish>()
+    internal val publishes = Pool { ClientPublish(this).also { made.add(it) } }
+
+    /** Every publish operation this client made; the pool gives each one use after another. */
+    internal fun everMade(): List<ClientPublish> = ArrayList<ClientPublish>().also { all -> made.each { all += it } }
+
+    // The QoS 1/2 publishes not finished: how many, and their bytes. Any thread.
+    private val outgoingCounted = AtomicInt(0)
+    private val outgoingHeld = AtomicLong(0)
+
+    internal fun outgoingCount(): Int = outgoingCounted.load() + machines.restored.count { it.isListed }
+
+    internal fun outgoingBytes(): Long = outgoingHeld.load() + machines.restored.sumOf { if (it.isListed) it.body.size.toLong() else 0L }
+
+    /**
+     * The QoS 1/2 publishes not finished now, each as it was when read: a use that finished or was reused while it was read is left
+     * out. Any thread; the lane takes no lock for it and publishing allocates nothing for it.
+     */
+    internal fun outgoing(): List<OutgoingPublish> {
+        val out = ArrayList<OutgoingPublish>()
+        for (op in machines.restored) {
+            if (!op.isListed) continue
+            val since = Nanos(op.placedAt)
+            out += OutgoingPublish(op.topic, op.qos, op.body.payloadBytes, since, Origin.BeforeRestart, op.key, op, op.generation())
+        }
+        made.each { op ->
+            val generation = op.visibleGeneration
+            if (!op.isUnfinished(generation)) return@each
+            val qos = op.qos
+            if (qos == QoS.AtMostOnce) return@each
+            val topic = op.topic
+            val size = op.body.payloadBytes
+            val since = op.placedAt
+            val key = op.key
+            // Still that use, whatever became of it meanwhile (its first write included): what was read is its own.
+            if (!op.isUnfinished(generation)) return@each
+            out += OutgoingPublish(topic, qos, size, Nanos(since), Origin.ThisRun, key, op, generation)
+        }
+        return out
+    }
+
+    /** [op] is a QoS 1/2 publish that is about to be queued: it is counted until it ends. */
+    internal fun counted(op: ClientPublish) {
+        if (op.qos == QoS.AtMostOnce) return
+        op.countedBytes = op.heldBytes
+        outgoingCounted.incrementAndFetch()
+        outgoingHeld.addAndFetch(op.countedBytes)
+        op.countedUse.store(op.generation())
+    }
+
+    /**
+     * Use [generation] of [op], counted with [bytes], ended (whichever of its ends comes first): not counted any more. A use that
+     * is over already changes nothing, also when the operation has its next use by now.
+     */
+    internal fun uncounted(
+        op: ClientPublish,
+        generation: Long,
+        bytes: Long,
+    ) {
+        if (!op.countedUse.compareAndSet(generation, ClientPublish.NOT_COUNTED)) return
+        outgoingCounted.decrementAndFetch()
+        outgoingHeld.addAndFetch(-bytes)
+    }
+
+    // The bytes of every message in the queue, counted against Limits.maxQueuedSendBytes.
+    internal val heldBytes = AtomicLong(0)
+
+    /** The bytes of every message in the queue now: what [com.ditchoom.sansio.Limits.maxQueuedSendBytes] bounds. */
+    internal fun queuedBytes(): Long = heldBytes.load()
+
+    internal val offlineNow: PublishAnswer.Over = PublishAnswer.NeverLeft(OfflineNow)
+    internal val memory: BufferFactory get() = transport.memory
+    internal val deliveries = Pool { Delivery() }
+    internal val book =
+        FilterBook().also {
+            it.restore(
+                machines.stored.subscriptions.map { s ->
+                    s.what
+                },
+                machines.stored.dropped.map { s -> s.what },
+            )
+        }
+    internal val kept = KeptBook(this)
+    internal val keptSession = KeptSession(kept)
 
     // UNSUBSCRIBEs for filters nobody reads, waiting for a caller's place to be free.
-    private val owed = Owed<TakeBack>(places) { startTakeBack(it) }
-    private val epoch = AtomicInt(0)
-    private val queueCapacity = wire.inboundWindow
-    private var matched = arrayOfNulls<Route>(4)
+    internal val owed = Owed<TakeBack>(places) { startTakeBack(it) }
+    internal val epoch = AtomicInt(0)
+
+    /** The count of links that ended, as a flow: a caller waiting for a place leaves when it moves. */
+    internal val linkEnds = MutableStateFlow(0)
+    internal val queueCapacity = wire.inboundWindow
+    internal var matched = arrayOfNulls<Route>(4)
 
     // Made when the session runs (it needs the connection's memory for its filter): before the first link, so before any delivery.
-    @Volatile private var catchAll: Route? = null
+    @Volatile internal var catchAll: Route? = null
 
     // Routes nothing matches against any more, waiting for the lane to give their filter bytes back.
-    private val retired = AtomicReference<List<Route>>(emptyList())
+    internal val retired = AtomicReference<List<Route>>(emptyList())
 
     // The lane is over: a route retired now has nobody matching against it.
-    @Volatile private var laneEnded = false
+    @Volatile internal var laneEnded = false
     internal val unmatchedCount = AtomicLong(0)
     internal val failures = MutableSharedFlow<HandlerFailure>(0, FAILURE_BUFFER, BufferOverflow.DROP_OLDEST)
 
@@ -125,6 +250,30 @@ internal abstract class ClientCore<C, X>(
     abstract val plain: X
 
     abstract fun newBody(): PublishBody
+
+    /** The size of the PUBLISH to [topic] at [qos] with no payload; throws for a topic that cannot be sent. */
+    abstract fun emptySize(
+        topic: TopicName,
+        qos: QoS,
+        extras: X,
+    ): Int
+
+    /**
+     * The room to keep before a message in its own memory, so that a store gets the whole packet there ([OwnedBytes.packet]): none
+     * without a store. A topic that cannot be sent needs none: [reset] refuses it next.
+     */
+    internal fun before(
+        topic: TopicName,
+        qos: QoS,
+        extras: X,
+    ): Int {
+        if (!machines.keepsMessages || qos == QoS.AtMostOnce) return 0
+        return try {
+            emptySize(topic, qos, extras) + OwnedBytes.LENGTH_GROWTH
+        } catch (_: IllegalArgumentException) {
+            0
+        }
+    }
 
     /** Resets [body] (one [newBody] made) to this publish; throws, changing nothing, for a topic that cannot be sent. */
     abstract fun reset(
@@ -141,6 +290,18 @@ internal abstract class ClientCore<C, X>(
 
     abstract fun unsubscribeBody(filter: TopicFilter): ListBody
 
+    /** What a version runs beside its session, in [scope]; cancelled when the session is over. Nothing on 3.1.1. */
+    internal open fun beside(scope: CoroutineScope): Job? = null
+
+    /** The session is over with [last]; every operation it held was told so before. */
+    internal open fun over(last: End) = Unit
+
+    /** Lane: the broker started a fresh session: it kept nothing of the one before. */
+    internal open fun freshSession() = Unit
+
+    /** Whether [key]'s filter is asked for on a fresh session before anything that waits in the queue. */
+    internal open fun turnOf(key: String): Turn = Turn.InOrder
+
     // ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     suspend fun run(): SessionClosed =
@@ -149,7 +310,10 @@ internal abstract class ClientCore<C, X>(
             val catchAll =
                 when (unmatched) {
                     Unmatched.AckAndCount -> null
-                    is Unmatched.To -> context(transport.memory) { open(MqttSubscribe(TopicFilter.of("#"), QoS.ExactlyOnce)) }
+                    is Unmatched.To ->
+                        context(
+                            transport.memory,
+                        ) { open(MqttSubscribe(TopicFilter.of("#"), QoS.ExactlyOnce), Lasts.WithTheSession) }
                 }
             this@ClientCore.catchAll = catchAll
             val helper =
@@ -159,15 +323,31 @@ internal abstract class ClientCore<C, X>(
                     null
                 }
             var last: End = End.WeFinished
+            var forHandlers = Duration.ZERO
+            val extra = beside(this)
+            kept.oweAgain()
             try {
-                val closed = session.runOn(transport)
+                val closed = session.runOn(dialled(this))
                 last = closed.last.asEnd()
+                // Nobody asked for a close if the plan gave up: its handlers have as long as at a close.
+                forHandlers = settings.closeWithin
+                finished(sessionAfter(closed.last))
                 closed
             } catch (e: Throwable) {
                 // Our own code threw on the lane: the routes end as the session's waiters did, never as a clean end.
                 if (e !is CancellationException) last = End.Threw(e)
+                finished(sessionLeft(if (e is CancellationException) WhyRemains.Cut else WhyRemains.Failed(last)))
                 throw e
             } finally {
+                closeHandlers(
+                    when (closeAsk.load()) {
+                        is CloseAsk.Away -> settings.closeWithin
+                        CloseAsk.NotYet -> forHandlers
+                        // No later run asks what was handled.
+                        is CloseAsk.ForGood -> Duration.ZERO
+                    },
+                )
+                machines.sessionOver(last)
                 val over = book.takeAll()
                 for (r in over.routes) {
                     r.end(last)
@@ -184,497 +364,282 @@ internal abstract class ClientCore<C, X>(
                 catchAll?.end(last)
                 catchAll?.release()
                 laneEnded = true
+                publishes.drain { it.owned.free() }
                 // No place will be free for these: the session they would have gone on has ended.
                 for (op in owed.takeAll()) book.left(op.key, op.leaving)
                 sweep()
+                over(last)
+                kept.over(last)
+                // After a throw of our own on the lane nothing more is asked of it.
+                if (last !is End.Threw) withContext(NonCancellable) { lastHandlers() }
                 helper?.cancel()
+                extra?.cancel()
+                // Whoever waits to hear what became of the session is told, though the lane did not get to say.
+                (closeAsk.load() as? CloseAsk.ForGood)?.over?.complete(AtEnd.Told(ForgetOutcome.MayRemain(WhyRemains.Cut)))
+                laneOver.complete(Unit)
             }
         }
+
+    /** The transport as the session dials it: what one dial of the session is, beyond one link of [transport]. */
+    private fun dialled(links: CoroutineScope): Transport =
+        when {
+            wire.afterViolation == AfterViolation.SayWhy -> LeavingTransport(transport, machines, links)
+            wire.staleSession == StaleSession.Wiped -> OneConnect(transport, machines, ::isOpen)
+            else -> transport
+        }
+
+    /** The QoS the server granted the filter [key] now: [asked] while it is not held (the reader left, or the session ended). */
+    internal fun grantedOf(
+        key: String,
+        asked: QoS,
+    ): QoS {
+        val held = book.snapshot().find(key)
+        return if (held === Held.Absent) asked else held.granted
+    }
 
     /** Operations a caller (or a reader leaving) holds a place for and the session has not answered: what an end would leave. */
     fun unsettled(): Int = (settings.limits.maxInFlightOps - CONTROL_PLACES - places.availablePermits).coerceAtLeast(0)
 
+    /** Whether the client was asked to go: when (the transport's clock) and within what limit, as the first one asked. */
+    internal sealed interface CloseAsk {
+        object NotYet : CloseAsk
+
+        /** Asked to go. */
+        sealed class Asked(
+            at: Nanos,
+            val within: Duration,
+        ) : CloseAsk {
+            val until: Nanos = Nanos(at.raw + within.inWholeNanoseconds.coerceIn(0, Long.MAX_VALUE - at.raw))
+        }
+
+        /** [Mqtt.close]: away; the broker keeps the session unless the settings say it does not outlive the client. */
+        class Away(
+            at: Nanos,
+            within: Duration,
+        ) : Asked(at, within)
+
+        /** [Mqtt.endSession]: for good. [result] is what every call of it answers; [over] what became of the session at the broker, once the lane is over. */
+        class ForGood(
+            at: Nanos,
+            within: Duration,
+        ) : Asked(at, within) {
+            val result = CompletableDeferred<SessionEnd>()
+            val over = CompletableDeferred<AtEnd>()
+        }
+    }
+
+    internal val closeAsk = AtomicReference<CloseAsk>(CloseAsk.NotYet)
+
+    /** Completed when the lane is over, whichever way it ended. */
+    internal val laneOver = CompletableDeferred<Unit>()
+
+    // When the client is over whatever its handlers do ([lastHandlers]): the strictest close counts.
+    private val handlersUntil = MutableStateFlow(Long.MAX_VALUE)
+
+    // Complete once no handler is at work and none can begin.
+    private val handlersOver = CompletableDeferred<Unit>()
+
+    override fun handlersQuiet() {
+        handlersOver.complete(Unit)
+    }
+
+    /** With a store no further message is handed to a handler from now on, and those that began have [within] to finish. */
+    private fun closeHandlers(within: Duration) {
+        if (!machines.keepsMessages) return
+        val now = transport.clock.now()
+        handlersUntil.update { minOf(it, now.after(within)) }
+        machines.handlers.close(now, within)
+    }
+
+    /**
+     * The handlers that are still at work when the lane is over (the link was lost, or none was there to wait on, or DISCONNECT did not wait
+     * any longer): what they handled within the close's limit is stored before the store is closed.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun lastHandlers() {
+        if (!machines.keepsMessages) return
+        if (!machines.handlers.isQuiet) {
+            coroutineScope {
+                val limit = launch { handlersUntil.mapLatest { transport.clock.waitUntil(Nanos(it)) }.first() }
+                select {
+                    handlersOver.onAwait { }
+                    limit.onJoin { }
+                }
+                limit.cancel()
+            }
+        }
+        machines.handledAfterTheEnd()
+    }
+
+    /** Whether close was not asked yet. */
+    private fun isOpen(): Boolean = closeAsk.load() === CloseAsk.NotYet
+
+    /** What is known of the session at the broker once this client is over: [None] when the broker can hold none. */
+    internal sealed interface AtEnd {
+        object None : AtEnd
+
+        class Told(
+            val outcome: ForgetOutcome,
+        ) : AtEnd
+    }
+
+    /**
+     * What the broker holds of the session now that this client ended with [last]. On 3.1.1 it is made to forget with a second
+     * connection ([Forgetting.ByCleanConnect]): only when a link carried our DISCONNECT, and only within what is left of the
+     * close's limit, so close never takes longer than asked, and a refusal or a timeout is no failure of the close.
+     */
+    private suspend fun sessionAfter(last: Failure): AtEnd {
+        val ask = closeAsk.load()
+        if (ask !is CloseAsk.Asked) return sessionLeft(WhyRemains.Failed(last))
+        // The app that leaves for good makes the broker forget by what its version has, whatever the store or the session policy says.
+        val forgetting = if (ask is CloseAsk.ForGood) wire.endsSessionBy else wire.forgetting
+        if (ask.within <= Duration.ZERO) return sessionLeft(WhyRemains.Cut, ask)
+        val late = transport.clock.now().raw >= ask.until.raw
+        val orderly = last === End.WeFinished && machines.atServer.goodbye == SessionAtServer.Goodbye.Said
+        val again = forgetting == Forgetting.ByCleanConnect && machines.atServer.atBroker == SessionAtServer.AtBroker.MayHold
+        return when {
+            orderly && again && !late -> AtEnd.Told(forgetByCleanConnect(ask.until))
+            orderly || late -> sessionLeft(WhyRemains.NotInTime, ask)
+            last === End.WeFinished -> sessionLeft(WhyRemains.NoLink, ask)
+            else -> sessionLeft(WhyRemains.Failed(last), ask)
+        }
+    }
+
+    /** What the broker holds of the session when nothing more is said to it: [why], unless the app asked for a kept one. */
+    private fun sessionLeft(
+        why: WhyRemains,
+        ask: CloseAsk = closeAsk.load(),
+    ): AtEnd =
+        when (machines.atServer.atBroker) {
+            SessionAtServer.AtBroker.Nothing -> AtEnd.None
+            SessionAtServer.AtBroker.ToldToForget -> AtEnd.Told(ForgetOutcome.Forgotten)
+            SessionAtServer.AtBroker.MayHold ->
+                AtEnd.Told(
+                    ForgetOutcome.MayRemain(
+                        if (ask !is CloseAsk.ForGood &&
+                            machines.atServer.keptAsAsked()
+                        ) {
+                            WhyRemains.KeptAsAsked
+                        } else {
+                            why
+                        },
+                    ),
+                )
+        }
+
+    /** The settings' observer, and what the transport's own config observes, a flight recorder for one, are told a fact of MQTT's. */
+    private inline fun tellOf(make: () -> Fact) {
+        Watch.of(settings.peer.observer, drains).tell { make() }
+        transport.watch().tell { make() }
+    }
+
+    /** The session at the broker is known: the observer is told, and so is the app that is waiting to hear it ([Mqtt.endSession]). */
+    private fun finished(end: AtEnd) {
+        tell(end)
+        (closeAsk.load() as? CloseAsk.ForGood)?.over?.complete(end)
+    }
+
+    private fun tell(end: AtEnd) {
+        when (end) {
+            AtEnd.None -> Unit
+            // The observer's contract: facts reach it on its own delivery job, never on this coroutine's thread.
+            is AtEnd.Told -> tellOf { MqttSessionLeft(end.outcome, where) }
+        }
+    }
+
+    /** Dials once more, clean, and says DISCONNECT, until [until] at the latest: what came of it. Only 3.1.1 has it. */
+    internal open suspend fun forgetByCleanConnect(until: Nanos): ForgetOutcome = ForgetOutcome.MayRemain(WhyRemains.NoLink)
+
+    /**
+     * What the owner runs when a close is asked while no link exists (a dial is pending): the session finishes a dial it started, and
+     * a dial may never answer, while there is nobody to say goodbye to. Set by the owner that runs the pump.
+     */
+    @Volatile internal var dialPendingClose: (() -> Unit)? = null
+
     fun close(within: Duration = settings.closeWithin) {
+        // An app that ends its session for good is leaving already, and says its goodbye itself once the store has forgotten the session.
+        // One word decides between the two: whichever comes second finds the other.
+        val away = CloseAsk.Away(transport.clock.now(), within)
+        if (!closeAsk.compareAndSet(CloseAsk.NotYet, away) && closeAsk.load() is CloseAsk.ForGood) return
+        leave(within, ClientDisconnect(machines))
+    }
+
+    /** The session ends: [op] is the goodbye, said on the link if there is one. */
+    internal fun leave(
+        within: Duration,
+        op: ClientDisconnect,
+    ) {
+        // The next run is to know what was handled in this one; there is none when the session ends for good.
+        if (closeAsk.load() !is CloseAsk.ForGood) closeHandlers(within)
         session.close(within, EndCode.None)
-        val op = ClientDisconnect(machines)
+        // No link, so no goodbye and nothing to wait for: the dial in progress is abandoned. (A link not yet answered by CONNACK has a
+        // machine: it keeps its limit.)
+        if (!machines.hasLink() && states.state.value is SessionState.Connecting) dialPendingClose?.invoke()
         session.reserve(op, {}, {}) { seq ->
             op.placed(session, seq)
             session.submit(seq)
         }
     }
 
-    // ── publish ─────────────────────────────────────────────────────────────────────────────────────────────────────
+    /** What [placeQuestionNow] did. */
+    internal sealed interface PlacedNow {
+        /** In the queue, or given up by its caller meanwhile. */
+        object Placed : PlacedNow
 
-    /**
-     * Not itself suspending: a publish that answers once [PublishState.Queued] with a caller's place free now runs to its
-     * answer here, with no coroutine frame; anything else is a tail call to [publishSuspending].
-     */
-    suspend fun publish(
-        topic: TopicName,
-        payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-        until: Milestone,
-        extras: X = plain,
-    ): CallResult<Published> {
-        if (!reaches(qos, until)) throw MilestoneOutOfReach(qos, until)
-        if (until !== PublishState.Queued || !places.tryAcquire()) {
-            return publishSuspending(topic, payload, qos, retain, until, extras)
-        }
-        val op = publishes.take()
-        try {
-            reset(op.body, topic, payload, qos, retain, extras)
-        } catch (e: Throwable) {
+        object NoPlaceNow : PlacedNow
+
+        class Not(
+            val why: PublishAnswer.Over,
+        ) : PlacedNow
+    }
+
+    /** What [draft] made. */
+    internal sealed interface Drafted {
+        class No(
+            val why: Failure,
+        ) : Drafted
+    }
+
+    /** The queue's own copy of a payload, not placed yet. */
+    internal class Draft(
+        val op: ClientPublish,
+        val view: ReadBuffer,
+    ) : Drafted
+
+    internal class LinkDropped : RuntimeException()
+
+    // SUBSCRIBEs whose caller left before they were written, as far as it knew: the lane looks at each at the end of its next pass.
+    internal val leavers = AtomicReference<List<AwaitedSubscribe>>(emptyList())
+
+    // The places of messages the session gave up in this pass. Lane only.
+    internal var givenUp = 0
+
+    // The session frees the slot of a message it gave up after telling it so, and a caller let in before that would find no slot free.
+    override fun passEnded() {
+        giveUpUnread()
+        kept.pass()
+        while (givenUp > 0) {
+            givenUp--
             owed.release()
-            publishes.give(op)
-            throw e
-        }
-        op.reuse(op.body, qos)
-        op.until = until
-        return place(op)?.let { CallResult.failed(it) } ?: answers.queued
-    }
-
-    private suspend fun publishSuspending(
-        topic: TopicName,
-        payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-        until: Milestone,
-        extras: X,
-    ): CallResult<Published> {
-        val op = ready(topic, payload, qos, retain, extras)
-        if (until === PublishState.Queued) {
-            op.until = until
-            return place(op)?.let { CallResult.failed(it) } ?: answers.queued
-        }
-        return suspendCancellableCoroutine { waiter ->
-            op.waiter = waiter
-            op.until = until
-            val ended = place(op)
-            if (ended != null) waiter.resume(CallResult.failed(ended))
         }
     }
 
-    suspend fun publishTracked(
-        topic: TopicName,
-        payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-        extras: X = plain,
-    ): PublishHandle {
-        val op = ready(topic, payload, qos, retain, extras)
-        val tracker = MutableStateFlow<PublishState>(PublishState.Queued)
-        op.tracker = tracker
-        op.until = PublishState.Queued
-        place(op)?.let { failed -> tracker.value = PublishState.Failed(failed) }
-        return PublishHandle(tracker)
-    }
-
-    /** A pooled op holding this publish, and a caller's place for it. */
-    private suspend fun ready(
-        topic: TopicName,
-        payload: ReadBuffer,
-        qos: QoS,
-        retain: Retain,
-        extras: X,
-    ): ClientPublish {
-        val op = publishes.take()
-        try {
-            reset(op.body, topic, payload, qos, retain, extras)
-            op.reuse(op.body, qos)
-            places.acquire()
-        } catch (e: Throwable) {
-            publishes.give(op)
-            throw e
-        }
-        return op
-    }
-
-    /**
-     * Reserves and submits [op]; answers the failure when the session has ended for good, or when the link that is up says
-     * (CONNACK) it takes no such PUBLISH, else null. A link that is not up has said nothing yet: the call is queued and the
-     * machine checks it against the limits of the link it is written on.
-     */
-    private fun place(op: ClientPublish): Failure? {
-        val limits = machines.limitsNow()
-        val over = limits.overForPublish(op.qos, op.body)
-        if (over != OverLimit.None) {
-            op.waiter = null
-            recycle(op)
-            return publishOverLimit(over, limits.valueOf(over), op, MqttOutcome.OVER_LIMIT)
-        }
-        return session.reserve(op, { overfull(op) }, { end ->
-            op.waiter = null
-            recycle(op)
-            end
-        }) { seq ->
-            op.placed(session, seq)
-            session.submit(seq)
-            null
-        }
-    }
-
-    /** The failure of [op], over [over] which the server limited to [limit]; [kind] says whether it was written before. */
-    internal fun publishOverLimit(
-        over: OverLimit,
-        limit: Long,
-        op: PublishOp,
-        kind: Int,
-    ): Failure {
-        val why: MqttRejected =
-            when (over) {
-                OverLimit.MaximumQoS -> QosAboveServerMaximum(op.qos, QoS.entries[limit.toInt()])
-                OverLimit.RetainAvailable -> RetainNotAvailable
-                OverLimit.MaximumPacketSize ->
-                    PacketAboveServerMaximum(
-                        op.body.size,
-                        limit,
-                        LinkLimits.payloadRoom(op.body.size, op.body.payloadBytes, limit),
-                    )
-                OverLimit.TopicAliasMaximum -> TopicAliasAboveServerMaximum(op.body.topicAlias, limit.toInt())
-                OverLimit.None, OverLimit.WildcardSubscriptions, OverLimit.SharedSubscriptions ->
-                    throw IllegalStateException("a PUBLISH is never over $over")
-            }
-        return if (kind == MqttOutcome.RESEND_OVER_LIMIT) PublishNotResent(why) else why
-    }
-
-    /** The failure of a SUBSCRIBE or UNSUBSCRIBE [body] the machine refused for [outcome]: nothing was sent. */
-    internal fun listOverLimit(
+    override fun restoredEnded(
+        op: RestoredPublish,
         outcome: MqttOutcome,
-        body: ListBody,
-    ): Failure =
-        when (outcome.over) {
-            OverLimit.WildcardSubscriptions -> WildcardsNotAvailable
-            OverLimit.SharedSubscriptions -> SharedSubscriptionsNotAvailable
-            OverLimit.MaximumPacketSize -> PacketAboveServerMaximum(body.size, outcome.limit, 0)
-            OverLimit.None, OverLimit.MaximumQoS, OverLimit.RetainAvailable, OverLimit.TopicAliasMaximum ->
-                throw IllegalStateException("a subscription is never over ${outcome.over}")
-        }
-
-    /** The session had no room for [op] though a caller's place was held: the count of places was wrong. [op] is not sent. */
-    private fun overfull(op: ClientPublish): Failure {
-        op.waiter = null
-        recycle(op)
-        return SessionOverfull(settings.limits.maxInFlightOps)
-    }
-
-    internal fun recycle(op: ClientPublish) {
-        op.waiter = null
-        op.tracker = null
-        owed.release()
-        publishes.give(op)
-    }
-
-    // ── subscribe ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-    /** A route for [request]: its filter encoded once, in the memory in scope. */
-    context(memory: BufferFactory)
-    private fun open(request: MqttSubscribe): Route =
-        Route(this, request, queueCapacity, EncodedTopic.encode(request.filter.withoutShare()))
-
-    /**
-     * Subscribes as [request] says. [options] are the subscription options as the server holds them (5.0's options byte
-     * without the QoS bits): what a second reader of the filter must ask the same of. 3.1.1 has none, so 0.
-     */
-    suspend fun subscribe(
-        request: MqttSubscribe,
-        options: Int = 0,
-    ): CallResult<MqttSubscription> {
-        val route = context(transport.memory) { open(request) }
-        while (true) {
-            // A place first: nothing is in the table yet, so leaving here undoes nothing.
-            try {
-                places.acquire()
-            } catch (left: CancellationException) {
-                route.release()
-                throw left
-            }
-            when (val join = book.enter(route, options)) {
-                is Join.Send -> return send(route, join.held, join.asking)
-                is Join.Share -> {
-                    owed.release()
-                    return share(route, join.held)
-                }
-                is Join.Wait -> {
-                    owed.release()
-                    try {
-                        join.until.join()
-                    } catch (left: CancellationException) {
-                        route.release()
-                        throw left
-                    }
-                }
-                is Join.Refused -> {
-                    owed.release()
-                    route.release()
-                    return CallResult.failed(join.failure)
-                }
-            }
-        }
-    }
-
-    private suspend fun send(
-        route: Route,
-        held: Held,
-        asking: Stage.Asking,
-    ): CallResult<MqttSubscription> {
-        val body =
-            try {
-                subscribeBody(held)
-            } catch (e: Throwable) {
-                owed.release()
-                val end = End.Threw(e)
-                refuse(held.key, asking, end)
-                asking.ask.complete(AskResult.Failed(end))
-                throw e
-            }
-        val op = AwaitedSubscribe(this, body, route, held.key, asking)
-        return await(op).fold({ codes ->
-            val code = codes.firstOrNull() ?: 0
-            if (code >= 0x80) CallResult.failed(SubscribeRefused(wire.reasons.subscribeRefusal(code))) else CallResult.ok(route)
-        }, { CallResult.failed(it) })
-    }
-
-    private suspend fun share(
-        route: Route,
-        held: Held,
-    ): CallResult<MqttSubscription> {
-        val stage = held.stage
-        if (stage !is Stage.Asking) return CallResult.ok(route)
-        val answer =
-            try {
-                stage.ask.await()
-            } catch (left: CancellationException) {
-                callerLeft(route)
-                takeBackIfOrphaned(route.key, Place.Wanted)
-                throw left
-            }
-        return when (answer) {
-            is AskResult.Granted -> CallResult.ok(route)
-            is AskResult.Refused -> CallResult.failed(SubscribeRefused(wire.reasons.subscribeRefusal(answer.code)))
-            is AskResult.Failed -> CallResult.failed(answer.failure)
-            // The lane dropped the SUBSCRIBE because nobody read the filter: a reader that waits here is one, so this is not reached.
-            AskResult.Withdrawn -> CallResult.failed(End.WeFinished)
-        }
-    }
-
-    /**
-     * Ends [route]'s stream. The last reader of a filter sends its UNSUBSCRIBE and answers once it is answered; any other
-     * reader just leaves: the broker keeps the subscription for those who remain.
-     */
-    suspend fun unsubscribe(route: Route): CallResult<Unit> {
-        places.acquire()
-        callerLeft(route)
-        return when (val claim = book.claim(route.key)) {
-            Claim.None -> {
-                owed.release()
-                CallResult.ok(Unit)
-            }
-            is Claim.Won -> {
-                val op = AwaitedUnsubscribe(this, unsubscribeBody(claim.filter), route.key, claim.leaving)
-                await(op).fold({ CallResult.ok(Unit) }, { CallResult.failed(it) })
-            }
-        }
-    }
-
-    /**
-     * Places [op] and waits for its answer. The caller's place is freed once the answer is taken; an answer the caller
-     * left before taking goes to [Awaited.answerDropped]. A subscribe whose caller leaves while it waits drops its route at once.
-     */
-    private suspend fun await(op: Awaited): CallResult<IntArray> {
-        val answer =
-            suspendCancellableCoroutine { waiter ->
-                op.waiter = waiter
-                waiter.invokeOnCancellation { op.callerLeft() }
-                session.reserve(op, { op.ended(SessionOverfull(settings.limits.maxInFlightOps)) }, { end ->
-                    op.ended(end)
-                }) { seq ->
-                    op.placed(session, seq)
-                    session.submit(seq)
-                }
-            }
-        owed.release()
-        return answer
-    }
-
-    internal fun releasePlace() = owed.release()
-
-    /** A reader is gone: nothing more is routed to [route], and what it holds is acknowledged. Any thread. */
-    internal fun callerLeft(route: Route) {
-        if (!route.leaves()) return
-        withdraw(route)
-        route.end(End.WeFinished)
-        retire(route)
-    }
-
-    private fun withdraw(route: Route) = book.withdraw(route)
-
-    /**
-     * [route] is out of the table: its filter bytes go back on the lane (the next delivery, or the end of the run), because
-     * the lane may be matching a snapshot that still holds it. Any thread.
-     */
-    private fun retire(route: Route) {
-        while (true) {
-            val now = retired.load()
-            if (retired.compareAndSet(now, now + route)) break
-        }
-        if (laneEnded) sweep()
-    }
-
-    /** Gives back the filter bytes of every retired route. Lane, or after it ended. */
-    internal fun sweep() {
-        for (r in retired.exchange(emptyList())) r.release()
-    }
-
-    /**
-     * Sends the UNSUBSCRIBE for [key] when it is granted and nobody reads it any more, nobody waiting for the answer. With
-     * [Place.Kept], a caller's place was kept for it and is freed when it is answered, or at once when nothing is sent. With
-     * [Place.Wanted] it takes a caller's place when one is free, and waits for one when none is: it is never dropped, so the
-     * broker never keeps a subscription nobody reads.
-     */
-    internal fun takeBackIfOrphaned(
-        key: String,
-        place: Place,
     ) {
-        when (val claim = book.claim(key)) {
-            Claim.None -> if (place === Place.Kept) owed.release()
-            is Claim.Won -> {
-                val op = TakeBack(this, unsubscribeBody(claim.filter), key, claim.leaving)
-                if (place === Place.Kept) startTakeBack(op) else owed.owe(op)
-            }
-        }
+        val over = overOf(op, outcome) ?: return
+        tellOf { MqttStoredPublishFailed(op.topic, op.key, over.unacked(), where) }
     }
 
-    /** Sends [op] on the caller's place this holds; the place goes back when [op] is over. */
-    private fun startTakeBack(op: TakeBack) {
-        session.reserve(op, { op.ended(SessionOverfull(settings.limits.maxInFlightOps)) }, { end ->
-            op.ended(end)
-        }) { seq ->
-            op.placed(session, seq)
-            session.submit(seq)
-        }
+    /** How long the messages of a subscription mean something. */
+    internal enum class Lasts {
+        /** As long as the session, which a store keeps beyond the process. */
+        WithTheSession,
+
+        /** As long as this client: the responses to its own questions. */
+        WithTheClient,
     }
-
-    /** The UNSUBSCRIBE for [leaving] is over (answered, or the session ended): the filter is gone. */
-    internal fun leftBroker(
-        key: String,
-        leaving: Stage.Leaving,
-    ) = book.left(key, leaving)
-
-    /** The sender of [asking]'s SUBSCRIBE left before taking its answer: with the filter [granted] and nobody else reading it, it is taken back. */
-    internal fun answerDropped(
-        route: Route,
-        granted: Boolean,
-    ) {
-        callerLeft(route)
-        if (granted) takeBackIfOrphaned(route.key, Place.Kept) else owed.release()
-    }
-
-    /**
-     * Lane: [asking]'s SUBSCRIBE of [key] is about to be written, or written again after a lost link ([sent]), with the
-     * session [broker] kept. Written when somebody still reads the filter. Otherwise it is dropped: what the broker may hold
-     * (a SUBSCRIBE it may have taken in, on a session it kept) is taken back with one UNSUBSCRIBE, and nothing is sent when it
-     * was never written or the session is lost.
-     */
-    internal fun subscribeStanding(
-        key: String,
-        asking: Stage.Asking,
-        sent: Boolean,
-        broker: SessionAtBroker,
-    ): Standing {
-        val heard =
-            when {
-                // A fresh session holds nothing: neither this SUBSCRIBE's filter nor what a raise was raising.
-                broker == SessionAtBroker.Lost -> Heard.NoSession
-                !sent -> Heard.Never
-                else -> Heard.MayHold
-            }
-        return withdrawIfUnread(key, asking, heard)
-    }
-
-    private fun withdrawIfUnread(
-        key: String,
-        asking: Stage.Asking,
-        heard: Heard,
-    ): Standing =
-        when (val withdrawal = book.withdrawAsk(key, asking, heard)) {
-            Withdrawal.StillRead -> Standing.Wanted
-            Withdrawal.Gone -> Standing.Unwanted
-            is Withdrawal.Restored -> {
-                takeBackIfOrphaned(key, Place.Wanted)
-                Standing.Unwanted
-            }
-            is Withdrawal.Unwinding -> {
-                owed.owe(TakeBack(this, unsubscribeBody(withdrawal.filter), key, withdrawal.leaving))
-                Standing.Unwanted
-            }
-        }
-
-    /** Lane: the SUBACK for [asking]'s SUBSCRIBE of [key] carried [code]. True when it granted the filter. */
-    internal fun asked(
-        key: String,
-        asking: Stage.Asking,
-        code: Int,
-    ): Boolean {
-        if (code >= 0x80) {
-            refuse(key, asking, End.PeerReset(wire.reasons.subscribeRefusal(code)))
-            asking.ask.complete(AskResult.Refused(code))
-            return false
-        }
-        book.grant(key, asking)
-        asking.ask.complete(AskResult.Granted(code))
-        return true
-    }
-
-    /**
-     * The SUBSCRIBE of [asking] failed: its readers end with [end], and the filter is dropped, or, when the SUBSCRIBE only
-     * raised the QoS, is held at what it was before, for the readers that had it.
-     */
-    private fun refuse(
-        key: String,
-        asking: Stage.Asking,
-        end: End,
-    ) {
-        val refusal = book.refuse(key, asking)
-        if (refusal !is Refusal.Dropped) return
-        for (r in refusal.ended) {
-            r.end(end)
-            r.release()
-        }
-        if (refusal.kept !== Held.Absent) takeBackIfOrphaned(key, Place.Wanted)
-    }
-
-    /** Lane: a fresh session holds no subscriptions: asks again for every granted filter, one SUBSCRIBE each (one identifier per SUBSCRIBE). */
-    private fun askAgain(keys: List<String>) {
-        for (i in keys.indices) {
-            val key = keys[i]
-            val asking = Stage.Asking(CompletableDeferred())
-            val held = book.reask(key, asking)
-            if (held === Held.Absent) continue
-            val op = Resubscribing(this, subscribeBody(held), key, asking, keys.subList(i + 1, keys.size))
-            session.reserve(op, {
-                asked(key, asking, SESSION_FULL_CODE)
-                askAgain(keys.subList(i + 1, keys.size))
-            }, {}) { seq ->
-                op.placed(session, seq)
-                session.submit(seq)
-            }
-            return
-        }
-    }
-
-    /** [asking]'s SUBSCRIBE was never answered: its readers end with [end], and the filter is not held. */
-    internal fun askFailed(
-        key: String,
-        asking: Stage.Asking,
-        end: Failure,
-    ) {
-        refuse(key, asking, end.asEnd())
-        asking.ask.complete(AskResult.Failed(end))
-    }
-
-    /** Lane: [resubscribing]'s answer is in: the next filter is asked for, then. */
-    internal fun askedAgain(rest: List<String>) = askAgain(rest)
 
     // ── inbound, on the lane ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -682,403 +647,175 @@ internal abstract class ClientCore<C, X>(
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
-    ) = deliver(kept, topic, carries, Seq(0), ordered = false)
+    ) = deliver(kept, topic, carries, Seq(0), ordered = false, matching(kept, topic, carries).coerceAtLeast(0))
 
     override fun ordered(
         seq: Seq,
         kept: ByteSegments,
         topic: InboundTopic,
         carries: CarriedIds,
-    ) = deliver(kept, topic, carries, seq, ordered = true)
+        from: From,
+    ): Reception {
+        var n = matching(kept, topic, carries)
+        if (machines.keepsMessages) {
+            if (n == 0 && from == From.Waiting) n = catchAllOr(EXPECTED)
+            if (n == EXPECTED || !takes(n, from)) return Reception.Waits
+        }
+        val lasts = if (endsWithTheClient(n)) Lasts.WithTheClient else Lasts.WithTheSession
+        deliver(kept, topic, carries, seq, ordered = true, n, lasts)
+        return if (lasts == Lasts.WithTheClient) Reception.TakenForNow else Reception.Taken
+    }
+
+    // The delivery of each place by its slot, for [packetOf]; it may have ended, and be another message's by now. Lane only.
+    internal val handedAt = arrayOfNulls<Delivery>(if (machines.keepsMessages) wire.inboundWindow else 0)
+
+    override fun packetOf(seq: Seq): PacketCopy {
+        val d = handedAt[seq.raw.rem(handedAt.size).toInt()] ?: return PacketCopy.Gone
+        return d.kept.borrow({ byteSegmentsOf(it).close() }, { PacketCopy.Gone }) { handle ->
+            // A delivery is given its next message on this lane, so it does not change here.
+            if (d.seq == seq) PacketCopy.of(byteSegmentsOf(handle), memory) else PacketCopy.Gone
+        }
+    }
+
+    // ── what waits for a reader (a session with a store only) ───────────────────────────────────────────────────────
+
+    // Set when a subscription began to read, or made room that something waits for; read by the lane before it offers what waits.
+    internal val look = AtomicInt(0)
+
+    // 1 while something waits because a hand-off was full.
+    internal val roomWanted = AtomicInt(0)
+
+    // The subscriptions what waits was offered to last. Lane only.
+    private var offeredTo: FilterTable = book.snapshot()
+
+    override fun readersChanged(): Boolean = look.load() != 0 || book.snapshot() !== offeredTo
+
+    override fun handingOver() {
+        look.store(0)
+        roomWanted.store(0)
+        offeredTo = book.snapshot()
+        for (r in offeredTo.routes) r.turn = Route.Turn.Next
+        catchAll?.turn = Route.Turn.Next
+    }
+
+    override fun holdBack(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean {
+        val n = matching(kept, InboundTopic.InFrame, carries)
+        behind(n)
+        return n > 0
+    }
+
+    override fun readersOf(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Readers {
+        var n = matching(kept, InboundTopic.InFrame, carries)
+        if (n == 0) n = catchAllOr(EXPECTED)
+        if (n <= 0) return Readers.None
+        val present = book.snapshot().present
+        var readers = Readers.None
+        var isNamed = present.size < CATCH_ALL
+        for (i in 0 until n) {
+            val r = matched[i]!!
+            matched[i] = null
+            val at = if (r === catchAll) CATCH_ALL else present.indexOfFirst { it === r }
+            if (at < 0) isNamed = false else readers += Readers.at(at)
+        }
+        return if (isNamed) readers else Readers.None
+    }
+
+    override fun tableChanged(): Boolean = book.snapshot() !== offeredTo
+
+    override fun readersWithRoom(wanted: Readers): Readers {
+        var open = Readers.None
+        val present = offeredTo.present
+        for (at in 0 until minOf(present.size, CATCH_ALL)) if (at in wanted && hasRoomFor(present[at])) open += Readers.at(at)
+        val all = catchAll
+        if (all != null && CATCH_ALL in wanted && hasRoomFor(all)) open += Readers.at(CATCH_ALL)
+        return open
+    }
+
+    /** Whether [r] takes a message that waited now; if it has no reader, it will say when it has room. */
+    private fun hasRoomFor(r: Route): Boolean {
+        if (r.handoff.endedWith() != null || !r.isRead) return false
+        if (r.handoff.hasRoom()) return true
+        roomWanted.store(1)
+        return false
+    }
+
+    override fun isRead(
+        kept: ByteSegments,
+        carries: CarriedIds,
+    ): Boolean {
+        val n = matching(kept, InboundTopic.InFrame, carries)
+        for (i in 0 until n) matched[i] = null
+        // One that nobody asked for is not kept for anybody.
+        return n != EXPECTED
+    }
+
+    // ── what waits, counted ─────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun waits(
+        packet: ByteSegments,
+        at: StoredAt,
+    ): Unread = kept.waits(packet, at)
+
+    override fun mostUnread(): MostUnread = kept.most()
+
+    override fun dropStored(entry: Long) = kept.stored(entry)
+
+    override fun dropLost(entry: Long) = kept.lost(entry)
+
+    override fun committed() = kept.committed()
+
+    init {
+        // Last: everything the count of what an earlier process left asks is there.
+        if (machines.keepsMessages) kept.opened()
+    }
+
+    /** [connection] says that a link was accepted, with the broker's word on the session. */
+    abstract fun showConnected(session: BrokerSession)
+
+    /** [connection] says that no link is accepted. */
+    abstract fun showNotConnected()
 
     override fun connected(resumed: Boolean) {
+        showConnected(if (resumed) BrokerSession.Kept else BrokerSession.Fresh)
         if (resumed) return
-        // A fresh session holds no subscriptions: ask again for every answered one.
+        freshSession()
+        // A fresh session holds no subscriptions: ask again for every answered one, first the ones the queued operations need.
         askAgain(
             book
                 .snapshot()
                 .held
-                .filter { it.stage === Stage.Granted && it.routes.isNotEmpty() }
-                .map { it.key },
+                .filter { it.stage === Stage.Granted && it.isWanted }
+                .map { it.key }
+                .sortedBy { turnOf(it).ordinal },
         )
     }
 
+    override fun identifiersReleased(count: Int) = tellOf { MqttIdentifiersReleased(count, where) }
+
+    override fun releaseNotAnswered(tries: Int) = tellOf { MqttReleaseNotAnswered(tries, where) }
+
     override fun linkEnded() {
-        epoch.addAndFetch(1)
-    }
-
-    internal fun epochNow(): Int = epoch.load()
-
-    private fun deliver(
-        kept: ByteSegments,
-        topic: InboundTopic,
-        carries: CarriedIds,
-        seq: Seq,
-        ordered: Boolean,
-    ) {
-        val bytes = kept.onlyRun()
-        val layout = wire.inbound(bytes)
-        if (retired.load().isNotEmpty()) sweep()
-        val now = book.snapshot()
-        val all = now.routes
-        if (matched.size < all.size) matched = arrayOfNulls(all.size)
-        var n = 0
-        // 5.0 names the subscriptions a message is for: look them up (the machine's walk of the properties found them). A
-        // message that names none is matched by its topic.
-        val carried = if (wire.subscriptionIds == SubscriptionIds.Supported) carries.count else 0
-        if (carried > 0) {
-            n = routeByIds(now, carries, carried)
-        } else {
-            val at = bytes.position() + layout.topicOffset
-            when (topic) {
-                InboundTopic.InFrame -> for (r in all) if (r.matches(bytes, at, layout.topicLength)) matched[n++] = r
-                is InboundTopic.Resolved -> for (r in all) if (r.matches(topic.name)) matched[n++] = r
-            }
-        }
-        if (n == 0) {
-            unmatchedCount.addAndFetch(1)
-            val catchAll = catchAll
-            if (catchAll == null) {
-                kept.close()
-                if (ordered) machines.settle(seq, Settlement.Done)
-                return
-            }
-            matched[n++] = catchAll
-        }
-        val d = deliveries.take()
-        d.kept = handleOf(kept)
-        d.seq = seq
-        d.ordered = ordered
-        d.layout = layout
-        d.topic = topic
-        if (topic is InboundTopic.Resolved) topic.retain()
-        d.epoch = epoch.load()
-        d.bytes = bytes
-        d.from = bytes.position()
-        d.length = bytes.remaining()
-        d.primary = d
-        d.abandoned.store(0)
-        d.pending.store(n)
-        for (i in 0 until n) {
-            val r = matched[i]!!
-            matched[i] = null
-            val entry =
-                if (i == 0) {
-                    d
-                } else {
-                    // A reader's own view (ReadView) re-points at the primary's bytes: no slice per extra reader.
-                    deliveries.take().also { it.primary = d }
-                }
-            if (!r.offer(entry)) finish(entry, failed = false)
-        }
-    }
-
-    /** Lane: the readers of the filters whose identifiers the first [carried] of [ids] name, once each. Allocates nothing. */
-    private fun routeByIds(
-        now: FilterTable,
-        ids: CarriedIds,
-        carried: Int,
-    ): Int {
-        var n = 0
-        for (i in 0 until carried) {
-            val id = ids.values[i]
-            if (carriedBefore(ids, id, i)) continue
-            for (r in now.byId(id).routes) matched[n++] = r
-        }
-        return n
-    }
-
-    private fun carriedBefore(
-        ids: CarriedIds,
-        id: Int,
-        upTo: Int,
-    ): Boolean {
-        for (j in 0 until upTo) if (ids.values[j] == id) return true
-        return false
-    }
-
-    /** One handler is done with [entry]; the last one releases the bytes and settles the place. Any thread. */
-    internal fun finish(
-        entry: Delivery,
-        failed: Boolean,
-    ) {
-        val p = entry.primary
-        if (failed) p.abandoned.store(1)
-        if (entry !== p) {
-            entry.primary = entry
-            deliveries.give(entry)
-        }
-        if (p.pending.addAndFetch(-1) != 0) return
-        val seq = p.seq
-        val ordered = p.ordered
-        val how = if (p.abandoned.load() != 0) Settlement.Abandoned else Settlement.Done
-        val kept = byteSegmentsOf(p.kept)
-        p.kept = 0L
-        p.bytes = ReadBuffer.EMPTY_BUFFER
-        val resolved = p.topic
-        p.topic = InboundTopic.InFrame
-        if (resolved is InboundTopic.Resolved) resolved.release()
-        deliveries.give(p)
-        kept.close()
-        if (ordered) machines.settle(seq, how)
-    }
-
-    internal fun failed(failure: HandlerFailure) {
-        failures.tryEmit(failure)
+        showNotConnected()
+        linkEnds.value = epoch.addAndFetch(1)
     }
 
     internal companion object {
         const val CONTROL_PLACES = 2
 
+        /** No number of subscriptions: the message waits for one. */
+        const val EXPECTED = -1
+
+        /** The position of the catch-all among the readers of [Readers]: after those of the table, which has fewer. */
+        const val CATCH_ALL = Readers.MAX - 1
+
         /** Not a SUBACK code: the lane had no room to ask again, and the readers of that filter end as refused. */
         const val SESSION_FULL_CODE = 0x80
         private const val FAILURE_BUFFER = 64
-
-        fun reaches(
-            qos: QoS,
-            until: Milestone,
-        ): Boolean =
-            when (until) {
-                PublishState.Queued, PublishState.Written -> true
-                PublishState.Acked -> qos == QoS.AtLeastOnce
-                PublishState.Received, PublishState.Completed -> qos == QoS.ExactlyOnce
-            }
-    }
-}
-
-/** A pooled PUBLISH: resumes its waiter at the milestone asked for, moves its handle, goes back to the pool when settled. */
-internal class ClientPublish(
-    private val core: ClientCore<*, *>,
-) : PublishOp(core.machines, core.newBody(), QoS.AtMostOnce),
-    Pooled {
-    override var nextFree: Pooled? = null
-    var waiter: CancellableContinuation<CallResult<Published>>? = null
-    var until: Milestone = PublishState.Written
-    var tracker: MutableStateFlow<PublishState>? = null
-
-    override fun ran() {
-        tracker?.value = PublishState.Sending
-    }
-
-    override fun milestone(outcome: MqttOutcome) {
-        val reached = if (outcome.kind == MqttOutcome.WRITTEN) PublishState.Written else PublishState.Received
-        tracker?.value = reached
-        if (reached === until) answer(ok(reached, outcome.reason))
-    }
-
-    override fun settled(outcome: OpResult) {
-        val o = MqttOutcome.of(outcome)
-        val state: PublishState =
-            when (o.kind) {
-                MqttOutcome.WRITTEN -> PublishState.Written
-                MqttOutcome.ACKED -> PublishState.Acked
-                MqttOutcome.COMPLETED -> PublishState.Completed
-                MqttOutcome.REFUSED -> PublishState.Failed(PublishRefused(core.wire.reasons.publishRefusal(o.reason)))
-                MqttOutcome.OVER_LIMIT, MqttOutcome.RESEND_OVER_LIMIT ->
-                    PublishState.Failed(
-                        core.publishOverLimit(o.over, o.limit, this, o.kind),
-                    )
-                else -> PublishState.Failed(SessionDiscarded)
-            }
-        tracker?.value = state
-        if (state is PublishState.Failed) answer(CallResult.failed(state.failure)) else answer(ok(state as Milestone, o.reason))
-        core.recycle(this)
-    }
-
-    override fun ended(end: Failure) {
-        tracker?.value = PublishState.Failed(end)
-        answer(CallResult.failed(end))
-        core.recycle(this)
-    }
-
-    private fun ok(
-        milestone: Milestone,
-        reason: Int,
-    ): CallResult<Published> = core.answers.of(milestone, reason)
-
-    private fun answer(result: CallResult<Published>) {
-        val w = waiter ?: return
-        waiter = null
-        w.resume(result)
-    }
-}
-
-/** A SUBSCRIBE or UNSUBSCRIBE a caller waits for. Its answer holds the caller's place until the caller takes it. */
-internal abstract class Awaited(
-    core: ClientCore<*, *>,
-    body: ListBody,
-) : ListOp(core.machines, body) {
-    var waiter: CancellableContinuation<CallResult<IntArray>>? = null
-
-    /** The caller left while waiting. */
-    open fun callerLeft() = Unit
-
-    final override fun ended(end: Failure) {
-        failed(end)
-        answer(CallResult.failed(end), granted = false)
-    }
-
-    /** The session ended before this was answered. */
-    protected open fun failed(end: Failure) = Unit
-
-    protected fun answer(
-        result: CallResult<IntArray>,
-        granted: Boolean,
-    ) {
-        val w = waiter ?: return
-        waiter = null
-        w.resume(result) { _, _, _ -> dropped(granted) }
-    }
-
-    /** The caller left before taking the answer, which still holds the caller's place. */
-    protected abstract fun dropped(granted: Boolean)
-}
-
-/** [route]'s SUBSCRIBE for [key]: [asking] is what readers of the filter wait on. */
-internal class AwaitedSubscribe(
-    private val core: ClientCore<*, *>,
-    body: ListBody,
-    private val route: Route,
-    private val key: String,
-    private val asking: Stage.Asking,
-) : Awaited(core, body) {
-    override fun callerLeft() = core.callerLeft(route)
-
-    override fun standing(broker: SessionAtBroker): Standing = core.subscribeStanding(key, asking, sent, broker)
-
-    override fun settled(outcome: OpResult) {
-        if (MqttOutcome.of(outcome).kind == MqttOutcome.WITHDRAWN) {
-            // Never written (again): the filter is dropped or taken back. The caller left, and its place goes back as any dropped answer's.
-            asking.ask.complete(AskResult.Withdrawn)
-            // The lane has this SUBSCRIBE in hand: it matches nothing, so the filter bytes of the readers that left go back now.
-            core.sweep()
-            answer(CallResult.failed(End.WeFinished), granted = false)
-            return
-        }
-        val o = MqttOutcome.of(outcome)
-        if (o.refusedByLimits) return ended(core.listOverLimit(o, body))
-        val granted = core.asked(key, asking, codes.firstOrNull() ?: 0)
-        answer(CallResult.ok(codes), granted)
-    }
-
-    override fun failed(end: Failure) = core.askFailed(key, asking, end)
-
-    override fun dropped(granted: Boolean) = core.answerDropped(route, granted)
-}
-
-/** The UNSUBSCRIBE a reader that left last waits for. */
-internal class AwaitedUnsubscribe(
-    private val core: ClientCore<*, *>,
-    body: ListBody,
-    private val key: String,
-    private val leaving: Stage.Leaving,
-) : Awaited(core, body) {
-    // The lane has the UNSUBSCRIBE in hand: no snapshot of the lane's holds the reader's filter bytes any more.
-    override fun ran() = core.sweep()
-
-    override fun settled(outcome: OpResult) {
-        val o = MqttOutcome.of(outcome)
-        if (o.refusedByLimits) return ended(core.listOverLimit(o, body))
-        core.leftBroker(key, leaving)
-        answer(CallResult.ok(codes), granted = false)
-    }
-
-    override fun failed(end: Failure) = core.leftBroker(key, leaving)
-
-    override fun dropped(granted: Boolean) = core.releasePlace()
-}
-
-/** The UNSUBSCRIBE for a filter nobody reads, on a caller's place that goes back when it is over. */
-internal class TakeBack(
-    private val core: ClientCore<*, *>,
-    body: ListBody,
-    val key: String,
-    val leaving: Stage.Leaving,
-) : ListOp(core.machines, body) {
-    // The lane has the UNSUBSCRIBE in hand: no snapshot of the lane's holds the leavers' filter bytes any more.
-    override fun ran() = core.sweep()
-
-    override fun settled(outcome: OpResult) = over()
-
-    override fun ended(end: Failure) = over()
-
-    private fun over() {
-        core.leftBroker(key, leaving)
-        core.releasePlace()
-    }
-}
-
-/** The lane's own SUBSCRIBE of [key] for a fresh session; the filters in [rest] are asked for after it. */
-internal class Resubscribing(
-    private val core: ClientCore<*, *>,
-    body: ListBody,
-    private val key: String,
-    private val asking: Stage.Asking,
-    private val rest: List<String>,
-) : ListOp(core.machines, body) {
-    override fun standing(broker: SessionAtBroker): Standing = core.subscribeStanding(key, asking, sent, broker)
-
-    override fun settled(outcome: OpResult) {
-        val o = MqttOutcome.of(outcome)
-        if (o.kind == MqttOutcome.WITHDRAWN) {
-            asking.ask.complete(AskResult.Withdrawn)
-            core.sweep()
-            core.askedAgain(rest)
-            return
-        }
-        if (o.refusedByLimits) {
-            core.askFailed(key, asking, core.listOverLimit(o, body))
-        } else {
-            core.asked(key, asking, codes.firstOrNull() ?: 0)
-            core.takeBackIfOrphaned(key, Place.Wanted)
-        }
-        core.askedAgain(rest)
-    }
-
-    override fun ended(end: Failure) {
-        asking.ask.complete(AskResult.Failed(end))
-    }
-}
-
-/** Our DISCONNECT. */
-internal class ClientDisconnect(
-    machines: MqttMachines<*>,
-) : DisconnectOp(machines) {
-    override fun settled(outcome: OpResult) = Unit
-
-    override fun ended(end: Failure) = Unit
-}
-
-/** The number a session's observed facts name it by (`mqtt#3`), process-wide. */
-private val SessionNumbers = AtomicLong(1)
-
-/**
- * The answers of a version's publishes, one shared [CallResult] per milestone and success code (the version's
- * [com.ditchoom.mqtt.connection.Reasons.successes]): answering allocates nothing. Any other success-range byte allocates
- * its answer; that is the rare path.
- */
-internal class PublishAnswers(
-    private val reasons: com.ditchoom.mqtt.connection.Reasons,
-) {
-    private val codes = reasons.successes
-    private val shared: Array<CallResult<Published>> =
-        Array(MILESTONES.size * codes.size) { CallResult.ok(Published(MILESTONES[it / codes.size], codes[it % codes.size])) }
-
-    /** [PublishState.Queued] with the plain success: what a publish placed without waiting answers. */
-    val queued: CallResult<Published> = shared[0]
-
-    fun of(
-        milestone: Milestone,
-        raw: Int,
-    ): CallResult<Published> {
-        for (i in codes.indices) {
-            if (codes[i].wire == raw.toLong()) return shared[MILESTONES.indexOf(milestone) * codes.size + i]
-        }
-        return CallResult.ok(Published(milestone, reasons.answered(raw)))
-    }
-
-    private companion object {
-        val MILESTONES: Array<Milestone> =
-            arrayOf(PublishState.Queued, PublishState.Written, PublishState.Acked, PublishState.Received, PublishState.Completed)
     }
 }

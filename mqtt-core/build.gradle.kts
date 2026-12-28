@@ -1,3 +1,7 @@
+import com.ditchoom.gradle.AppleTarget
+import com.ditchoom.gradle.appleTargets
+import com.ditchoom.gradle.karma
+
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.library")
@@ -23,7 +27,7 @@ kotlin {
     }
     js {
         browser {
-            testTask { useMocha { timeout = "120s" } }
+            testTask { karma() }
         }
         nodejs {
             testTask { useMocha { timeout = "120s" } }
@@ -32,23 +36,24 @@ kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs {
         browser {
-            testTask { useMocha { timeout = "120s" } }
+            testTask { karma() }
         }
         nodejs {
             testTask { useMocha { timeout = "120s" } }
         }
     }
 
-    if (nativeHost == com.ditchoom.gradle.NativeHost.Apple) {
-        macosArm64()
-        iosArm64()
-        iosSimulatorArm64()
-        iosX64()
-        tvosArm64()
-        tvosSimulatorArm64()
-        watchosDeviceArm64()
-        watchosSimulatorArm64()
-    }
+    appleTargets(
+        this,
+        AppleTarget.MacosArm64,
+        AppleTarget.IosArm64,
+        AppleTarget.IosSimulatorArm64,
+        AppleTarget.IosX64,
+        AppleTarget.TvosArm64,
+        AppleTarget.TvosSimulatorArm64,
+        AppleTarget.WatchosDeviceArm64,
+        AppleTarget.WatchosSimulatorArm64,
+    )
 
     if (nativeHost == com.ditchoom.gradle.NativeHost.LinuxX64) {
         linuxX64()
@@ -84,17 +89,6 @@ android {
             withJavadocJar()
         }
     }
-}
-
-// The allocation gates must hold without C2 escape analysis too: the same JVM tests again under
-// C1 only. Run with ./gradlew :mqtt-core:jvmTestC1
-val jvmTestC1 by tasks.registering(Test::class) {
-    val jvmTest = tasks.named<Test>("jvmTest").get()
-    testClassesDirs = jvmTest.testClassesDirs
-    classpath = jvmTest.classpath
-    useJUnitPlatform()
-    jvmArgs("-XX:TieredStopAtLevel=1")
-    filter { includeTestsMatching("*AllocationGate*") }
 }
 
 // The deterministic fuzzer runs a short pass by default; -PfuzzIterations=N runs it longer.

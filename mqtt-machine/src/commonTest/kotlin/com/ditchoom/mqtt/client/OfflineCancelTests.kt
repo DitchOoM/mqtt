@@ -62,7 +62,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
         scope: CoroutineScope,
         text: String = filter,
     ): Job {
-        val job = scope.launch { mqtt.subscribe(MqttSubscribe(TopicFilter.of(text), QOS1)) }
+        val job = scope.launch { mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(text), QOS1)) }
         step()
         return job
     }
@@ -75,7 +75,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
 
     /** A call that needs the one caller place works: the place the subscribe held is free again. */
     private fun ClientRig<C>.assertPlaceFree(scope: CoroutineScope) {
-        scope.launch { mqtt.publish(TopicName.of("x"), payload("next"), QOS1) }
+        scope.launch { mqtt.publish(TopicName.of("x"), payload("next"), Confirmed.AtLeastOnce) }
         step()
         val publish = packets().single()
         assertEquals("32", publish.substring(0, 2), "the next call has a place")
@@ -121,7 +121,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
             r.start()
             val sender = r.subscribeAsync(backgroundScope)
             var stayed: Result<*>? = null
-            backgroundScope.launch { stayed = runCatching { r.mqtt.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
+            backgroundScope.launch { stayed = runCatching { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
             r.step()
             sender.cancel()
             r.step()
@@ -141,7 +141,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
             val r = rig(this, books)
             r.start()
             var kept: Result<*>? = null
-            backgroundScope.launch { kept = runCatching { r.mqtt.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
+            backgroundScope.launch { kept = runCatching { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
             r.step()
             val joiner = r.subscribeAsync(backgroundScope)
             joiner.cancel()
@@ -165,7 +165,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
             a.cancel()
             r.step()
             var b: Result<*>? = null
-            backgroundScope.launch { b = runCatching { r.mqtt.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
+            backgroundScope.launch { b = runCatching { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
             r.step()
             r.reconnect()
             val sub = r.packets().single()
@@ -326,7 +326,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
             val r = rig(this, books)
             r.live()
             var answer: Result<*>? = null
-            backgroundScope.launch { answer = runCatching { r.mqtt.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
+            backgroundScope.launch { answer = runCatching { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
             r.step()
             val first = r.packets().single()
             r.link.lose()
@@ -348,7 +348,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
         val first = subscribed(MqttSubscribe(TopicFilter.of(filter), QoS.AtMostOnce))
         link.lose()
         step()
-        val raise = scope.launch { mqtt.subscribe(MqttSubscribe(TopicFilter.of(filter), QoS.AtLeastOnce)) }
+        val raise = scope.launch { mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(filter), QoS.AtLeastOnce)) }
         step()
         raise.cancel()
         val left = scope.launchAnswer { first.unsubscribe() }
@@ -463,7 +463,7 @@ abstract class OfflineCancelTests<C : Any> internal constructor(
             backgroundScope.launch { sub.unsubscribe() }
             r.step()
             var again: Result<*>? = null
-            backgroundScope.launch { again = runCatching { r.mqtt.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
+            backgroundScope.launch { again = runCatching { r.mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(filter), QOS1)) } }
             r.step()
             r.clock.advance(60_000_000_000)
             r.step()

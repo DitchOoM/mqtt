@@ -5,8 +5,8 @@ import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketId
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
 import com.ditchoom.mqtt.SessionPresent
-import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 
@@ -44,11 +44,11 @@ object V311Fixtures {
             )
         for ((wi, w) in wills.withIndex()) {
             for ((ci, c) in credentials.withIndex()) {
-                for (s in SessionStart.entries) {
+                for (s in listOf(SessionPolicy.AlwaysClean, SessionPolicy.AlwaysResume)) {
                     out +=
                         "connect w$wi c$ci $s" to
                         connect(
-                            Mqtt311Connect("client-$wi$ci").withWill(w).withCredentials(c).withSessionStart(s).withKeepAlive(
+                            Mqtt311Connect("client-$wi$ci").withWill(w).withCredentials(c).withSessionPolicy(s).withKeepAlive(
                                 KeepAlive.seconds(
                                     wi * 1000 + ci,
                                 ),

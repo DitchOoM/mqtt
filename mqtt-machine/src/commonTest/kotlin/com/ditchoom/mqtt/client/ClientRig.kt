@@ -12,20 +12,32 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
 import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.mqtt.connection.Proto
+import com.ditchoom.mqtt.connection.Records
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.hex
+import com.ditchoom.mqtt.connection.policy311
+import com.ditchoom.mqtt.connection.policy5
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.SubscriptionOptions
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.SessionClosed
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.TestScope
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.startCoroutine
 import kotlin.test.assertEquals
 
 /**
@@ -37,23 +49,55 @@ internal class ClientRig<C : Any>(
     private val scope: TestScope,
     settings: MqttSettings = MqttSettings.Default,
     start: SessionStart = SessionStart.Resume,
+    /** Leaves CONNECT as the library's default makes it: no [start] and no Session Expiry are chosen for it. */
+    automatic: Boolean = false,
     topicAliasMaximum: Int = 0,
     memory: BufferFactory = BufferFactory.managed(),
+    /** What a test changes in the 3.1.1 CONNECT the rig made. */
+    connect311: (Mqtt311Connect) -> Mqtt311Connect = { it },
+    /** What a test changes in the 5.0 CONNECT the rig made. */
+    connect5: (Mqtt5Connect) -> Mqtt5Connect = { it },
+    drains: DrainStart = InlineDrains,
+    /** The first half of a 5.0 client's Correlation Data, so a test can name a response that is not this client's. */
+    correlation: Long = CORRELATION,
+    records: Records = Records.None,
+    /** The clock the client reads, over the rig's own. */
+    reads: (Clock) -> Clock = { it },
 ) {
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
+    private val dialled = LeavableDials(transport, reads(clock))
     val mqtt: Mqtt =
         if (proto === V311) {
-            Mqtt(transport, Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0)).withSessionStart(start), settings)
+            val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
+            Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings, drains, records)
+        } else if (automatic) {
+            Mqtt5(
+                dialled,
+                connect5(
+                    Mqtt5Connect("rig")
+                        .withKeepAlive(KeepAlive.seconds(0))
+                        .withProperties(ConnectProperties.Default.withTopicAliasMaximum(topicAliasMaximum)),
+                ),
+                settings,
+                drains,
+                correlation,
+                records,
+            )
         } else {
             val expiry = if (start == SessionStart.Resume) Interval.seconds(3600) else Interval.Absent
             Mqtt5(
-                transport,
-                Mqtt5Connect("rig")
-                    .withKeepAlive(KeepAlive.seconds(0))
-                    .withSessionStart(start)
-                    .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
+                dialled,
+                connect5(
+                    Mqtt5Connect("rig")
+                        .withKeepAlive(KeepAlive.seconds(0))
+                        .withSessionPolicy(policy5(start))
+                        .withProperties(ConnectProperties.Default.withSessionExpiry(expiry).withTopicAliasMaximum(topicAliasMaximum)),
+                ),
                 settings,
+                drains,
+                correlation,
+                records,
             )
         }
     val owner = TestOwner(scope, clock)
@@ -83,6 +127,7 @@ internal class ClientRig<C : Any>(
 
     /** Opens the dial the session waits on and writes nothing back: the client's CONNECT is out and waits for its CONNACK. */
     fun dial(): MachineHarness {
+        step() // what the session does while no link is up is over before one is
         link = transport.open()
         val connect = link.writtenHex()
         check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }
@@ -95,6 +140,7 @@ internal class ClientRig<C : Any>(
         present: SessionPresent = SessionPresent.Absent,
         connAck: ReadBuffer = proto.connAck(present, 0xFFFF),
     ): MachineHarness {
+        step() // what the session does while no link is up is over before one is
         link = transport.open()
         val connect = link.writtenHex()
         check(connect.startsWith("10")) { "expected CONNECT, wrote $connect" }
@@ -144,13 +190,13 @@ internal class ClientRig<C : Any>(
     }
 
     /** Subscribes to [request] and answers its SUBACK granting it. */
-    suspend fun subscribed(request: MqttSubscribe): MqttSubscription = subscribed(request) { mqtt.subscribe(it) }
+    suspend fun subscribed(request: MqttSubscribe): MqttSubscription = subscribed(request) { mqtt.core.subscribe(it) }
 
     /** As [subscribed], with 5.0 subscription [options] (the client must be a [Mqtt5]). */
     suspend fun subscribed(
         request: MqttSubscribe,
         options: SubscriptionOptions,
-    ): MqttSubscription = subscribed(request) { (mqtt as Mqtt5).subscribe(it, options) }
+    ): MqttSubscription = subscribed(request) { (mqtt as Mqtt5).core.subscribe(it, options.withMaximumQoS(QoS.AtMostOnce).raw) }
 
     private suspend fun subscribed(
         request: MqttSubscribe,
@@ -177,6 +223,8 @@ internal class ClientRig<C : Any>(
     ): String = proto.ack(type, id, reason).hex()
 
     companion object {
+        const val CORRELATION = 0x1122334455667788L
+
         fun q1(id: Int) = Delivery.atLeastOnce(PacketId.of(id))
 
         fun q2(id: Int) = Delivery.exactlyOnce(PacketId.of(id))
@@ -187,9 +235,25 @@ internal class ClientRig<C : Any>(
     }
 }
 
+/** [to], whose dials a cancelled session leaves at once, as a real transport's are left: the scripted ones only end when the test ends them. */
+internal class LeavableDials(
+    private val to: VirtualTransport,
+    override val clock: Clock = to.clock,
+) : Transport by to {
+    override suspend fun run(session: Driven): Failure =
+        suspendCancellableCoroutine { waiter ->
+            suspend { to.run(session) }.startCoroutine(Continuation(waiter.context) { waiter.resumeWith(it) })
+        }
+}
+
 /** Starts [block] and answers a getter for its result, which must be in by the time it is called. */
 internal fun <T> kotlinx.coroutines.CoroutineScope.launchAnswer(block: suspend () -> T): () -> T {
     var result: Result<T>? = null
     launch { result = runCatching { block() } }
     return { (result ?: throw AssertionError("still waiting")).getOrThrow() }
+}
+
+/** The observer's delivery job, run where the test can see it: the facts of a step are told when the step returns. */
+internal object InlineDrains : DrainStart {
+    override fun start(lane: ObserverLane) = lane.drain()
 }

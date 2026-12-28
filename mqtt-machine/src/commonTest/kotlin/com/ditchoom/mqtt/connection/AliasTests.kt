@@ -19,6 +19,7 @@ import com.ditchoom.outcome.EndCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -56,7 +57,7 @@ class AliasTests {
             )
         }
 
-    private fun Rig<*>.resolved(i: Int): String = assertIs<InboundTopic.Resolved>(inbound.topics[i]).name.text()
+    private fun Rig<*>.resolved(i: Int): String = assertNotNull(inbound.resolvedNames[i])
 
     private fun live(maximum: Int): Rig<com.ditchoom.mqtt.v5.DisconnectReason> = Rig(V5, topicAliasMaximum = maximum).also { it.live() }
 
@@ -109,7 +110,7 @@ class AliasTests {
         val r = live(5)
         r.link.feed(named("t/six", 6))
         assertEquals(V5.disconnect(ReasonCode.TopicAliasInvalid).hex(), r.written())
-        assertTrue(r.link.isEnded)
+        assertTrue(r.link.hasRefused)
         assertTrue(r.inbound.topics.isEmpty())
         val end = assertIs<InvalidTopicAlias>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(6, end.alias)
@@ -130,7 +131,7 @@ class AliasTests {
         val r = live(10)
         r.link.feed(aliasOnly(4))
         assertEquals(V5.disconnect(ReasonCode.ProtocolError).hex(), r.written())
-        assertTrue(r.link.isEnded)
+        assertTrue(r.link.hasRefused)
         val end = assertIs<UnknownTopicAlias>(r.machines.verdict(End.WeReset(EndCode.None)))
         assertEquals(4, end.alias)
         assertEquals(ReasonCode.ProtocolError.wire, end.code.wire)

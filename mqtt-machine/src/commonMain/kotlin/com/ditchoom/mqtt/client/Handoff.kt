@@ -12,6 +12,71 @@ import kotlin.coroutines.resume
 /** An object a [Pool] keeps: the link to the next free one, meaningful only while it is free. */
 internal interface Pooled {
     var nextFree: Pooled?
+
+    /** 1 while the object is in its pool: giving one back twice then fails at once, instead of letting two takers share it. */
+    val inPool: AtomicInt
+}
+
+/** Whether a [Listed] object is still used. */
+internal enum class Retirement { InUse, Retired }
+
+/** An object in a [Made]: the link to the one made before it. */
+internal interface Listed {
+    var olderMade: Listed?
+    var isRetired: Retirement
+}
+
+/**
+ * Every object made, newest first: a chain through the objects themselves, so adding one costs the same however many there are. [add]
+ * from any thread; [retire] on the lane only; [each] from any thread, and it may still show one that was retired meanwhile.
+ */
+internal class Made<T : Listed> {
+    private val newest = AtomicReference<Listed?>(null)
+
+    // Retired and still in the chain, and how many are in it: lane only, but [size] counts every add.
+    private var retired = 0
+    private val size = AtomicInt(0)
+
+    fun add(one: T) {
+        while (true) {
+            val now = newest.load()
+            one.olderMade = now
+            if (newest.compareAndSet(now, one)) break
+        }
+        size.addAndFetch(1)
+    }
+
+    /** [one] is not used again. The chain is cleared of retired ones when they are half of it, so each costs a constant share of that. */
+    fun retire(one: T) {
+        one.isRetired = Retirement.Retired
+        if (++retired * 2 >= size.load()) clear()
+    }
+
+    private fun clear() {
+        var kept = newest.load() ?: return
+        // The newest one stays whatever it is: only adding changes that link, and it is cleared once it is not the newest.
+        var gone = 0
+        while (true) {
+            val older = kept.olderMade ?: break
+            if (older.isRetired == Retirement.Retired) {
+                kept.olderMade = older.olderMade
+                gone++
+            } else {
+                kept = older
+            }
+        }
+        retired -= gone
+        size.addAndFetch(-gone)
+    }
+
+    fun each(block: (T) -> Unit) {
+        var at = newest.load()
+        while (at != null) {
+            @Suppress("UNCHECKED_CAST")
+            if (at.isRetired == Retirement.InUse) block(at as T)
+            at = at.olderMade
+        }
+    }
 }
 
 /**
@@ -32,6 +97,7 @@ internal class Pool<T : Pooled>(
                     val top = head.load() ?: break
                     if (head.compareAndSet(top, top.nextFree)) {
                         top.nextFree = null
+                        top.inPool.store(0)
                         @Suppress("UNCHECKED_CAST")
                         return top as T
                     }
@@ -43,7 +109,21 @@ internal class Pool<T : Pooled>(
         return make()
     }
 
+    /** Hands each free object to [each], emptying the pool: the client has ended, and what they hold is given back. */
+    fun drain(each: (T) -> Unit) {
+        while (true) {
+            val top = head.load() ?: return
+            if (head.compareAndSet(top, top.nextFree)) {
+                top.nextFree = null
+                top.inPool.store(0)
+                @Suppress("UNCHECKED_CAST")
+                each(top as T)
+            }
+        }
+    }
+
     fun give(item: T) {
+        check(item.inPool.compareAndSet(0, 1)) { "$item was given back to its pool twice" }
         while (true) {
             val top = head.load()
             item.nextFree = top
@@ -99,6 +179,9 @@ internal class Handoff<T : Any>(
         head.store(h + 1)
         return item
     }
+
+    /** Whether an [offer] would find room. Lane only. */
+    fun hasRoom(): Boolean = tail.load() - head.load() < size && ended.load() == null
 
     /** Whether nothing is queued now. Any thread. */
     fun isEmpty(): Boolean = head.load() == tail.load()

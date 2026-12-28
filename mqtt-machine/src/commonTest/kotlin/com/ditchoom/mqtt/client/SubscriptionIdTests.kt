@@ -88,7 +88,7 @@ class SubscriptionIdTests {
         scope: TestScope,
         filter: TopicFilter,
     ): Pair<MqttSubscription, Int> {
-        val answer = scope.backgroundScope.launchAnswer { mqtt.subscribe(MqttSubscribe(filter, QOS1)) }
+        val answer = scope.backgroundScope.launchAnswer { mqtt.core.subscribe(MqttSubscribe(filter, QOS1)) }
         step()
         val sub = subscribes().single()
         val id = idOf(sub)
@@ -121,7 +121,7 @@ class SubscriptionIdTests {
             assertTrue(one in 1..268_435_455 && two in 1..268_435_455, "ids are 1..268,435,455 (§3.8.2.1.2): $one, $two")
             assertNotEquals(one, two)
             // A second reader of a filter holds the same broker subscription: no SUBSCRIBE, so no second identifier.
-            val again = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(all, QOS1)) }
+            val again = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(all, QOS1)) }
             r.step()
             assertEquals(emptyList(), r.packets())
             again()
@@ -185,7 +185,7 @@ class SubscriptionIdTests {
             val r = ClientRig(V5, this)
             r.live()
             val (first, id) = r.subscribedWithId(this, all)
-            val second = backgroundScope.launchAnswer { r.mqtt.subscribe(MqttSubscribe(all, QOS1)) }
+            val second = backgroundScope.launchAnswer { r.mqtt.core.subscribe(MqttSubscribe(all, QOS1)) }
             r.step()
             val other = second().fold({ it }, { error("refused: $it") })
             val seenFirst = reading(first)

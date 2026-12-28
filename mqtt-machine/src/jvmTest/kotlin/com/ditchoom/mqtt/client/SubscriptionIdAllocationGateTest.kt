@@ -76,7 +76,7 @@ class SubscriptionIdAllocationGateTest {
         filter: String,
     ): Int {
         suspend {
-            val sub = mqtt.subscribe(TopicFilter.of(filter), QoS.AtMostOnce).fold({ it }, { error("refused $it") })
+            val sub = mqtt.core.subscribe(MqttSubscribe(TopicFilter.of(filter), QoS.AtMostOnce)).fold({ it }, { error("refused $it") })
             sub.readEach { sink += it.payload.remaining() }
         }.startCoroutine(Continuation(loop) { it.getOrThrow() })
         loop.drain()
@@ -203,7 +203,7 @@ class SubscriptionIdAllocationGateTest {
         var reentry: Throwable = IllegalStateException("handler did not run")
         var inside = 0
         suspend {
-            val sub = mqtt.subscribe(TopicFilter.of("a/b"), QoS.AtMostOnce).fold({ it }, { error("refused $it") })
+            val sub = mqtt.core.subscribe(MqttSubscribe(TopicFilter.of("a/b"), QoS.AtMostOnce)).fold({ it }, { error("refused $it") })
             sub.readEach {
                 inside = it.payload.remaining()
                 kept = it.payload

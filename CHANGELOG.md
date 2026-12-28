@@ -6,6 +6,126 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Migration: results replace `CallResult` and the failure wrappers (owner decisions 2026-12-20/22)
+Every call answers a closed list of cases that never throws. One line per type that went:
+
+| Was (deleted) | Now |
+|---|---|
+| `Mqtt.publish(topic, payload, qos: QoS): CallResult<Published>` | `publish(topic, payload, qos: Confirmed, retain): PublishResult` (`Acked` / `Refused` / `NotSent` / `SentNoAck`) for QoS 1 and 2; `publishAtMostOnce(topic, payload, retain): Qos0PublishResult` (`Sent` / `NotSent`) for QoS 0 |
+| `Published` (milestone, reason) and its `reason5` view | `PublishResult.Acked.reason: AckReason` (`NoCode` on 3.1.1, `AckReason.Given(code)` on 5.0); typed view `AckReason.Given.reason5` |
+| `Milestone`, `MilestoneOutOfReach` and the `until` parameter of `publish` | gone: `publish` waits for the broker's first answer (QoS 2: PUBREC), `publishAtMostOnce` for the write; to see more, take `publishTracked` |
+| `PublishNotSent(why)`, `PublishSentNoAck(why)` (failure wrappers) | `PublishResult.NotSent(why)`, `PublishResult.SentNoAck(why)` |
+| `PublishRefused(code)` and `PublishRefused.reason5` | `PublishResult.Refused(code)` and `PublishResult.Refused.reason5` |
+| `PublishState.Queued/Sending/Written/Acked/Received/Completed/Failed` | `PublishState.Open.{Queued, Sending, Written, Acked(reason)}` and `PublishState.Ended.{Acked, Completed, Failed, NotCompleted}`: open and ended are different types. QoS 2 is `Open.Acked` at PUBREC (was `Received`) and `Ended.Completed` at PUBCOMP |
+| `PublishHandle` with `state` only | adds `await(): PublishResult` and `awaitCompletion(): PublishCompletion` (`Completed` / `NotCompleted(why)`) |
+| `publishTracked(..., qos: QoS)` accepted QoS 0 | takes `Confirmed` (QoS 1 or 2): a QoS 0 publish has no handle, nobody confirms it |
+| `OutgoingState.Open(state: PublishState)` | `OutgoingState.Open(state: PublishState.Open)`: an end cannot be held |
+| `OutgoingPublish.view(gone, block)` could run both blocks | runs exactly one |
+| `subscribe(filter, qos)` and `subscribe(request)` without a block, answering `CallResult<MqttSubscription>` (you called `unsubscribe()` yourself) | `subscribe(filter, qos, atLeast) { ... }`: the block has the subscription, leaving it unsubscribes, and the call answers `SubscribeResult` (`Acked(granted, value)` / `Refused` / `GrantedTooLow` / `NotSubscribed`). To keep a subscription as long as a screen or a service lives, run the call in that scope |
+| the fact `MqttSessionForgotten`, told only when the broker was made to forget | the fact `MqttSessionLeft(outcome)`, told however the client ended: `ForgetOutcome.Forgotten` or `MayRemain(why)`; `Level.Warning` when a session may be left behind unasked |
+
+### Added: generated MQTT APIs (`mqtt-ksp`, on `api-ksp`)
+Describe your messages as an interface and the build writes the calls; see the guide "Generated APIs" (every block of it is compiled).
+- `@MqttApi`, `@Publish(topic, qos)`, `@Subscribe(topic, qos)`, `@Request(topic, qos)` and `@TopicLevel` (a method parameter that fills a `{level}` of the topic). `SensorApi(mqtt)` makes the API; the payload is exactly the message.
+- Results as the types say: `PublishResult` / `Qos0PublishResult` / `PublishHandle`, `SubscribeResult<R>`, `RequestResult<T>` / `Qos0RequestResult<T>` / `RequestHandle<T>`. An application's own error is a type of its own inside the message, never a status MQTT does not have.
+- `IncomingFrom<Levels, Message>`: `readEach { levels, message -> }`, the levels read from the received topic's bytes in place (nothing is allocated for a message). A message whose levels or payload do not read is `Unreadable` and never ends the subscription.
+- Build errors at the source line: a wildcard in a publish, a `{level}` with no `@TopicLevel`, a `@TopicLevel` the topic does not name, a level type that is not a number, an enum or text, a missing codec (for a request: the question's and the answer's), the result type that does not match the QoS, a QoS 0 publish or request with a handle.
+- An interface with an `@Request` takes `Mqtt5`; any other takes `Mqtt`. A request on 3.1.1 is refused by the compiler.
+- `mqtt-testkit`: `incomingFromOf(...)` feeds a handler of `IncomingFrom` without a broker, as `incomingOf` does for `Incoming`.
+- `Mqtt.publish(topic, value, codec, qos)`, `publishAtMostOnce(topic, value, codec)`, `publishTracked(topic, value, codec, qos)` and `Mqtt5.request` / `requestAtMostOnce` / `requestTracked(topic, question, codec, ...)`: the client encodes into its own memory, so a value is written once and nothing is copied. The size is grown (doubling, from the same memory factory) while a codec runs out of room, up to the server's Maximum Packet Size. A value that cannot fit answers `NotSent(EncodingAboveServerMaximum(maximum, payloadRoom))` and nothing is queued; a codec that throws answers `NotSent(EncodingFailed(cause))`; memory goes back in both cases. A generated publish costs what `mqtt.publishAtMostOnce(topic, value, codec)` costs (allocation gate).
+- `PublishHandle.notSent(why)` and `RequestHandle.notSent(why)`: a handle that ended when it was made.
+- `InvalidTopicLevel(level)`: a text level holding `/`, `+` or `#` is `NotSent`, checked when sending.
+- The opt-ins `MqttGeneratedApi` (what only generated code calls) and, in `mqtt-core`, `MqttCodecInternals` now also cover `LentTopicName.levelCount`, `levelAt` and `TopicLevelText`.
+
+### Added: a client keeps its session in a store
+- `connectMqtt(..., store = MqttStore.inMemory(broker))` and `connectMqtt5`: the next client with the same store, broker and client id goes on where
+  this one stopped: its unfinished QoS 1/2 publishes, its subscriptions, the messages nobody could handle yet. `MqttStore.None` is the default.
+  Engines for files, IndexedDB and SQLite come as modules of their own and plug in as `MqttStore.Kept(broker, factory)`.
+- With a store `close()` means "away": the broker keeps the session and queues for it, as long as the subscription's block still ran.
+- A store that cannot be opened is refused as `MqttStoreRefused(why)`: `InUse`, `Damaged`, `NewerFormat`, `StorageFailed`, `OtherVersion`,
+  `NoClientId`, `SessionNotKept` (a store with `AlwaysClean` or a Session Expiry Interval of 0), `OverLimits(needed, allowed)`. Nothing is
+  dialled. There is no fallback: to go on without the session, connect again without a store.
+- `MqttStore.Kept.discardSession(clientId)` gives up a session that is refused, without reading it: `Discarded`, `InUse` or `StorageFailed(why)`.
+  Only the application does that. `MqttStore.inMemory` answers a `Kept`.
+- `Mqtt.endSession()` leaves for good: the store forgets the session in one record, then the broker is told. If the store could not, no
+  publish ends as `SessionEnded`: the next run sends them.
+- 3.1.1 with `AlwaysResume` and nothing held (a store that has nothing for the client id, or no store): the broker's session is taken over, not wiped, so what it queued and its subscriptions stay. Before the first QoS 2 PUBLISH of such a session, PUBREL for every identifier the client can use goes out and no QoS 2 PUBLISH follows until each PUBCOMP is in (one round trip, once; QoS 0 and 1 are not held, and the order of the queue is kept behind the first QoS 2 one), because the broker may hold such an identifier from an unfinished QoS 2 message and would drop a new one under it. A broker that closes the link or answers nothing on two links in a row does not get the session wiped: the QoS 2 publishes that waited end as `IdentifiersNotReleased` (never sent), and the observer is told `MqttReleaseNotAnswered`; `MqttIdentifiersReleased` is told when the release is answered.
+- A received message goes to its handler first and is acknowledged after it. It is stored only when nobody has subscribed yet in this run, or when
+  more than three quarters of the window are unacknowledged. QoS 1 writes nothing otherwise; QoS 2 writes its packet identifier.
+- `close()` with a store hands over no further message and gives the handlers at work half of `closeWithin` before DISCONNECT, so that a later run
+  does not repeat what they handled. A QoS 2 message is handled twice only when the process ends, or the limit passes, while its handler runs.
+- Questions (`Mqtt5.request`) are not kept. A 5.0 client with a store accepts no Topic Aliases.
+- `Mqtt.kept`: what the store keeps, readable at any time. `subscriptions()` says for each its filter, whether this run reads it, and what waits
+  for it (messages, bytes, age of the oldest); `fill` is the store against its bounds; `onChange` is called when something changed.
+- `Mqtt.kept.drop(filter)` ends a subscription that no run reads any more: UNSUBSCRIBE is sent (offline: owed, also across a restart), its record
+  and the unread messages only it is for are deleted. It answers with how many; several callers may drop one filter at once and hear the same. A broker that
+  refuses UNSUBSCRIBE is asked again by the next run. The client never drops one on its own.
+- `Mqtt.kept.unclaimed` are the messages no kept subscription is for any more, and `deleteUnclaimed()` deletes exactly those.
+- `MqttStoreNearlyFull(fill, most)` warns before a store is full, at three quarters of either bound (`warnAt = WarnAt.ThreeQuarters`), and names who
+  holds the most, as `MqttStoreFull` does: a subscription (`MostUnread.Filter`) or messages without one (`MostUnread.Unclaimed`, with the oldest
+  topic). From then on no message that has to be stored is acknowledged, on any topic. A full store still takes subscriptions, so subscribing
+  and reading empties it.
+- Store facts also reach what the transport's config observes (a flight recorder), and say all they hold when they are written.
+- `StoreIsFull(limit)` and `StoreIsStopped(why)`: why a publish or a subscribe was not taken.
+- Facts for the observer: `MqttMessagesUnread`, `MqttSessionLost`, `MqttStoredPublishFailed`, `MqttStoreFull`, `MqttStoreStopped`, `MqttStoreRepaired`.
+
+### Added: `MessageKey`, a publish the application finds again
+- `publish(..., key = MessageKey.of(OrderKey(7, 4711), OrderKeyCodec))` or `MessageKey("text")`; `outgoing(key)` finds it, also after a restart, and
+  `takeBack()` takes it back while it cannot have left. At most 256 bytes, equal by its bytes, never sent, stored unencrypted: no secrets.
+- `outgoing()`, `outgoingCount` and `outgoingBytes` include what an earlier run left (`Origin.BeforeRestart`).
+
+### Fixed (QoS 2)
+- A message queued behind a busy handler when its link was lost was acknowledged and never handled. With or without a store.
+- PUBRELs leave in the order of the PUBRECs ([MQTT-4.6.0-4]); they left by identifier.
+- Acknowledgements were lost and others sent twice when the server read nothing while more than a window of messages was handled.
+- After a failed PUBREC (0x80) the identifier names a new message, also with DUP ([MQTT-4.3.3-9]).
+
+### Added: request and response (MQTT 5.0 §4.10, on `Mqtt5` only)
+- `request(topic, payload, qos, decode)`, `requestAtMostOnce(...)` and `requestTracked(...)` publish a question and answer with its response. The first
+  one subscribes to the client's one reply topic (`clients/<client id>/replies`, or below the server's Response Information, or
+  `Mqtt5Connect.withReplyTopic`); Correlation Data is the client's own. No timeout: use `withTimeout`, or a handle.
+- `requestOf(message)` is the answering side: `ReceivedRequest.Answerable.respond(...)`, once.
+- `MqttMessage.properties5`: the properties a received message was published with, lent, and `copied()`.
+
+### Changed (queued messages while no link is up)
+- **Everything happens when it happens, not when the next link comes.** A message taken back while offline frees its place at once (before, only its
+  bytes). A message whose Message Expiry Interval ends while it waits is `NotSent(MessageExpired)` at that time, offline or behind a full window.
+- **Written, not acknowledged, and then offline:** when its interval ends the caller is told `SentNoAck(MessageExpired)`. The session still sends the
+  packet again when the broker kept the session ([MQTT-4.4.0-1]).
+- **A packet sent again carries what is left of its interval** (§3.3.2.3.3), 0 when it is over. Before, it carried the value of its first write.
+
+### Fixed (our last word reaches the server)
+- Every DISCONNECT we write is followed by an orderly end, and the server closes the link ([MQTT-3.14.4-1]); one that does not is cut at `closeWithin`.
+  Before, the link was reset right behind it, which could overtake it: on 3.1.1 the server then published the client's Will while a stale session
+  was wiped ([MQTT-3.1.2-8]), and on 5.0 the reason of a violation was lost (§4.13).
+- After a server broke a rule, a 3.1.1 link closes without DISCONNECT, so the Will is published ([MQTT-4.8.0-1], [MQTT-3.1.2-10]).
+
+### Changed (the publish queue, owner decisions 2026-12-21)
+- **QoS 0 offline fails at once.** A QoS 0 publish while no link is Live (before the first CONNACK, while CONNECT is out and not answered,
+  between links, while the link is being replaced or is ending) answers `PublishNotSent(OfflineNow)` and is never queued. Before, it was
+  queued and written when the next link came. A QoS 0 publish placed while a link was Live whose link went before the session took it in is
+  settled the same way, never queued for the next link.
+- **The queue owns its bytes.** The payload of a publish is copied once into the client's own memory (the transport's buffer factory, one
+  buffer kept per pooled publish, 0 B per publish in steady state) when the publish is placed: a caller that returns, is cancelled, or reuses
+  or frees its buffer cannot change what is sent. This was a use-after-free: a cancelled QoS 1/2 publish was sent later from its caller's
+  buffer. An internal `publishWriting(topic, ...) { write into the queue's memory }` path writes the payload once, with no copy (for the
+  generated API).
+- **QoS 1/2 offline are queued and sent when online again**, also when their caller's scope was cancelled meanwhile (cancelling stops the wait,
+  not the message).
+- **A failed publish says whether it left.** `PublishNotSent(why)`: nothing of it was written, safe to send again. `PublishSentNoAck(why)`:
+  written to a link that is gone, it may have arrived (`why` is `SessionDiscarded`, `PublishNotResent`, or how the session ended). Before,
+  `SessionDiscarded` stood for both. Refusals that cannot succeed as sent (`QosAboveServerMaximum`, `PacketAboveServerMaximum`, ...) are unchanged.
+- **The queue is limited by messages and by bytes, full is a typed refusal at once.** Bytes: `Limits.maxQueuedSendBytes` (default 16 MiB),
+  counting every message not yet acknowledged; messages: while no link is up, the callers' places (`Limits.maxInFlightOps` minus 2);
+  `PublishNotSent(PublishQueueFull(limit, allowed, held, asked))`. While a link is up a full session still makes the caller wait for a place.
+- **Take a queued message back**: `PublishHandle.takeBack()` answers `Retraction.TakenBack` while nothing of the message was written (it fails as
+  `PublishNotSent(PublishTakenBack)`, its bytes are free at once, its place when the session reaches it) or `Retraction.TooLate`. One
+  compare-and-set against the writer decides; a handle of an earlier message cannot take back the next one that reuses the op.
+- **MQTT 5 Message Expiry Interval on a waiting message**: one that waited past its interval is dropped when the session reaches it and
+  reported `PublishNotSent(MessageExpired)`; one that waited less is written with what is left, rounded up to whole seconds (§3.3.2.3.3).
+- **`MqttSubscription.granted`**: the QoS the server granted (SUBACK). A server that takes a filter at a lower QoS than asked was silent; now
+  every reader of the filter sees the lower value, and it changes if a fresh session grants differently.
+
 ### Fixed (the client obeys the server's CONNACK limits, MQTT 5.0 §3.2.2.3)
 A call above a limit the server announced is refused with a typed failure and nothing is written for it; a QoS is never lowered nor a retain flag dropped.
 Before, `maximumQoS`, Retain Available, Maximum Packet Size, Topic Alias Maximum and the Wildcard and Shared Subscription Available flags were decoded and
@@ -65,9 +185,23 @@ files before; the probe's allow-list is now empty and fails on any). The typed 5
 ### Added (third-party engines, M16)
 - `@MqttEngineApi` (`com.ditchoom.mqtt.connection`): a `RequiresOptIn(ERROR)` marker over the engine contracts. Implementing one needs
   `@OptIn(MqttEngineApi::class)`; an application that only connects never meets it.
-- `com.ditchoom.mqtt.store`: `MqttStoreEngine` (append, `endOfPass` group commit, `recover`), `MqttStoreEngineFactory`, `PlaceSettler`, `Place`,
-  `RecordKind`, `Append` (`Taken` / `Full`), `Recovered`, and `InMemoryStoreEngine`. `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
-- New module `mqtt-testkit`: `ClientContract` (over a `ClientEngineFactory`) and `StoreEngineContract` (over a `MqttStoreEngineFactory`).
+- `com.ditchoom.mqtt.store`, the contract of a store for sessions and messages:
+  - `MqttStoreEngineFactory.open` suspends and answers `StoreOpening`: `Opened(engine, tail)` or `Refused(why)` (`InUse`, `NewerFormat`,
+    `Damaged`, `StorageFailed`). A store has one owner at a time.
+  - `MqttStoreEngine` keeps entries (`EntryKind`: a message or a subscription) under an `EntryNumber` the session chooses, and notes what
+    happens to them (`EntryNote`: `PeerHasIt`, `Released`, `Handled`, `Over`). `endOfPass` is the group commit. `recover` replays a
+    session without its payloads and `read` gives one payload, so a queue can be looked at without loading it.
+  - Answers: `Append` (`Taken`, `PassFull`, `StoreFull(limit)`, `Stopped(why)`) and `Noted`, which is never "full", so a full store can
+    empty itself. It also takes every `EntryKind.Small`: identifiers, the session and subscriptions, which count in no bound. A store that fails stops for good (`StoreState.Stopped`) and nothing falls back to memory.
+  - `open`, `discard`, `recover`, `read` and `close` may be called on any thread: the engine moves blocking work off it itself.
+  - Constructing what only an engine says (`StoreFill.Of`, the cases of `StoreLimit`, `StoreFailure.Damaged`, `NewerFormat`, `StorageFailed`)
+    needs the opt-in; reading them does not.
+  - `InMemoryStore`, with `StoreBounds` (64 MiB of messages by default, as `MqttStore.inMemory`). `SessionKey`, `BrokerEndpoint` and `ClientId` are in `com.ditchoom.mqtt`.
+  - `MqttStoreStopped`: the fact an observer is told once when a session's store stops.
+  - `PublishResult.StillStored(why)`: this session did not send the message, and the store has it or may have it. Do not publish it again;
+    open the session again and it goes out. Every `when` over `PublishResult` has one more case (a client without a store never answers it).
+- New module `mqtt-testkit`: `ClientContract` (over a `ClientEngineFactory`) and `StoreEngineContract` (over a
+  `StoreMediumFactory`: the storage under the store, which the suite fails, fills and cuts off at every step).
   Not yet: `BrokerContract` (it needs the server connection machine and the broker core, plan steps 2 and 4).
 
 ### Breaking (the sans-io client, `mqtt-machine`)

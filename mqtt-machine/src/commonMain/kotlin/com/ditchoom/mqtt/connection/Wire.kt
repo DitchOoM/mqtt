@@ -1,5 +1,6 @@
 package com.ditchoom.mqtt.connection
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.mqtt.DecodeFailure
@@ -7,6 +8,8 @@ import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.PacketType
 import com.ditchoom.mqtt.ProtocolVersion
 import com.ditchoom.mqtt.Retain
+import com.ditchoom.mqtt.SessionPolicy
+import com.ditchoom.mqtt.SessionStart
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
@@ -17,6 +20,64 @@ import kotlin.jvm.JvmInline
  * codecs mqtt-wire generates from its schemas (GeneratedWire.kt holds the framing both share). Every decode reads the
  * whole packet at the input's position without moving it and throws MqttDecodeException for a malformed one.
  */
+
+/** How an orderly close makes the server forget the client's session. */
+internal enum class Forgetting {
+    /** It does not: the app chose a session start (or an expiry) of its own, or a store keeps the session. */
+    Never,
+
+    /** DISCONNECT carries Session Expiry Interval 0 (5.0). */
+    InDisconnect,
+
+    /** A short second connection: CONNECT with Clean Session = 1, then DISCONNECT (3.1.1 has no expiry to lower). */
+    ByCleanConnect,
+}
+
+/** What a DISCONNECT says of the session behind its link. */
+internal enum class SessionWord {
+    /** What the session's own plan says: it goes on, or ends, as CONNECT asked. */
+    Plan,
+
+    /** The app leaves for good: the broker is told to forget the session now (5.0: Session Expiry Interval 0). 3.1.1's DISCONNECT has no such word. */
+    Ends,
+}
+
+/** How long the client's half of the session lives, which decides what close means. */
+internal enum class StateLives {
+    /** As long as the client: an orderly close ends the session. */
+    WithClient,
+
+    /** In a store: a close only means "away", and the server goes on queueing. */
+    InStore,
+}
+
+/** What the client does with the link on which the server broke a rule. */
+internal enum class AfterViolation {
+    /** DISCONNECT with the reason, then close (5.0 section 4.13). */
+    SayWhy,
+
+    /** Close (3.1.1 [MQTT-4.8.0-1]): its DISCONNECT has no reason and would say that the end is a clean one. */
+    JustClose,
+}
+
+/** What a client that holds no session does with one the server says is present. */
+internal enum class StaleSession {
+    /** The server broke a rule: the link is closed (5.0 [MQTT-3.2.2-4]). */
+    Refused,
+
+    /** One clean connect wipes it, then the client's own session begins (3.1.1's default). */
+    Wiped,
+
+    /**
+     * It is taken over, with what the server queued for it and the subscriptions it holds, once PUBREL for each identifier this client
+     * may use is answered with PUBCOMP: the server may hold such an identifier from a QoS 2 message of the session's earlier half, and
+     * until PUBREL a new PUBLISH under it is a repetition ([MQTT-4.3.3-2]), swallowed. 3.1.1 `AlwaysResume`, with a store or without.
+     */
+    Released,
+
+    /** It is the client's own, which it holds the half of: it goes on. Never a wire's answer. */
+    TakenOver,
+}
 
 /** One protocol version's packets, as the machine needs them. [C] is the version's end code. */
 internal interface Wire<C> {
@@ -34,9 +95,36 @@ internal interface Wire<C> {
     /** What a PUBLISH past [inboundWindow] is. */
     val pastWindow: PastWindow
 
-    fun connectSize(): Int
+    fun connectSize(start: SessionStart): Int
 
-    fun writeConnect(out: WriteBuffer)
+    /** The Clean Start the CONNECTs ask for until a link is accepted (and the first one). */
+    val firstStart: SessionStart
+
+    /** The Clean Start the CONNECTs ask for once a link was accepted. */
+    val laterStart: SessionStart
+
+    /** How an orderly close makes the server forget the session. The one place that decides it. */
+    val forgetting: Forgetting
+
+    /** How the app, when it ends the session for good, makes the server forget it: whatever the store or the session policy says. */
+    val endsSessionBy: Forgetting
+
+    val afterViolation: AfterViolation
+
+    /** What a CONNACK with Session Present is while this client holds nothing: the session of an earlier process. */
+    val staleSession: StaleSession
+
+    /**
+     * Whether the session of a CONNECT that asks for [start] outlives its connection: as the CONNECT asks and, once its CONNACK is
+     * read, as the server granted it.
+     */
+    fun outlivesLink(start: SessionStart): Boolean
+
+    /** Writes CONNECT asking for [start]: [sessionStart] normally, [SessionStart.Clean] once the server's CONNACK contradicted the session. */
+    fun writeConnect(
+        out: WriteBuffer,
+        start: SessionStart,
+    )
 
     /**
      * The next packet at [input]'s position: its type and size once all of it is there and within [maxBytes], else how
@@ -61,6 +149,9 @@ internal interface Wire<C> {
 
     /** Where the parts of the whole PUBLISH at [input]'s position are, for the handler; reads, copies nothing. */
     fun inbound(input: ReadBuffer): InboundView
+
+    /** The PUBLISH of ours that [packet] holds, whole from position 0, as a store gave it back. Reads the header the last [peek] found. */
+    fun stored(packet: PlatformBuffer): StoredPublish
 
     /** PUBACK, PUBREC, PUBREL or PUBCOMP: the identifier and the reason (0 on 3.1.1). */
     fun ack(input: ReadBuffer): AckView
@@ -92,11 +183,15 @@ internal interface Wire<C> {
 
     fun writePingRequest(out: WriteBuffer)
 
-    fun disconnectSize(reason: C): Int
+    fun disconnectSize(
+        reason: C,
+        session: SessionWord,
+    ): Int
 
     fun writeDisconnect(
         out: WriteBuffer,
         reason: C,
+        session: SessionWord,
     )
 
     /** Our orderly end's code, and the one we send for a broken rule. */
@@ -206,7 +301,25 @@ internal interface PublishBody {
     /** The Topic Alias it carries (§3.3.2.3.4), 0 when none (always on 3.1.1). */
     val topicAlias: Int
 
+    /** How long it may wait before it is stale (5.0 Message Expiry Interval, §3.3.2.3.3); [Lifetime.Forever] on 3.1.1 and when none was set. */
+    val lifetime: Lifetime
+
+    /** What the next [write]s carry as the Message Expiry Interval: the seconds left of [lifetime]. Not for a [Lifetime.Forever] body. */
+    fun remaining(seconds: Long)
+
     fun write(
+        out: WriteBuffer,
+        delivery: Delivery,
+    )
+}
+
+/** A PUBLISH whose header can be written without its payload: what a store gets is written around the payload where it lies. */
+internal interface HeadedBody : PublishBody {
+    /** The size of this PUBLISH with no payload. */
+    val emptySize: Int
+
+    /** Writes this PUBLISH as if it had no payload. */
+    fun writeEmpty(
         out: WriteBuffer,
         delivery: Delivery,
     )

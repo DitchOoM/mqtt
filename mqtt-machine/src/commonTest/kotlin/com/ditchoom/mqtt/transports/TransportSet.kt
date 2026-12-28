@@ -26,6 +26,7 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -84,8 +85,16 @@ internal abstract class TransportSetTests(
     private suspend fun Mqtt.live(): BrokerSession =
         assertIs<MqttConnection.Connected>(connection.first { it is MqttConnection.Connected }).session
 
-    private suspend fun until(condition: () -> Boolean) {
-        withTimeout(30.seconds) { while (!condition()) delay(10) }
+    /** Waits for [condition]; when it does not come, the failure says what the client and the broker were doing. */
+    private suspend fun Bed.until(
+        mqtt: Mqtt? = null,
+        condition: () -> Boolean,
+    ) {
+        try {
+            withTimeout(30.seconds) { while (!condition()) delay(10) }
+        } catch (late: TimeoutCancellationException) {
+            throw AssertionError("not by 30 s: client ${mqtt?.state?.value} / ${mqtt?.connection?.value}, broker ${broker.connects} links=${broker.links}", late)
+        }
     }
 
     @Test
@@ -155,7 +164,7 @@ internal abstract class TransportSetTests(
             val mqtt = open("closed")
             mqtt.live()
             broker.closeLinks()
-            until { broker.connects.size == 2 }
+            until(mqtt) { broker.connects.size == 2 }
             mqtt.live()
             assertIs<PublishResult.Acked>(mqtt.publish(TopicName.of("after/close"), "x".toReadBuffer(), Confirmed.AtLeastOnce))
             mqtt.close()

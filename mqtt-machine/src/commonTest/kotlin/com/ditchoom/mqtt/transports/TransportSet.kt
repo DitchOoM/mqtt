@@ -24,7 +24,9 @@ import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ConnectionScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -50,6 +52,8 @@ internal class Bed(
     val transport: () -> Transport,
     /** The scope the test's own helper coroutines run in. */
     val scope: CoroutineScope,
+    /** Where the client's work runs: the test's own dispatcher on a network of virtual time, the default one on real sockets. */
+    val pump: CoroutineDispatcher = Dispatchers.Default,
 )
 
 /** A network that can carry [Bed]. */
@@ -75,7 +79,7 @@ internal abstract class TransportSetTests(
         id: String,
         clean: Boolean = true,
         settings: MqttSettings = MqttSettings.Default,
-    ): Mqtt = owner.connectMqtt(transport(), connect(id, clean), settings).fold({ it }, { error("not opened: $it") })
+    ): Mqtt = owner.connectMqtt(transport(), connect(id, clean), settings, pump = pump).fold({ it }, { error("not opened: $it") })
 
     private suspend fun Mqtt.live(): BrokerSession =
         assertIs<MqttConnection.Connected>(connection.first { it is MqttConnection.Connected }).session
@@ -163,6 +167,8 @@ internal abstract class TransportSetTests(
             val mqtt = open("lost")
             mqtt.live()
             broker.cutLinks()
+            // The client has seen the link go: a publish before that is written to a dead link, and ends as SentNoAck, rightly.
+            mqtt.connection.first { it is MqttConnection.NotConnected }
             val result = mqtt.publish(TopicName.of("after/cut"), "y".toReadBuffer(), Confirmed.AtLeastOnce)
             assertIs<PublishResult.Acked>(result)
             assertTrue(broker.connects.size >= 2, "the client dialled again")

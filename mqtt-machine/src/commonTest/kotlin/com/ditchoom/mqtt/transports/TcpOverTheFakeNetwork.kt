@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.mqtt.transports
 
 import com.ditchoom.address.BindTo
@@ -7,6 +9,7 @@ import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -29,7 +32,7 @@ private object FakeTcp : Ground {
             }
             bound.await()
             val owner = ConnectionScope(backgroundScope, config)
-            Bed(broker, owner, { net.transport(Dial("broker.test", Port(1883)), config) }, backgroundScope).body()
+            Bed(broker, owner, { net.transport(Dial("broker.test", Port(1883)), config) }, backgroundScope, config.endWork).body()
         }
 }
 

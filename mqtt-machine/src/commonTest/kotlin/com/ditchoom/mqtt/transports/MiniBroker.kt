@@ -47,7 +47,10 @@ internal class MiniBroker {
 
     /** The broker ends every link, as a server that restarts does: its side says goodbye (a close). */
     suspend fun closeLinks() {
-        val open = lane.withLock { sessions.values.mapNotNull { it.link } }
+        val open =
+            lane.withLock {
+                sessions.values.mapNotNull { held -> held.link.also { held.link = null } }
+            }
         for (link in open) link.connection.close()
     }
 
@@ -159,6 +162,7 @@ internal class MiniBroker {
         val before = sessions[id]
         val present = before != null && !clean
         val held = if (present) before!! else Held().also { sessions[id] = it }
+        // A link of this client that the broker still holds is the old one: this CONNECT takes the session over (MQTT-3.1.4-2).
         held.link?.connection?.abort()
         held.link = link
         connects += id to present

@@ -149,7 +149,8 @@ internal class MiniBroker {
 
         fun short(): Int = (body[at].toInt() and 0xff shl 8 or (body[at + 1].toInt() and 0xff)).also { at += 2 }
 
-        at += short() // the protocol name
+        val name = short() // the protocol name
+        at += name
         at += 1 // the level
         val flags = body[at++].toInt() and 0xff
         at += 2 // keep alive

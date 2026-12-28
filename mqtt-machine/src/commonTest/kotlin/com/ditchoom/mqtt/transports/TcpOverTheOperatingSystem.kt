@@ -2,6 +2,7 @@ package com.ditchoom.mqtt.transports
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
@@ -25,7 +26,7 @@ private object RealTcp : Ground {
                 val bound = CompletableDeferred<Port>()
                 val serving =
                     launch {
-                        bindTcp(BindTo.loopback(Port(0)), config) {
+                        bindTcp(BindTo.loopback(LocalPort.Ephemeral), config) {
                             bound.complete(port)
                             serve { broker.serve(this) }
                         }

@@ -63,10 +63,26 @@ class MqttFailureKindTest {
             is UndecodablePayload -> "PeerBroken"
             is InvalidTopicLevel -> "WrongCall"
             is EncodingFailed -> "WrongCall"
-            is MqttStoreRefused -> "Unexpected"
+            is MqttStoreRefused ->
+                when (failure.why) {
+                    StoreFailure.InUse -> "Busy"
+                    is StoreFailure.NewerFormat, is StoreFailure.OtherVersion -> "Declined"
+                    is StoreFailure.Damaged, is StoreFailure.StorageFailed -> "Unexpected"
+                    StoreFailure.SessionNotKept, StoreFailure.NoClientId, is StoreFailure.OverLimits -> "WrongCall"
+                }
             is StoreIsFull -> "Busy"
-            is StoreIsStopped -> "Unexpected"
-            is NotAcked -> "Declined"
+            is StoreIsStopped ->
+                when (failure.why) {
+                    is StoreFailure.Damaged, is StoreFailure.StorageFailed -> "Unexpected"
+                    StoreFailure.Closed -> "Stopped"
+                }
+            is NotAcked ->
+                when (val result = failure.result) {
+                    is PublishResult.Refused -> word(result.code.kind)
+                    is PublishResult.NotSent -> word(result.why.kind)
+                    // It may have arrived, or the store has it: a kind that invites no second try.
+                    is PublishResult.SentNoAck, is PublishResult.StillStored -> "Declined"
+                }
             is SessionEnded -> "Stopped"
             is IdentifiersNotReleased -> "NoConnection"
         }
@@ -101,6 +117,10 @@ class MqttFailureKindTest {
             StoreIsFull(StoreLimit.Entries(1, 1)),
             StoreIsStopped(StoreFailure.Closed),
             NotAcked(PublishResult.refused(ReasonCode.NotAuthorized) as PublishResult.Unacked),
+            NotAcked(PublishResult.sentNoAck(OfflineNow) as PublishResult.Unacked),
+            NotAcked(PublishResult.notSent(SessionOverfull(1)) as PublishResult.Unacked),
+            MqttStoreRefused(StoreFailure.NoClientId),
+            StoreIsStopped(StoreFailure.StorageFailed(IllegalStateException("disk"))),
             SessionEnded,
             IdentifiersNotReleased,
         )

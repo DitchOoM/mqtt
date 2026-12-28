@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Migration: socket 5.0.0-alpha17 and buffer 7.0.0-alpha14 (from Maven Central)
+- **Every failure of this library has a `kind`.** `MqttRejected` and `MqttUnavailable` are gone: `MqttFailure` is the one sealed root of `mqtt-machine` (`MqttCoreFailure` of `mqtt-core`, for `InvalidTopic`), and `failure.kind` answers the eleven words of `FailureKind`. Code that matched `is MqttRejected` / `is MqttUnavailable` asks `kind` (`kind.retry` says whether the same call may work). The text of `toString()` lost its branch: `Failure/Mqtt/ConnectRefused(...)`, not `Failure/Rejected/Mqtt/ConnectRefused(...)`.
+
+  | Failure | Kind |
+  |---|---|
+  | `InvalidTopic`, `InvalidTopicLevel`, `NoReplyTopic`, `EncodingFailed`, `FilterHeldWithOtherOptions`, `QosAboveServerMaximum`, `PacketAboveServerMaximum`, `EncodingAboveServerMaximum`, `TopicAliasAboveServerMaximum` | `WrongCall` |
+  | `RetainNotAvailable`, `WildcardsNotAvailable`, `SharedSubscriptionsNotAvailable`, `SessionDiscarded`, `MessageExpired` | `Declined` |
+  | `ConnectRefused`, `ConnectRefusedForNow`, `SubscribeRefused`, `ReplyTopicRefused` | the kind of the code: 0x86, 0x87, 0x8C `Declined.LoginNeeded`; 0x88, 0x8B `NoConnection`; 0x89, 0x96, 0x97, 0x9F `Busy`; 0x81, 0x82, 0x91 to 0x94 `PeerBroken`; every other code `Declined` (a banned client does not dial for ever). 3.1.1: 1 and 2 `Declined`, 3 `NoConnection`, 4 and 5 `LoginNeeded` |
+  | `PublishNotResent` | the kind of `because` |
+  | `PublishQueueFull`, `SessionOverfull`, `StoreIsFull` | `Busy` |
+  | `OfflineNow`, `IdentifiersNotReleased` | `NoConnection` |
+  | `PublishTakenBack`, `SessionEnded` | `Stopped` |
+  | `UndecodablePayload` | `PeerBroken` |
+  | `NotAcked` | the kind of the result's cause; `Declined` for a publish that may have arrived (`SentNoAck`) or that the store still holds: sending it again duplicates it, so ask the result first |
+  | `MqttStoreRefused`, `StoreIsStopped` | `Busy` (in use), `Declined` (a newer format, the other version), `WrongCall` (no client id, session not kept, over limits), `Unexpected` (damaged, storage failed), `Stopped` (closed) |
+
+  `ReasonCode.kind` and `ConnectReturnCode.kind` (they are `WireCode`s) answer the same table.
+- **`MqttSubscription` no longer extends `ReceiveStream`** (gone in socket alpha17): it declares `readEach`, `read` and `state` itself, with the same signatures.
+- **`EngineApi`** (`com.ditchoom.sansio`) replaces `InternalIoApi` and `InternalSocketApi` for what a protocol builds on.
+- **iosX64 is no longer built** (socket publishes no iosX64 artifact); `watchosDeviceArm64` stays.
+- Tests: one set of client tests (connect, QoS 0/1/2, subscribe, a kept session, the server closing the link, a lost link) runs over TCP on the test kit's network and on the operating system's sockets; the carrier is the only parameter, so a WebSocket, QUIC or WebTransport stream can run the same set.
+
 ### Migration: results replace `CallResult` and the failure wrappers (owner decisions 2026-12-20/22)
 Every call answers a closed list of cases that never throws. One line per type that went:
 

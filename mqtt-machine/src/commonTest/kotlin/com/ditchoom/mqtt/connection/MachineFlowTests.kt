@@ -355,7 +355,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.live()
         r.link.finish()
         assertTrue(r.link.isEnded, "the link ended with the peer's finish; nobody had to end it")
-        assertIs<End.Lost>(r.verdict())
+        assertIs<End.Lost>(r.machines.verdict(End.PeerFinished))
     }
 
     @Test
@@ -364,7 +364,7 @@ abstract class MachineFlowTests<C : Any> internal constructor(
         r.open()
         r.link.finish()
         assertTrue(r.link.isEnded)
-        assertIs<End.Lost>(r.verdict())
+        assertIs<End.Lost>(r.machines.verdict(End.PeerFinished))
     }
 
     @Test

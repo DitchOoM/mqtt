@@ -292,8 +292,7 @@ public class PacketAboveServerMaximum(
 ) : MqttFailure {
     override val kind: FailureKind get() = FailureKind.wrongCall
 
-    override fun toString(): String =
-        "Failure/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum, payloadRoom=$payloadRoom)"
+    override fun toString(): String = "Failure/Mqtt/PacketAboveServerMaximum(size=$size, maximum=$maximum, payloadRoom=$payloadRoom)"
 }
 
 /**

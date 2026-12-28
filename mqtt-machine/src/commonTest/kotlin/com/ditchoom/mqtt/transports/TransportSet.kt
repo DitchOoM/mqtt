@@ -16,8 +16,8 @@ import com.ditchoom.mqtt.client.Mqtt
 import com.ditchoom.mqtt.client.MqttConnection
 import com.ditchoom.mqtt.client.MqttSettings
 import com.ditchoom.mqtt.client.PublishResult
-import com.ditchoom.mqtt.client.SubscribeResult
 import com.ditchoom.mqtt.client.Qos0PublishResult
+import com.ditchoom.mqtt.client.SubscribeResult
 import com.ditchoom.mqtt.client.connectMqtt
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.sansio.EngineApi
@@ -26,8 +26,8 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ConnectionScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -93,7 +93,10 @@ internal abstract class TransportSetTests(
         try {
             withTimeout(30.seconds) { while (!condition()) delay(10) }
         } catch (late: TimeoutCancellationException) {
-            throw AssertionError("not by 30 s: client ${mqtt?.state?.value} / ${mqtt?.connection?.value}, broker ${broker.connects} links=${broker.links}", late)
+            throw AssertionError(
+                "not by 30 s: client ${mqtt?.state?.value} / ${mqtt?.connection?.value}, broker ${broker.connects} links=${broker.links}",
+                late,
+            )
         }
     }
 

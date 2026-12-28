@@ -199,9 +199,16 @@ internal class MiniBroker {
         payload: ByteArray,
     ) {
         for (held in sessions.values) {
-            val granted = held.filters.entries.filter { matches(it.key, topic) }.maxOfOrNull { it.value } ?: continue
+            val granted =
+                held.filters.entries
+                    .filter { matches(it.key, topic) }
+                    .maxOfOrNull { it.value } ?: continue
             val m = Published(topic, payload, minOf(qos, granted))
-            if (held.link != null) deliver(held, m) else if (m.qos > 0) held.queued += m
+            if (held.link != null) {
+                deliver(held, m)
+            } else if (m.qos > 0) {
+                held.queued += m
+            }
         }
     }
 

@@ -128,8 +128,15 @@ class MqttFailureKindTest {
     @Test
     fun everyFailureSaysItsDecidedKind() {
         val said =
-            one.map { it::class.simpleName + (it as? PublishNotResent)?.let { n -> "(${n.because::class.simpleName})" }.orEmpty() to word(it.kind) }
-        val wanted = one.map { it::class.simpleName + (it as? PublishNotResent)?.let { n -> "(${n.because::class.simpleName})" }.orEmpty() to expected(it) }
+            one.map {
+                it::class.simpleName + (it as? PublishNotResent)?.let { n -> "(${n.because::class.simpleName})" }.orEmpty() to
+                    word(it.kind)
+            }
+        val wanted =
+            one.map {
+                it::class.simpleName + (it as? PublishNotResent)?.let { n -> "(${n.because::class.simpleName})" }.orEmpty() to
+                    expected(it)
+            }
         assertEquals(wanted, said)
     }
 
@@ -149,20 +156,57 @@ class MqttFailureKindTest {
     fun everyReasonCodeOfTheSpecReadsItsKind() {
         val table =
             mapOf(
-                0x80 to "Declined", 0x81 to "PeerBroken", 0x82 to "PeerBroken", 0x83 to "Declined", 0x84 to "Declined", 0x85 to "Declined",
-                0x86 to "LoginNeeded", 0x87 to "LoginNeeded", 0x88 to "NoConnection", 0x89 to "Busy", 0x8A to "Declined",
-                0x8B to "NoConnection", 0x8C to "LoginNeeded", 0x8D to "Declined", 0x8E to "Declined", 0x8F to "Declined",
-                0x90 to "Declined", 0x91 to "PeerBroken", 0x92 to "PeerBroken", 0x93 to "PeerBroken", 0x94 to "PeerBroken",
-                0x95 to "Declined", 0x96 to "Busy", 0x97 to "Busy", 0x98 to "Declined", 0x99 to "Declined", 0x9A to "Declined",
-                0x9B to "Declined", 0x9C to "Declined", 0x9D to "Declined", 0x9E to "Declined", 0x9F to "Busy", 0xA0 to "Declined",
-                0xA1 to "Declined", 0xA2 to "Declined",
+                0x80 to "Declined",
+                0x81 to "PeerBroken",
+                0x82 to "PeerBroken",
+                0x83 to "Declined",
+                0x84 to "Declined",
+                0x85 to "Declined",
+                0x86 to "LoginNeeded",
+                0x87 to "LoginNeeded",
+                0x88 to "NoConnection",
+                0x89 to "Busy",
+                0x8A to "Declined",
+                0x8B to "NoConnection",
+                0x8C to "LoginNeeded",
+                0x8D to "Declined",
+                0x8E to "Declined",
+                0x8F to "Declined",
+                0x90 to "Declined",
+                0x91 to "PeerBroken",
+                0x92 to "PeerBroken",
+                0x93 to "PeerBroken",
+                0x94 to "PeerBroken",
+                0x95 to "Declined",
+                0x96 to "Busy",
+                0x97 to "Busy",
+                0x98 to "Declined",
+                0x99 to "Declined",
+                0x9A to "Declined",
+                0x9B to "Declined",
+                0x9C to "Declined",
+                0x9D to "Declined",
+                0x9E to "Declined",
+                0x9F to "Busy",
+                0xA0 to "Declined",
+                0xA1 to "Declined",
+                0xA2 to "Declined",
             )
         for ((raw, word) in table) assertEquals(word, word(ConnAckReason.of(raw).refusalKind()), "0x${raw.toString(16)}")
     }
 
     @Test
     fun everyReturnCodeOf311ReadsItsKind() {
-        val table = mapOf(1 to "Declined", 2 to "Declined", 3 to "NoConnection", 4 to "LoginNeeded", 5 to "LoginNeeded", 6 to "PeerBroken", 255 to "PeerBroken")
+        val table =
+            mapOf(
+                1 to "Declined",
+                2 to "Declined",
+                3 to "NoConnection",
+                4 to "LoginNeeded",
+                5 to "LoginNeeded",
+                6 to "PeerBroken",
+                255 to "PeerBroken",
+            )
         for ((raw, word) in table) assertEquals(word, word(ConnectReturnCode.of(raw).refusalKind()), "$raw")
     }
 }

@@ -129,8 +129,14 @@ internal class MqttMachine<C>(
                 return Want.atLeast(need.bytes)
             }
         }
-        // Finished at a packet boundary: the link's own end (`End.ByPeer.Finished`) follows; to MQTT a close without
-        // DISCONNECT is a lost link, which the verdict says.
+        // Finished at a packet boundary. To MQTT a close without DISCONNECT is a lost link, and a link that only we can still write to
+        // serves nobody: it ends here, so that the session dials again. Waiting for the link's own end would leave the client "live" on a
+        // half-closed connection for ever, since nothing more is read from it.
+        if (mark == Mark.Finished && !phase.isEnding) {
+            m.record(End.Lost(LossKind.Other))
+            abort()
+            return LastWord.DoneReading
+        }
         return if (phase.isEnding) LastWord.DoneReading else Want.More
     }
 

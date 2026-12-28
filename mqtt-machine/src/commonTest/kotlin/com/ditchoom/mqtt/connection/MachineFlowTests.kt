@@ -349,6 +349,25 @@ abstract class MachineFlowTests<C : Any> internal constructor(
     }
 
     @Test
+    fun aFinishedStreamEndsTheLinkByItself() {
+        // The peer's FIN is no reason to wait: a link that only we can still write to serves nobody. The machine ends it, as a lost link.
+        val r = Rig(proto)
+        r.live()
+        r.link.finish()
+        assertTrue(r.link.isEnded, "the link ended with the peer's finish; nobody had to end it")
+        assertIs<End.Lost>(r.verdict())
+    }
+
+    @Test
+    fun aFinishedStreamBeforeConnAckEndsTheLinkByItself() {
+        val r = Rig(proto)
+        r.open()
+        r.link.finish()
+        assertTrue(r.link.isEnded)
+        assertIs<End.Lost>(r.verdict())
+    }
+
+    @Test
     fun aCloseWithoutDisconnectIsALostLink() {
         val r = Rig(proto)
         r.live()

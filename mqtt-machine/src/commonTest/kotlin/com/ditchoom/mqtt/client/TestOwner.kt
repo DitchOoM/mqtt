@@ -1,8 +1,9 @@
-@file:OptIn(EngineApi::class, InternalSocketApi::class)
+@file:OptIn(EngineApi::class, InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.transport.ConnectionScope

@@ -1,10 +1,11 @@
-@file:OptIn(EngineApi::class)
+@file:OptIn(EngineApi::class, InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
@@ -21,6 +22,7 @@ import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.testkit.net.violatingServer
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

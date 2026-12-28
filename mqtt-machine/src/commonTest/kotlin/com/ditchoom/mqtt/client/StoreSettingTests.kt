@@ -1,4 +1,4 @@
-@file:OptIn(MqttEngineApi::class, EngineApi::class)
+@file:OptIn(MqttEngineApi::class, EngineApi::class, InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.KeepAlive
@@ -56,6 +57,7 @@ import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred

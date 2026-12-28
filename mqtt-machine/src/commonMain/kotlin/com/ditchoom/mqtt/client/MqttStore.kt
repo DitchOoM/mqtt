@@ -1,9 +1,10 @@
-@file:OptIn(MqttEngineApi::class, EngineApi::class)
+@file:OptIn(MqttEngineApi::class, EngineApi::class, InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.MqttDecodeException
@@ -37,6 +38,7 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable

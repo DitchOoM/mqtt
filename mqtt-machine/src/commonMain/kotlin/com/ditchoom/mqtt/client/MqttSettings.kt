@@ -155,7 +155,8 @@ public sealed interface HandlerBound {
  * MQTT's reconnect plan. [Retryable] is [Reconnect.Exponential]: it dials again, backing off, after a lost link, a missed
  * deadline, an overrun bound (3.1.1: the server redelivers), a server DISCONNECT, and a CONNACK refused for a reason that
  * may pass ([ConnectRefusedForNow]: server unavailable or busy, quota or connection rate exceeded); it gives up on any
- * [Rejected] answer (bad credentials, a refused client id: [ConnectRefused]), a protocol violation, and our own close.
+ * answer whose kind does not pass (`kind.retry` is `NotAsIs`: bad credentials, a banned or refused client id: [ConnectRefused]), a protocol violation,
+ * and our own close.
  */
 public object MqttReconnect {
     public val Retryable: ReconnectDecide = Reconnect.Exponential

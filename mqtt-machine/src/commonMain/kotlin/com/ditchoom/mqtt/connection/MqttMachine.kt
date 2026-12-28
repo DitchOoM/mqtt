@@ -130,11 +130,10 @@ internal class MqttMachine<C>(
             }
         }
         // Finished at a packet boundary. To MQTT a close without DISCONNECT is a lost link, and a link that only we can still write to
-        // serves nobody: it ends here, so that the session dials again. Waiting for the link's own end would leave the client "live" on a
-        // half-closed connection for ever, since nothing more is read from it.
+        // serves nobody: our stream finishes too (next flush), the link ends, and the session dials again. Waiting would leave the client "live"
+        // on a half-closed connection for ever, since nothing more is read from it.
         if (mark == Mark.Finished && !phase.isEnding) {
-            m.record(End.Lost(LossKind.Other))
-            abort()
+            phase = Phase.PeerFinished
             return LastWord.DoneReading
         }
         return if (phase.isEnding) LastWord.DoneReading else Want.More
@@ -339,6 +338,10 @@ internal class MqttMachine<C>(
         now: Nanos,
     ): Next {
         // Nothing more is written once we finished or abort: the outlet is not even asked for room (rule 3).
+        if (phase == Phase.PeerFinished) {
+            out.cut(Mark.Finished)
+            phase = Phase.Finished
+        }
         if (phase == Phase.Aborting || phase == Phase.Finished) return next(now)
         val buf = out.buffer()
         when (phase) {
@@ -355,7 +358,7 @@ internal class MqttMachine<C>(
             Phase.OweDisconnect -> {
                 if (word.say(buf, out)) phase = Phase.Finished
             }
-            Phase.Aborting, Phase.Finished -> Unit
+            Phase.Aborting, Phase.Finished, Phase.PeerFinished -> Unit
         }
         return next(now)
     }
@@ -595,10 +598,13 @@ internal class MqttMachine<C>(
         Live,
         OweDisconnect,
         Aborting,
+
+        /** The peer finished its stream: ours finishes at the next flush. */
+        PeerFinished,
         Finished,
         ;
 
-        val isEnding: Boolean get() = this == OweDisconnect || this == Aborting || this == Finished
+        val isEnding: Boolean get() = this == OweDisconnect || this == Aborting || this == PeerFinished || this == Finished
     }
 
     private companion object {

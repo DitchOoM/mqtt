@@ -103,7 +103,7 @@ public class NoReplyTopic(
 public class ReplyTopicRefused(
     public val code: WireCode,
 ) : MqttFailure {
-    override val kind: FailureKind get() = code.kind
+    override val kind: FailureKind get() = code.refusalKind()
 
     override fun toString(): String = "Failure/Mqtt/ReplyTopicRefused(code=${code.name})"
 }

@@ -22,7 +22,8 @@ All notable changes to this project are documented here. The format is based on
   | `NotAcked` | the kind of the result's cause; `Declined` for a publish that may have arrived (`SentNoAck`) or that the store still holds: sending it again duplicates it, so ask the result first |
   | `MqttStoreRefused`, `StoreIsStopped` | `Busy` (in use), `Declined` (a newer format, the other version), `WrongCall` (no client id, session not kept, over limits), `Unexpected` (damaged, storage failed), `Stopped` (closed) |
 
-  `ReasonCode.kind` and `ConnectReturnCode.kind` (they are `WireCode`s) answer the same table.
+  The table is read from the code of a refusal only (CONNACK, SUBACK, PUBACK). The kind of a server's DISCONNECT (`End.PeerClosed(code)`) is still the code's own, `NoConnection`, which asks for a new link as before; a `Declined` there would end the session (a session taken over by a second client with the same id is one such: it still dials again).
+- **A peer's FIN ends the link.** A broker that closed its side with no DISCONNECT left the client `Live` on a half-closed connection for ever; now the client finishes its own stream, the link ends as a lost link, and the session dials again.
 - **`MqttSubscription` no longer extends `ReceiveStream`** (gone in socket alpha17): it declares `readEach`, `read` and `state` itself, with the same signatures.
 - **`EngineApi`** (`com.ditchoom.sansio`) replaces `InternalIoApi` and `InternalSocketApi` for what a protocol builds on.
 - **iosX64 is no longer built** (socket publishes no iosX64 artifact); `watchosDeviceArm64` stays.

@@ -44,7 +44,7 @@ class MqttFailureKindTest {
             is MessageExpired -> "Declined"
             is PublishTakenBack -> "Stopped"
             is PublishQueueFull -> "Busy"
-            is SubscribeRefused -> word(failure.code.kind)
+            is SubscribeRefused -> word(failure.code.refusalKind())
             is FilterHeldWithOtherOptions -> "WrongCall"
             is QosAboveServerMaximum -> "WrongCall"
             is RetainNotAvailable -> "Declined"
@@ -54,12 +54,12 @@ class MqttFailureKindTest {
             is WildcardsNotAvailable -> "Declined"
             is SharedSubscriptionsNotAvailable -> "Declined"
             is PublishNotResent -> expected(failure.because)
-            is ConnectRefused -> word(failure.code.kind)
+            is ConnectRefused -> word(failure.code.refusalKind())
             is SessionDiscarded -> "Declined"
             is SessionOverfull -> "Busy"
-            is ConnectRefusedForNow -> word(failure.code.kind)
+            is ConnectRefusedForNow -> word(failure.code.refusalKind())
             is NoReplyTopic -> "WrongCall"
-            is ReplyTopicRefused -> word(failure.code.kind)
+            is ReplyTopicRefused -> word(failure.code.refusalKind())
             is UndecodablePayload -> "PeerBroken"
             is InvalidTopicLevel -> "WrongCall"
             is EncodingFailed -> "WrongCall"
@@ -78,7 +78,7 @@ class MqttFailureKindTest {
                 }
             is NotAcked ->
                 when (val result = failure.result) {
-                    is PublishResult.Refused -> word(result.code.kind)
+                    is PublishResult.Refused -> word(result.code.refusalKind())
                     is PublishResult.NotSent -> word(result.why.kind)
                     // It may have arrived, or the store has it: a kind that invites no second try.
                     is PublishResult.SentNoAck, is PublishResult.StillStored -> "Declined"
@@ -157,12 +157,12 @@ class MqttFailureKindTest {
                 0x9B to "Declined", 0x9C to "Declined", 0x9D to "Declined", 0x9E to "Declined", 0x9F to "Busy", 0xA0 to "Declined",
                 0xA1 to "Declined", 0xA2 to "Declined",
             )
-        for ((raw, word) in table) assertEquals(word, word(ConnAckReason.of(raw).kind), "0x${raw.toString(16)}")
+        for ((raw, word) in table) assertEquals(word, word(ConnAckReason.of(raw).refusalKind()), "0x${raw.toString(16)}")
     }
 
     @Test
     fun everyReturnCodeOf311ReadsItsKind() {
         val table = mapOf(1 to "Declined", 2 to "Declined", 3 to "NoConnection", 4 to "LoginNeeded", 5 to "LoginNeeded", 6 to "PeerBroken", 255 to "PeerBroken")
-        for ((raw, word) in table) assertEquals(word, word(ConnectReturnCode.of(raw).kind), "$raw")
+        for ((raw, word) in table) assertEquals(word, word(ConnectReturnCode.of(raw).refusalKind()), "$raw")
     }
 }

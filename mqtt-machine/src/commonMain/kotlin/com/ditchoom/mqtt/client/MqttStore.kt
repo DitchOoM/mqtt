@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.epochMillis
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.MqttDecodeException
@@ -246,7 +247,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
         val wall = config.clocks.wall
         val records =
             Records.In(opened.engine, key, {
-                StoredAt(wall.now().toEpochMilliseconds())
+                StoredAt(wall.epochMillis())
             }, watch, SessionNumbers.next(), session, store.warnAt, transport.watch())
         settler.records = records
         letGo = records::letGo

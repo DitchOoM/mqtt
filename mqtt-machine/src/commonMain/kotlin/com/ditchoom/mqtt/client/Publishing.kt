@@ -238,7 +238,7 @@ public sealed interface MqttFailure : Failure
 internal class SubscribeRefused(
     public val code: WireCode,
 ) : MqttFailure {
-    override val kind: FailureKind get() = code.kind
+    override val kind: FailureKind get() = code.refusalKind()
 
     override fun toString(): String = "Failure/Mqtt/SubscribeRefused(code=${code.name})"
 }
@@ -363,7 +363,7 @@ public class PublishNotResent(
 public class ConnectRefused(
     public val code: WireCode,
 ) : MqttFailure {
-    override val kind: FailureKind get() = code.kind
+    override val kind: FailureKind get() = code.refusalKind()
 
     override fun toString(): String = "Failure/Mqtt/ConnectRefused(code=${code.name})"
 }
@@ -394,7 +394,7 @@ public class SessionOverfull(
 public class ConnectRefusedForNow(
     public val code: WireCode,
 ) : MqttFailure {
-    override val kind: FailureKind get() = code.kind
+    override val kind: FailureKind get() = code.refusalKind()
 
     override fun toString(): String = "Failure/Mqtt/ConnectRefusedForNow(code=${code.name})"
 }

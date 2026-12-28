@@ -35,6 +35,7 @@ public final class com/ditchoom/mqtt/v5/AuthReason$Companion {
 }
 
 public final class com/ditchoom/mqtt/v5/AuthReason$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/AuthReason;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/AuthReason;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/AuthReason;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/AuthReason;)Z
@@ -113,6 +114,7 @@ public final class com/ditchoom/mqtt/v5/ConnAckReason$Companion {
 }
 
 public final class com/ditchoom/mqtt/v5/ConnAckReason$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/ConnAckReason;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/ConnAckReason;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/ConnAckReason;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/ConnAckReason;)Z
@@ -122,6 +124,7 @@ public abstract interface class com/ditchoom/mqtt/v5/ConnAckReason$Refusal : com
 }
 
 public final class com/ditchoom/mqtt/v5/ConnAckReason$Refusal$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/ConnAckReason$Refusal;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/ConnAckReason$Refusal;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/ConnAckReason$Refusal;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/ConnAckReason$Refusal;)Z
@@ -178,6 +181,7 @@ public final class com/ditchoom/mqtt/v5/DisconnectReason$Companion {
 }
 
 public final class com/ditchoom/mqtt/v5/DisconnectReason$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/DisconnectReason;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/DisconnectReason;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/DisconnectReason;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/DisconnectReason;)Z
@@ -330,6 +334,7 @@ public final class com/ditchoom/mqtt/v5/PubAckReason$Companion {
 }
 
 public final class com/ditchoom/mqtt/v5/PubAckReason$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/PubAckReason;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/PubAckReason;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/PubAckReason;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/PubAckReason;)Z
@@ -344,6 +349,7 @@ public final class com/ditchoom/mqtt/v5/PubRelReason$Companion {
 }
 
 public final class com/ditchoom/mqtt/v5/PubRelReason$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/PubRelReason;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/PubRelReason;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/PubRelReason;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/PubRelReason;)Z
@@ -383,6 +389,7 @@ public abstract interface class com/ditchoom/mqtt/v5/ReasonCode : com/ditchoom/o
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$AdministrativeAction : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$AdministrativeAction;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -392,6 +399,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$AdministrativeAction : com/di
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$BadAuthenticationMethod : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$BadAuthenticationMethod;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -401,6 +409,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$BadAuthenticationMethod : com
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$BadUserNameOrPassword : com/ditchoom/mqtt/v5/ConnAckReason$Refusal {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$BadUserNameOrPassword;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -410,6 +419,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$BadUserNameOrPassword : com/d
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$Banned : com/ditchoom/mqtt/v5/ConnAckReason$Refusal {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$Banned;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -419,6 +429,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$Banned : com/ditchoom/mqtt/v5
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ClientIdentifierNotValid : com/ditchoom/mqtt/v5/ConnAckReason$Refusal {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ClientIdentifierNotValid;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -428,6 +439,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ClientIdentifierNotValid : co
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ConnectionRateExceeded : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ConnectionRateExceeded;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -437,6 +449,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ConnectionRateExceeded : com/
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ContinueAuthentication : com/ditchoom/mqtt/v5/AuthReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ContinueAuthentication;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -445,6 +458,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ContinueAuthentication : com/
 }
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/ReasonCode;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/ReasonCode;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/ReasonCode;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/ReasonCode;)Z
@@ -452,6 +466,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$DefaultImpls {
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$DisconnectWithWillMessage : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$DisconnectWithWillMessage;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -461,6 +476,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$DisconnectWithWillMessage : c
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$GrantedQoS0 : com/ditchoom/mqtt/v5/SubAckReason$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$GrantedQoS0;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
@@ -471,6 +487,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$GrantedQoS0 : com/ditchoom/mq
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$GrantedQoS1 : com/ditchoom/mqtt/v5/SubAckReason$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$GrantedQoS1;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
@@ -481,6 +498,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$GrantedQoS1 : com/ditchoom/mq
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$GrantedQoS2 : com/ditchoom/mqtt/v5/SubAckReason$Granted {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$GrantedQoS2;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
@@ -491,6 +509,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$GrantedQoS2 : com/ditchoom/mq
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ImplementationSpecificError : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/PubAckReason, com/ditchoom/mqtt/v5/SubAckReason, com/ditchoom/mqtt/v5/UnsubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ImplementationSpecificError;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -500,6 +519,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ImplementationSpecificError :
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$KeepAliveTimeout : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$KeepAliveTimeout;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -509,6 +529,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$KeepAliveTimeout : com/ditcho
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$MalformedPacket : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$MalformedPacket;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -518,6 +539,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$MalformedPacket : com/ditchoo
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$MaximumConnectTime : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$MaximumConnectTime;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -527,6 +549,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$MaximumConnectTime : com/ditc
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$MessageRateTooHigh : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$MessageRateTooHigh;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -536,6 +559,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$MessageRateTooHigh : com/ditc
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$NoMatchingSubscribers : com/ditchoom/mqtt/v5/PubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$NoMatchingSubscribers;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -545,6 +569,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$NoMatchingSubscribers : com/d
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$NoSubscriptionExisted : com/ditchoom/mqtt/v5/UnsubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$NoSubscriptionExisted;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -554,6 +579,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$NoSubscriptionExisted : com/d
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$NormalDisconnection : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$NormalDisconnection;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -563,6 +589,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$NormalDisconnection : com/dit
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$NotAuthorized : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/PubAckReason, com/ditchoom/mqtt/v5/SubAckReason, com/ditchoom/mqtt/v5/UnsubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$NotAuthorized;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -572,6 +599,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$NotAuthorized : com/ditchoom/
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$PacketIdentifierInUse : com/ditchoom/mqtt/v5/PubAckReason, com/ditchoom/mqtt/v5/SubAckReason, com/ditchoom/mqtt/v5/UnsubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$PacketIdentifierInUse;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -581,6 +609,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$PacketIdentifierInUse : com/d
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$PacketIdentifierNotFound : com/ditchoom/mqtt/v5/PubRelReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$PacketIdentifierNotFound;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -590,6 +619,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$PacketIdentifierNotFound : co
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$PacketTooLarge : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$PacketTooLarge;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -599,6 +629,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$PacketTooLarge : com/ditchoom
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$PayloadFormatInvalid : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/PubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$PayloadFormatInvalid;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -608,6 +639,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$PayloadFormatInvalid : com/di
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ProtocolError : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ProtocolError;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -617,6 +649,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ProtocolError : com/ditchoom/
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$QoSNotSupported : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$QoSNotSupported;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -626,6 +659,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$QoSNotSupported : com/ditchoo
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$QuotaExceeded : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/PubAckReason, com/ditchoom/mqtt/v5/SubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$QuotaExceeded;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -635,6 +669,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$QuotaExceeded : com/ditchoom/
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ReAuthenticate : com/ditchoom/mqtt/v5/AuthReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ReAuthenticate;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -644,6 +679,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ReAuthenticate : com/ditchoom
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ReceiveMaximumExceeded : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ReceiveMaximumExceeded;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -653,6 +689,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ReceiveMaximumExceeded : com/
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$RetainNotSupported : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$RetainNotSupported;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -662,6 +699,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$RetainNotSupported : com/ditc
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ServerBusy : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ServerBusy;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -671,6 +709,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ServerBusy : com/ditchoom/mqt
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ServerMoved : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ServerMoved;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -680,6 +719,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ServerMoved : com/ditchoom/mq
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ServerShuttingDown : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ServerShuttingDown;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -689,6 +729,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ServerShuttingDown : com/ditc
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$ServerUnavailable : com/ditchoom/mqtt/v5/ConnAckReason$Refusal {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$ServerUnavailable;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -698,6 +739,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$ServerUnavailable : com/ditch
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$SessionTakenOver : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$SessionTakenOver;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -707,6 +749,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$SessionTakenOver : com/ditcho
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$SharedSubscriptionsNotSupported : com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/SubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$SharedSubscriptionsNotSupported;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -716,6 +759,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$SharedSubscriptionsNotSupport
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$SubscriptionIdentifiersNotSupported : com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/SubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$SubscriptionIdentifiersNotSupported;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -725,6 +769,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$SubscriptionIdentifiersNotSup
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$Success : com/ditchoom/mqtt/v5/AuthReason, com/ditchoom/mqtt/v5/ConnAckReason, com/ditchoom/mqtt/v5/PubAckReason, com/ditchoom/mqtt/v5/PubRelReason, com/ditchoom/mqtt/v5/UnsubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$Success;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -734,6 +779,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$Success : com/ditchoom/mqtt/v
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$TopicAliasInvalid : com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$TopicAliasInvalid;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -743,6 +789,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$TopicAliasInvalid : com/ditch
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$TopicFilterInvalid : com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/SubAckReason, com/ditchoom/mqtt/v5/UnsubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$TopicFilterInvalid;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -752,6 +799,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$TopicFilterInvalid : com/ditc
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$TopicNameInvalid : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/PubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$TopicNameInvalid;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -760,6 +808,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$TopicNameInvalid : com/ditcho
 }
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$Unrecognized : com/ditchoom/mqtt/v5/AuthReason, com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/PubAckReason, com/ditchoom/mqtt/v5/PubRelReason, com/ditchoom/mqtt/v5/SubAckReason, com/ditchoom/mqtt/v5/UnsubAckReason {
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -769,6 +818,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$Unrecognized : com/ditchoom/m
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$UnspecifiedError : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/PubAckReason, com/ditchoom/mqtt/v5/SubAckReason, com/ditchoom/mqtt/v5/UnsubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$UnspecifiedError;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -778,6 +828,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$UnspecifiedError : com/ditcho
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$UnsupportedProtocolVersion : com/ditchoom/mqtt/v5/ConnAckReason$Refusal {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$UnsupportedProtocolVersion;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -787,6 +838,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$UnsupportedProtocolVersion : 
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$UseAnotherServer : com/ditchoom/mqtt/v5/ConnAckReason$Refusal, com/ditchoom/mqtt/v5/DisconnectReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$UseAnotherServer;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -796,6 +848,7 @@ public final class com/ditchoom/mqtt/v5/ReasonCode$UseAnotherServer : com/ditcho
 
 public final class com/ditchoom/mqtt/v5/ReasonCode$WildcardSubscriptionsNotSupported : com/ditchoom/mqtt/v5/DisconnectReason, com/ditchoom/mqtt/v5/SubAckReason {
 	public static final field INSTANCE Lcom/ditchoom/mqtt/v5/ReasonCode$WildcardSubscriptionsNotSupported;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
@@ -891,6 +944,7 @@ public final class com/ditchoom/mqtt/v5/SubAckReason$Companion {
 }
 
 public final class com/ditchoom/mqtt/v5/SubAckReason$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/SubAckReason;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/SubAckReason;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/SubAckReason;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/SubAckReason;)Z
@@ -901,6 +955,7 @@ public abstract interface class com/ditchoom/mqtt/v5/SubAckReason$Granted : com/
 }
 
 public final class com/ditchoom/mqtt/v5/SubAckReason$Granted$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/SubAckReason$Granted;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/SubAckReason$Granted;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/SubAckReason$Granted;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/SubAckReason$Granted;)Z
@@ -1008,6 +1063,7 @@ public final class com/ditchoom/mqtt/v5/UnsubAckReason$Companion {
 }
 
 public final class com/ditchoom/mqtt/v5/UnsubAckReason$DefaultImpls {
+	public static fun getKind (Lcom/ditchoom/mqtt/v5/UnsubAckReason;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v5/UnsubAckReason;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v5/UnsubAckReason;)J
 	public static fun isFailure (Lcom/ditchoom/mqtt/v5/UnsubAckReason;)Z

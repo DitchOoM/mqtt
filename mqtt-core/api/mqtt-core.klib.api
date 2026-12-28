@@ -1,5 +1,5 @@
 // Klib ABI Dump
-// Targets: [iosArm64, iosSimulatorArm64, iosX64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -464,6 +464,8 @@ sealed interface com.ditchoom.mqtt/EncodeRefusal { // com.ditchoom.mqtt/EncodeRe
     }
 }
 
+sealed interface com.ditchoom.mqtt/MqttCoreFailure : com.ditchoom.outcome/Failure // com.ditchoom.mqtt/MqttCoreFailure|null[0]
+
 sealed interface com.ditchoom.mqtt/SessionPolicy { // com.ditchoom.mqtt/SessionPolicy|null[0]
     sealed interface WithoutState : com.ditchoom.mqtt/SessionPolicy // com.ditchoom.mqtt/SessionPolicy.WithoutState|null[0]
 
@@ -578,9 +580,11 @@ final class com.ditchoom.mqtt/EncodedTopic : kotlin/AutoCloseable { // com.ditch
     }
 }
 
-final class com.ditchoom.mqtt/InvalidTopic : com.ditchoom.outcome/Rejected { // com.ditchoom.mqtt/InvalidTopic|null[0]
+final class com.ditchoom.mqtt/InvalidTopic : com.ditchoom.mqtt/MqttCoreFailure { // com.ditchoom.mqtt/InvalidTopic|null[0]
     constructor <init>(com.ditchoom.mqtt/TopicProblem) // com.ditchoom.mqtt/InvalidTopic.<init>|<init>(com.ditchoom.mqtt.TopicProblem){}[0]
 
+    final val kind // com.ditchoom.mqtt/InvalidTopic.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.outcome/FailureKind // com.ditchoom.mqtt/InvalidTopic.kind.<get-kind>|<get-kind>(){}[0]
     final val problem // com.ditchoom.mqtt/InvalidTopic.problem|{}problem[0]
         final fun <get-problem>(): com.ditchoom.mqtt/TopicProblem // com.ditchoom.mqtt/InvalidTopic.problem.<get-problem>|<get-problem>(){}[0]
 

@@ -338,8 +338,9 @@ public final class com/ditchoom/mqtt/FramePeek {
 	public final synthetic fun unbox-impl ()J
 }
 
-public final class com/ditchoom/mqtt/InvalidTopic : com/ditchoom/outcome/Rejected {
+public final class com/ditchoom/mqtt/InvalidTopic : com/ditchoom/mqtt/MqttCoreFailure {
 	public fun <init> (Lcom/ditchoom/mqtt/TopicProblem;)V
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public final fun getProblem ()Lcom/ditchoom/mqtt/TopicProblem;
 	public fun toString ()Ljava/lang/String;
 }
@@ -446,6 +447,9 @@ public final class com/ditchoom/mqtt/LentTopics : com/ditchoom/mqtt/LeaseTable {
 }
 
 public abstract interface annotation class com/ditchoom/mqtt/MqttCodecInternals : java/lang/annotation/Annotation {
+}
+
+public abstract interface class com/ditchoom/mqtt/MqttCoreFailure : com/ditchoom/outcome/Failure {
 }
 
 public final class com/ditchoom/mqtt/MqttDecodeException : java/lang/RuntimeException {

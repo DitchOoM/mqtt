@@ -3,8 +3,8 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes

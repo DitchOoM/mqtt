@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(EngineApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.SessionClosed
@@ -18,7 +19,6 @@ import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned

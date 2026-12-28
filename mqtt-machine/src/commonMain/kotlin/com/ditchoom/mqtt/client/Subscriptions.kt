@@ -15,7 +15,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.call.CallResult
-import com.ditchoom.sansio.call.ReceiveStream
 import com.ditchoom.sansio.call.StreamState
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.FlowCollector
@@ -131,7 +130,19 @@ public class MqttMessage internal constructor() {
  *
  * One receiver at a time. There is no `Flow` here; to have one: `flow { subscription.readEach { emit(it.payload…) } }`.
  */
-public interface MqttSubscription : ReceiveStream<MqttMessage> {
+public interface MqttSubscription {
+    /**
+     * Runs [each] for every message until the subscription ends, and answers how it ended. A message is valid only inside [each]; a slow
+     * [each] is the backpressure. Nothing is thrown for the link's sake: every way the subscription can end is the [End] it returns.
+     */
+    public suspend fun readEach(each: FlowCollector<MqttMessage>): End
+
+    /** Runs [block] on the next message and answers its result, or the [End] the subscription ended with. */
+    public suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R>
+
+    /** Open, then ended for good. */
+    public val state: StateFlow<StreamState>
+
     /** The filter as subscribed. */
     public val filter: TopicFilter
 

@@ -1,4 +1,4 @@
-@file:OptIn(MqttEngineApi::class, InternalIoApi::class)
+@file:OptIn(MqttEngineApi::class, EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.KeepAlive
@@ -42,6 +41,7 @@ import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.PublishProperties
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Observer

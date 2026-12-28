@@ -1,4 +1,4 @@
-@file:OptIn(InternalSansIoApi::class)
+@file:OptIn(EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -26,7 +26,7 @@ import com.ditchoom.mqtt.v5.properties5
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.WireCode
-import com.ditchoom.sansio.InternalSansIoApi
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.SystemEntropy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

@@ -9,6 +9,7 @@ import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * then its screen closes. Every caller is answered with what is true of it (it never left), the end returns in the time asked for
  * (virtual time: no sleeps), and none of the client's memory stays out.
  */
-@OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, EngineApi::class)
 abstract class CloseBeforeLinkTests<C : Any> internal constructor(
     private val proto: Proto<C>,
 ) {

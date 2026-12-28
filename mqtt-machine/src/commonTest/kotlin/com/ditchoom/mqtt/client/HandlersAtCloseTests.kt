@@ -1,4 +1,4 @@
-@file:OptIn(MqttEngineApi::class, InternalSocketApi::class)
+@file:OptIn(MqttEngineApi::class, EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -20,9 +20,9 @@ import com.ditchoom.mqtt.store.EntryKind
 import com.ditchoom.mqtt.store.InMemoryRecords
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.UnfinishedWhy
-import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope

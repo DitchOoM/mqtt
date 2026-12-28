@@ -1,9 +1,8 @@
-@file:OptIn(InternalIoApi::class, InternalSocketApi::class)
+@file:OptIn(EngineApi::class, InternalSocketApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPolicy
@@ -15,6 +14,7 @@ import com.ditchoom.mqtt.connection.V5
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.call.StreamState
 import com.ditchoom.sansio.testkit.MachineHarness

@@ -10,6 +10,7 @@ import com.ditchoom.mqtt.connection.bytes
 import com.ditchoom.mqtt.connection.hex
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.ReasonCode
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecision
@@ -29,7 +30,7 @@ import kotlin.test.assertTrue
  * The server broke a rule of 5.0: nothing it sends after that is read, so nothing can change what the callers are told. They are told
  * at once, while the DISCONNECT with the reason (section 4.13) still leaves on the old link.
  */
-@OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, EngineApi::class)
 class AnswerAtOnceTests {
     private fun malformed() =
         bytes {

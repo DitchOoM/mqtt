@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -13,6 +13,7 @@ import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ScopeEnd

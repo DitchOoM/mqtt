@@ -10,6 +10,7 @@ import com.ditchoom.mqtt.client.ClientRig.Companion.q1
 import com.ditchoom.mqtt.connection.Proto
 import com.ditchoom.mqtt.connection.V311
 import com.ditchoom.mqtt.connection.V5
+import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.ScopeEnd
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -26,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  * a scripted link: milliseconds, no broker. They guard the findings "the last packet of the old session is replayed on reconnect",
  * "a goodbye is cut before it is written", "the wait for the server's close has no bound" and "a clean end redials at once".
  */
-@OptIn(ExperimentalCoroutinesApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, EngineApi::class)
 abstract class SessionEndFindingsTests<C : Any> internal constructor(
     private val proto: Proto<C>,
 ) {

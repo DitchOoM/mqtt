@@ -4,9 +4,9 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.text.writeText
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.ProtocolAuthor
 
 /** Every failure of this module, and the one sealed root of them. */

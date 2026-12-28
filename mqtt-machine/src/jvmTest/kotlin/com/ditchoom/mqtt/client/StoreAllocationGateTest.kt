@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.forEachRunInPlace
 import com.ditchoom.mqtt.Delivery
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.PacketId
@@ -85,7 +86,8 @@ class StoreAllocationGateTest {
             at: StoredAt,
             done: Place,
         ): Append {
-            bytes.forEachRun { read += it.remaining() }
+            // buffer 7.0.0-alpha14: forEachRun lends a view that ends with the run (32 B a call); forEachRunInPlace reads in place and allocates nothing.
+            bytes.forEachRunInPlace { read += it.remaining() }
             bytes.close()
             places[count++] = done.raw
             return Append.Taken

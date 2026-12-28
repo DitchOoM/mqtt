@@ -71,7 +71,7 @@ kotlin {
             api(project(":mqtt-v5"))
             implementation(project(":mqtt-wire"))
             api(libs.sans.io)
-            // The client's calls answer CallResult and its streams are ReceiveStreams; brings kotlinx-coroutines.
+            // StreamState, CallResult and the call vocabulary; brings kotlinx-coroutines.
             api(libs.sans.io.call)
             // Encoder: the publish that encodes a value with its codec into the client's own memory.
             api(libs.buffer.codec)

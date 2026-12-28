@@ -1,8 +1,9 @@
-@file:OptIn(MqttEngineApi::class)
+@file:OptIn(MqttEngineApi::class, InternalBufferApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer

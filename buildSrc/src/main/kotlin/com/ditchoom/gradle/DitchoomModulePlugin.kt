@@ -27,7 +27,7 @@ class DitchoomModulePlugin : Plugin<Project> {
 
         project.repositories.google()
         project.repositories.mavenCentral()
-        SiblingSource.of(project, isRunningOnGithub).addRepositories(project.repositories)
+        SiblingSource.of(project).addRepositories(project.repositories)
         registerCentralOnlyGuard(project)
 
         project.tasks.register<Jar>("javadocJar") {

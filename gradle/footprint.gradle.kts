@@ -16,9 +16,9 @@ val forbidden = extra["footprintForbidden"] as List<List<String>>
 val probeMain = extra["footprintMain"] as String
 
 repositories {
-    // The sibling libraries (sans-io, buffer) the way the other modules find them: a developer's mavenLocal, or what CI built.
-    if (System.getenv("GITHUB_ACTIONS") == null ||
-        System.getenv("DITCHOOM_UPSTREAM_FROM_SOURCE") == "true" ||
+    // The sibling libraries (sans-io, buffer) the way the other modules find them: Maven Central, or mavenLocal when CI built them from
+    // source or a snapshot is asked for.
+    if (System.getenv("DITCHOOM_UPSTREAM_FROM_SOURCE") == "true" ||
         providers.gradleProperty("ditchoomBufferVersion").isPresent ||
         providers.gradleProperty("ditchoomSocketVersion").isPresent
     ) {

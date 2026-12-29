@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Migration: socket 5.0.0-alpha18 (from Maven Central)
+- Moves to socket 5.0.0-alpha18 (buffer stays 7.0.0-alpha14). Nothing of this library changes for an app: it uses none of the names that moved (`StandbyLink` is now `com.ditchoom.network.StandbyLink`, `LinkPaths` keeps only `reopen()`), and its tests passed unchanged.
+- No module searches `mavenLocal()` any more unless a snapshot is asked for (`-PditchoomSocketVersion=` and its siblings) or CI built an upstream library from source: socket, buffer and websocket come from Maven Central on a developer's machine too. The `.github/upstream-refs` lines of earlier alphas are gone.
+- Test: the kind of a CONNACK refusal decides whether the session dials again, for both versions (a refusal that may pass is dialled again after a backoff; bad credentials and a banned client are not).
+
 ### Migration: socket 5.0.0-alpha17 and buffer 7.0.0-alpha14 (from Maven Central)
 - **Every failure of this library has a `kind`.** `MqttRejected` and `MqttUnavailable` are gone: `MqttFailure` is the one sealed root of `mqtt-machine` (`MqttCoreFailure` of `mqtt-core`, for `InvalidTopic`), and `failure.kind` answers the eleven words of `FailureKind`. Code that matched `is MqttRejected` / `is MqttUnavailable` asks `kind` (`kind.retry` says whether the same call may work). The text of `toString()` lost its branch: `Failure/Mqtt/ConnectRefused(...)`, not `Failure/Rejected/Mqtt/ConnectRefused(...)`.
 

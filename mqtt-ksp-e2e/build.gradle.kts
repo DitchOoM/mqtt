@@ -7,7 +7,6 @@ plugins {
 // (-PmqttBroker=host:port; skipped loudly without one, failed on CI). Not published.
 
 repositories {
-    mavenLocal()
     google()
     mavenCentral()
 }

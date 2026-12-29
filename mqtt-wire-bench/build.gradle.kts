@@ -11,7 +11,6 @@ plugins {
 repositories {
     google()
     mavenCentral()
-    mavenLocal()
 }
 
 kotlin { jvmToolchain(providers.gradleProperty("benchJdk").orNull?.toInt() ?: 21) }

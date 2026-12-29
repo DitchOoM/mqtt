@@ -16,9 +16,6 @@ internal enum class SiblingVersionProperty(
 
 /** Why a build searches mavenLocal for the DitchOoM sibling libraries. */
 internal sealed interface MavenLocalReason {
-    /** Off CI: a developer's own snapshots. */
-    data object DeveloperMachine : MavenLocalReason
-
     /** `.github/actions/upstream-from-source` published an upstream library there. */
     data object BuiltFromSource : MavenLocalReason
 
@@ -30,7 +27,8 @@ internal sealed interface MavenLocalReason {
 
 /**
  * Where this build resolves the DitchOoM sibling libraries from. mavenLocal holds whatever the machine last
- * published, so CI searches it only when it was filled on purpose.
+ * published, so a build searches it only when it was filled on purpose: by the upstream-from-source action, or by a
+ * `ditchoom*Version` property that names a snapshot. Every other build, on a developer's machine too, uses Maven Central.
  */
 internal sealed interface SiblingSource {
     fun addRepositories(repositories: RepositoryHandler)
@@ -43,7 +41,7 @@ internal sealed interface SiblingSource {
         }
     }
 
-    /** CI with nothing published locally on purpose, which includes every release. */
+    /** Nothing published locally on purpose: every release, and any build that asks for no snapshot. */
     data object CentralOnly : SiblingSource {
         override fun addRepositories(repositories: RepositoryHandler) = Unit
     }
@@ -52,13 +50,9 @@ internal sealed interface SiblingSource {
         /** The variable `.github/actions/upstream-from-source` sets after building an upstream library. */
         private const val BUILT_FROM_SOURCE_ENV = "DITCHOOM_UPSTREAM_FROM_SOURCE"
 
-        fun of(
-            project: Project,
-            isRunningOnGithub: Boolean,
-        ): SiblingSource {
+        fun of(project: Project): SiblingSource {
             val overridden = SiblingVersionProperty.entries.filter { project.providers.gradleProperty(it.gradleName).isPresent }
             return when {
-                !isRunningOnGithub -> SearchesMavenLocal(MavenLocalReason.DeveloperMachine)
                 System.getenv(BUILT_FROM_SOURCE_ENV) == "true" -> SearchesMavenLocal(MavenLocalReason.BuiltFromSource)
                 overridden.isNotEmpty() -> SearchesMavenLocal(MavenLocalReason.Overridden(overridden.first()))
                 else -> CentralOnly

@@ -7,8 +7,8 @@ plugins {
 }
 
 repositories {
-    // mqtt-core exposes outcome (and the socket build it comes from may be a local one)
-    if (System.getenv("GITHUB_ACTIONS") == null) mavenLocal()
+    // A sibling snapshot (-PditchoomSocketVersion=...) is in mavenLocal; without one everything comes from Maven Central.
+    if (providers.gradleProperty("ditchoomSocketVersion").isPresent || providers.gradleProperty("ditchoomBufferVersion").isPresent) mavenLocal()
     google()
     mavenCentral()
 }

@@ -1,4 +1,4 @@
-@file:OptIn(EngineApi::class, InternalSocketApi::class)
+@file:OptIn(EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
@@ -21,7 +21,6 @@ import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
@@ -59,7 +58,7 @@ class OwnerTreeTest {
     ) {
         val clock = VirtualClock()
         val transport = VirtualTransport(clock)
-        val owner = TestOwner(test, clock)
+        val owner = TestOwner(test)
 
         fun step() = test.testScheduler.runCurrent()
     }

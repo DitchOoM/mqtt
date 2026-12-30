@@ -1,12 +1,10 @@
-@file:OptIn(MqttEngineApi::class, EngineApi::class, InternalIoApi::class, InternalSocketApi::class)
+@file:OptIn(MqttEngineApi::class, EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.io.Clocks
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.KeepAlive
@@ -57,7 +55,6 @@ import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
@@ -91,14 +88,14 @@ class StoreSettingTests {
 
         /** What the transport's config observes. */
         var watching: Watch = Watch.Off
-        val owner = TestOwner(test, clock)
+        val owner = TestOwner(test)
         var calendar = Instant.fromEpochMilliseconds(1_000_000)
         val repaired = CompletableDeferred<Long>()
-        private val wall =
+        val wall =
             object : kotlin.time.Clock {
                 override fun now(): Instant = calendar
             }
-        val scope = ConnectionScope(test.backgroundScope, owner.config.withClocks(Clocks(clock, wall)), OnThrow.Cut)
+        val scope = ConnectionScope(test.backgroundScope, owner.config, OnThrow.Cut)
 
         fun step() = test.testScheduler.runCurrent()
 
@@ -146,7 +143,7 @@ class StoreSettingTests {
     fun oneClientAfterTheOtherGoesOnWithTheSameSession() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             val first = app.opened(store)
             val handle = first.publishTracked(topic, payload("a"), Confirmed.AtLeastOnce)
             app.step()
@@ -164,7 +161,7 @@ class StoreSettingTests {
     fun twoClientsAtOnceAreOneTooMany() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             val first = app.opened(store)
             assertEquals(StoreFailure.InUse, app.refused(store))
             first.close()
@@ -178,7 +175,7 @@ class StoreSettingTests {
         runTest {
             for (how in listOf(Shutdown.Immediate, Shutdown.Graceful(1.seconds))) {
                 val app = App(this)
-                val store = MqttStore.inMemory(broker)
+                val store = MqttStore.inMemory(broker, calendar = app.wall)
                 app.opened(store)
                 val link = app.link(SessionPresent.Absent)
                 val ended = async { app.scope.shutdown(how) }
@@ -254,7 +251,7 @@ class StoreSettingTests {
     fun aSessionOfTheOtherVersionIsRefusedAndLeftAsItIs() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             val old =
                 app.scope
                     .connectMqtt(LeavableDials(app.transport), Mqtt311Connect("setting"), pump = app.owner.dispatcher, store = store)
@@ -280,7 +277,7 @@ class StoreSettingTests {
     fun aSessionThatIsNotKeptIsRefusedWithAStore() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             assertSame(StoreFailure.SessionNotKept, app.refused(store, connect.withSessionPolicy(SessionPolicy.AlwaysClean)))
             val ends = connect.withProperties(ConnectProperties.Default.withSessionExpiry(Interval.seconds(0)))
             assertSame(StoreFailure.SessionNotKept, app.refused(store, ends))
@@ -298,7 +295,7 @@ class StoreSettingTests {
     fun aRefusedSessionCanBeDiscarded() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             val first = app.opened(store)
             repeat(5) { first.publishTracked(topic, payload("$it"), Confirmed.AtLeastOnce) }
             app.step()
@@ -373,7 +370,7 @@ class StoreSettingTests {
     fun moreThanTheLimitsAllowIsRefusedAndNothingIsLost() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             val first = app.opened(store)
             repeat(5) { first.publishTracked(topic, payload("$it"), Confirmed.AtLeastOnce) }
             app.step()
@@ -390,7 +387,7 @@ class StoreSettingTests {
     fun oneMessageWithAHighIdentifierSaysHowManyOperationsItNeeds() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             val first = app.opened(store)
             val handles = List(70) { first.publishTracked(topic, payload("m"), Confirmed.AtLeastOnce) }
             app.step()
@@ -478,7 +475,7 @@ class StoreSettingTests {
     fun anExpiryIntervalIsCountedOnTheCalendarOfTheOwner() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             val first = app.opened(store)
             val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
             first.core.publishTracked(topic, payload("a"), QoS.AtLeastOnce, Retain.NotRetained, expiring)
@@ -525,7 +522,7 @@ class StoreSettingTests {
     fun whatTheBrokerAcknowledgedIsOver() =
         runTest {
             val app = App(this)
-            val store = MqttStore.inMemory(broker)
+            val store = MqttStore.inMemory(broker, calendar = app.wall)
             app.opened(store).also {
                 it.publishTracked(topic, payload("a"), Confirmed.AtLeastOnce)
                 app.step()

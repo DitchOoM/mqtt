@@ -10,7 +10,8 @@ import kotlin.test.assertTrue
  *
  * - no `ByteArray` unless the line (or one of the two before it) carries `@Suppress("NoByteArrayInProd")` (CLAUDE.md, enforced here);
  * - no random generator (a published artifact must not draw its own randomness: nothing could seed or pin it in a test);
- * - no wall or monotonic clock read: every time the machine and the client read is the transport's clock, so a test holds it;
+ * - no wall or monotonic clock read: every time the machine and the client read is the transport's clock or a store's calendar, so a test
+ *   holds it. The default of that calendar is the one line that may name the system's (`@Suppress("SystemClockInProd")`);
  * - no `delay(`, `Thread.sleep`, `runBlocking`, `GlobalScope`: a wait is a deadline of the machine, never a sleep.
  *
  * Comments and string literals are stripped first, so prose does not trip a rule. A scan that found no file fails: it must not look clean.
@@ -26,7 +27,11 @@ class ProductionSourceRulesTest {
         listOf(
             Rule("ByteArray in production", Regex("""\bByteArray\b|\bByteArrayOf\b"""), Regex("""NoByteArrayInProd""")),
             Rule("random generator", Regex("""\bRandom\b|SecureRandom|kotlin\.random""")),
-            Rule("clock read", Regex("""Clock\.System|currentTimeMillis|nanoTime|TimeSource|Instant\.now|System\.currentTime""")),
+            Rule(
+                "clock read",
+                Regex("""Clock\.System|currentTimeMillis|nanoTime|TimeSource|Instant\.now|System\.currentTime"""),
+                Regex("""SystemClockInProd"""),
+            ),
             Rule("sleep or blocking", Regex("""\bdelay\(|Thread\.sleep|\brunBlocking\b|\bGlobalScope\b""")),
         )
 
@@ -96,6 +101,7 @@ class ProductionSourceRulesTest {
         assertTrue(files.size > 100, "the scan found ${files.size} files: a scan that matched nothing must not look clean")
         val all = files.flatMap { f -> findings(f.readText()).map { "${f.relativeTo(root())}:$it" } }
         assertEquals(emptyList(), all, "production source rules")
+        assertEquals(1, files.count { "SystemClockInProd" in it.readText() }, "the system's calendar is named in one place")
     }
 
     @Test
@@ -117,6 +123,7 @@ class ProductionSourceRulesTest {
                 "val s = \"delay( in a string, ByteArray too\"",
                 "/* Thread.sleep in a block\n comment */ val x = 1",
                 "@Suppress(\"NoByteArrayInProd\") // JDBC setBytes\nval b = ByteArray(4)",
+                "@Suppress(\"SystemClockInProd\")\nval c = Clock.System",
                 "val unrandom = randomness + delayed",
             )
         for (text in clean) assertEquals(emptyList(), findings(text), "flagged correct code: $text")

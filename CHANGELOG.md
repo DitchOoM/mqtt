@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Migration: socket 5.0.0-alpha19 (from Maven Central)
+- Moves to socket 5.0.0-alpha19 (buffer stays 7.0.0-alpha14). Nothing of this library changes for an app. A test that scripts a network finds `ScriptedNetworkMonitor` and `networkMonitorScript` in `com.ditchoom.testkit` now.
+- This library uses no internal marker of socket any more: the public API, `Experimental…Api` and `EngineApi` are enough. `checkNoSocketInternals` (part of `check`, and of the Linux lane) fails when production code or a build script opts in to one.
+- **A store has a calendar of its own:** `MqttStore.inMemory(broker, calendar = …)`, and the same last argument on `MqttStore.Kept` for a store engine. It says when a message was stored, which a Message Expiry Interval counts from. The default is the system's, as before; the wall clock of the `TransportConfig` is not read any more. Compiled callers need a rebuild.
+
 ### Migration: socket 5.0.0-alpha18 (from Maven Central)
 - Moves to socket 5.0.0-alpha18 (buffer stays 7.0.0-alpha14). Nothing of this library changes for an app: it uses none of the names that moved (`StandbyLink` is now `com.ditchoom.network.StandbyLink`, `LinkPaths` keeps only `reopen()`), and its tests passed unchanged.
 - No module searches `mavenLocal()` any more unless a snapshot is asked for (`-PditchoomSocketVersion=` and its siblings) or CI built an upstream library from source: socket, buffer and websocket come from Maven Central on a developer's machine too. The `.github/upstream-refs` lines of earlier alphas are gone.

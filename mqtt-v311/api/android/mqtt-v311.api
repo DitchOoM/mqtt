@@ -11,6 +11,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$Accepted : com/ditch
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -20,6 +21,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$BadUsernameOrPasswor
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -31,6 +33,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$DefaultImpls {
 	public static fun getKind (Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)J
+	public static fun getWritten (Lcom/ditchoom/mqtt/v311/ConnectReturnCode;)Lcom/ditchoom/outcome/CodeBase;
 }
 
 public final class com/ditchoom/mqtt/v311/ConnectReturnCode$IdentifierRejected : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
@@ -39,6 +42,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$IdentifierRejected :
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -48,6 +52,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$NotAuthorized : com/
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -58,6 +63,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal$DefaultImpls
 	public static fun getKind (Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Refusal;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Refusal;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Refusal;)J
+	public static fun getWritten (Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Refusal;)Lcom/ditchoom/outcome/CodeBase;
 }
 
 public final class com/ditchoom/mqtt/v311/ConnectReturnCode$ServerUnavailable : com/ditchoom/mqtt/v311/ConnectReturnCode$Refusal {
@@ -66,6 +72,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$ServerUnavailable : 
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -75,6 +82,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$UnacceptableProtocol
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -83,6 +91,7 @@ public final class com/ditchoom/mqtt/v311/ConnectReturnCode$Unrecognized : com/d
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -165,6 +174,7 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$DefaultImpls {
 	public static fun getKind (Lcom/ditchoom/mqtt/v311/SubAckReturnCode;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v311/SubAckReturnCode;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v311/SubAckReturnCode;)J
+	public static fun getWritten (Lcom/ditchoom/mqtt/v311/SubAckReturnCode;)Lcom/ditchoom/outcome/CodeBase;
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Failure : com/ditchoom/mqtt/v311/SubAckReturnCode {
@@ -173,6 +183,7 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Failure : com/ditchoo
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -184,6 +195,7 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Granted$DefaultImpls 
 	public static fun getKind (Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;)Lcom/ditchoom/outcome/FailureKind;
 	public static fun getName (Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;)Ljava/lang/String;
 	public static fun getWire (Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;)J
+	public static fun getWritten (Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Granted;)Lcom/ditchoom/outcome/CodeBase;
 }
 
 public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0 : com/ditchoom/mqtt/v311/SubAckReturnCode$Granted {
@@ -193,6 +205,7 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS0 : com/dit
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -203,6 +216,7 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS1 : com/dit
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -213,6 +227,7 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$GrantedQoS2 : com/dit
 	public fun getQos ()Lcom/ditchoom/mqtt/QoS;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -221,6 +236,7 @@ public final class com/ditchoom/mqtt/v311/SubAckReturnCode$Unrecognized : com/di
 	public fun getName ()Ljava/lang/String;
 	public fun getRaw ()I
 	public fun getWire ()J
+	public fun getWritten ()Lcom/ditchoom/outcome/CodeBase;
 	public fun toString ()Ljava/lang/String;
 }
 

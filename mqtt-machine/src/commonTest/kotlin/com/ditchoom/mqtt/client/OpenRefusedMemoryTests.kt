@@ -79,7 +79,7 @@ class OpenRefusedMemoryTests : KeptSessionBench<DisconnectReason>(V5) {
     ) {
         private val clock = VirtualClock()
         val memory = AuditedMemory(BufferFactory.managed())
-        val owner = TestOwner(test, clock)
+        val owner = TestOwner(test)
         private val inner = InMemoryStore(BufferFactory.managed(), StoreBounds.Unbounded, Int.MAX_VALUE, disk)
         private val store =
             MqttStore.Kept(

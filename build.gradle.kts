@@ -7,6 +7,8 @@ repositories {
     mavenCentral()
 }
 
+apply(from = "gradle/no-socket-internals.gradle.kts")
+
 // Aggregate tasks for convenience
 tasks.register("allTests") {
     description = "Run tests for all modules and platforms"

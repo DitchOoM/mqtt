@@ -1,11 +1,9 @@
-@file:OptIn(MqttEngineApi::class, EngineApi::class, InternalIoApi::class, InternalSocketApi::class)
+@file:OptIn(MqttEngineApi::class, EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.epochMillis
 import com.ditchoom.mqtt.BrokerEndpoint
 import com.ditchoom.mqtt.ClientId
 import com.ditchoom.mqtt.MqttDecodeException
@@ -39,12 +37,12 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
+import kotlin.time.Clock
 
 /**
  * Where a client keeps its session: what [connectMqtt] and [connectMqtt5] are given as `store`.
@@ -95,6 +93,8 @@ public sealed interface MqttStore {
             internal val engine: MqttStoreEngineFactory,
             /** How full it may get before the observer hears of it ([MqttStoreNearlyFull]). */
             public val warnAt: WarnAt = WarnAt.ThreeQuarters,
+            /** The calendar that says when an entry was stored. A later run compares with it, so it is the system's; a test gives its own. */
+            internal val calendar: Clock = systemCalendar,
         ) : MqttStore {
             /**
              * Destroys the session [clientId] has in this store, without reading it: its unsent publishes, its unread messages, its subscriptions.
@@ -119,7 +119,8 @@ public sealed interface MqttStore {
         /**
          * A store in memory: it outlives the client, not the process. Hold it as long as the session is to live, and give it to one client
          * after the other. [bounds] limit what it holds (64 MiB of messages by default), and [warnAt] is how much of them it may hold before
-         * the observer is warned.
+         * the observer is warned. [calendar] says when a message was stored, which its expiry interval counts from: the system's, unless a
+         * test gives its own.
          */
         @OptIn(MqttEngineApi::class)
         public fun inMemory(
@@ -127,9 +128,14 @@ public sealed interface MqttStore {
             bounds: StoreBounds = StoreBounds.Default,
             warnAt: WarnAt = WarnAt.ThreeQuarters,
             memory: BufferFactory = BufferFactory.managed(),
-        ): Kept = Kept(broker, InMemoryStore(memory, bounds), warnAt)
+            calendar: Clock = systemCalendar,
+        ): Kept = Kept(broker, InMemoryStore(memory, bounds), warnAt, calendar)
     }
 }
+
+/** The calendar of a store that was given none: the one place of this library that names the system's. */
+@Suppress("SystemClockInProd")
+private val systemCalendar: Clock get() = Clock.System
 
 /** How [MqttStore.Kept.discardSession] ended. */
 public sealed interface DiscardResult {
@@ -244,10 +250,9 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
             return refused(StoreFailure.OtherVersion(beginning.version, version))
         }
         val watch = Watch.of(settings.peer.observer, ObserverDrains)
-        val wall = config.clocks.wall
         val records =
             Records.In(opened.engine, key, {
-                StoredAt(wall.epochMillis())
+                StoredAt(store.calendar.now().toEpochMilliseconds())
             }, watch, SessionNumbers.next(), session, store.warnAt, transport.watch())
         settler.records = records
         letGo = records::letGo

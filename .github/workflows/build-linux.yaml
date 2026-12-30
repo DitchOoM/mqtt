@@ -89,7 +89,7 @@ jobs:
       # linuxX64Test for native test-execution parity (JVM behaviour differs from native memory/lifecycle).
       - name: Run JVM / JS / Android / Linux-native tests
         run: >-
-          ./gradlew ktlintCheck
+          ./gradlew ktlintCheck checkNoSocketInternals
           jvmTest jsNodeTest jsBrowserTest
           testDebugUnitTest
           linuxX64Test

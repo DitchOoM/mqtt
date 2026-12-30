@@ -728,7 +728,7 @@ sealed interface com.ditchoom.mqtt.client/MqttFailure : com.ditchoom.outcome/Fai
 
 sealed interface com.ditchoom.mqtt.client/MqttStore { // com.ditchoom.mqtt.client/MqttStore|null[0]
     final class Kept : com.ditchoom.mqtt.client/MqttStore { // com.ditchoom.mqtt.client/MqttStore.Kept|null[0]
-        constructor <init>(com.ditchoom.mqtt/BrokerEndpoint, com.ditchoom.mqtt.store/MqttStoreEngineFactory, com.ditchoom.mqtt.store/WarnAt = ...) // com.ditchoom.mqtt.client/MqttStore.Kept.<init>|<init>(com.ditchoom.mqtt.BrokerEndpoint;com.ditchoom.mqtt.store.MqttStoreEngineFactory;com.ditchoom.mqtt.store.WarnAt){}[0]
+        constructor <init>(com.ditchoom.mqtt/BrokerEndpoint, com.ditchoom.mqtt.store/MqttStoreEngineFactory, com.ditchoom.mqtt.store/WarnAt = ..., kotlin.time/Clock = ...) // com.ditchoom.mqtt.client/MqttStore.Kept.<init>|<init>(com.ditchoom.mqtt.BrokerEndpoint;com.ditchoom.mqtt.store.MqttStoreEngineFactory;com.ditchoom.mqtt.store.WarnAt;kotlin.time.Clock){}[0]
 
         final val broker // com.ditchoom.mqtt.client/MqttStore.Kept.broker|{}broker[0]
             final fun <get-broker>(): com.ditchoom.mqtt/BrokerEndpoint // com.ditchoom.mqtt.client/MqttStore.Kept.broker.<get-broker>|<get-broker>(){}[0]
@@ -740,7 +740,7 @@ sealed interface com.ditchoom.mqtt.client/MqttStore { // com.ditchoom.mqtt.clien
     }
 
     final object Companion { // com.ditchoom.mqtt.client/MqttStore.Companion|null[0]
-        final fun inMemory(com.ditchoom.mqtt/BrokerEndpoint, com.ditchoom.mqtt.store/StoreBounds = ..., com.ditchoom.mqtt.store/WarnAt = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.mqtt.client/MqttStore.Kept // com.ditchoom.mqtt.client/MqttStore.Companion.inMemory|inMemory(com.ditchoom.mqtt.BrokerEndpoint;com.ditchoom.mqtt.store.StoreBounds;com.ditchoom.mqtt.store.WarnAt;com.ditchoom.buffer.BufferFactory){}[0]
+        final fun inMemory(com.ditchoom.mqtt/BrokerEndpoint, com.ditchoom.mqtt.store/StoreBounds = ..., com.ditchoom.mqtt.store/WarnAt = ..., com.ditchoom.buffer/BufferFactory = ..., kotlin.time/Clock = ...): com.ditchoom.mqtt.client/MqttStore.Kept // com.ditchoom.mqtt.client/MqttStore.Companion.inMemory|inMemory(com.ditchoom.mqtt.BrokerEndpoint;com.ditchoom.mqtt.store.StoreBounds;com.ditchoom.mqtt.store.WarnAt;com.ditchoom.buffer.BufferFactory;kotlin.time.Clock){}[0]
     }
 
     final object None : com.ditchoom.mqtt.client/MqttStore { // com.ditchoom.mqtt.client/MqttStore.None|null[0]

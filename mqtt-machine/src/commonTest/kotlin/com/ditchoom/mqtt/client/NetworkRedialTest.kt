@@ -6,8 +6,6 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.ScriptedNetworkMonitor
-import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -18,6 +16,8 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
+import com.ditchoom.testkit.ScriptedNetworkMonitor
+import com.ditchoom.testkit.networkMonitorScript
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.network.withNetworkMonitor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,7 +91,7 @@ class NetworkRedialTest {
                         )
                     },
                 )
-            val owner = TestOwner(this, inner.clock)
+            val owner = TestOwner(this)
             owner.start(Mqtt(inner, Mqtt311Connect("net"), slow))
             advanceTimeBy(20.seconds)
             runCurrent()
@@ -112,7 +112,7 @@ class NetworkRedialTest {
                         )
                     },
                 )
-            val owner = TestOwner(this, inner.clock)
+            val owner = TestOwner(this)
             owner.start(Mqtt(inner, Mqtt311Connect("net"), slow))
             advanceTimeBy(20.seconds)
             runCurrent()

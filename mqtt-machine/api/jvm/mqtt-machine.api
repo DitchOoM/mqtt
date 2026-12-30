@@ -631,13 +631,13 @@ public abstract interface class com/ditchoom/mqtt/client/MqttStore {
 }
 
 public final class com/ditchoom/mqtt/client/MqttStore$Companion {
-	public final fun inMemory-qPslO2M (Ljava/lang/String;Lcom/ditchoom/mqtt/store/StoreBounds;Lcom/ditchoom/mqtt/store/WarnAt;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/mqtt/client/MqttStore$Kept;
-	public static synthetic fun inMemory-qPslO2M$default (Lcom/ditchoom/mqtt/client/MqttStore$Companion;Ljava/lang/String;Lcom/ditchoom/mqtt/store/StoreBounds;Lcom/ditchoom/mqtt/store/WarnAt;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/MqttStore$Kept;
+	public final fun inMemory-8DPcB0k (Ljava/lang/String;Lcom/ditchoom/mqtt/store/StoreBounds;Lcom/ditchoom/mqtt/store/WarnAt;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/time/Clock;)Lcom/ditchoom/mqtt/client/MqttStore$Kept;
+	public static synthetic fun inMemory-8DPcB0k$default (Lcom/ditchoom/mqtt/client/MqttStore$Companion;Ljava/lang/String;Lcom/ditchoom/mqtt/store/StoreBounds;Lcom/ditchoom/mqtt/store/WarnAt;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/time/Clock;ILjava/lang/Object;)Lcom/ditchoom/mqtt/client/MqttStore$Kept;
 }
 
 public final class com/ditchoom/mqtt/client/MqttStore$Kept : com/ditchoom/mqtt/client/MqttStore {
-	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/store/MqttStoreEngineFactory;Lcom/ditchoom/mqtt/store/WarnAt;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/store/MqttStoreEngineFactory;Lcom/ditchoom/mqtt/store/WarnAt;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/store/MqttStoreEngineFactory;Lcom/ditchoom/mqtt/store/WarnAt;Lkotlin/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/mqtt/store/MqttStoreEngineFactory;Lcom/ditchoom/mqtt/store/WarnAt;Lkotlin/time/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun discardSession-tlSA9M0 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getBroker-6fLvn3w ()Ljava/lang/String;
 	public final fun getWarnAt ()Lcom/ditchoom/mqtt/store/WarnAt;

@@ -100,7 +100,7 @@ internal class ClientRig<C : Any>(
                 records,
             )
         }
-    val owner = TestOwner(scope, clock)
+    val owner = TestOwner(scope)
     var closed: SessionClosed? = null
     lateinit var owned: OwnedMqtt<Mqtt>
     lateinit var link: MachineHarness

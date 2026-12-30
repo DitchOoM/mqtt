@@ -1,11 +1,10 @@
-@file:OptIn(EngineApi::class, InternalIoApi::class, InternalSocketApi::class)
+@file:OptIn(EngineApi::class)
 
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.mqtt.KeepAlive
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionPresent
@@ -22,11 +21,12 @@ import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.testkit.net.violatingServer
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -60,7 +60,7 @@ class ViolatingBrokerTest {
     )
 
     /** The client, opened on [owner] as an app opens it: over the fake network's TCP transport. */
-    private suspend fun client(
+    private suspend fun TestScope.client(
         owner: ConnectionScope,
         net: FakeNetwork,
         config: TransportConfig,
@@ -71,7 +71,7 @@ class ViolatingBrokerTest {
                 net.transport(Dial("broker.test", Port(1883)), config),
                 Mqtt311Connect("app").withKeepAlive(KeepAlive.seconds(0)),
                 settings.withReconnect(Reconnect.Never),
-                pump = config.endWork,
+                pump = StandardTestDispatcher(testScheduler),
             ).fold({ it }, { error("refused: $it") })
 
     @Test

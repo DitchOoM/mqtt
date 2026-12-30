@@ -1,9 +1,9 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.mqtt.assertCaught
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
-import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import java.util.concurrent.atomic.AtomicBoolean
@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 
 /**
  * The lane-to-handler hand-off, model checked: one producer offering (the lane), one consumer taking and parking when
@@ -183,7 +182,7 @@ class HandoffLincheckTest {
 class NoRecheckHandoffLincheckTest {
     @Test
     fun theControlLosesAWakeUpAndIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(NoRecheckHandoffModel::class.java) }
+        val _ = assertCaught { options().check(NoRecheckHandoffModel::class.java) }
     }
 }
 

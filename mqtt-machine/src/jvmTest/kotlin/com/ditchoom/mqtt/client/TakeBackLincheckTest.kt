@@ -1,14 +1,13 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.mqtt.assertCaught
 import com.ditchoom.mqtt.connection.WriteClaim
-import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 
 /**
  * A queued message's caller taking it back against the session writing it ([WriteClaim] and the bytes it holds), model checked.
@@ -114,6 +113,6 @@ class TakeBackLincheckTest {
 class LookThenActTakeBackLincheckTest {
     @Test
     fun theControlThatLooksThenActsIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(LookThenActTakeBackModel::class.java) }
+        val _ = assertCaught { options().check(LookThenActTakeBackModel::class.java) }
     }
 }

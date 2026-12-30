@@ -5,10 +5,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.mqtt.EncodedTopic
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.mqtt.assertCaught
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
-import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -18,7 +18,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 
 /**
  * The client's filter table (M11), model checked on one filter: three readers (QoS 0, 1, 1) subscribe, leave and are
@@ -281,20 +280,20 @@ class FilterBookLincheckTest {
 class DroppedTakeBackLincheckTest {
     @Test
     fun theControlThatDropsTheTakeBackIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(DroppedTakeBackModel::class.java) }
+        val _ = assertCaught { options().check(DroppedTakeBackModel::class.java) }
     }
 }
 
 class LooksThenDropsLincheckTest {
     @Test
     fun theControlThatLooksAndThenDropsInTwoStepsIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(LooksThenDropsModel::class.java) }
+        val _ = assertCaught { options().check(LooksThenDropsModel::class.java) }
     }
 }
 
 class EveryLeaverUnsubscribesLincheckTest {
     @Test
     fun theControlThatUnsubscribesFromEveryLeaverIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(EveryLeaverUnsubscribesModel::class.java) }
+        val _ = assertCaught { options().check(EveryLeaverUnsubscribesModel::class.java) }
     }
 }

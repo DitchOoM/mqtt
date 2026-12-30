@@ -7,6 +7,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.SessionStart
+import com.ditchoom.mqtt.assertCaught
 import com.ditchoom.mqtt.connection.CarriedIds
 import com.ditchoom.mqtt.connection.From
 import com.ditchoom.mqtt.connection.Inbound
@@ -22,11 +23,9 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settlement
 import com.ditchoom.sansio.Unretired
-import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -137,6 +136,6 @@ class DroppedPlaceLincheckTest {
 class OwnedAfterTheDropLincheckTest {
     @Test
     fun theControlThatOwnsAPlaceAfterItsDropIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(OwnedAfterTheDropModel::class.java) }
+        val _ = assertCaught { options().check(OwnedAfterTheDropModel::class.java) }
     }
 }

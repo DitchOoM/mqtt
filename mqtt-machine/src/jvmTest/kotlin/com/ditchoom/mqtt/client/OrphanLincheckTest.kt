@@ -1,16 +1,15 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.mqtt.assertCaught
 import com.ditchoom.mqtt.connection.Orphan
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Settlement
-import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 
 /**
  * The orphan of a QoS 2 message, model checked: its handler settles from any thread (`settle`), the lane adopts a redelivery's
@@ -125,15 +124,16 @@ class OrphanLincheckTest {
 
     @Test
     fun theControlThatAnswersAPlaceTwiceIsCaught() {
-        assertFailsWith<LincheckAssertionError> {
-            ModelCheckingOptions()
-                .iterations(60)
-                .invocationsPerIteration(2_000)
-                .threads(2)
-                .actorsPerThread(3)
-                .actorsBefore(1)
-                .actorsAfter(1)
-                .check(BlindRingOrphanModel::class.java)
-        }
+        val _ =
+            assertCaught {
+                ModelCheckingOptions()
+                    .iterations(60)
+                    .invocationsPerIteration(2_000)
+                    .threads(2)
+                    .actorsPerThread(3)
+                    .actorsBefore(1)
+                    .actorsAfter(1)
+                    .check(BlindRingOrphanModel::class.java)
+            }
     }
 }

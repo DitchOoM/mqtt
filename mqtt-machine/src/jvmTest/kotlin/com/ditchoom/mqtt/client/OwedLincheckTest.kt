@@ -1,7 +1,7 @@
 package com.ditchoom.mqtt.client
 
+import com.ditchoom.mqtt.assertCaught
 import kotlinx.coroutines.sync.Semaphore
-import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -10,7 +10,6 @@ import org.jetbrains.lincheck.datastructures.Validate
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 
 /**
  * Work owed a caller's place ([Owed]), model checked: one place in the session, callers taking it and giving it back,
@@ -84,6 +83,6 @@ class OwedLincheckTest {
 class GiveWithoutLookingOwedLincheckTest {
     @Test
     fun theControlThatNeverLooksAtWhatWaitsIsCaught() {
-        assertFailsWith<LincheckAssertionError> { options().check(GiveWithoutLookingOwedModel::class.java) }
+        val _ = assertCaught { options().check(GiveWithoutLookingOwedModel::class.java) }
     }
 }

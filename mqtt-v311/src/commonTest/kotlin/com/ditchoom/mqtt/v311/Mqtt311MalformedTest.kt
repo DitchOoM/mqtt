@@ -204,4 +204,4 @@ class Mqtt311MalformedTest {
     }
 }
 
-private fun problemOf(outcome: Outcome<*>): TopicProblem = outcome.fold({ error("accepted") }, { (it as InvalidTopic).problem })
+private fun problemOf(outcome: Outcome<*, *>): TopicProblem = outcome.fold({ error("accepted") }, { (it as InvalidTopic).problem })

@@ -12,6 +12,7 @@ import com.ditchoom.mqtt.connection.HandOut
 import com.ditchoom.mqtt.connection.InboundTopic
 import com.ditchoom.mqtt.connection.InboundView
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.call.CallResult
@@ -138,7 +139,7 @@ public interface MqttSubscription {
     public suspend fun readEach(each: FlowCollector<MqttMessage>): End
 
     /** Runs [block] on the next message and answers its result, or the [End] the subscription ended with. */
-    public suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R>
+    public suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R, Failure>
 
     /** Open, then ended for good. */
     public val state: StateFlow<StreamState>
@@ -324,7 +325,7 @@ internal class Route(
         }
     }
 
-    override suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R> {
+    override suspend fun <R> read(block: suspend (MqttMessage) -> R): Outcome<R, Failure> {
         if (!handoff.claim()) throw AlreadyReceiving(filter)
         beginsToRead()
         try {

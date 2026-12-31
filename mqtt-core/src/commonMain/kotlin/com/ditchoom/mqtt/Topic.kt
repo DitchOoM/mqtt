@@ -75,7 +75,7 @@ class TopicName internal constructor(
 
     companion object {
         /** The name [text], or why it is not one. */
-        fun parse(text: String): Outcome<TopicName> = fromText(text, filter = false).let(::named)
+        fun parse(text: String): Outcome<TopicName, InvalidTopic> = fromText(text, filter = false).let(::named)
 
         /** The name [text]; only for literals and tests. @throws InvalidTopicException when it is not a topic name. */
         fun of(text: String): TopicName =
@@ -89,7 +89,7 @@ class TopicName internal constructor(
             source: ReadBuffer,
             at: Int,
             length: Int,
-        ): Outcome<TopicName> {
+        ): Outcome<TopicName, InvalidTopic> {
             val scan = TopicBytes.scan(source, at, length, filter = false)
             if (!TopicBytes.isValid(scan)) return Outcome.failed(InvalidTopic(TopicBytes.problem(scan)))
             val ascii = TopicBytes.ascii(scan)
@@ -120,7 +120,7 @@ class TopicName internal constructor(
             }
         }
 
-        private fun named(made: Made): Outcome<TopicName> =
+        private fun named(made: Made): Outcome<TopicName, InvalidTopic> =
             when (made) {
                 is Made.Ok -> Outcome.ok(TopicName(made.text, made.size, made.hash, made.ascii))
                 is Made.No -> Outcome.failed(InvalidTopic(made.problem))
@@ -171,7 +171,7 @@ class TopicFilter internal constructor(
 
     companion object {
         /** The filter [text], or why it is not one. */
-        fun parse(text: String): Outcome<TopicFilter> =
+        fun parse(text: String): Outcome<TopicFilter, InvalidTopic> =
             when (val made = fromText(text, filter = true)) {
                 is Made.Ok -> Outcome.ok(TopicFilter(text, made.size, made.hash, made.ascii))
                 is Made.No -> Outcome.failed(InvalidTopic(made.problem))
@@ -189,7 +189,7 @@ class TopicFilter internal constructor(
             source: ReadBuffer,
             at: Int,
             length: Int,
-        ): Outcome<TopicFilter> {
+        ): Outcome<TopicFilter, InvalidTopic> {
             val scan = TopicBytes.scan(source, at, length, filter = true)
             if (!TopicBytes.isValid(scan)) return Outcome.failed(InvalidTopic(TopicBytes.problem(scan)))
             val ascii = TopicBytes.ascii(scan)

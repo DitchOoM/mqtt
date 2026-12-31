@@ -87,7 +87,7 @@ private class ScriptedIncoming<T>(
         return End.WeFinished
     }
 
-    override suspend fun <R> read(block: suspend (T) -> R): Outcome<R> {
+    override suspend fun <R> read(block: suspend (T) -> R): Outcome<R, Failure> {
         while (next < items.size) {
             when (val item = items[next++]) {
                 is Scripted.Message -> return Outcome.ok(block(item.value))
@@ -131,5 +131,5 @@ private class ScriptedIncomingFrom<L, T>(
         sink: LevelsSink<L, T>,
     ): End = inner.collect(unreadable) { sink.take(it.first, it.second) }
 
-    override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R> = inner.read { block(it.first, it.second) }
+    override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R, Failure> = inner.read { block(it.first, it.second) }
 }

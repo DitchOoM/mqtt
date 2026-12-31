@@ -20,7 +20,7 @@ dependencyResolutionManagement {
         create("libs") {
             for ((alias, property) in listOf(
                 "buffer" to "ditchoomBufferVersion",
-                "socket" to "ditchoomSocketVersion",
+                "sansio" to "ditchoomSocketVersion",
                 "websocket" to "ditchoomWebsocketVersion",
             )) {
                 val override = providers.gradleProperty(property)

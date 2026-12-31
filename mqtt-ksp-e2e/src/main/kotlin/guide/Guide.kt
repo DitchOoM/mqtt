@@ -19,6 +19,7 @@ import com.ditchoom.mqtt.client.TopicLevel
 import com.ditchoom.mqtt.client.connectMqtt5
 import com.ditchoom.mqtt.client.readEach
 import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -87,7 +88,7 @@ interface Thermostat {
 // region connect
 suspend fun ConnectionScope.connect(): Mqtt5 =
     connectMqtt5(
-        TcpConnection.transport(Dial("localhost", 1883), TransportConfig.Default),
+        TcpConnection.transport(Dial("localhost", 1883), ClientTls.Plaintext, config = TransportConfig.Default),
         Mqtt5Connect("thermostat").withKeepAlive(KeepAlive.seconds(30)),
     ).fold({ it }, { error("not opened: $it") })
 // endregion

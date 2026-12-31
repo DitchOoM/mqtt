@@ -212,7 +212,7 @@ public interface IncomingFrom<out Levels, out T> {
     ): End
 
     /** The first message that reads, run through [block]. */
-    public suspend fun <R> read(block: suspend (Levels, T) -> R): Outcome<R>
+    public suspend fun <R> read(block: suspend (Levels, T) -> R): Outcome<R, Failure>
 }
 
 /** Where [IncomingFrom.collect] puts each message with the levels of its topic. */
@@ -278,7 +278,7 @@ private class SubscriptionIncomingFrom<L : Any, T>(
             sink.take(box.value as L, decoded)
         }
 
-    override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R> {
+    override suspend fun <R> read(block: suspend (L, T) -> R): Outcome<R, Failure> {
         while (true) {
             val got =
                 subscription.read { message ->

@@ -7,6 +7,7 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -34,7 +35,7 @@ class BrokerRequestTest {
 
     private suspend fun ConnectionScope.client(name: String): Mqtt5 =
         connectMqtt5(
-            TcpConnection.transport(Dial(broker.first, broker.second), TransportConfig.Default),
+            TcpConnection.transport(Dial(broker.first, broker.second), ClientTls.Plaintext, config = TransportConfig.Default),
             Mqtt5Connect("$run-$name").withKeepAlive(KeepAlive.seconds(30)),
         ).fold({ it }, { error("not opened: $it") })
 

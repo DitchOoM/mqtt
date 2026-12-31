@@ -6,6 +6,8 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.sansio.EngineApi
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
 import com.ditchoom.testkit.net.transport
@@ -25,7 +27,7 @@ private object FakeTcp : Ground {
             val bound = CompletableDeferred<Unit>()
             net.host("broker.test") {
                 launch {
-                    net.bindTcp(BindTo.anyAddress(Port(1883)), config) {
+                    net.bindTcp(BindTo.anyAddress(Port(1883)), ServerTls.Plaintext, config = config) {
                         bound.complete(Unit)
                         serve { broker.serve(this) }
                     }
@@ -34,7 +36,7 @@ private object FakeTcp : Ground {
             bound.await()
             val owner = ConnectionScope(backgroundScope, config)
             Bed(broker, owner, {
-                net.transport(Dial("broker.test", Port(1883)), config)
+                net.transport(Dial("broker.test", Port(1883)), ClientTls.Plaintext, config = config)
             }, backgroundScope, StandardTestDispatcher(testScheduler)).body()
         }
 }

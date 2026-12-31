@@ -18,10 +18,12 @@ import com.ditchoom.mqtt.v5.Mqtt5Will
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.mqtt.v5.WillProperties
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.SessionState
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -50,11 +52,11 @@ class BrokerSessionTest {
 
     private val broker: Pair<String, Int> get() = BrokerAddress.required("BrokerSessionTest")
 
-    private fun transport(to: Pair<String, Int> = broker) = TcpConnection.transport(Dial(to.first, to.second), TransportConfig.Default)
+    private fun transport(to: Pair<String, Int> = broker) = TcpConnection.transport(Dial(to.first, to.second), ClientTls.Plaintext, config = TransportConfig.Default)
 
     /** One client on an owner of its own; what the observer was told of its session. */
     private inner class Client(
-        private val open: suspend ConnectionScope.(MqttSettings) -> Outcome<Mqtt>,
+        private val open: suspend ConnectionScope.(MqttSettings) -> Outcome<Mqtt, Failure>,
     ) {
         private val told = CompletableDeferred<ForgetOutcome>()
         private val settings =

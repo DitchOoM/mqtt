@@ -17,6 +17,7 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.Violation
 import com.ditchoom.sansio.testkit.RecordingObserver
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.transport
 import com.ditchoom.testkit.net.violatingServer
@@ -68,7 +69,7 @@ class ViolatingBrokerTest {
     ): Mqtt =
         owner
             .connectMqtt(
-                net.transport(Dial("broker.test", Port(1883)), config),
+                net.transport(Dial("broker.test", Port(1883)), ClientTls.Plaintext, config = config),
                 Mqtt311Connect("app").withKeepAlive(KeepAlive.seconds(0)),
                 settings.withReconnect(Reconnect.Never),
                 pump = StandardTestDispatcher(testScheduler),

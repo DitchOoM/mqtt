@@ -12,8 +12,10 @@ import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.SessionState
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -38,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
 class BrokerEndToEndTest {
     private fun run(
         version: String,
-        connect: suspend ConnectionScope.(id: String) -> Outcome<Mqtt>,
+        connect: suspend ConnectionScope.(id: String) -> Outcome<Mqtt, Failure>,
     ) {
         val broker = BrokerAddress.required("BrokerEndToEndTest $version")
         val id = "e2e-$version-${System.nanoTime()}"
@@ -93,7 +95,7 @@ class BrokerEndToEndTest {
 
     private fun transport() =
         BrokerAddress.required("BrokerEndToEndTest").let {
-            TcpConnection.transport(Dial(it.first, it.second), TransportConfig.Default)
+            TcpConnection.transport(Dial(it.first, it.second), ClientTls.Plaintext, config = TransportConfig.Default)
         }
 
     @Test

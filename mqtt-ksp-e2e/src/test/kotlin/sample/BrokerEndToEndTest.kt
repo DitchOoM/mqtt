@@ -17,6 +17,7 @@ import com.ditchoom.mqtt.client.SubscribeResult
 import com.ditchoom.mqtt.client.connectMqtt5
 import com.ditchoom.mqtt.client.readEach
 import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -60,7 +61,7 @@ class BrokerEndToEndTest {
 
     private suspend fun ConnectionScope.client(name: String): Mqtt5 =
         connectMqtt5(
-            TcpConnection.transport(Dial(broker.first, broker.second), TransportConfig.Default),
+            TcpConnection.transport(Dial(broker.first, broker.second), ClientTls.Plaintext, config = TransportConfig.Default),
             Mqtt5Connect("$run-$name").withKeepAlive(KeepAlive.seconds(30)),
         ).fold({ it }, { error("not opened: $it") })
 

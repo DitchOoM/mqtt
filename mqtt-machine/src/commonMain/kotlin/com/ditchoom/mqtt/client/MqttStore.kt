@@ -28,6 +28,7 @@ import com.ditchoom.mqtt.store.StoreOpening
 import com.ditchoom.mqtt.store.StoreTail
 import com.ditchoom.mqtt.store.StoredAt
 import com.ditchoom.mqtt.store.WarnAt
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.EngineApi
@@ -224,7 +225,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
     onThrow: OnThrow,
     pump: CoroutineDispatcher,
     make: (Records) -> M,
-): Outcome<OwnedMqtt<M>> {
+): Outcome<OwnedMqtt<M>, Failure> {
     if (store !is MqttStore.Kept) return open(make(Records.None), onThrow, pump)
     refusal()?.let { return Outcome.failed(it) }
     if (clientId.isEmpty()) return refused(StoreFailure.NoClientId)
@@ -280,7 +281,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
     }
 }
 
-private fun refused(why: StoreFailure.Refusal): Outcome<Nothing> = Outcome.failed(MqttStoreRefused(why))
+private fun refused(why: StoreFailure.Refusal): Outcome<Nothing, Failure> = Outcome.failed(MqttStoreRefused(why))
 
 private fun refusal(why: StoreFailure): StoreFailure.Refusal =
     when (why) {

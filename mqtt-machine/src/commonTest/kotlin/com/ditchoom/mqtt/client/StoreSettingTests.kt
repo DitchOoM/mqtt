@@ -38,6 +38,7 @@ import com.ditchoom.mqtt.v5.ConnectProperties
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.mqtt.v5.PublishProperties
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.EngineApi
@@ -103,7 +104,7 @@ class StoreSettingTests {
             store: MqttStore,
             connect: Mqtt5Connect = this@StoreSettingTests.connect,
             limits: Limits = Limits.Default,
-        ): Outcome<Mqtt5> {
+        ): Outcome<Mqtt5, Failure> {
             transport = VirtualTransport(clock).also { it.watching = watching }
             return scope
                 .connectMqtt5(

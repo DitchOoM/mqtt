@@ -3,6 +3,7 @@ package com.ditchoom.mqtt.client
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -33,7 +34,7 @@ public interface Incoming<out T> {
     ): End
 
     /** The first message that decodes, run through [block]; unreadable ones before it are counted. Failed with the end when it comes first. */
-    public suspend fun <R> read(block: suspend (T) -> R): Outcome<R>
+    public suspend fun <R> read(block: suspend (T) -> R): Outcome<R, Failure>
 }
 
 /** Where [Incoming.collect] puts each message. Written by [readEach]; a test double or a real subscription calls it. */
@@ -78,7 +79,7 @@ private class SubscriptionIncoming<T>(
         sink: MessageSink<T>,
     ): End = subscription.readEach(decode, { unreadable.take(it) }) { sink.take(it) }
 
-    override suspend fun <R> read(block: suspend (T) -> R): Outcome<R> {
+    override suspend fun <R> read(block: suspend (T) -> R): Outcome<R, Failure> {
         while (true) {
             val got =
                 subscription.read { message ->

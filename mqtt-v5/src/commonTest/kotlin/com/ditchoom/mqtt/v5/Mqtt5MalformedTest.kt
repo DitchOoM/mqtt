@@ -296,7 +296,7 @@ class Mqtt5MalformedTest {
     }
 }
 
-private fun problemOf(outcome: com.ditchoom.outcome.Outcome<*>): TopicProblem =
+private fun problemOf(outcome: com.ditchoom.outcome.Outcome<*, *>): TopicProblem =
     outcome.fold({
         error("accepted")
     }, { (it as InvalidTopic).problem })

@@ -8,6 +8,7 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FactWriter
@@ -74,7 +75,7 @@ public suspend fun ConnectionScope.connectMqtt(
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
     store: MqttStore = MqttStore.None,
-): Outcome<Mqtt> =
+): Outcome<Mqtt, Failure> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
         Mqtt(transport, connect, settings, records = records)
     }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
@@ -87,7 +88,7 @@ public suspend fun ConnectionScope.connectMqtt5(
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
     store: MqttStore = MqttStore.None,
-): Outcome<Mqtt5> =
+): Outcome<Mqtt5, Failure> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
         Mqtt5(transport, connect, settings, records = records)
     }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
@@ -106,7 +107,7 @@ public suspend fun <R> ConnectionScope.connectMqtt(
     pump: CoroutineDispatcher = Dispatchers.Default,
     store: MqttStore = MqttStore.None,
     block: suspend Mqtt.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
         Mqtt(transport, connect, settings, records = records)
     }.ran(block)
@@ -120,7 +121,7 @@ public suspend fun <R> ConnectionScope.connectMqtt5(
     pump: CoroutineDispatcher = Dispatchers.Default,
     store: MqttStore = MqttStore.None,
     block: suspend Mqtt5.() -> R,
-): Outcome<R> =
+): Outcome<R, Failure> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
         Mqtt5(transport, connect, settings, records = records)
     }.ran(block)
@@ -163,7 +164,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.open(
     onThrow: OnThrow,
     pump: CoroutineDispatcher,
     store: OpenStore = OpenStore.None,
-): Outcome<OwnedMqtt<M>> {
+): Outcome<OwnedMqtt<M>, Failure> {
     refusal()?.let { return Outcome.failed(it) }
     val owned = OwnedMqtt(mqtt, LinkNames.next("mqtt"), onThrow, store)
     val place = admit(owned) ?: return Outcome.failed(refuse(owned))
@@ -172,7 +173,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.open(
 }
 
 /** Runs [block] on the client [this] answered, and ends the client as the doc of the block form says. */
-private suspend fun <M : Mqtt, R> Outcome<OwnedMqtt<M>>.ran(block: suspend M.() -> R): Outcome<R> =
+private suspend fun <M : Mqtt, R> Outcome<OwnedMqtt<M>, Failure>.ran(block: suspend M.() -> R): Outcome<R, Failure> =
     fold(
         ok = { owned ->
             var thrown: Throwable? = null

@@ -4,6 +4,8 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
@@ -26,14 +28,14 @@ private object RealTcp : Ground {
                 val bound = CompletableDeferred<Port>()
                 val serving =
                     launch {
-                        bindTcp(BindTo.loopback(LocalPort.Ephemeral), config) {
+                        bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext, config = config) {
                             bound.complete(port)
                             serve { broker.serve(this) }
                         }
                     }
                 val port = bound.await()
                 val owner = ConnectionScope(this, config)
-                Bed(broker, owner, { TcpConnection.transport(Dial("127.0.0.1", port), config) }, this).body()
+                Bed(broker, owner, { TcpConnection.transport(Dial("127.0.0.1", port), ClientTls.Plaintext, config = config) }, this).body()
                 serving.cancel()
             }
         }

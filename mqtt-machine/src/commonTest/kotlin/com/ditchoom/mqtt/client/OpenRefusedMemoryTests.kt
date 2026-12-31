@@ -30,6 +30,7 @@ import com.ditchoom.mqtt.store.StoredRecord
 import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.DisconnectReason
 import com.ditchoom.mqtt.v5.Mqtt5Connect
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Settle
@@ -90,7 +91,7 @@ class OpenRefusedMemoryTests : KeptSessionBench<DisconnectReason>(V5) {
                 },
             )
 
-        suspend fun open(limits: Limits = Limits.Default): Outcome<Mqtt5> =
+        suspend fun open(limits: Limits = Limits.Default): Outcome<Mqtt5, Failure> =
             owner.scope.connectMqtt5(
                 LeavableDials(VirtualTransport(clock, memory)),
                 Mqtt5Connect("rig").withKeepAlive(KeepAlive.seconds(0)),
@@ -99,7 +100,7 @@ class OpenRefusedMemoryTests : KeptSessionBench<DisconnectReason>(V5) {
                 store = store,
             )
 
-        suspend fun open311(): Outcome<Mqtt> =
+        suspend fun open311(): Outcome<Mqtt, Failure> =
             owner.scope.connectMqtt(
                 LeavableDials(VirtualTransport(clock, memory)),
                 Mqtt311Connect("rig"),

@@ -8,6 +8,8 @@ plugins {
 // MQTT (the codec lookup, the text rule of a topic level, errors at the source line); this module names the topic, the QoS and the results.
 
 repositories {
+    // A locally published sibling (-PditchoomSocketVersion=..., -PditchoomBufferVersion=...) is in mavenLocal; without one everything comes from Maven Central.
+    if (providers.gradleProperty("ditchoomSocketVersion").isPresent || providers.gradleProperty("ditchoomBufferVersion").isPresent) mavenLocal()
     google()
     mavenCentral()
 }

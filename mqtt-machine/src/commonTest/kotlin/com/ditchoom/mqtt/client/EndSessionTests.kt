@@ -142,7 +142,7 @@ abstract class EndSessionTests<C : Any> internal constructor(
             s.rig.step()
             val late = s.publish("b", Confirmed.AtLeastOnce)
             val failed = assertIs<PublishState.Ended.Failed>(late.state.value)
-            assertEquals(SessionEnded, (failed.result as PublishResult.NotSent).why)
+            assertEquals(SessionEnded, (failed.result as PublishResult.Failed).why)
             s.answers()
             s.rig.link.finish()
             s.rig.step()
@@ -214,7 +214,7 @@ abstract class EndSessionTests<C : Any> internal constructor(
                     if (hasLeft) {
                         assertNotEquals(SessionEnded, assertIs<PublishResult.SentNoAck>(result, at).why, "$at: the session is not over")
                     } else {
-                        assertIs<PublishResult.StillStored>(result, at)
+                        assertIs<PublishResult.QueuedInStore>(result, at)
                     }
                     val next = StoredClient.open(proto, this, disk)
                     next.rig.live(if (hasLeft) SessionPresent.Present else SessionPresent.Absent)

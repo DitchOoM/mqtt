@@ -80,14 +80,14 @@ internal abstract class TransportSetTests(
         id: String,
         clean: Boolean = true,
         settings: MqttSettings = MqttSettings.Default,
-    ): Mqtt = owner.connectMqtt(transport(), connect(id, clean), settings, pump = pump).fold({ it }, { error("not opened: $it") })
+    ): Mqtt<*> = owner.connectMqtt(transport(), connect(id, clean), settings, pump = pump).fold({ it }, { error("not opened: $it") })
 
-    private suspend fun Mqtt.live(): BrokerSession =
+    private suspend fun Mqtt<*>.live(): BrokerSession =
         assertIs<MqttConnection.Connected>(connection.first { it is MqttConnection.Connected }).session
 
     /** Waits for [condition]; when it does not come, the failure says what the client and the broker were doing. */
     private suspend fun Bed.until(
-        mqtt: Mqtt? = null,
+        mqtt: Mqtt<*>? = null,
         condition: () -> Boolean,
     ) {
         try {

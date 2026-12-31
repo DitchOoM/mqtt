@@ -16,7 +16,10 @@ import com.ditchoom.transport.connectionScope
 /** What an app that only speaks MQTT 5.0 does over TCP: connect, publish, subscribe. It names nothing of 3.1.1. */
 suspend fun probe() {
     connectionScope {
-        connectMqtt5(TcpConnection.transport(Dial("broker.example", 1883), ClientTls.Plaintext, config = config), Mqtt5Connect("footprint")) {
+        connectMqtt5(
+            TcpConnection.transport(Dial("broker.example", 1883), ClientTls.Plaintext, config = config),
+            Mqtt5Connect("footprint"),
+        ) {
             publish(TopicName.of("fp/up"), "reading".toReadBuffer(), Confirmed.AtLeastOnce)
             subscribe(TopicFilter.of("fp/down"), QoS.AtLeastOnce) { granted }
         }

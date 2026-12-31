@@ -37,11 +37,11 @@ internal sealed interface PublishAnswer {
     class NeverLeft(
         val why: Failure,
     ) : Over {
-        override fun unacked(): PublishResult.Unacked = PublishResult.NotSent(why)
+        override fun unacked(): PublishResult.Unacked = PublishResult.Failed(why)
 
         override fun why(): Failure = why
 
-        override fun unsent(): Qos0PublishResult = Qos0PublishResult.NotSent(why)
+        override fun unsent(): Qos0PublishResult = Qos0PublishResult.Failed(why)
     }
 
     /** It was written and no answer came. */
@@ -56,8 +56,9 @@ internal sealed interface PublishAnswer {
     /** It never left, and the store has it or may have it. */
     class InTheStore(
         val why: Failure,
+        val key: PublishKey,
     ) : Over {
-        override fun unacked(): PublishResult.Unacked = PublishResult.StillStored(why)
+        override fun unacked(): PublishResult.Unacked = PublishResult.QueuedInStore(why, key)
 
         override fun why(): Failure = why
     }
@@ -66,8 +67,8 @@ internal sealed interface PublishAnswer {
     class BrokerSaidNo(
         val code: WireCode,
     ) : Over {
-        override fun unacked(): PublishResult.Unacked = PublishResult.Refused(code)
+        override fun unacked(): PublishResult.Unacked = PublishResult.Failed(PublishRefused(code))
 
-        override fun why(): Failure = NotAcked(unacked())
+        override fun why(): Failure = PublishRefused(code)
     }
 }

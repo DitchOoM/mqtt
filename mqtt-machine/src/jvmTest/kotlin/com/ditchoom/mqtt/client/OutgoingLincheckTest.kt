@@ -53,7 +53,7 @@ internal class OutgoingCountModel {
     private var published = 0
 
     @Operation(nonParallelGroup = "caller", runOnce = true)
-    fun takeBack(): Retraction = queued.listed.takeBack()
+    fun cancel(): Cancellation = queued.listed.cancel()
 
     @Operation(nonParallelGroup = "lane", runOnce = true)
     fun letGoAndPublishAgain() {
@@ -97,7 +97,7 @@ class OutgoingLincheckTest {
         options()
             .addCustomScenario {
                 parallel {
-                    thread { actor(OutgoingCountModel::takeBack) }
+                    thread { actor(OutgoingCountModel::cancel) }
                     thread { actor(OutgoingCountModel::letGoAndPublishAgain) }
                 }
             }.check(OutgoingCountModel::class.java)

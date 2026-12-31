@@ -110,9 +110,9 @@ abstract class CloseBeforeLinkTests<C : Any> internal constructor(
         r.step()
         runCatching { ended() }.onFailure { throw AssertionError("$ending in $where did not return within its limit", it) }
         assertNotNull(r.closed, "$ending in $where: the client did not end")
-        assertIs<Qos0PublishResult.NotSent>(c.qos0, "$ending in $where: QoS 0 was ${c.qos0}")
-        assertIs<PublishResult.NotSent>(c.qos1, "$ending in $where: QoS 1 was ${c.qos1}")
-        assertIs<PublishResult.NotSent>(c.qos2, "$ending in $where: QoS 2 was ${c.qos2}")
+        assertIs<Qos0PublishResult.Failed>(c.qos0, "$ending in $where: QoS 0 was ${c.qos0}")
+        assertIs<PublishResult.Failed>(c.qos1, "$ending in $where: QoS 1 was ${c.qos1}")
+        assertIs<PublishResult.Failed>(c.qos2, "$ending in $where: QoS 2 was ${c.qos2}")
         assertTrue(c.subscribed is SubscribeResult.NotSubscribed, "$ending in $where: subscribe was ${c.subscribed}")
         for (answer in requests) assertIs<RequestResult.NotSent>(answer(), "$ending in $where: a request")
         assertEquals(0, audit.live, "$ending in $where left buffers out: ${audit.describe()}")
@@ -144,7 +144,7 @@ class Mqtt5CloseBeforeLinkTest : CloseBeforeLinkTests<com.ditchoom.mqtt.v5.Disco
         scope: TestScope,
         r: ClientRig<com.ditchoom.mqtt.v5.DisconnectReason>,
     ): List<() -> RequestResult<String>> {
-        val mqtt = r.mqtt as Mqtt5
+        val mqtt = r.mqtt as Mqtt5<*>
         val ask = TopicName.of("close/before/link/ask")
         val tracked = mqtt.requestTracked(ask, "three".toReadBuffer(), Confirmed.AtLeastOnce, RequestRig::text)
         return listOf(

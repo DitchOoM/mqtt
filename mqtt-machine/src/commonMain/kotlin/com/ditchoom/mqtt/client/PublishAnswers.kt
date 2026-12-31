@@ -4,7 +4,7 @@ package com.ditchoom.mqtt.client
 
 /** What a handle that refused its publish at once takes back: nothing. */
 internal object NothingToTakeBack : Retractable {
-    override fun takeBack(generation: Long): Retraction = Retraction.TooLate
+    override fun cancel(generation: Long): Cancellation = Cancellation.TooLate
 }
 
 /**

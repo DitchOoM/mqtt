@@ -32,10 +32,10 @@ internal class TestOwner(
 
     /** Opens [mqtt] on [scope] (the way `connectMqtt` does) in the background; [step] first, then the client is held and running. */
     fun start(
-        mqtt: Mqtt,
+        mqtt: Mqtt<*>,
         into: CoroutineScope = test.backgroundScope,
         onThrow: OnThrow = OnThrow.Cut,
-        opened: (OwnedMqtt<Mqtt>) -> Unit = {},
+        opened: (OwnedMqtt<Mqtt<*>>) -> Unit = {},
     ) {
         into.launch {
             scope.open(mqtt, onThrow, dispatcher).fold({ opened(it) }, { error("the owner refused: $it") })

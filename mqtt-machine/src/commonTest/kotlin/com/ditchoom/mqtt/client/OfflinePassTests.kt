@@ -45,12 +45,12 @@ abstract class OfflinePassTests<C : Any> internal constructor(
                 val handle = r.mqtt.publishTracked(topic, payload("m$it"), Confirmed.AtLeastOnce)
                 r.step()
                 assertEquals(1, r.mqtt.outgoingCount)
-                assertEquals(Retraction.TakenBack, handle.takeBack())
+                assertEquals(Cancellation.Cancelled, handle.cancel())
                 r.step()
                 assertEquals(0, r.mqtt.core.unsettled(), "the place is free, with no link")
                 assertEquals(0, r.mqtt.outgoingCount)
                 assertEquals(emptyList(), r.mqtt.outgoing())
-                assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(handle.await()).why)
+                assertSame(PublishCancelled, assertIs<PublishResult.Failed>(handle.await()).why)
             }
             // The one sent is the one nobody took back.
             r.mqtt.publishTracked(topic, payload("last"), Confirmed.AtLeastOnce)
@@ -66,14 +66,14 @@ abstract class OfflinePassTests<C : Any> internal constructor(
             val answer = backgroundScope.launchAnswer { r.mqtt.publish(topic, payload("m"), Confirmed.ExactlyOnce) }
             r.step()
             assertEquals(
-                Retraction.TakenBack,
+                Cancellation.Cancelled,
                 r.mqtt
                     .outgoing()
                     .single()
-                    .takeBack(),
+                    .cancel(),
             )
             r.step()
-            assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(answer()).why)
+            assertSame(PublishCancelled, assertIs<PublishResult.Failed>(answer()).why)
             assertEquals(0, r.mqtt.core.unsettled())
         }
 
@@ -88,10 +88,10 @@ abstract class OfflinePassTests<C : Any> internal constructor(
             r.step()
             r.link.lose()
             r.step()
-            assertEquals(Retraction.TakenBack, handle.takeBack())
+            assertEquals(Cancellation.Cancelled, handle.cancel())
             r.step()
             assertEquals(0, r.mqtt.core.unsettled())
-            assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(handle.await()).why)
+            assertSame(PublishCancelled, assertIs<PublishResult.Failed>(handle.await()).why)
         }
 
     private val filter = TopicFilter.of("off/#")
@@ -194,9 +194,9 @@ abstract class OfflinePassTests<C : Any> internal constructor(
             r.step()
             r.link.lose()
             r.step()
-            assertEquals(Retraction.TooLate, handle.takeBack())
+            assertEquals(Cancellation.TooLate, handle.cancel())
             val listed = r.mqtt.outgoing().single()
-            assertSame(PublishState.Open.Written, assertIs<OutgoingState.Open>(listed.state).state)
+            assertSame(PublishState.Open.Sent, assertIs<OutgoingState.Open>(listed.state).state)
         }
 
     @Test
@@ -206,7 +206,7 @@ abstract class OfflinePassTests<C : Any> internal constructor(
             r.start()
             val handles = List(3) { r.mqtt.publishTracked(topic, payload("m$it"), Confirmed.AtLeastOnce) }
             r.step()
-            assertEquals(Retraction.TakenBack, handles[1].takeBack())
+            assertEquals(Cancellation.Cancelled, handles[1].cancel())
             r.step()
             r.reconnect()
             val sent = r.packets()
@@ -221,10 +221,10 @@ class HandleEndTests {
     fun theFirstEndStands() {
         val shown = MutableStateFlow<PublishState>(PublishState.Open.Queued)
         val tracker = ShownState(shown)
-        val takenBack = PublishState.Ended.Failed(PublishResult.notSent(PublishTakenBack) as PublishResult.Unacked)
+        val takenBack = PublishState.Ended.Failed(PublishResult.failed(PublishCancelled) as PublishResult.Unacked)
         tracker.moved(takenBack)
-        tracker.moved(PublishState.Ended.Failed(PublishResult.notSent(SessionDiscarded) as PublishResult.Unacked))
-        tracker.moved(PublishState.Open.Written)
+        tracker.moved(PublishState.Ended.Failed(PublishResult.failed(SessionDiscarded) as PublishResult.Unacked))
+        tracker.moved(PublishState.Open.Sent)
         assertSame(takenBack, shown.value)
     }
 }
@@ -243,7 +243,7 @@ class Mqtt5OfflineExpiryTests {
     private suspend fun ClientRig<*>.expiring(
         seconds: Long,
         qos: Confirmed = Confirmed.AtLeastOnce,
-    ): PublishResult = (mqtt as Mqtt5).publish(topic, payload("m"), qos, Retain.NotRetained, properties(seconds))
+    ): PublishResult = (mqtt as Mqtt5<*>).publish(topic, payload("m"), qos, Retain.NotRetained, properties(seconds))
 
     private fun ClientRig<*>.pass(seconds: Long) {
         clock.advance(seconds * 1_000_000_000L)
@@ -261,11 +261,11 @@ class Mqtt5OfflineExpiryTests {
             r.pass(9)
             assertEquals(2, r.mqtt.outgoingCount)
             r.pass(1)
-            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(short()).why)
+            assertSame(MessageExpired, assertIs<PublishResult.Failed>(short()).why)
             assertEquals(1, r.mqtt.outgoing().size)
             assertEquals(1, r.mqtt.core.unsettled(), "its place is free")
             r.pass(10)
-            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(long()).why)
+            assertSame(MessageExpired, assertIs<PublishResult.Failed>(long()).why)
             assertEquals(0, r.mqtt.core.queuedBytes())
         }
 
@@ -280,7 +280,7 @@ class Mqtt5OfflineExpiryTests {
             r.link.lose()
             r.step()
             r.pass(10)
-            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(answer()).why)
+            assertSame(MessageExpired, assertIs<PublishResult.Failed>(answer()).why)
             assertEquals(0, r.mqtt.core.unsettled())
         }
 
@@ -295,7 +295,7 @@ class Mqtt5OfflineExpiryTests {
             r.clock.advance(10_000_000_000)
             r.link.advance(0)
             r.step()
-            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(answer()).why)
+            assertSame(MessageExpired, assertIs<PublishResult.Failed>(answer()).why)
         }
 
     /**
@@ -353,7 +353,7 @@ class Mqtt5OfflineExpiryTests {
             r.clock.advance(10_000_000_000)
             r.link.advance(0)
             r.step()
-            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(behind()).why)
+            assertSame(MessageExpired, assertIs<PublishResult.Failed>(behind()).why)
             r.link.lose()
             r.step()
             r.pass(20)
@@ -375,9 +375,9 @@ class Mqtt5OfflineExpiryTests {
             r.step()
             val takenBack = r.mqtt.publishTracked(topic, payload("back"), Confirmed.AtLeastOnce)
             r.step()
-            assertEquals(Retraction.TakenBack, takenBack.takeBack())
+            assertEquals(Cancellation.Cancelled, takenBack.cancel())
             r.pass(10)
-            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(expires()).why)
+            assertSame(MessageExpired, assertIs<PublishResult.Failed>(expires()).why)
             assertEquals(1, r.mqtt.core.unsettled(), "one is left, and only its place is taken")
             assertEquals(0, r.transport.waiting, "nothing is dialled: there is no network")
             r.transport.redial.dialNow()
@@ -410,7 +410,7 @@ class Mqtt5OfflineExpiryTests {
             val r = ClientRig(V5, this)
             r.live()
             val handle =
-                (r.mqtt as Mqtt5).core.publishTracked(topic, payload("m"), QoS.ExactlyOnce, Retain.NotRetained, properties(10))
+                (r.mqtt as Mqtt5<*>).core.publishTracked(topic, payload("m"), QoS.ExactlyOnce, Retain.NotRetained, properties(10))
             r.step()
             val id = r.publishId(r.packets().single(), "off/t")
             r.feed(V5.ack(PacketType.PubRec, id, 0))

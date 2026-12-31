@@ -512,7 +512,7 @@ internal class Responder(
             }
 
             override fun moved(to: PublishState) {
-                if (to is PublishState.Ended.Failed && to.result is PublishResult.NotSent) giveBack()
+                if (to is PublishState.Ended.Failed && to.result is PublishResult.Failed) giveBack()
             }
 
             fun giveBack() {
@@ -536,10 +536,12 @@ internal class Responder(
         if (!turn.compareAndSet(Turn.Open, mine)) return RespondResult.AlreadyAnswered
         return when (val r = published(mine, payload, qos.qos, Until.Answered).confirmed()) {
             is PublishResult.Acked -> RespondResult.acked(r.reason)
-            is PublishResult.Refused -> RespondResult.refused(r.code)
             is PublishResult.SentNoAck -> RespondResult.sentNoAck(r.why)
-            is PublishResult.StillStored -> RespondResult.sentNoAck(NotAcked(r))
-            is PublishResult.NotSent -> RespondResult.notSent(r.why)
+            is PublishResult.QueuedInStore -> RespondResult.sentNoAck(NotAcked(r))
+            is PublishResult.Failed -> {
+                val why = r.why
+                if (why is PublishRefused) RespondResult.refused(why.code) else RespondResult.notSent(why)
+            }
         }
     }
 
@@ -548,7 +550,7 @@ internal class Responder(
         if (!turn.compareAndSet(Turn.Open, mine)) return Qos0RespondResult.AlreadyAnswered
         return when (val r = published(mine, payload, QoS.AtMostOnce, Until.Written).unconfirmed()) {
             Qos0PublishResult.Sent -> Qos0RespondResult.Sent
-            is Qos0PublishResult.NotSent -> Qos0RespondResult.notSent(r.why)
+            is Qos0PublishResult.Failed -> Qos0RespondResult.notSent(r.why)
         }
     }
 

@@ -203,7 +203,7 @@ class StoreReviewFindings5Test : StoreReviewFindingsTests<DisconnectReason>(V5) 
     private suspend fun TestScope.asked(): Asked {
         val s = StoredClient.open(V5, this)
         s.rig.live()
-        (s.rig.mqtt as Mqtt5).requestTracked(TopicName.of("q/t"), payload("question"), Confirmed.ExactlyOnce, RequestRig::text)
+        (s.rig.mqtt as Mqtt5<*>).requestTracked(TopicName.of("q/t"), payload("question"), Confirmed.ExactlyOnce, RequestRig::text)
         s.answers()
         s.rig.feed(V5.subAck(s.rig.listId(s.rig.packets().single()), QoS.AtLeastOnce))
         s.answers()
@@ -269,7 +269,7 @@ class StoreReviewFindings5Test : StoreReviewFindingsTests<DisconnectReason>(V5) 
             s.rig.live()
 
             fun ask() =
-                (s.rig.mqtt as Mqtt5)
+                (s.rig.mqtt as Mqtt5<*>)
                     .requestTracked(TopicName.of("q/t"), payload("question"), Confirmed.AtLeastOnce, RequestRig::text)
                     .also { s.answers() }
 

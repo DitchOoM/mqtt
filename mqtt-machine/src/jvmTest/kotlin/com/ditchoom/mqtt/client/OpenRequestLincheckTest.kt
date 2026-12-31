@@ -16,8 +16,8 @@ internal abstract class OpenRequestModel {
     protected class Queue : Retractable {
         val word = AtomicInt(WAITING)
 
-        override fun takeBack(generation: Long): Retraction =
-            if (word.compareAndSet(WAITING, TAKEN)) Retraction.TakenBack else Retraction.TooLate
+        override fun cancel(generation: Long): Cancellation =
+            if (word.compareAndSet(WAITING, TAKEN)) Cancellation.Cancelled else Cancellation.TooLate
     }
 
     protected val table = OpenRequests()
@@ -28,7 +28,7 @@ internal abstract class OpenRequestModel {
     protected fun placed() = request.placed(queue, 0)
 
     protected fun written() {
-        if (queue.word.compareAndSet(WAITING, WRITTEN)) request.moved(PublishState.Open.Written)
+        if (queue.word.compareAndSet(WAITING, WRITTEN)) request.moved(PublishState.Open.Sent)
     }
 
     protected fun acked() = request.moved(PublishState.Ended.Acked(AckReason.given(ReasonCode.Success)))
@@ -101,7 +101,7 @@ internal class TakeBackWhilePlacedModel : OpenRequestModel() {
     fun place(): Boolean = placed().also { inQueue = it }
 
     @Operation(nonParallelGroup = "caller", runOnce = true)
-    fun takeBack(): Retraction = request.takeBack().also { takenBack = it == Retraction.TakenBack }
+    fun cancel(): Cancellation = request.cancel().also { takenBack = it == Cancellation.Cancelled }
 
     @Validate
     fun aTakenBackQuestionIsNotInTheQueueOrIsTakenOutOfIt() {
@@ -216,7 +216,7 @@ class OpenRequestLincheckTest {
             .addCustomScenario {
                 parallel {
                     thread { actor(TakeBackWhilePlacedModel::place) }
-                    thread { actor(TakeBackWhilePlacedModel::takeBack) }
+                    thread { actor(TakeBackWhilePlacedModel::cancel) }
                 }
             }.check(TakeBackWhilePlacedModel::class.java)
 

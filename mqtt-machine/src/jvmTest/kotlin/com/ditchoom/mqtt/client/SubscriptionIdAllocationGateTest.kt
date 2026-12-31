@@ -71,7 +71,7 @@ class SubscriptionIdAllocationGateTest {
 
     private fun subscribed(
         link: MachineHarness,
-        mqtt: Mqtt,
+        mqtt: Mqtt<*>,
         loop: Loop,
         filter: String,
     ): Int {
@@ -87,7 +87,7 @@ class SubscriptionIdAllocationGateTest {
     }
 
     private class Client(
-        val mqtt: Mqtt,
+        val mqtt: Mqtt<*>,
         val link: MachineHarness,
         val loop: Loop,
         val ids: List<Int>,

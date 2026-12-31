@@ -91,21 +91,21 @@ class OpenRefusedMemoryTests : KeptSessionBench<DisconnectReason>(V5) {
                 },
             )
 
-        suspend fun open(limits: Limits = Limits.Default): Outcome<Mqtt5, Failure> =
+        suspend fun open(limits: Limits = Limits.Default): Outcome<Mqtt5<*>, Failure> =
             owner.scope.connectMqtt5(
                 LeavableDials(VirtualTransport(clock, memory)),
                 Mqtt5Connect("rig").withKeepAlive(KeepAlive.seconds(0)),
+                store,
                 MqttSettings.Default.withLimits(limits),
                 pump = owner.dispatcher,
-                store = store,
             )
 
-        suspend fun open311(): Outcome<Mqtt, Failure> =
+        suspend fun open311(): Outcome<Mqtt<*>, Failure> =
             owner.scope.connectMqtt(
                 LeavableDials(VirtualTransport(clock, memory)),
                 Mqtt311Connect("rig"),
+                store,
                 pump = owner.dispatcher,
-                store = store,
             )
 
         suspend fun assertAllGivenBack(what: String) {

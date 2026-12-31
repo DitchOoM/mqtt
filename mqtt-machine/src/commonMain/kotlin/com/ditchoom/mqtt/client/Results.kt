@@ -35,15 +35,21 @@ public sealed interface AckReason {
     }
 }
 
-/** How a QoS 1 or 2 publish ended, as far as the broker's first answer (QoS 2: PUBREC). */
+/**
+ * How a QoS 1 or 2 publish ended, as far as the broker's first answer (QoS 2: PUBREC). A client that was given a store may also answer
+ * [QueuedInStore]; one without a store answers [Settled], which has no such case, so a `when` over it needs none.
+ */
 public sealed interface PublishResult {
-    /** The ends without the broker's first answer: [Refused], [NotSent], [SentNoAck], [StillStored]. What a handle that failed holds. */
+    /** What a client without a store answers: [Acked], [SentNoAck] and [Failed]. */
+    public sealed interface Settled : PublishResult
+
+    /** The ends without the broker's first answer: [Failed], [SentNoAck], [QueuedInStore]. What a handle that did not get one holds. */
     public sealed interface Unacked : PublishResult
 
     /** The broker has it: PUBACK (QoS 1) or PUBREC (QoS 2; PUBCOMP is [PublishHandle.awaitCompletion]). */
     public class Acked internal constructor(
         public val reason: AckReason,
-    ) : PublishResult {
+    ) : Settled {
         override fun equals(other: Any?): Boolean = other is Acked && other.reason == reason
 
         override fun hashCode(): Int = reason.hashCode()
@@ -51,32 +57,14 @@ public sealed interface PublishResult {
         override fun toString(): String = "PublishResult.Acked($reason)"
     }
 
-    /** The broker said no (5.0 reason code 0x80 and above). 3.1.1 has no such answer. */
-    public class Refused internal constructor(
-        public val code: WireCode,
-    ) : PublishResult.Unacked {
-        override fun equals(other: Any?): Boolean = other is Refused && other.code.wire == code.wire
-
-        override fun hashCode(): Int = code.wire.hashCode()
-
-        override fun toString(): String = "PublishResult.Refused(${code.name})"
-    }
-
-    /** It never left and never will: sending it again cannot duplicate it. */
-    public class NotSent internal constructor(
-        public val why: Failure,
-    ) : PublishResult.Unacked {
-        override fun equals(other: Any?): Boolean = other is NotSent && other.why == why
-
-        override fun hashCode(): Int = why.hashCode()
-
-        override fun toString(): String = "PublishResult.NotSent($why)"
-    }
-
-    /** It was written, and no answer came: it may have arrived, so sending it again may duplicate it. */
+    /**
+     * It was written, and no answer came: it may have arrived, so sending it again may duplicate it. This is not a failure: the message
+     * may be where it should be.
+     */
     public class SentNoAck internal constructor(
         public val why: Failure,
-    ) : PublishResult.Unacked {
+    ) : Settled,
+        Unacked {
         override fun equals(other: Any?): Boolean = other is SentNoAck && other.why == why
 
         override fun hashCode(): Int = why.hashCode()
@@ -85,29 +73,48 @@ public sealed interface PublishResult {
     }
 
     /**
-     * This session did not send it, because of [why], and the store has it, or may have it: a later session sends it. Do not publish
-     * it again, or it is delivered twice. Open the session again and it goes out.
+     * The broker did not take it ([PublishRefused], 5.0 reason code 0x80 and above), or it never left ([why] says why): sending it again
+     * cannot duplicate it.
      */
-    public class StillStored internal constructor(
+    public class Failed internal constructor(
         public val why: Failure,
-    ) : PublishResult.Unacked {
-        override fun equals(other: Any?): Boolean = other is StillStored && other.why == why
+    ) : Settled,
+        Unacked {
+        override fun equals(other: Any?): Boolean = other is Failed && other.why == why
 
         override fun hashCode(): Int = why.hashCode()
 
-        override fun toString(): String = "PublishResult.StillStored($why)"
+        override fun toString(): String = "PublishResult.Failed($why)"
+    }
+
+    /**
+     * This session did not send it, because of [why], and the store has it, or may have it: a later session sends it. Do not publish
+     * it again, or it is delivered twice. [key] is the name the application gave it, to find it with [Mqtt.outgoing]. Only a client
+     * that was given a store answers this.
+     */
+    public class QueuedInStore internal constructor(
+        public val why: Failure,
+        public val key: PublishKey,
+    ) : PublishResult,
+        Unacked {
+        override fun equals(other: Any?): Boolean = other is QueuedInStore && other.why == why && other.key == key
+
+        override fun hashCode(): Int = 31 * why.hashCode() + key.hashCode()
+
+        override fun toString(): String = "PublishResult.QueuedInStore($why, $key)"
     }
 
     public companion object {
-        public fun acked(reason: AckReason): PublishResult = Acked(reason)
+        public fun acked(reason: AckReason): Settled = Acked(reason)
 
-        public fun refused(code: WireCode): PublishResult = Refused(code)
+        public fun sentNoAck(why: Failure): Settled = SentNoAck(why)
 
-        public fun notSent(why: Failure): PublishResult = NotSent(why)
+        public fun failed(why: Failure): Settled = Failed(why)
 
-        public fun sentNoAck(why: Failure): PublishResult = SentNoAck(why)
-
-        public fun stillStored(why: Failure): PublishResult = StillStored(why)
+        public fun queuedInStore(
+            why: Failure,
+            key: PublishKey = PublishKey.None,
+        ): PublishResult = QueuedInStore(why, key)
     }
 }
 
@@ -145,18 +152,18 @@ public sealed interface Qos0PublishResult {
     }
 
     /** It never left (no link was up: QoS 0 is never queued). */
-    public class NotSent internal constructor(
+    public class Failed internal constructor(
         public val why: Failure,
     ) : Qos0PublishResult {
-        override fun equals(other: Any?): Boolean = other is NotSent && other.why == why
+        override fun equals(other: Any?): Boolean = other is Failed && other.why == why
 
         override fun hashCode(): Int = why.hashCode()
 
-        override fun toString(): String = "Qos0PublishResult.NotSent($why)"
+        override fun toString(): String = "Qos0PublishResult.Failed($why)"
     }
 
     public companion object {
-        public fun notSent(why: Failure): Qos0PublishResult = NotSent(why)
+        public fun failed(why: Failure): Qos0PublishResult = Failed(why)
     }
 }
 

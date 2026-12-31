@@ -77,9 +77,9 @@ abstract class StoredClientTests<C : Any> internal constructor(
         settings: MqttSettings = MqttSettings.Default,
     ): StoredClient<C> = StoredClient.open(proto, scope, disk, memory, bounds, settings)
 
-    private fun PublishHandle.result(): PublishResult.Unacked = assertIs<PublishState.Ended.Failed>(state.value).result
+    private fun PublishHandle<*>.result(): PublishResult.Unacked = assertIs<PublishState.Ended.Failed>(state.value).result
 
-    private fun PublishHandle.isOpen() = state.value is PublishState.Open
+    private fun PublishHandle<*>.isOpen() = state.value is PublishState.Open
 
     private fun endSession(s: StoredClient<C>) {
         s.rig.mqtt.close()
@@ -150,7 +150,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
                     .unsettled(),
             )
             assertTrue(second.publish("b", Confirmed.AtLeastOnce).isOpen())
-            assertIs<PublishQueueFull>(assertIs<PublishResult.NotSent>(second.publish("c", Confirmed.AtLeastOnce).result()).why)
+            assertIs<PublishQueueFull>(assertIs<PublishResult.Failed>(second.publish("c", Confirmed.AtLeastOnce).result()).why)
             second.answers()
             second.rig.reconnect(SessionPresent.Present)
             second.answers()
@@ -173,11 +173,11 @@ abstract class StoredClientTests<C : Any> internal constructor(
                 val s = stored(this)
                 if (link) s.rig.live() else s.rig.start()
                 val handle = s.publish("a")
-                assertEquals(Retraction.TakenBack, handle.takeBack())
+                assertEquals(Cancellation.Cancelled, handle.cancel())
                 s.rig.step()
                 assertTrue(handle.isOpen(), "link=$link: a crash now would bring it back, yet it says ${handle.state.value}")
                 s.answers()
-                assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(handle.result()).why)
+                assertSame(PublishCancelled, assertIs<PublishResult.Failed>(handle.result()).why)
                 assertEquals(emptyList(), s.engine.packets())
                 assertEquals(
                     0,
@@ -200,15 +200,15 @@ abstract class StoredClientTests<C : Any> internal constructor(
                 s.answers()
                 if (link) {
                     // Written: too late.
-                    assertEquals(Retraction.TooLate, handle.takeBack())
+                    assertEquals(Cancellation.TooLate, handle.cancel())
                     continue
                 }
-                assertEquals(Retraction.TakenBack, handle.takeBack())
+                assertEquals(Cancellation.Cancelled, handle.cancel())
                 // In the pass that is to store "over", the storage fails.
                 val refused = s.publish("b")
                 s.answers()
-                assertIs<PublishResult.NotSent>(refused.result(), "b was never taken")
-                assertIs<PublishResult.StillStored>(handle.result(), "a may come back")
+                assertIs<PublishResult.Failed>(refused.result(), "b was never taken")
+                assertIs<PublishResult.QueuedInStore>(handle.result(), "a may come back")
                 assertEquals(1, s.told.size)
             }
         }
@@ -221,8 +221,8 @@ abstract class StoredClientTests<C : Any> internal constructor(
             val taken = s.rig.mqtt.publishTracked(topic, payload("a"), Confirmed.ExactlyOnce)
             val refused = s.rig.mqtt.publishTracked(topic, payload("b"), Confirmed.ExactlyOnce)
             s.answers()
-            assertIs<PublishResult.StillStored>(taken.result())
-            val why = assertIs<PublishResult.NotSent>(refused.result()).why
+            assertIs<PublishResult.QueuedInStore>(taken.result())
+            val why = assertIs<PublishResult.Failed>(refused.result()).why
             assertIs<StoreIsStopped>(why)
             assertEquals(1, s.told.size)
         }
@@ -234,7 +234,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             s.rig.start()
             s.publish("a")
             val refused = s.publish("b")
-            val why: Failure = assertIs<PublishResult.NotSent>(refused.result()).why
+            val why: Failure = assertIs<PublishResult.Failed>(refused.result()).why
             assertIs<StoreIsFull>(why)
         }
 
@@ -249,8 +249,8 @@ abstract class StoredClientTests<C : Any> internal constructor(
             s.answers()
             val beingWritten = s.publish("b")
             endSession(s)
-            assertIs<PublishResult.StillStored>(kept.result())
-            assertIs<PublishResult.StillStored>(beingWritten.result())
+            assertIs<PublishResult.QueuedInStore>(kept.result())
+            assertIs<PublishResult.QueuedInStore>(beingWritten.result())
             assertEquals(listOf("a", "b"), s.texts())
         }
 
@@ -260,10 +260,10 @@ abstract class StoredClientTests<C : Any> internal constructor(
             val s = stored(this)
             s.rig.start()
             val handle = s.publish("a")
-            assertEquals(Retraction.TakenBack, handle.takeBack())
+            assertEquals(Cancellation.Cancelled, handle.cancel())
             s.rig.step()
             endSession(s)
-            assertIs<PublishResult.StillStored>(handle.result())
+            assertIs<PublishResult.QueuedInStore>(handle.result())
         }
 
     @Test
@@ -274,7 +274,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             val answer = backgroundScope.launchAnswer { s.rig.mqtt.publish(topic, payload("a"), Confirmed.AtLeastOnce) }
             s.rig.step()
             endSession(s)
-            assertIs<PublishResult.StillStored>(answer())
+            assertIs<PublishResult.QueuedInStore>(answer())
         }
 
     /** What the storage has not written yet is the message's own memory: the next message, and the caller's own buffer, leave it alone. */
@@ -292,7 +292,7 @@ abstract class StoredClientTests<C : Any> internal constructor(
             for (size in sizes) {
                 val handle = rig.mqtt.publishTracked(topic, payload("x".repeat(size)), Confirmed.AtLeastOnce)
                 rig.step()
-                assertEquals(Retraction.TakenBack, handle.takeBack())
+                assertEquals(Cancellation.Cancelled, handle.cancel())
                 rig.step()
             }
             assertEquals(sizes.size, memory.allocations - before, "one buffer for each message, and none for its record")
@@ -410,7 +410,7 @@ class StoredClient5Test : StoredClientTests<DisconnectReason>(V5) {
             }
             val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
             val first = client(1_000)
-            (first.mqtt as Mqtt5).core.publishTracked(
+            (first.mqtt as Mqtt5<*>).core.publishTracked(
                 TopicName.of("t"),
                 payload("a"),
                 com.ditchoom.mqtt.QoS.AtLeastOnce,
@@ -439,7 +439,7 @@ class StoredClient5Test : StoredClientTests<DisconnectReason>(V5) {
             val rig = ClientRig(V5, this, records = records)
             rig.start()
             val handle =
-                (rig.mqtt as Mqtt5).core.publishTracked(
+                (rig.mqtt as Mqtt5<*>).core.publishTracked(
                     TopicName.of("t"),
                     payload("a"),
                     com.ditchoom.mqtt.QoS.AtLeastOnce,
@@ -455,7 +455,7 @@ class StoredClient5Test : StoredClientTests<DisconnectReason>(V5) {
                 val _ = records.settle(place, how)
                 rig.step()
             }
-            assertSame(MessageExpired, assertIs<PublishResult.NotSent>(assertIs<PublishState.Ended.Failed>(handle.state.value).result).why)
+            assertSame(MessageExpired, assertIs<PublishResult.Failed>(assertIs<PublishState.Ended.Failed>(handle.state.value).result).why)
             assertEquals(emptyList(), engine.packets())
         }
 }

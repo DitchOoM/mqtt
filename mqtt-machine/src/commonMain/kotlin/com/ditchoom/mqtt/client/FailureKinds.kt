@@ -8,15 +8,14 @@ import com.ditchoom.outcome.WireCode
 
 /**
  * The kind of a publish that did not get its answer. A publish that never left, or that the broker refused, has the kind of what ended it.
- * One that may have arrived ([PublishResult.SentNoAck]) or that the store still holds ([PublishResult.StillStored]) says [FailureKind.Declined]:
+ * One that may have arrived ([PublishResult.SentNoAck]) or that the store still holds ([PublishResult.QueuedInStore]) says [FailureKind.Declined]:
  * a kind that invites no second try, because sending it again duplicates it. What really happened is the result's to say.
  */
 internal fun PublishResult.Unacked.failureKind(): FailureKind =
     when (this) {
-        is PublishResult.Refused -> code.refusalKind()
-        is PublishResult.NotSent -> why.kind
+        is PublishResult.Failed -> why.kind
         is PublishResult.SentNoAck -> FailureKind.declined
-        is PublishResult.StillStored -> FailureKind.declined
+        is PublishResult.QueuedInStore -> FailureKind.declined
     }
 
 /** The kind of a store that was not opened. */

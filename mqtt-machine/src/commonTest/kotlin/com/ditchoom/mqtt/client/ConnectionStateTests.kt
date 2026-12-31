@@ -67,8 +67,8 @@ class Mqtt311ConnectionStateTest : ConnectionStateTests<Unit>(V311) {
 
 class Mqtt5ConnectionStateTest : ConnectionStateTests<com.ditchoom.mqtt.v5.DisconnectReason>(V5) {
     /** What a 5.0 client's own state says, with no cast: there is no 3.1.1 case to look at. */
-    private fun expiryOf(mqtt: Mqtt): SessionExpiry =
-        when (val now = assertIs<Mqtt5>(mqtt).connection.value) {
+    private fun expiryOf(mqtt: Mqtt<*>): SessionExpiry =
+        when (val now = assertIs<Mqtt5<*>>(mqtt).connection.value) {
             MqttConnection.NotConnected -> throw AssertionError("not connected")
             is MqttConnection.Connected5 -> now.expiry
         }

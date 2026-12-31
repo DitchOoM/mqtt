@@ -126,7 +126,7 @@ class ServerForgot5Test : ServerForgotTests<DisconnectReason>(V5) {
             s.answers()
             val failed = s.facts.filterIsInstance<MqttStoredPublishFailed>().single()
             assertEquals("t", failed.topic.toString())
-            assertIs<PublishResult.Refused>(failed.result)
+            assertIs<PublishRefused>(assertIs<PublishResult.Failed>(failed.result).why)
         }
 
     /** It names the message as the application named it, in the run before. */

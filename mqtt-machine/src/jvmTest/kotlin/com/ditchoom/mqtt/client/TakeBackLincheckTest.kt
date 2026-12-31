@@ -11,7 +11,7 @@ import kotlin.test.Test
 
 /**
  * A queued message's caller taking it back against the session writing it ([WriteClaim] and the bytes it holds), model checked.
- * One use of a pooled publish: the caller's `takeBack` (any thread, any number of times) and the lane's one decision, either to
+ * One use of a pooled publish: the caller's `cancel` (any thread, any number of times) and the lane's one decision, either to
  * write it (`claimForWrite`) or to settle it unwritten (refused by a limit, session ended), then recycling (`finish`). Exactly
  * one side wins: a message is written or taken back, never both and never neither once the lane reached it; and its bytes go
  * back to the queue's count exactly once, by whoever won, so the count is 0 when both are done and never negative.
@@ -40,7 +40,7 @@ internal open class TakeBackModel {
     }
 
     @Operation
-    fun takeBack() {
+    fun cancel() {
         if (takeBackNow()) takenBack.incrementAndGet()
     }
 

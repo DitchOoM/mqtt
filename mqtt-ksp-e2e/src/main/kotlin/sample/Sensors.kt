@@ -70,7 +70,7 @@ interface SensorApi {
     suspend fun report(
         @TopicLevel id: SensorId,
         reading: Reading,
-    ): PublishResult
+    ): PublishResult.Settled
 
     @Publish("sensors/{id}/battery", qos = QoS.AtMostOnce)
     suspend fun battery(
@@ -98,13 +98,13 @@ interface SensorApi {
         @TopicLevel building: BuildingId,
         @TopicLevel sensor: SensorId,
         reading: Reading,
-    ): PublishResult
+    ): PublishResult.Settled
 
     @Publish("sensors/{id}/firmware", qos = QoS.ExactlyOnce)
     suspend fun firmware(
         @TopicLevel id: SensorId,
         image: Calibration,
-    ): PublishHandle
+    ): PublishHandle<PublishResult.Settled>
 
     @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
     suspend fun calibrate(

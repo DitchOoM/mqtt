@@ -210,7 +210,7 @@ internal suspend fun <C, X> ClientCore<C, X>.publishTracked(
     retain: Retain,
     extras: X = plain,
     key: PublishKey = PublishKey.None,
-): PublishHandle {
+): PublishHandle<PublishResult> {
     val op = publishes.take()
     prepare(op, topic, op.owned.copyOf(payload, before(topic, qos, extras)), qos, retain, extras, key)?.let { return refusedHandle(it) }
     // acquirePlace gives [op] back itself on every way out that is not a place.
@@ -220,7 +220,7 @@ internal suspend fun <C, X> ClientCore<C, X>.publishTracked(
     op.until = Until.Placed
     val generation = op.generation()
     place(op)?.let { failed -> tracker.value = PublishState.Ended.Failed(failed.unacked()) }
-    return PublishHandle(tracker, op, generation)
+    return PublishHandle(tracker, op, generation, ResultShape.Stored)
 }
 
 /** As [publishTracked] where the payload is [value] encoded by [codec] into the queue's own memory (see [publishEncoding]). */
@@ -233,7 +233,7 @@ internal suspend fun <C, X, T> ClientCore<C, X>.publishTrackedEncoding(
     codec: Encoder<T>,
     extras: X = plain,
     key: PublishKey = PublishKey.None,
-): PublishHandle {
+): PublishHandle<PublishResult> {
     val op = publishes.take()
     prepare(op, topic, writtenEncoded(op, capacity, before(topic, qos, extras), value, codec), qos, retain, extras, key)?.let {
         return refusedHandle(it)
@@ -244,7 +244,7 @@ internal suspend fun <C, X, T> ClientCore<C, X>.publishTrackedEncoding(
     op.until = Until.Placed
     val generation = op.generation()
     place(op)?.let { failed -> tracker.value = PublishState.Ended.Failed(failed.unacked()) }
-    return PublishHandle(tracker, op, generation)
+    return PublishHandle(tracker, op, generation, ResultShape.Stored)
 }
 
 /**

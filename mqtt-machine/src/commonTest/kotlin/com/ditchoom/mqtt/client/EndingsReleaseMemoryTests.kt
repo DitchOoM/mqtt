@@ -136,7 +136,7 @@ abstract class EndingsReleaseMemoryTests<C : Any> internal constructor(
             // The client gives up on its first dial: the queued message is dropped with it.
             r.dial().lose()
             r.step()
-            assertEquals(PublishResult.NotSent::class, answered!!::class, "it was never sent: $answered")
+            assertEquals(PublishResult.Failed::class, answered!!::class, "it was never sent: $answered")
             audit.assertNothingOut("a queued publish dropped when the client gave up")
         }
 }

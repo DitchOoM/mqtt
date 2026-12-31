@@ -9,7 +9,11 @@ plugins {
 
 repositories {
     // A locally published sibling (-PditchoomSocketVersion=..., -PditchoomBufferVersion=...) is in mavenLocal; without one everything comes from Maven Central.
-    if (providers.gradleProperty("ditchoomSocketVersion").isPresent || providers.gradleProperty("ditchoomBufferVersion").isPresent) mavenLocal()
+    if (providers.gradleProperty("ditchoomSocketVersion").isPresent ||
+        providers.gradleProperty("ditchoomBufferVersion").isPresent
+    ) {
+        mavenLocal()
+    }
     google()
     mavenCentral()
 }

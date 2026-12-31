@@ -60,7 +60,7 @@ internal open class TakeBackWhilePlacingModel :
     protected open fun retract(
         from: Retractable,
         generation: Long,
-    ): Retraction = from.takeBack(generation)
+    ): Cancellation = from.cancel(generation)
 
     @Operation(nonParallelGroup = "placer", runOnce = true)
     fun place() {
@@ -68,8 +68,8 @@ internal open class TakeBackWhilePlacingModel :
     }
 
     @Operation(nonParallelGroup = "caller", runOnce = true)
-    fun takeBack() {
-        for (u in use) if (retract(u.from, u.generation) == Retraction.TakenBack) takenBack = true
+    fun cancel() {
+        for (u in use) if (retract(u.from, u.generation) == Cancellation.Cancelled) takenBack = true
     }
 
     @Validate
@@ -102,14 +102,14 @@ internal class AsksBeforeItIsSubmittedModel : TakeBackWhilePlacingModel() {
     override fun retract(
         from: Retractable,
         generation: Long,
-    ): Retraction {
+    ): Cancellation {
         val op = from as ClientPublish
         val bytes = op.heldBytes
-        if (!op.claimForTakeBack(generation)) return Retraction.TooLate
+        if (!op.claimForTakeBack(generation)) return Cancellation.TooLate
         core.uncounted(op, generation, bytes)
         core.giveBytes(bytes)
         val _ = core.session.cancelQueued(op.seq)
-        return Retraction.TakenBack
+        return Cancellation.Cancelled
     }
 }
 
@@ -124,7 +124,7 @@ private fun check(model: KClass<out TakeBackWhilePlacingModel>) =
         .addCustomScenario {
             parallel {
                 thread { actor(TakeBackWhilePlacingModel::place) }
-                thread { actor(TakeBackWhilePlacingModel::takeBack) }
+                thread { actor(TakeBackWhilePlacingModel::cancel) }
             }
         }.check(model.java)
 

@@ -49,7 +49,7 @@ internal class RequestRig(
     connect: (Mqtt5Connect) -> Mqtt5Connect = { it },
 ) {
     val rig = ClientRig(V5, scope, settings, connect5 = connect, correlation = correlation)
-    val mqtt = rig.mqtt as Mqtt5
+    val mqtt = rig.mqtt as Mqtt5<*>
     val topic = TopicName.of("q/t")
 
     /** The response's id at the broker: each one it sends is a new message. */

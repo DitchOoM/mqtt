@@ -83,7 +83,7 @@ class LimitsMeetOfflineCancelTests {
             r.step()
             r.reconnect(SessionPresent.Absent, connAck(none.withMaximumQoS(QoS.AtLeastOnce)))
             val failed = assertIs<PublishState.Ended.Failed>(handle().state.value)
-            assertIs<QosAboveServerMaximum>(assertIs<PublishResult.NotSent>(failed.result).why)
+            assertIs<QosAboveServerMaximum>(assertIs<PublishResult.Failed>(failed.result).why)
             assertEquals(0, r.mqtt.core.unsettled(), "its place went back")
             backgroundScope.launch { r.mqtt.publish(topic, payload("one"), Confirmed.AtLeastOnce) }
             r.step()

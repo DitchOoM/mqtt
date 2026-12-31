@@ -86,7 +86,7 @@ class ClientAllocationGateTest {
     }
 
     private class Live(
-        val mqtt: Mqtt,
+        val mqtt: Mqtt<*>,
         val link: MachineHarness,
     )
 
@@ -333,8 +333,8 @@ class ClientAllocationGateTest {
     private val preparedTopic = TopicName.parse("sensors/a/b")
 
     /** The body `mqtt-ksp` writes for `@Publish("sensors/a/b", qos = AtMostOnce)`: the topic parsed once, then the one call. */
-    private suspend fun generatedBody(mqtt: Mqtt): Qos0PublishResult {
-        val topic = preparedTopic.orReturn { return Qos0PublishResult.notSent(it) }
+    private suspend fun generatedBody(mqtt: Mqtt<*>): Qos0PublishResult {
+        val topic = preparedTopic.orReturn { return Qos0PublishResult.failed(it) }
         return mqtt.publishAtMostOnce(topic, 1, Fixed64)
     }
 

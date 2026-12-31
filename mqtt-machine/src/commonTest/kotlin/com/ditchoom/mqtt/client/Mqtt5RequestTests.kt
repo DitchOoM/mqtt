@@ -486,14 +486,14 @@ class Mqtt5RequestTests {
             assertSame(RequestState.Open.Queued, handle.state.value)
             r.rig.reconnect()
             r.answerSubscribe()
-            assertSame(RequestState.Open.Written, handle.state.value)
+            assertSame(RequestState.Open.Sent, handle.state.value)
             val q = r.question()
-            assertEquals(Retraction.TooLate, handle.takeBack())
+            assertEquals(Cancellation.TooLate, handle.cancel())
             r.ack(q)
             assertIs<RequestState.Open.Acked>(handle.state.value)
             r.respond(q)
             assertIs<RequestResult.Response<String>>(assertIs<RequestState.Ended<String>>(handle.state.value).result)
-            assertEquals(Retraction.TooLate, handle.takeBack())
+            assertEquals(Cancellation.TooLate, handle.cancel())
         }
 
     @Test
@@ -503,8 +503,8 @@ class Mqtt5RequestTests {
             r.rig.live()
             val early = r.mqtt.requestTracked(r.topic, payload("early"), Confirmed.AtLeastOnce, RequestRig::text)
             r.rig.step()
-            assertEquals(Retraction.TakenBack, early.takeBack())
-            assertSame(PublishTakenBack, assertIs<RequestResult.NotSent>(early.await()).why)
+            assertEquals(Cancellation.Cancelled, early.cancel())
+            assertSame(PublishCancelled, assertIs<RequestResult.NotSent>(early.await()).why)
             r.rig.step()
             assertEquals(0, r.mqtt.core.queuedBytes(), "its memory is back before the grant")
             r.answerSubscribe()
@@ -515,7 +515,7 @@ class Mqtt5RequestTests {
             val queued = r.mqtt.requestTracked(r.topic, payload("queued"), Confirmed.AtLeastOnce, RequestRig::text)
             r.rig.step()
             assertEquals(1, r.mqtt.outgoingCount)
-            assertEquals(Retraction.TakenBack, queued.takeBack())
+            assertEquals(Cancellation.Cancelled, queued.cancel())
             assertEquals(
                 0,
                 r.mqtt.core.requests

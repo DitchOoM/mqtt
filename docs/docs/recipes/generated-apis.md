@@ -63,7 +63,7 @@ interface Thermostat {
     suspend fun report(
         @TopicLevel room: RoomId,
         reading: Reading,
-    ): PublishResult
+    ): PublishResult.Settled
 
     // Receive one room.
     @Subscribe("home/{room}/temperature", qos = QoS.AtLeastOnce)
@@ -87,20 +87,20 @@ interface Thermostat {
 
 | You write | What it does | Result |
 |---|---|---|
-| `@Publish`, QoS 1 or 2 | sends and waits for the broker's first answer | `PublishResult`: `Acked`, `Refused`, `NotSent`, `SentNoAck` |
-| `@Publish`, QoS 0 | sends and waits for the write | `Qos0PublishResult`: `Sent` or `NotSent` |
-| `@Publish` returning `PublishHandle` | queues it and gives you a handle to watch (QoS 1 or 2) | `PublishHandle` |
+| `@Publish`, QoS 1 or 2 | sends and waits for the broker's first answer | `PublishResult.Settled`: `Acked`, `SentNoAck`, `Failed` (a client with a store answers `PublishResult`, which has `QueuedInStore` too) |
+| `@Publish`, QoS 0 | sends and waits for the write | `Qos0PublishResult`: `Sent` or `Failed` |
+| `@Publish` returning `PublishHandle<PublishResult.Settled>` | queues it and gives you a handle to watch (QoS 1 or 2) | `PublishHandle` |
 | `@Subscribe` | subscribes for as long as your block runs | `SubscribeResult<R>` |
 | `@Request` | publishes a question and waits for its response | `RequestResult<T>` |
 
-The payload is exactly the message. If a codec throws while encoding, you get `NotSent` with the reason `EncodingFailed`, not an exception.
+The payload is exactly the message. If a codec throws while encoding, you get `Failed` with the reason `EncodingFailed`, not an exception.
 
 ## Connect and use it
 
 ```kotlin region=connect
-suspend fun ConnectionScope.connect(): Mqtt5 =
+suspend fun ConnectionScope.connect(): Mqtt5<PublishResult.Settled> =
     connectMqtt5(
-        TcpConnection.transport(Dial("localhost", 1883), TransportConfig.Default),
+        "mqtt://localhost",
         Mqtt5Connect("thermostat").withKeepAlive(KeepAlive.seconds(30)),
     ).fold({ it }, { error("not opened: $it") })
 ```
@@ -108,13 +108,13 @@ suspend fun ConnectionScope.connect(): Mqtt5 =
 `Thermostat(mqtt)` makes the API. A result is a closed list, so `when` tells you what happened:
 
 ```kotlin region=use
-suspend fun use(mqtt: Mqtt5) {
+suspend fun use(mqtt: Mqtt5<PublishResult.Settled>) {
     val home = Thermostat(mqtt)
 
     when (val sent = home.report(RoomId(1), Reading(21.5f))) {
         is PublishResult.Acked -> println("the broker has it")
-        is PublishResult.NotSent -> println("not sent: ${sent.why}")
-        else -> println("answered: $sent")
+        is PublishResult.SentNoAck -> println("sent, and no answer: ${sent.why}")
+        is PublishResult.Failed -> println("not sent: ${sent.why}")
     }
 
     home.allRooms { println("hot: ${hotRooms(25f)}") }
@@ -180,4 +180,4 @@ a request needs both codecs:       one error for the question, one for the answe
 ```
 
 An interface with a `@Request` takes `Mqtt5`; any other takes `Mqtt`. A request on a 3.1.1 client is a type error, not a run-time one.
-A text level that holds `/`, `+` or `#` cannot be a topic level: sending it answers `NotSent` with `InvalidTopicLevel`.
+A text level that holds `/`, `+` or `#` cannot be a topic level: sending it answers `Failed` with `InvalidTopicLevel`.

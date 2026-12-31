@@ -34,7 +34,7 @@ class DocumentExamplesTest {
             suspend fun <R> readingsAt(block: suspend IncomingFrom<Place, Reading>.() -> R): SubscribeResult<R>
         }
 
-        fun use(mqtt: Mqtt): SensorApi = SensorApi(mqtt)
+        fun use(mqtt: Mqtt<*>): SensorApi = SensorApi(mqtt)
         """
 
     @Test
@@ -42,7 +42,7 @@ class DocumentExamplesTest {
         val built = compile("SensorApi.kt" to sensorApi)
         println(built.generated)
         assertEquals(OK, built.result.exitCode, built.result.messages)
-        assertTrue(built.generated.contains("fun SensorApi(mqtt: Mqtt): SensorApi"), built.generated)
+        assertTrue(built.generated.contains("fun SensorApi(mqtt: Mqtt<*>): SensorApi"), built.generated)
     }
 
     private fun apiIn(
@@ -74,11 +74,11 @@ class DocumentExamplesTest {
                     apiIn(
                         "sample",
                         """@MqttApi internal interface Hidden { @Publish("a", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
-                    internal fun hidden(m: Mqtt): Hidden = Hidden(m)""",
+                    internal fun hidden(m: Mqtt<*>): Hidden = Hidden(m)""",
                     ),
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
-        assertTrue(built.generated.contains("internal fun Hidden(mqtt: Mqtt): Hidden"), built.generated)
+        assertTrue(built.generated.contains("internal fun Hidden(mqtt: Mqtt<*>): Hidden"), built.generated)
     }
 
     @Test
@@ -90,14 +90,14 @@ class DocumentExamplesTest {
                         "one",
                         """class Outer { @MqttApi interface Api { @Publish("a", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult } }
                     @MqttApi interface Api { @Publish("b", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
-                    fun nested(m: Mqtt): Outer.Api = OuterApi(m)
-                    fun top(m: Mqtt): Api = Api(m)""",
+                    fun nested(m: Mqtt<*>): Outer.Api = OuterApi(m)
+                    fun top(m: Mqtt<*>): Api = Api(m)""",
                     ),
                 "Other.kt" to
                     apiIn(
                         "two",
                         """@MqttApi interface Api { @Publish("c", QoS.AtMostOnce) suspend fun f(r: Reading): Qos0PublishResult }
-                    fun other(m: Mqtt): Api = Api(m)""",
+                    fun other(m: Mqtt<*>): Api = Api(m)""",
                     ),
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
@@ -118,7 +118,7 @@ class DocumentExamplesTest {
                             @Request("sensors/{id}/calibrate", qos = QoS.AtMostOnce)
                             suspend fun quick(@TopicLevel id: SensorId, by: Calibration): Qos0RequestResult<CalibrateReply>
                         }
-                        fun five(m: Mqtt5): Calibrator = Calibrator(m)""",
+                        fun five(m: Mqtt5<*>): Calibrator = Calibrator(m)""",
                     ),
             )
         println(built.generated)
@@ -126,7 +126,7 @@ class DocumentExamplesTest {
         assertTrue(built.generated.contains("mqtt.request(topic, `by`, CalibrationCodec, Confirmed.AtLeastOnce"), built.generated)
         assertTrue(built.generated.contains("mqtt.requestTracked(topic, `by`, CalibrationCodec"), built.generated)
         assertTrue(built.generated.contains("mqtt.requestAtMostOnce(topic, `by`, CalibrationCodec"), built.generated)
-        assertTrue(built.generated.contains("fun Calibrator(mqtt: Mqtt5): Calibrator"), built.generated)
+        assertTrue(built.generated.contains("fun Calibrator(mqtt: Mqtt5<*>): Calibrator"), built.generated)
     }
 
     @Test
@@ -140,7 +140,7 @@ class DocumentExamplesTest {
                             @Request("sensors/{id}/calibrate", qos = QoS.AtLeastOnce)
                             suspend fun calibrate(@TopicLevel id: SensorId, by: Calibration): RequestResult<CalibrateReply>
                         }
-                        fun three(m: Mqtt): Calibrator = Calibrator(m)""",
+                        fun three(m: Mqtt<*>): Calibrator = Calibrator(m)""",
                     ),
             )
         assertEquals(com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR, built.result.exitCode)
@@ -173,13 +173,53 @@ class DocumentExamplesTest {
                         "sample",
                         """@MqttApi interface Firmware {
                             @Publish("sensors/{id}/firmware", qos = QoS.ExactlyOnce)
-                            suspend fun firmware(@TopicLevel id: SensorId, image: Calibration): PublishHandle
+                            suspend fun firmware(@TopicLevel id: SensorId, image: Calibration): PublishHandle<PublishResult>
                         }""",
                     ),
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
         assertTrue(built.generated.contains("mqtt.publishTracked(topic, image, CalibrationCodec, Confirmed.ExactlyOnce)"), built.generated)
-        assertTrue(built.generated.contains("return PublishHandle.notSent(it)"), built.generated)
+        assertTrue(built.generated.contains("return PublishHandle.failed(it)"), built.generated)
+    }
+
+    @Test
+    fun anInterfaceThatSaysSettledTakesOnlyAClientWithoutAStore() {
+        val settled =
+            """@MqttApi interface Plain {
+                @Publish("a/b", qos = QoS.AtLeastOnce)
+                suspend fun send(r: Calibration): PublishResult.Settled
+                @Publish("a/c", qos = QoS.AtLeastOnce)
+                suspend fun watch(r: Calibration): PublishHandle<PublishResult.Settled>
+            }"""
+        val built =
+            compile(
+                "Plain.kt" to
+                    apiIn("sample", settled + "\nfun plain(m: Mqtt<PublishResult.Settled>): Plain = Plain(m)"),
+            )
+        assertEquals(OK, built.result.exitCode, built.result.messages)
+        assertTrue(built.generated.contains("fun Plain(mqtt: Mqtt<PublishResult.Settled>): Plain"), built.generated)
+        // A client that may hold a store can answer QueuedInStore, which Settled has no case for: the compiler refuses it.
+        val stored = compile("Plain.kt" to apiIn("sample", settled + "\nfun stored(m: Mqtt<PublishResult>): Plain = Plain(m)"))
+        assertEquals(COMPILATION_ERROR, stored.result.exitCode, stored.result.messages)
+    }
+
+    @Test
+    fun anInterfaceThatMixesSettledAndPublishResultIsRefused() {
+        val built =
+            compile(
+                "Mixed.kt" to
+                    apiIn(
+                        "sample",
+                        """@MqttApi interface Mixed {
+                            @Publish("a/b", qos = QoS.AtLeastOnce)
+                            suspend fun one(r: Calibration): PublishResult.Settled
+                            @Publish("a/c", qos = QoS.AtLeastOnce)
+                            suspend fun two(r: Calibration): PublishResult
+                        }""",
+                    ),
+            )
+        assertEquals(COMPILATION_ERROR, built.result.exitCode, built.result.messages)
+        assertTrue(built.result.messages.contains("both PublishResult.Settled and PublishResult"), built.result.messages)
     }
 
     @Test
@@ -191,7 +231,7 @@ class DocumentExamplesTest {
                         "sample",
                         """@MqttApi interface Firmware {
                             @Publish("a", qos = QoS.AtMostOnce)
-                            suspend fun firmware(image: Calibration): PublishHandle
+                            suspend fun firmware(image: Calibration): PublishHandle<PublishResult>
                         }""",
                     ),
             )

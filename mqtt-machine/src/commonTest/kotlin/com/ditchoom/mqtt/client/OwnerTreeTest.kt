@@ -66,7 +66,7 @@ class OwnerTreeTest {
     private suspend fun World.open(
         scope: ConnectionScope,
         settings: MqttSettings = MqttSettings.Default,
-    ): Mqtt =
+    ): Mqtt<*> =
         scope
             .connectMqtt(
                 transport,
@@ -242,14 +242,14 @@ class OwnerTreeTest {
                     MqttSettings.Default,
                     pump = world.owner.dispatcher,
                 )
-            assertTrue(refused.fold({ false }, { it is ScopeEnded }), "ScopeEnded, and nothing was dialled")
+            assertTrue(refused.fold({ false }, { it is OwnerEnded }), "OwnerEnded, and nothing was dialled")
         }
 
     @Test
     fun theBlockFormEndsTheClientWithTheBlockAndCutsAfterAThrow() =
         runTest {
             val world = World(this)
-            var seen: Mqtt? = null
+            var seen: Mqtt<*>? = null
             val cause = IllegalStateException("on purpose")
             val thrown =
                 async {
@@ -288,7 +288,7 @@ class OwnerTreeTest {
                         Mqtt5Connect("five").withKeepAlive(KeepAlive.seconds(0)),
                         pump = world.owner.dispatcher,
                     ).fold({ it }, { error("not opened: $it") })
-            val asMqtt: Mqtt = mqtt5
+            val asMqtt: Mqtt<*> = mqtt5
             world.step()
             assertIs<SessionState.Connecting>(asMqtt.state.value)
             world.transport.open().feed(V5.connAck(SessionPresent.Absent, 0xFFFF))

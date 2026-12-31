@@ -12,12 +12,18 @@ import kotlin.test.assertSame
 class ResultsTests {
     @Test
     fun aPublishResultIsMadeByItsFactoryAndComparesByWhatItSays() {
-        assertEquals(PublishResult.refused(ReasonCode.QuotaExceeded), PublishResult.refused(ReasonCode.QuotaExceeded))
-        assertNotEquals(PublishResult.refused(ReasonCode.QuotaExceeded), PublishResult.refused(ReasonCode.UnspecifiedError))
+        assertEquals(
+            PublishResult.failed(PublishRefused(ReasonCode.QuotaExceeded)),
+            PublishResult.failed(PublishRefused(ReasonCode.QuotaExceeded)),
+        )
+        assertNotEquals(
+            PublishResult.failed(PublishRefused(ReasonCode.QuotaExceeded)),
+            PublishResult.failed(PublishRefused(ReasonCode.UnspecifiedError)),
+        )
         assertEquals(PublishResult.acked(AckReason.NoCode), PublishResult.acked(AckReason.NoCode))
         assertNotEquals(PublishResult.acked(AckReason.NoCode), PublishResult.acked(AckReason.given(ReasonCode.Success)))
         assertEquals(PublishResult.sentNoAck(SessionDiscarded), PublishResult.sentNoAck(SessionDiscarded))
-        assertNotEquals<PublishResult>(PublishResult.sentNoAck(SessionDiscarded), PublishResult.notSent(SessionDiscarded))
+        assertNotEquals<PublishResult>(PublishResult.sentNoAck(SessionDiscarded), PublishResult.failed(SessionDiscarded))
     }
 
     @Test

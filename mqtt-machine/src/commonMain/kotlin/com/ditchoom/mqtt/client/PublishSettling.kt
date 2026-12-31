@@ -144,9 +144,9 @@ internal fun <C, X> ClientCore<C, X>.overOf(
         MqttOutcome.RESEND_OVER_LIMIT -> PublishAnswer.MayHaveArrived(publishOverLimit(o.over, o.limit, op, o.kind))
         MqttOutcome.NOT_SENT_OFFLINE -> offlineNow
         MqttOutcome.NOT_SENT_EXPIRED -> PublishAnswer.NeverLeft(MessageExpired)
-        MqttOutcome.NOT_SENT_TAKEN_BACK -> PublishAnswer.NeverLeft(PublishTakenBack)
+        MqttOutcome.NOT_SENT_TAKEN_BACK -> PublishAnswer.NeverLeft(PublishCancelled)
         MqttOutcome.NOT_STORED -> PublishAnswer.NeverLeft(op.notStored())
-        MqttOutcome.STILL_STORED -> PublishAnswer.InTheStore(machines.whyStillStored())
+        MqttOutcome.STILL_STORED -> PublishAnswer.InTheStore(machines.whyStillStored(), op.key)
         MqttOutcome.NOT_SENT_SESSION_ENDED -> PublishAnswer.NeverLeft(SessionEnded)
         MqttOutcome.SENT_SESSION_ENDED -> PublishAnswer.MayHaveArrived(SessionEnded)
         MqttOutcome.NOT_SENT_RELEASE_FAILED -> PublishAnswer.NeverLeft(IdentifiersNotReleased)

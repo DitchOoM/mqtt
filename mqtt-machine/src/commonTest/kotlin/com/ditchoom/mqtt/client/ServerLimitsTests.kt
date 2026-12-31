@@ -65,14 +65,14 @@ class ServerLimitsTests {
 
     private fun PublishResult.failure(): Failure =
         when (this) {
-            is PublishResult.NotSent -> why
+            is PublishResult.Failed -> why
             is PublishResult.SentNoAck -> why
             else -> fail("expected a refusal, got $this")
         }
 
     private fun Qos0PublishResult.failure(): Failure =
         when (this) {
-            is Qos0PublishResult.NotSent -> why
+            is Qos0PublishResult.Failed -> why
             Qos0PublishResult.Sent -> fail("expected a refusal, got $this")
         }
 
@@ -204,7 +204,7 @@ class ServerLimitsTests {
     // ── Topic Alias Maximum (§3.2.2.3.8, MQTT-3.2.2-17, MQTT-3.2.2-18) ──────────────────────────────────────────────
 
     private suspend fun ClientRig<*>.aliased(alias: Int): Qos0PublishResult =
-        (mqtt as Mqtt5).publishAtMostOnce(
+        (mqtt as Mqtt5<*>).publishAtMostOnce(
             topic,
             payload("x"),
             Retain.NotRetained,
@@ -351,8 +351,8 @@ class ServerLimitsTests {
             assertSame(PublishState.Open.Queued, q2().state.value, "nothing is known of the server yet: queued, not refused")
             r.live(connAck = connAck(none.withMaximumQoS(QoS.AtLeastOnce)))
             val refused = assertIs<PublishState.Ended.Failed>(q2().state.value)
-            assertIs<QosAboveServerMaximum>(assertIs<PublishResult.NotSent>(refused.result).why)
-            assertSame(PublishState.Open.Written, q1().state.value, "the call behind it is not held up by it")
+            assertIs<QosAboveServerMaximum>(assertIs<PublishResult.Failed>(refused.result).why)
+            assertSame(PublishState.Open.Sent, q1().state.value, "the call behind it is not held up by it")
             hasType(r.packets().single(), PacketType.Publish)
         }
 
@@ -387,7 +387,7 @@ class ServerLimitsTests {
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Absent, connAck(none))
-            assertSame(PublishState.Open.Written, handle().state.value)
+            assertSame(PublishState.Open.Sent, handle().state.value)
             hasType(r.packets().single(), PacketType.Publish)
         }
 
@@ -406,7 +406,7 @@ class ServerLimitsTests {
                 }
             r.step()
             hasType(r.packets().single(), PacketType.Publish)
-            assertSame(PublishState.Open.Written, handle().state.value)
+            assertSame(PublishState.Open.Sent, handle().state.value)
             r.link.lose()
             r.step()
             r.clock.advance(60_000_000_000)

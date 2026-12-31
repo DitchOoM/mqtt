@@ -80,7 +80,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
             val listed = r.mqtt.outgoing().single()
             r.reconnect()
             val id = r.publishId(r.packets().single(), "t/a")
-            assertEquals(OutgoingState.Open(PublishState.Open.Written), listed.state)
+            assertEquals(OutgoingState.Open(PublishState.Open.Sent), listed.state)
             r.feed(proto.ack(PacketType.PubAck, id, 0))
             assertEquals(OutgoingState.Over, listed.state)
             assertEquals(emptyList(), r.mqtt.outgoing())
@@ -95,12 +95,12 @@ abstract class OutgoingTests<C : Any> internal constructor(
             r.start()
             r.queue("t/a", "hello")
             val listed = r.mqtt.outgoing().single()
-            assertEquals(Retraction.TakenBack, listed.takeBack())
+            assertEquals(Cancellation.Cancelled, listed.cancel())
             assertEquals(0, r.mqtt.outgoingCount)
             assertEquals(0L, r.mqtt.outgoingBytes)
             assertEquals(emptyList(), r.mqtt.outgoing())
             assertEquals(OutgoingState.Over, listed.state)
-            assertEquals(Retraction.TooLate, listed.takeBack())
+            assertEquals(Cancellation.TooLate, listed.cancel())
             r.reconnect()
             assertEquals(emptyList(), r.packets())
         }
@@ -122,8 +122,8 @@ abstract class OutgoingTests<C : Any> internal constructor(
             assertEquals("second one", now.text())
             assertEquals(OutgoingState.Over, old.state)
             assertEquals("gone", old.text())
-            assertEquals(Retraction.TooLate, old.takeBack())
-            assertEquals(OutgoingState.Open(PublishState.Open.Written), now.state)
+            assertEquals(Cancellation.TooLate, old.cancel())
+            assertEquals(OutgoingState.Open(PublishState.Open.Sent), now.state)
         }
 
     @Test
@@ -149,7 +149,7 @@ abstract class OutgoingTests<C : Any> internal constructor(
             r.reconnect()
             val listed = r.mqtt.outgoing().single()
             assertIs<OutgoingState.Open>(listed.state)
-            assertEquals(OutgoingState.Open(PublishState.Open.Written), listed.state)
+            assertEquals(OutgoingState.Open(PublishState.Open.Sent), listed.state)
         }
 }
 

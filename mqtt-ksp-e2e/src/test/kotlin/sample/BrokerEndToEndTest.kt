@@ -59,7 +59,7 @@ class BrokerEndToEndTest {
         error("unreachable")
     }
 
-    private suspend fun ConnectionScope.client(name: String): Mqtt5 =
+    private suspend fun ConnectionScope.client(name: String): Mqtt5<PublishResult.Settled> =
         connectMqtt5(
             TcpConnection.transport(Dial(broker.first, broker.second), ClientTls.Plaintext, config = TransportConfig.Default),
             Mqtt5Connect("$run-$name").withKeepAlive(KeepAlive.seconds(30)),

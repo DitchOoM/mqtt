@@ -91,8 +91,8 @@ class ReviewLimitsFindingsTests {
             val b = backgroundScope.launchAnswer { r.mqtt.publishTracked(topic, payload("B"), Confirmed.AtLeastOnce, Retain.NotRetained) }
             r.step()
             assertEquals(1, r.packets().size, "A is written, B waits for the quota")
-            assertEquals(Retraction.TakenBack, b().takeBack(), "B was never written")
-            assertEquals(Retraction.TooLate, a().takeBack(), "A is out")
+            assertEquals(Cancellation.Cancelled, b().cancel(), "B was never written")
+            assertEquals(Cancellation.TooLate, a().cancel(), "A is out")
         }
 
     // ── suspicion: the Message Expiry clock starts when the client accepts the message (decision pinned) ───────────
@@ -108,7 +108,7 @@ class ReviewLimitsFindingsTests {
             val first = r.packets().single()
             val expiring = PublishProperties.None.withMessageExpiry(Interval.seconds(10))
             backgroundScope.launch {
-                (r.mqtt as Mqtt5).core.publish(topic, payload("two"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed, expiring)
+                (r.mqtt as Mqtt5<*>).core.publish(topic, payload("two"), QoS.AtLeastOnce, Retain.NotRetained, Until.Placed, expiring)
             }
             r.step()
             r.clock.advance(60_000_000_000) // the second caller waits a minute for a place: it is not the client's message yet

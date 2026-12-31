@@ -39,7 +39,7 @@ public sealed interface PublishKey {
  * data class OrderKey(val shop: Int, val order: Long)
  *
  * mqtt.publish(topic, payload, Confirmed.AtLeastOnce, key = MessageKey.of(OrderKey(7, 4711), OrderKeyCodec))
- * mqtt.outgoing(MessageKey.of(OrderKey(7, 4711), OrderKeyCodec)).forEach { it.takeBack() }
+ * mqtt.outgoing(MessageKey.of(OrderKey(7, 4711), OrderKeyCodec)).forEach { it.cancel() }
  * ```
  * The same value must give the same bytes, today and in the next version of the application, or nothing is found again. A codec that
  * buffer-codec generates for numbers, enums, text and classes of these does, as long as the class stays as it is: do not change a key

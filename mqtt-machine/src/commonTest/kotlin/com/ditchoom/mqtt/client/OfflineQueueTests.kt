@@ -123,7 +123,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
     private suspend fun ClientRig<C>.qos0(): Qos0PublishResult = mqtt.publishAtMostOnce(topic, callers("zero"), Retain.NotRetained)
 
     private fun assertNotSentOffline(result: Qos0PublishResult) {
-        assertSame(OfflineNow, assertIs<Qos0PublishResult.NotSent>(result).why)
+        assertSame(OfflineNow, assertIs<Qos0PublishResult.Failed>(result).why)
     }
 
     @Test
@@ -263,7 +263,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.dial().lose()
             r.step()
             val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
-            assertIs<PublishResult.NotSent>(failed.result)
+            assertIs<PublishResult.Failed>(failed.result)
             assertEquals(0, r.mqtt.core.unsettled())
             assertEquals(0, r.mqtt.core.queuedBytes())
         }
@@ -275,7 +275,7 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.live()
             val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
-            assertSame(PublishState.Open.Written, handle.state.value)
+            assertSame(PublishState.Open.Sent, handle.state.value)
             r.link.lose()
             r.step()
             r.clock.advance(60_000_000_000)
@@ -382,10 +382,10 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.start()
             val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             assertTrue(r.mqtt.core.queuedBytes() > 0)
-            assertEquals(Retraction.TakenBack, handle.takeBack())
+            assertEquals(Cancellation.Cancelled, handle.cancel())
             assertEquals(0, r.mqtt.core.queuedBytes(), "its bytes are free at once, for the next message")
             val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
-            assertSame(PublishTakenBack, assertIs<PublishResult.NotSent>(failed.result).why)
+            assertSame(PublishCancelled, assertIs<PublishResult.Failed>(failed.result).why)
             r.reconnect()
             assertEquals(emptyList(), r.packets(), "nothing of it was written")
             assertEquals(0, r.mqtt.core.unsettled(), "its place went back once the session reached it")
@@ -399,8 +399,8 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.live()
             val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
             r.step()
-            assertSame(PublishState.Open.Written, handle.state.value)
-            assertEquals(Retraction.TooLate, handle.takeBack())
+            assertSame(PublishState.Open.Sent, handle.state.value)
+            assertEquals(Cancellation.TooLate, handle.cancel())
             r.feed(proto.ack(PacketType.PubAck, r.publishId(r.packets().single(), "offline/queue"), 0))
             assertIs<PublishState.Ended.Acked>(handle.state.value)
         }
@@ -411,8 +411,8 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             val r = rig(this)
             r.start()
             val handle = r.mqtt.publishTracked(topic, callers("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
-            assertEquals(Retraction.TakenBack, handle.takeBack())
-            assertEquals(Retraction.TooLate, handle.takeBack())
+            assertEquals(Cancellation.Cancelled, handle.cancel())
+            assertEquals(Cancellation.TooLate, handle.cancel())
             r.reconnect()
             assertEquals(0, r.mqtt.core.queuedBytes(), "its bytes were given back once")
         }
@@ -429,12 +429,12 @@ abstract class OfflineQueueTests<C : Any> internal constructor(
             r.link.lose()
             r.step()
             val second = r.mqtt.publishTracked(topic, callers("two"), Confirmed.AtLeastOnce, Retain.NotRetained)
-            assertEquals(Retraction.TooLate, first.takeBack(), "that message is over")
+            assertEquals(Cancellation.TooLate, first.cancel(), "that message is over")
             r.clock.advance(60_000_000_000)
             r.step()
             r.reconnect(SessionPresent.Present)
             assertEquals("32", r.packets().single().substring(0, 2), "the later message was not taken back")
-            assertSame(PublishState.Open.Written, second.state.value)
+            assertSame(PublishState.Open.Sent, second.state.value)
         }
 
     // ── the queue's memory ──────────────────────────────────────────────────────────────────────────────────────────

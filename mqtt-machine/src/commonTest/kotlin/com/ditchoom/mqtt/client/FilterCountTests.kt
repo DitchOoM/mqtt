@@ -258,7 +258,7 @@ class Mqtt5OptionsTest {
             val first = r.subscribed(MqttSubscribe(filter, QOS1))
             val second =
                 backgroundScope.launchAnswer {
-                    (r.mqtt as Mqtt5).core.subscribe(
+                    (r.mqtt as Mqtt5<*>).core.subscribe(
                         MqttSubscribe(filter, QOS1),
                         SubscriptionOptions
                             .of(QOS1)
@@ -288,7 +288,13 @@ class Mqtt5OptionsTest {
             val same = MqttSubscribe(filter, QOS1)
             val options = SubscriptionOptions.of(QOS1).withRetainHandling(com.ditchoom.mqtt.v5.RetainHandling.DoNotSend)
             r.subscribed(same, options)
-            val second = backgroundScope.launchAnswer { (r.mqtt as Mqtt5).core.subscribe(same, options.withMaximumQoS(QoS.AtMostOnce).raw) }
+            val second =
+                backgroundScope.launchAnswer {
+                    (r.mqtt as Mqtt5<*>).core.subscribe(
+                        same,
+                        options.withMaximumQoS(QoS.AtMostOnce).raw,
+                    )
+                }
             r.step()
             assertEquals(emptyList(), r.packets())
             second().fold({ }, { error("refused: $it") })

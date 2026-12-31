@@ -77,6 +77,8 @@ kotlin {
             api(libs.buffer.codec)
             // The owner of a client: connectMqtt* open on a ConnectionScope, which holds the client and ends it.
             api(libs.socket.transport)
+            // MqttAddress: `mqtt://` and `mqtts://` are dialled over TCP and its TLS.
+            api(libs.socket.tcp)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -87,7 +89,6 @@ kotlin {
             implementation(libs.network.monitor)
             // A typed misbehaving broker on a FakeNetwork, and the recording observer (the consumer test kit).
             implementation(libs.testkit)
-            implementation(libs.socket.tcp)
             // The engine contract suites, run over the existing client machines (ContractSuites.kt).
             implementation(project(":mqtt-testkit"))
         }
@@ -97,7 +98,6 @@ kotlin {
             implementation(project(mapOf("path" to ":mqtt-v5", "configuration" to "referenceClasses")))
             implementation(libs.lincheck)
             implementation(libs.socket.sansio)
-            implementation(libs.socket.tcp)
             // The compiler itself, to prove that tolerating a refused rule does not compile (OnlyLateDuplicateAckIsTolerableTest).
             implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
         }

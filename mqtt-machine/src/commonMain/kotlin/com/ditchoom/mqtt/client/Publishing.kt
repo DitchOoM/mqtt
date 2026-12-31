@@ -33,8 +33,8 @@ public sealed interface PublishState {
         }
 
         /** Written to the link for the first time. */
-        public object Written : Open {
-            override fun toString(): String = "Open.Written"
+        public object Sent : Open {
+            override fun toString(): String = "Open.Sent"
         }
 
         /**
@@ -64,7 +64,7 @@ public sealed interface PublishState {
             override fun toString(): String = "Ended.Completed($reason)"
         }
 
-        /** It was never acknowledged: refused, never sent, or sent without an answer. [result] says which. */
+        /** It was never acknowledged: it failed, it was sent without an answer, or the store holds it. [result] says which. */
         public class Failed internal constructor(
             public val result: PublishResult.Unacked,
         ) : Ended {
@@ -89,26 +89,30 @@ public enum class Confirmed(
     ExactlyOnce(QoS.ExactlyOnce),
 }
 
-/** A publish followed past its answer: [state] moves through the [PublishState]s, ending in an [PublishState.Ended]. */
-public class PublishHandle internal constructor(
+/**
+ * A publish followed past its answer: [state] moves through the [PublishState]s, ending in an [PublishState.Ended]. [R] is what
+ * [await] answers: [PublishResult.Settled] from a client without a store, [PublishResult] from one with a store.
+ */
+public class PublishHandle<out R : PublishResult> internal constructor(
     public val state: StateFlow<PublishState>,
     private val from: Retractable,
     private val generation: Long,
+    private val shape: ResultShape<R>,
 ) {
     /**
-     * Takes the message back: [Retraction.TakenBack] when nothing of it was written, and this client will not write it. It then ends as
-     * [PublishResult.NotSent] with [PublishTakenBack], and its place and its bytes go back; a client with a store says that once the
-     * store has let go of the message, or [PublishResult.StillStored] when it stops before. [Retraction.TooLate] once the session began to write it, or when it is
+     * Cancels the message: [Cancellation.Cancelled] when nothing of it was written, and this client will not write it. It then ends as
+     * [PublishResult.Failed] with [PublishCancelled], and its place and its bytes go back; a client with a store says that once the
+     * store has let go of the message, or [PublishResult.QueuedInStore] when it stops before. [Cancellation.TooLate] once the session began to write it, or when it is
      * over. Decided by one compare-and-set against the session's writer: exactly one of the two wins.
      */
-    public fun takeBack(): Retraction = from.takeBack(generation)
+    public fun cancel(): Cancellation = from.cancel(generation)
 
-    /** The broker's first answer (QoS 1: PUBACK, QoS 2: PUBREC), or how it ended without one. Cancelling it leaves the publish alone. */
-    public suspend fun await(): PublishResult =
+    /** The broker's first answer (QoS 1: PUBACK, QoS 2: PUBREC), or how it ended without one. Cancelling the wait leaves the publish alone. */
+    public suspend fun await(): R =
         state
             .mapNotNull { s ->
                 when (s) {
-                    PublishState.Open.Queued, PublishState.Open.Sending, PublishState.Open.Written -> null
+                    PublishState.Open.Queued, PublishState.Open.Sending, PublishState.Open.Sent -> null
                     is PublishState.Open.Acked -> PublishResult.acked(s.reason)
                     is PublishState.Ended.Acked -> PublishResult.acked(s.reason)
                     is PublishState.Ended.Completed -> PublishResult.acked(s.reason)
@@ -116,6 +120,7 @@ public class PublishHandle internal constructor(
                     is PublishState.Ended.Failed -> s.result
                 }
             }.first()
+            .let(shape::of)
 
     /**
      * How it ended after the broker's first answer: [PublishCompletion.Completed] at PUBCOMP (QoS 2) or at PUBACK (QoS 1, which has
@@ -136,11 +141,50 @@ public class PublishHandle internal constructor(
 
     override fun toString(): String = "PublishHandle(${state.value})"
 
+    /** The same handle, answering as [to] says. */
+    internal fun <S : PublishResult> shapedAs(to: ResultShape<S>): PublishHandle<S> = PublishHandle(state, from, generation, to)
+
     public companion object {
-        /** A handle that ended as soon as it was made, as [PublishResult.NotSent] for [why]: nothing was queued. */
-        public fun notSent(why: Failure): PublishHandle =
-            PublishHandle(MutableStateFlow(PublishState.Ended.Failed(PublishResult.NotSent(why))), NothingToTakeBack, 0)
+        /** A handle that ended as soon as it was made, as [PublishResult.Failed] for [why]: nothing was queued. */
+        public fun failed(why: Failure): PublishHandle<PublishResult.Settled> =
+            PublishHandle(
+                MutableStateFlow(PublishState.Ended.Failed(PublishResult.Failed(why))),
+                NothingToTakeBack,
+                0,
+                ResultShape.Unstored,
+            )
     }
+}
+
+/**
+ * How the core's answer, which may be [PublishResult.QueuedInStore], becomes what a client's type promises. A client given no store
+ * never meets that case: [Unstored] says so when it is wrong, where it is wrong.
+ */
+internal sealed interface ResultShape<out R : PublishResult> {
+    fun of(result: PublishResult): R
+
+    data object Unstored : ResultShape<PublishResult.Settled> {
+        override fun of(result: PublishResult): PublishResult.Settled =
+            result as? PublishResult.Settled
+                ?: throw IllegalStateException("a client given no store answered $result, which only a store can cause")
+    }
+
+    data object Stored : ResultShape<PublishResult> {
+        override fun of(result: PublishResult): PublishResult = result
+    }
+}
+
+/** The broker refused the PUBLISH with [code] (5.0 reason code 0x80 and above; 3.1.1 has no such answer). Sending it again cannot duplicate it. */
+public class PublishRefused(
+    public val code: WireCode,
+) : MqttFailure {
+    override val kind: FailureKind get() = code.refusalKind()
+
+    override fun equals(other: Any?): Boolean = other is PublishRefused && other.code.wire == code.wire
+
+    override fun hashCode(): Int = code.wire.hashCode()
+
+    override fun toString(): String = "Failure/Mqtt/PublishRefused(code=${code.name})"
 }
 
 /** The message was never acknowledged by the broker, so it cannot have completed: [result] is how it ended. */
@@ -152,10 +196,10 @@ public class NotAcked(
     override fun toString(): String = "Failure/Mqtt/NotAcked(result=$result)"
 }
 
-/** What [PublishHandle.takeBack] did. */
-public enum class Retraction {
+/** What [PublishHandle.cancel] did. */
+public enum class Cancellation {
     /** Nothing of the message was written, and this client will not write it. */
-    TakenBack,
+    Cancelled,
 
     /** The session began to write it, or it was over: it was left as it was. */
     TooLate,
@@ -188,7 +232,7 @@ internal class ShownState(
 
 /** What a [PublishHandle] takes a message back from. */
 internal interface Retractable {
-    fun takeBack(generation: Long): Retraction
+    fun cancel(generation: Long): Cancellation
 }
 
 /** A QoS 0 publish while no link is up (before the first CONNACK, between links, or while the link is being replaced): QoS 0 is never queued. */
@@ -205,11 +249,11 @@ public object MessageExpired : MqttFailure {
     override fun toString(): String = "Failure/Mqtt/MessageExpired"
 }
 
-/** The caller took the message back with [PublishHandle.takeBack]. */
-public object PublishTakenBack : MqttFailure {
+/** The caller took the message back with [PublishHandle.cancel]. */
+public object PublishCancelled : MqttFailure {
     override val kind: FailureKind get() = FailureKind.stopped
 
-    override fun toString(): String = "Failure/Mqtt/PublishTakenBack"
+    override fun toString(): String = "Failure/Mqtt/PublishCancelled"
 }
 
 /**

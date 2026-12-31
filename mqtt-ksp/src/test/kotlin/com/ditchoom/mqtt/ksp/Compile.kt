@@ -75,3 +75,4 @@ internal fun compile(vararg sources: Pair<String, String>): Compiled {
 }
 
 internal val OK = KotlinCompilation.ExitCode.OK
+internal val COMPILATION_ERROR = KotlinCompilation.ExitCode.COMPILATION_ERROR

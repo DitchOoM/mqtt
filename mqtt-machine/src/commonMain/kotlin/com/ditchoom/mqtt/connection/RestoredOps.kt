@@ -16,11 +16,11 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.AckReason
+import com.ditchoom.mqtt.client.Cancellation
 import com.ditchoom.mqtt.client.OutgoingOp
 import com.ditchoom.mqtt.client.OutgoingState
 import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.client.PublishState
-import com.ditchoom.mqtt.client.Retraction
 import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -130,20 +130,20 @@ internal class RestoredPublish(
         return OutgoingState.Open(
             when (stage) {
                 Stage.Queued -> if (claimWriting(word)) PublishState.Open.Sending else PublishState.Open.Queued
-                Stage.Sent, Stage.Held -> PublishState.Open.Written
+                Stage.Sent, Stage.Held -> PublishState.Open.Sent
                 Stage.Released -> PublishState.Open.Acked(AckReason.NoCode)
             },
         )
     }
 
-    override fun takeBack(generation: Long): Retraction {
-        if (!claimForTakeBack(generation)) return Retraction.TooLate
+    override fun cancel(generation: Long): Cancellation {
+        if (!claimForTakeBack(generation)) return Cancellation.TooLate
         val session = machines.session
         if (session.cancelQueued(seq) != QueuedCancel.Cancelled) {
             machines.sends.lookAgain()
             session.laneWake.wake()
         }
-        return Retraction.TakenBack
+        return Cancellation.Cancelled
     }
 
     override fun <R> viewed(

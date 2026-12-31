@@ -1,6 +1,5 @@
 package guide
 
-import com.ditchoom.address.Dial
 import com.ditchoom.buffer.codec.annotations.PacketType
 import com.ditchoom.buffer.codec.annotations.ProtocolMessage
 import com.ditchoom.mqtt.KeepAlive
@@ -19,11 +18,7 @@ import com.ditchoom.mqtt.client.TopicLevel
 import com.ditchoom.mqtt.client.connectMqtt5
 import com.ditchoom.mqtt.client.readEach
 import com.ditchoom.mqtt.v5.Mqtt5Connect
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.TcpConnection
-import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.TransportConfig
 
 // region messages
 @JvmInline
@@ -63,7 +58,7 @@ interface Thermostat {
     suspend fun report(
         @TopicLevel room: RoomId,
         reading: Reading,
-    ): PublishResult
+    ): PublishResult.Settled
 
     // Receive one room.
     @Subscribe("home/{room}/temperature", qos = QoS.AtLeastOnce)
@@ -86,9 +81,9 @@ interface Thermostat {
 // endregion
 
 // region connect
-suspend fun ConnectionScope.connect(): Mqtt5 =
+suspend fun ConnectionScope.connect(): Mqtt5<PublishResult.Settled> =
     connectMqtt5(
-        TcpConnection.transport(Dial("localhost", 1883), ClientTls.Plaintext, config = TransportConfig.Default),
+        "mqtt://localhost",
         Mqtt5Connect("thermostat").withKeepAlive(KeepAlive.seconds(30)),
     ).fold({ it }, { error("not opened: $it") })
 // endregion
@@ -103,13 +98,13 @@ suspend fun IncomingFrom<RoomId, Reading>.hotRooms(limit: Float): List<RoomId> {
 // endregion
 
 // region use
-suspend fun use(mqtt: Mqtt5) {
+suspend fun use(mqtt: Mqtt5<PublishResult.Settled>) {
     val home = Thermostat(mqtt)
 
     when (val sent = home.report(RoomId(1), Reading(21.5f))) {
         is PublishResult.Acked -> println("the broker has it")
-        is PublishResult.NotSent -> println("not sent: ${sent.why}")
-        else -> println("answered: $sent")
+        is PublishResult.SentNoAck -> println("sent, and no answer: ${sent.why}")
+        is PublishResult.Failed -> println("not sent: ${sent.why}")
     }
 
     home.allRooms { println("hot: ${hotRooms(25f)}") }

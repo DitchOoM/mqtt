@@ -28,8 +28,8 @@ public sealed interface RequestState<out T> {
         }
 
         /** The question is written; the broker has not confirmed it (at QoS 0 it never does). */
-        public object Written : Open {
-            override fun toString(): String = "RequestState.Open.Written"
+        public object Sent : Open {
+            override fun toString(): String = "RequestState.Open.Sent"
         }
 
         /** The broker has the question (PUBACK or PUBREC). Its response may come at any time, or never: nothing here gives up on it. */
@@ -58,10 +58,10 @@ public class RequestHandle<T> internal constructor(
     public suspend fun await(): RequestResult<T> = request.await()
 
     /**
-     * Takes the question back: [Retraction.TakenBack] when nothing of it was written (it ends as [RequestResult.NotSent] with
-     * [PublishTakenBack]), [Retraction.TooLate] once the session began to write it, or when it is over.
+     * Takes the question back: [Cancellation.Cancelled] when nothing of it was written (it ends as [RequestResult.NotSent] with
+     * [PublishCancelled]), [Cancellation.TooLate] once the session began to write it, or when it is over.
      */
-    public fun takeBack(): Retraction = request.takeBack()
+    public fun cancel(): Cancellation = request.cancel()
 
     override fun toString(): String = "RequestHandle(${state.value})"
 

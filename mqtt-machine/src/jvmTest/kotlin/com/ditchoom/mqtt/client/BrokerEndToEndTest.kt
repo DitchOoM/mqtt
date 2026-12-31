@@ -40,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
 class BrokerEndToEndTest {
     private fun run(
         version: String,
-        connect: suspend ConnectionScope.(id: String) -> Outcome<Mqtt, Failure>,
+        connect: suspend ConnectionScope.(id: String) -> Outcome<Mqtt<*>, Failure>,
     ) {
         val broker = BrokerAddress.required("BrokerEndToEndTest $version")
         val id = "e2e-$version-${System.nanoTime()}"

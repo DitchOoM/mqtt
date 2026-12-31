@@ -138,7 +138,7 @@ class RequestAllocationGateTest {
         }
 
         fun publish() {
-            lateinit var handle: PublishHandle
+            lateinit var handle: PublishHandle<*>
             meter.counted {
                 suspend { handle = mqtt.publishTracked(topic, payload, Confirmed.AtLeastOnce) }
                     .startCoroutine(Continuation(loop) { it.getOrThrow() })

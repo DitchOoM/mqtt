@@ -76,11 +76,11 @@ public class OutgoingPublish internal constructor(
     public fun waited(now: Nanos): kotlin.time.Duration = (now.raw - since.raw).coerceAtLeast(0).nanoseconds
 
     /**
-     * Takes the message back as [PublishHandle.takeBack] does: [Retraction.TakenBack] when nothing of it was written, else
-     * [Retraction.TooLate] (also when it is over). One of an earlier run can be taken back when that run published it while no link was
+     * Takes the message back as [PublishHandle.cancel] does: [Cancellation.Cancelled] when nothing of it was written, else
+     * [Cancellation.TooLate] (also when it is over). One of an earlier run can be taken back when that run published it while no link was
      * up and none came after; any other may have left.
      */
-    public fun takeBack(): Retraction = op.takeBack(generation)
+    public fun cancel(): Cancellation = op.cancel(generation)
 
     /**
      * Runs [block] over a copy of the payload, in memory the block may keep. [gone] runs instead when the message finished before or

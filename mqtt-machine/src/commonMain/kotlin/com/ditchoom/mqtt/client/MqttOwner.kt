@@ -8,7 +8,7 @@ import com.ditchoom.mqtt.v311.Mqtt311Connect
 import com.ditchoom.mqtt.v5.Interval
 import com.ditchoom.mqtt.v5.Mqtt5Connect
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.EngineApi
 import com.ditchoom.sansio.FactWriter
@@ -25,6 +25,7 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
+import com.ditchoom.transport.ScopeEnded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,14 +49,14 @@ import kotlin.time.Duration
 // no `run()` to launch: nothing is left running that no owner knows of.
 
 /**
- * Opens an MQTT 3.1.1 session over [transport] on this owner and answers the client at once; it dials, pumps and reconnects by
- * [settings] in the background (the pump runs on [pump], never on the caller's thread) until the owner ends it, [Mqtt.close] is
- * called, or the reconnect plan gives up. The client leaves the owner when it ends on its own. Or answers why there is none:
- * [com.ditchoom.transport.ScopeEnded] when this owner began to end, so nothing was dialled. [onThrow] is what a throw out of the
- * block form's block does, unless the open says otherwise.
+ * Opens an MQTT 3.1.1 session over [transport] on this owner, without a store, and answers the client at once; it dials, pumps and
+ * reconnects by [settings] in the background (the pump runs on [pump], never on the caller's thread) until the owner ends it, [Mqtt.close]
+ * is called, or the reconnect plan gives up. The client leaves the owner when it ends on its own. Or answers why there is none:
+ * [OwnerEnded] when this owner began to end, so nothing was dialled. [onThrow] is what a throw out of the block form's block does, unless
+ * the open says otherwise.
  *
- * [store] is where the session is kept beyond this client ([MqttStore.None]: nowhere). With one, this suspends until the store is open
- * and what it held is read, and answers [MqttStoreRefused] when that is refused.
+ * Nothing outlives the client, so its publishes answer [PublishResult.Settled], which has no case for a store. To keep the session, give
+ * the store as the third argument.
  *
  * Ending: a graceful end sends DISCONNECT (3.1.1 and 5.0 §3.14) and waits for the link to close, within the end's limit and the
  * settings' `closeWithin`; an immediate end cuts the link, so a publish not yet acknowledged is cut with it and is told in the
@@ -64,7 +65,7 @@ import kotlin.time.Duration
  * ```
  * connectionScope {
  *     val mqtt = connectMqtt(transport, Mqtt311Connect("sensor-7")).orReturn { return it }
- *     mqtt.publish(topic, reading, QoS.AtLeastOnce)
+ *     mqtt.publish(topic, reading, Confirmed.AtLeastOnce)
  * }
  * ```
  */
@@ -74,10 +75,23 @@ public suspend fun ConnectionScope.connectMqtt(
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
-    store: MqttStore = MqttStore.None,
-): Outcome<Mqtt, Failure> =
+): Outcome<Mqtt<PublishResult.Settled>, MqttNotOpened> = connectMqtt(transport, connect, MqttStore.None, settings, onThrow, pump)
+
+/**
+ * As above, keeping the session in [store] ([MqttStore.None]: nowhere). With a store this suspends until the store is open and what it
+ * held is read, and answers [MqttStoreRefused] when that is refused. The client answers [PublishResult], which has
+ * [PublishResult.QueuedInStore], so the compiler asks for it in a `when`.
+ */
+public suspend fun <R : PublishResult> ConnectionScope.connectMqtt(
+    transport: Transport,
+    connect: Mqtt311Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt<R>, MqttNotOpened> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
-        Mqtt(transport, connect, settings, records = records)
+        Mqtt(transport, connect, settings, store.shape, records = records)
     }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
 
 /** As [connectMqtt] for an MQTT 5.0 session, answering an [Mqtt5]. */
@@ -87,10 +101,19 @@ public suspend fun ConnectionScope.connectMqtt5(
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
-    store: MqttStore = MqttStore.None,
-): Outcome<Mqtt5, Failure> =
+): Outcome<Mqtt5<PublishResult.Settled>, MqttNotOpened> = connectMqtt5(transport, connect, MqttStore.None, settings, onThrow, pump)
+
+/** As [connectMqtt5], keeping the session in [store]. */
+public suspend fun <R : PublishResult> ConnectionScope.connectMqtt5(
+    transport: Transport,
+    connect: Mqtt5Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt5<R>, MqttNotOpened> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
-        Mqtt5(transport, connect, settings, records = records)
+        Mqtt5(transport, connect, settings, store.shape, records = records)
     }.fold({ Outcome.ok(it.mqtt) }, { Outcome.failed(it) })
 
 /**
@@ -99,32 +122,175 @@ public suspend fun ConnectionScope.connectMqtt5(
  * caller leaves at once), and as [onThrow] says after a throw (which goes on to the caller): cut for [OnThrow.Cut], a graceful end
  * in the background for [OnThrow.Finish]. The failure is only the open's; [block] did not run then.
  */
-public suspend fun <R> ConnectionScope.connectMqtt(
+public suspend fun <T> ConnectionScope.connectMqtt(
     transport: Transport,
     connect: Mqtt311Connect,
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
-    store: MqttStore = MqttStore.None,
-    block: suspend Mqtt.() -> R,
-): Outcome<R, Failure> =
+    block: suspend Mqtt<PublishResult.Settled>.() -> T,
+): Outcome<T, MqttNotOpened> = connectMqtt(transport, connect, MqttStore.None, settings, onThrow, pump, block)
+
+/** As the block form above, keeping the session in [store]. */
+public suspend fun <R : PublishResult, T> ConnectionScope.connectMqtt(
+    transport: Transport,
+    connect: Mqtt311Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+    block: suspend Mqtt<R>.() -> T,
+): Outcome<T, MqttNotOpened> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V311, transport, settings, onThrow, pump) { records ->
-        Mqtt(transport, connect, settings, records = records)
+        Mqtt(transport, connect, settings, store.shape, records = records)
     }.ran(block)
 
 /** As the block form of [connectMqtt] for an MQTT 5.0 session. */
-public suspend fun <R> ConnectionScope.connectMqtt5(
+public suspend fun <T> ConnectionScope.connectMqtt5(
     transport: Transport,
     connect: Mqtt5Connect,
     settings: MqttSettings = MqttSettings.Default,
     onThrow: OnThrow = this.onThrow,
     pump: CoroutineDispatcher = Dispatchers.Default,
-    store: MqttStore = MqttStore.None,
-    block: suspend Mqtt5.() -> R,
-): Outcome<R, Failure> =
+    block: suspend Mqtt5<PublishResult.Settled>.() -> T,
+): Outcome<T, MqttNotOpened> = connectMqtt5(transport, connect, MqttStore.None, settings, onThrow, pump, block)
+
+/** As the block form of [connectMqtt5], keeping the session in [store]. */
+public suspend fun <R : PublishResult, T> ConnectionScope.connectMqtt5(
+    transport: Transport,
+    connect: Mqtt5Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+    block: suspend Mqtt5<R>.() -> T,
+): Outcome<T, MqttNotOpened> =
     openStored(store, connect.clientId, connect.asks(), ProtocolVersion.V5, transport, settings, onThrow, pump) { records ->
-        Mqtt5(transport, connect, settings, records = records)
+        Mqtt5(transport, connect, settings, store.shape, records = records)
     }.ran(block)
+
+/** Why a client was not opened: the address is none ([BadAddress]), the owner was ending ([OwnerEnded]), or the store was refused ([MqttStoreRefused]). */
+public sealed interface MqttNotOpened : MqttFailure
+
+/** The text given as the broker's address is no [MqttAddress]; nothing was dialled. */
+public class BadAddress(
+    public val why: BadMqttAddress,
+) : MqttNotOpened {
+    override val kind: FailureKind get() = why.kind
+
+    override fun toString(): String = "Failure/Mqtt/BadAddress(why=$why)"
+}
+
+/** The owner began to end before the client was opened, so nothing was dialled. */
+public class OwnerEnded(
+    public val why: ScopeEnded,
+) : MqttNotOpened {
+    override val kind: FailureKind get() = why.kind
+
+    override fun toString(): String = "Failure/Mqtt/OwnerEnded(why=$why)"
+}
+
+/**
+ * [connectMqtt] to the broker at [address] over TCP: `mqtt://` is clear text and `mqtts://` is TLS, as [MqttAddress] says. The login is the
+ * CONNECT's, never the address's.
+ *
+ * ```
+ * connectionScope {
+ *     val mqtt = connectMqtt(MqttAddress.secure(Dial("broker.example", 8883)), Mqtt311Connect("sensor-7")).orReturn { return it }
+ *     mqtt.publish(topic, reading, Confirmed.AtLeastOnce)
+ * }
+ * ```
+ */
+public suspend fun ConnectionScope.connectMqtt(
+    address: MqttAddress,
+    connect: Mqtt311Connect,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt<PublishResult.Settled>, MqttNotOpened> = connectMqtt(address.transport(config), connect, settings, onThrow, pump)
+
+/** As above, keeping the session in [store]. */
+public suspend fun <R : PublishResult> ConnectionScope.connectMqtt(
+    address: MqttAddress,
+    connect: Mqtt311Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt<R>, MqttNotOpened> = connectMqtt(address.transport(config), connect, store, settings, onThrow, pump)
+
+/** As [connectMqtt] to [address], for an MQTT 5.0 session. */
+public suspend fun ConnectionScope.connectMqtt5(
+    address: MqttAddress,
+    connect: Mqtt5Connect,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt5<PublishResult.Settled>, MqttNotOpened> = connectMqtt5(address.transport(config), connect, settings, onThrow, pump)
+
+/** As above, keeping the session in [store]. */
+public suspend fun <R : PublishResult> ConnectionScope.connectMqtt5(
+    address: MqttAddress,
+    connect: Mqtt5Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt5<R>, MqttNotOpened> = connectMqtt5(address.transport(config), connect, store, settings, onThrow, pump)
+
+/** As [connectMqtt] to [address], which is parsed by [MqttAddress.parse]: a text that is no address is [BadAddress], and nothing is dialled. */
+public suspend fun ConnectionScope.connectMqtt(
+    address: String,
+    connect: Mqtt311Connect,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt<PublishResult.Settled>, MqttNotOpened> =
+    MqttAddress.parse(address).fold(
+        { connectMqtt(it, connect, settings, onThrow, pump) },
+        { Outcome.failed(BadAddress(it)) },
+    )
+
+/** As above, keeping the session in [store]. */
+public suspend fun <R : PublishResult> ConnectionScope.connectMqtt(
+    address: String,
+    connect: Mqtt311Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt<R>, MqttNotOpened> =
+    MqttAddress.parse(address).fold(
+        { connectMqtt(it, connect, store, settings, onThrow, pump) },
+        { Outcome.failed(BadAddress(it)) },
+    )
+
+/** As [connectMqtt] to the text [address], for an MQTT 5.0 session. */
+public suspend fun ConnectionScope.connectMqtt5(
+    address: String,
+    connect: Mqtt5Connect,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt5<PublishResult.Settled>, MqttNotOpened> =
+    MqttAddress.parse(address).fold(
+        { connectMqtt5(it, connect, settings, onThrow, pump) },
+        { Outcome.failed(BadAddress(it)) },
+    )
+
+/** As above, keeping the session in [store]. */
+public suspend fun <R : PublishResult> ConnectionScope.connectMqtt5(
+    address: String,
+    connect: Mqtt5Connect,
+    store: MqttStore<R>,
+    settings: MqttSettings = MqttSettings.Default,
+    onThrow: OnThrow = this.onThrow,
+    pump: CoroutineDispatcher = Dispatchers.Default,
+): Outcome<Mqtt5<R>, MqttNotOpened> =
+    MqttAddress.parse(address).fold(
+        { connectMqtt5(it, connect, store, settings, onThrow, pump) },
+        { Outcome.failed(BadAddress(it)) },
+    )
 
 private fun Mqtt311Connect.asks(): AsksToKeep =
     if (sessionPolicy ===
@@ -159,21 +325,21 @@ public class MqttUnfinished internal constructor(
 }
 
 /** Takes [mqtt] onto this owner and starts its pump: what both `connectMqtt` forms do; tests use it for a client they built themselves. */
-internal suspend fun <M : Mqtt> ConnectionScope.open(
+internal suspend fun <M : Mqtt<*>> ConnectionScope.open(
     mqtt: M,
     onThrow: OnThrow,
     pump: CoroutineDispatcher,
     store: OpenStore = OpenStore.None,
-): Outcome<OwnedMqtt<M>, Failure> {
-    refusal()?.let { return Outcome.failed(it) }
+): Outcome<OwnedMqtt<M>, MqttNotOpened> {
+    refusal()?.let { return Outcome.failed(OwnerEnded(it)) }
     val owned = OwnedMqtt(mqtt, LinkNames.next("mqtt"), onThrow, store)
-    val place = admit(owned) ?: return Outcome.failed(refuse(owned))
+    val place = admit(owned) ?: return Outcome.failed(OwnerEnded(refuse(owned)))
     owned.start(this, place, pump)
     return Outcome.ok(owned)
 }
 
 /** Runs [block] on the client [this] answered, and ends the client as the doc of the block form says. */
-private suspend fun <M : Mqtt, R> Outcome<OwnedMqtt<M>, Failure>.ran(block: suspend M.() -> R): Outcome<R, Failure> =
+private suspend fun <M : Mqtt<*>, T> Outcome<OwnedMqtt<M>, MqttNotOpened>.ran(block: suspend M.() -> T): Outcome<T, MqttNotOpened> =
     fold(
         ok = { owned ->
             var thrown: Throwable? = null
@@ -204,7 +370,7 @@ private suspend fun <M : Mqtt, R> Outcome<OwnedMqtt<M>, Failure>.ran(block: susp
  * An MQTT client as its owner holds it: the pump, and the three ends. Every end may come twice or at once (the owner's end and
  * a [Mqtt.close], a block's end): the first graceful end asks the session to close, later ones wait for the same end.
  */
-internal class OwnedMqtt<M : Mqtt>(
+internal class OwnedMqtt<M : Mqtt<*>>(
     val mqtt: M,
     override val at: Where.Link,
     override val onThrow: OnThrow,

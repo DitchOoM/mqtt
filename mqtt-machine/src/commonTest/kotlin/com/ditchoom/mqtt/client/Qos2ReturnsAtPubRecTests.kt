@@ -53,7 +53,7 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
             val handle = r.mqtt.publishTracked(topic, payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
             r.step()
             val id = r.sentId()
-            assertSame(PublishState.Open.Written, handle.state.value)
+            assertSame(PublishState.Open.Sent, handle.state.value)
             r.feed(proto.ack(PacketType.PubRec, id, 0))
             assertIs<PublishState.Open.Acked>(handle.state.value)
             r.packets()
@@ -114,9 +114,9 @@ abstract class Qos2ReturnsAtPubRecTests<C : Any> internal constructor(
             val handle = r.mqtt.publishTracked(topic, payload("two"), Confirmed.ExactlyOnce, Retain.NotRetained)
             r.step()
             val id = r.sentId()
-            assertEquals(Retraction.TooLate, handle.takeBack())
+            assertEquals(Cancellation.TooLate, handle.cancel())
             r.feed(proto.ack(PacketType.PubRec, id, 0))
-            assertEquals(Retraction.TooLate, handle.takeBack())
+            assertEquals(Cancellation.TooLate, handle.cancel())
             r.packets()
             r.feed(proto.ack(PacketType.PubComp, id, 0))
             assertIs<PublishState.Ended.Completed>(handle.state.value)
@@ -142,7 +142,7 @@ class Mqtt5PubRecRefusalTest {
             val id = r.publishId(r.packets().single(), "q2/t")
             r.feed(V5.ack(PacketType.PubRec, id, 0x97)) // Quota exceeded
             val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
-            assertIs<PublishResult.Refused>(failed.result)
+            assertIs<PublishRefused>(assertIs<PublishResult.Failed>(failed.result).why)
             assertEquals(emptyList(), r.packets(), "no PUBREL for a refused message")
             assertEquals(0, r.mqtt.core.unsettled())
         }
@@ -156,6 +156,6 @@ class Mqtt5PubRecRefusalTest {
             r.step()
             val id = r.publishId(r.packets().single(), "q2/t")
             r.feed(V5.ack(PacketType.PubRec, id, 0x97))
-            assertIs<PublishResult.Refused>(answer())
+            assertIs<PublishRefused>(assertIs<PublishResult.Failed>(answer()).why)
         }
 }

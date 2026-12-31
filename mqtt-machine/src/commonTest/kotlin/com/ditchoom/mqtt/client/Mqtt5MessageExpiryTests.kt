@@ -34,7 +34,7 @@ class Mqtt5MessageExpiryTests {
     private suspend fun ClientRig<*>.publishExpiring(
         seconds: Long,
         until: Until = Until.Placed,
-    ) = (mqtt as Mqtt5).core.publish(topic, payload("expiring"), QoS.AtLeastOnce, Retain.NotRetained, until, expiring(seconds))
+    ) = (mqtt as Mqtt5<*>).core.publish(topic, payload("expiring"), QoS.AtLeastOnce, Retain.NotRetained, until, expiring(seconds))
 
     private fun ClientRig<*>.waitFor(nanos: Long) {
         clock.advance(nanos)

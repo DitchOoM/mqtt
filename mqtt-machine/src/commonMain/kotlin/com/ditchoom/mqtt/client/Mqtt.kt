@@ -86,8 +86,10 @@ import kotlin.time.Duration.Companion.nanoseconds
  *
  * Every call is safe from any thread, the main thread included: nothing blocks.
  */
-public abstract class Mqtt internal constructor() {
+public abstract class Mqtt<out R : PublishResult> internal constructor() {
     internal abstract val core: ClientCore<*, *>
+
+    internal abstract val shape: ResultShape<R>
 
     /** The session's life: Idle, Connecting, Live, Waiting (to dial again), Closing, Closed. */
     public val state: StateFlow<SessionState> get() = core.states.state
@@ -101,7 +103,7 @@ public abstract class Mqtt internal constructor() {
     /**
      * The QoS 1/2 publishes that are not finished, each as it was when read: topic, QoS, payload size, since when it waits (the
      * client's clock), live state, whether it came from before a restart, a copy of its content in [OutgoingPublish.view] and
-     * [OutgoingPublish.takeBack]. QoS 0 is never in it. A snapshot: safe from any thread while the session runs, with no lock on
+     * [OutgoingPublish.cancel]. QoS 0 is never in it. A snapshot: safe from any thread while the session runs, with no lock on
      * its lane; a client nobody asks costs nothing per publish. A use that finished while the list was made is left out.
      */
     public fun outgoing(): List<OutgoingPublish> = core.outgoing()
@@ -140,9 +142,9 @@ public abstract class Mqtt internal constructor() {
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
         key: PublishKey = PublishKey.None,
-    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered, key = key).confirmed()
+    ): R = shape.of(core.publish(topic, payload, qos.qos, retain, Until.Answered, key = key).confirmed())
 
-    /** A QoS 0 publish: [Qos0PublishResult.Sent] once written to the link; while no link is up it is [Qos0PublishResult.NotSent] at once, never queued. */
+    /** A QoS 0 publish: [Qos0PublishResult.Sent] once written to the link; while no link is up it is [Qos0PublishResult.Failed] at once, never queued. */
     public suspend fun publishAtMostOnce(
         topic: TopicName,
         payload: ReadBuffer,
@@ -151,11 +153,11 @@ public abstract class Mqtt internal constructor() {
 
     /**
      * As [publish], where the client encodes [value] with [codec] straight into the memory of the message (its own buffer factory, given back
-     * when the message is done, and also when [codec] throws or the publish is [PublishResult.NotSent]): no buffer of the caller's to free.
-     * A codec that throws is [PublishResult.NotSent] with [EncodingFailed]; nothing was sent. An exact [com.ditchoom.buffer.codec.WireSize]
+     * when the message is done, and also when [codec] throws or the publish is [PublishResult.Failed]): no buffer of the caller's to free.
+     * A codec that throws is [PublishResult.Failed] with [EncodingFailed]; nothing was sent. An exact [com.ditchoom.buffer.codec.WireSize]
      * is allocated once; otherwise the message starts at its likely size and doubles, from the same factory, until the value fits (the codec
      * runs again, as buffer's own `encodeToPlatformBuffer` does), up to the server's Maximum Packet Size: above it the answer is
-     * [PublishResult.NotSent] with [PacketAboveServerMaximum] and nothing is queued.
+     * [PublishResult.Failed] with [PacketAboveServerMaximum] and nothing is queued.
      */
     public suspend fun <T> publish(
         topic: TopicName,
@@ -164,7 +166,7 @@ public abstract class Mqtt internal constructor() {
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
         key: PublishKey = PublishKey.None,
-    ): PublishResult = encoded(topic, value, codec, qos.qos, retain, Until.Answered, key).confirmed()
+    ): R = shape.of(encoded(topic, value, codec, qos.qos, retain, Until.Answered, key).confirmed())
 
     /** As [publishAtMostOnce], encoding as [publish] above does. */
     public suspend fun <T> publishAtMostOnce(
@@ -187,7 +189,7 @@ public abstract class Mqtt internal constructor() {
             core.publishEncoding(topic, qos, retain, until, capacity, value, codec, key = key)
         }
 
-    /** As [publishTracked], encoding [value] with [codec] as [publish] does (the handle ends as [PublishResult.NotSent] when it cannot be). */
+    /** As [publishTracked], encoding [value] with [codec] as [publish] does (the handle ends as [PublishResult.Failed] when it cannot be). */
     public suspend fun <T> publishTracked(
         topic: TopicName,
         value: T,
@@ -195,10 +197,10 @@ public abstract class Mqtt internal constructor() {
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
         key: PublishKey = PublishKey.None,
-    ): PublishHandle =
-        growing(core, topic, qos.qos, value, codec, { why -> PublishHandle.notSent(why) }) { capacity ->
+    ): PublishHandle<R> =
+        growing(core, topic, qos.qos, value, codec, { why -> core.refusedHandle(PublishAnswer.NeverLeft(why)) }) { capacity ->
             core.publishTrackedEncoding(topic, qos.qos, retain, capacity, value, codec, key = key)
-        }
+        }.shapedAs(shape)
 
     /** Publishes and answers once placed, with a handle whose state follows it to its end. */
     public suspend fun publishTracked(
@@ -207,7 +209,7 @@ public abstract class Mqtt internal constructor() {
         qos: Confirmed,
         retain: Retain = Retain.NotRetained,
         key: PublishKey = PublishKey.None,
-    ): PublishHandle = core.publishTracked(topic, payload, qos.qos, retain, key = key)
+    ): PublishHandle<R> = core.publishTracked(topic, payload, qos.qos, retain, key = key).shapedAs(shape)
 
     /**
      * As [publish], where the caller writes the payload itself, straight into the queue's own memory for the message (room for
@@ -300,23 +302,44 @@ public abstract class Mqtt internal constructor() {
 }
 
 /** An MQTT 3.1.1 client over [transport], connecting as [connect]: not yet running; [connectMqtt] runs it on an owner. */
+internal fun <R : PublishResult> Mqtt(
+    transport: Transport,
+    connect: Mqtt311Connect,
+    settings: MqttSettings,
+    shape: ResultShape<R>,
+    drains: DrainStart = ObserverDrains,
+    records: Records = Records.None,
+): Mqtt<R> = Mqtt311Client(Core311(transport, connect, settings, drains, records), shape)
+
+/** As above, answering as [records] says: without a store [PublishResult.Settled], else [PublishResult]. */
 internal fun Mqtt(
     transport: Transport,
     connect: Mqtt311Connect,
     settings: MqttSettings,
     drains: DrainStart = ObserverDrains,
     records: Records = Records.None,
-): Mqtt = Mqtt311Client(Core311(transport, connect, settings, drains, records))
+): Mqtt<PublishResult> =
+    Mqtt311Client(
+        Core311(transport, connect, settings, drains, records),
+        if (records ===
+            Records.None
+        ) {
+            ResultShape.Unstored
+        } else {
+            ResultShape.Stored
+        },
+    )
 
 /** An MQTT 3.1.1 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
 internal fun Mqtt(
     transport: Transport,
     connect: Mqtt311Connect,
-): Mqtt = Mqtt(transport, connect, MqttSettings.Default)
+): Mqtt<PublishResult> = Mqtt(transport, connect, MqttSettings.Default)
 
-private class Mqtt311Client(
+private class Mqtt311Client<out R : PublishResult>(
     override val core: Core311,
-) : Mqtt() {
+    override val shape: ResultShape<R>,
+) : Mqtt<R>() {
     override val connection: StateFlow<MqttConnection> get() = core.connection
 
     override suspend fun run(): SessionClosed = core.run()
@@ -328,9 +351,10 @@ private class Mqtt311Client(
  * An MQTT 5.0 client. A server DISCONNECT ends the link as [com.ditchoom.outcome.End.PeerClosed] with 5.0's reason code; publishes may carry [PublishProperties]. The Receive Maximum
  * announced is the smaller of CONNECT's and the settings' `maxHeldMessages`.
  */
-public class Mqtt5 internal constructor(
+public class Mqtt5<out R : PublishResult> internal constructor(
     override val core: Core5,
-) : Mqtt() {
+    override val shape: ResultShape<R>,
+) : Mqtt<R>() {
     /** As [Mqtt.connection], with 5.0's session expiry on a link that is up. */
     override val connection: StateFlow<Mqtt5Connection> get() = core.connection
 
@@ -356,7 +380,7 @@ public class Mqtt5 internal constructor(
         retain: Retain,
         properties: PublishProperties,
         key: PublishKey = PublishKey.None,
-    ): PublishResult = core.publish(topic, payload, qos.qos, retain, Until.Answered, properties, key).confirmed()
+    ): R = shape.of(core.publish(topic, payload, qos.qos, retain, Until.Answered, properties, key).confirmed())
 
     /** As [Mqtt.publishAtMostOnce], carrying [properties]. */
     public suspend fun publishAtMostOnce(
@@ -459,6 +483,17 @@ public class Mqtt5 internal constructor(
 }
 
 /** An MQTT 5.0 client over [transport], connecting as [connect]: not yet running; [connectMqtt5] runs it on an owner. */
+internal fun <R : PublishResult> Mqtt5(
+    transport: Transport,
+    connect: Mqtt5Connect,
+    settings: MqttSettings,
+    shape: ResultShape<R>,
+    drains: DrainStart = ObserverDrains,
+    correlation: Long = correlationPrefix(),
+    records: Records = Records.None,
+): Mqtt5<R> = Mqtt5(Core5(transport, connect, settings, drains, correlation, records), shape)
+
+/** As above, answering as [records] says: without a store [PublishResult.Settled], else [PublishResult]. */
 internal fun Mqtt5(
     transport: Transport,
     connect: Mqtt5Connect,
@@ -466,13 +501,17 @@ internal fun Mqtt5(
     drains: DrainStart = ObserverDrains,
     correlation: Long = correlationPrefix(),
     records: Records = Records.None,
-): Mqtt5 = Mqtt5(Core5(transport, connect, settings, drains, correlation, records))
+): Mqtt5<PublishResult> =
+    Mqtt5(
+        Core5(transport, connect, settings, drains, correlation, records),
+        if (records === Records.None) ResultShape.Unstored else ResultShape.Stored,
+    )
 
 /** An MQTT 5.0 client over [transport], connecting as [connect], with [MqttSettings.Default]. */
 internal fun Mqtt5(
     transport: Transport,
     connect: Mqtt5Connect,
-): Mqtt5 = Mqtt5(transport, connect, MqttSettings.Default)
+): Mqtt5<PublishResult> = Mqtt5(transport, connect, MqttSettings.Default)
 
 internal class Core311(
     transport: Transport,

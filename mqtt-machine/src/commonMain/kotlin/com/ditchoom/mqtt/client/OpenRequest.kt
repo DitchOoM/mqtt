@@ -11,7 +11,7 @@ import kotlin.concurrent.atomics.AtomicReference
 
 /**
  * One request that waits for its response. What happens to it comes from three places at once: the question's publish on the lane
- * ([moved]), the reply subscription's reader ([respondedWith]) and its caller ([takeBack], [forget]). One compare-and-set on [state] decides:
+ * ([moved]), the reply subscription's reader ([respondedWith]) and its caller ([cancel], [forget]). One compare-and-set on [state] decides:
  * the first end stands, and it leaves [table] with it.
  */
 internal class OpenRequest<T>(
@@ -61,7 +61,7 @@ internal class OpenRequest<T>(
 
     private val decoder = AtomicReference<Decoder<T>>(Decoder.Decode(decode))
 
-    /** The coroutine that places the question of a handle, for [takeBack] to end it. */
+    /** The coroutine that places the question of a handle, for [cancel] to end it. */
     private sealed interface Placing {
         object ByCaller : Placing
 
@@ -121,8 +121,8 @@ internal class OpenRequest<T>(
         when (to) {
             PublishState.Open.Queued -> Unit
             PublishState.Open.Sending -> progress(RequestState.Open.Sending)
-            PublishState.Open.Written -> {
-                progress(RequestState.Open.Written)
+            PublishState.Open.Sent -> {
+                progress(RequestState.Open.Sent)
                 endIfUnheard()
             }
             is PublishState.Open.Acked -> acked(to.reason)
@@ -145,15 +145,21 @@ internal class OpenRequest<T>(
 
     private fun failed(how: PublishResult.Unacked) {
         when (how) {
-            is PublishResult.Refused -> end(RequestResult.refused(how.code))
             is PublishResult.SentNoAck -> end(RequestResult.sentNoAck(how.why))
-            is PublishResult.StillStored -> throw IllegalStateException(
+            is PublishResult.QueuedInStore -> throw IllegalStateException(
                 "a question is not kept beyond its client, so it is not in the store",
             )
-            is PublishResult.NotSent -> {
+            is PublishResult.Failed -> {
+                val why = how.why
                 val h = hearing.load()
-                // We took the question back ourselves, because its response could not have reached us.
-                end(RequestResult.notSent(if (how.why === PublishTakenBack && h is Hearing.Lost) h.why else how.why))
+                // We cancelled the question ourselves, because its response could not have reached us.
+                end(
+                    when {
+                        why is PublishRefused -> RequestResult.refused(why.code)
+                        why === PublishCancelled && h is Hearing.Lost -> RequestResult.notSent(h.why)
+                        else -> RequestResult.notSent(why)
+                    },
+                )
             }
         }
     }
@@ -162,7 +168,7 @@ internal class OpenRequest<T>(
     private fun waitsForResponse(): Boolean =
         when (val s = shown.value) {
             is RequestState.Open.Acked -> true
-            RequestState.Open.Written -> qos == QoS.AtMostOnce
+            RequestState.Open.Sent -> qos == QoS.AtMostOnce
             RequestState.Open.Queued, RequestState.Open.Sending, is RequestState.Ended -> false
         }
 
@@ -193,7 +199,7 @@ internal class OpenRequest<T>(
                 end(RequestResult.notSent(last))
             }
             RequestState.Open.Sending -> end(RequestResult.sentNoAck(last))
-            RequestState.Open.Written ->
+            RequestState.Open.Sent ->
                 end(if (qos == QoS.AtMostOnce) RequestResult.noResponse(last) else RequestResult.sentNoAck(last))
             is RequestState.Open.Acked -> end(RequestResult.noResponse(last))
         }
@@ -206,16 +212,16 @@ internal class OpenRequest<T>(
         return true
     }
 
-    fun takeBack(): Retraction {
-        if (giveUp()) return if (end(RequestResult.notSent(PublishTakenBack))) Retraction.TakenBack else Retraction.TooLate
+    fun cancel(): Cancellation {
+        if (giveUp()) return if (end(RequestResult.notSent(PublishCancelled))) Cancellation.Cancelled else Cancellation.TooLate
         return withdraw()
     }
 
     /** Takes the question out of the queue, if it is in it and nothing of it was written. */
-    private fun withdraw(): Retraction =
+    private fun withdraw(): Cancellation =
         when (val q = question.load()) {
-            is Question.Placed -> q.from.takeBack(q.generation)
-            Question.Unplaced, Question.GivenUp -> Retraction.TooLate
+            is Question.Placed -> q.from.cancel(q.generation)
+            Question.Unplaced, Question.GivenUp -> Cancellation.TooLate
         }
 
     /** A response with its Correlation Data came, carrying [payload]. Whether it ended this request; otherwise it is a stray one. */
@@ -238,7 +244,7 @@ internal class OpenRequest<T>(
             when (s) {
                 RequestState.Open.Queued -> 0
                 RequestState.Open.Sending -> 1
-                RequestState.Open.Written -> 2
+                RequestState.Open.Sent -> 2
                 is RequestState.Open.Acked -> 3
             }
     }

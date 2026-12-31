@@ -59,7 +59,7 @@ class AnswerAtOnceTests {
             r.feed(malformed())
 
             assertIs<MalformedPacket>(assertIs<PublishResult.SentNoAck>(written()).why)
-            assertIs<MalformedPacket>(assertIs<PublishResult.NotSent>(queued()).why)
+            assertIs<MalformedPacket>(assertIs<PublishResult.Failed>(queued()).why)
             assertIs<SubscribeResult.NotSubscribed>(subscribed())
             assertIs<MalformedPacket>(assertIs<SessionState.Closed>(r.mqtt.state.value).last)
             assertEquals(MqttConnection.NotConnected, r.mqtt.connection.value)

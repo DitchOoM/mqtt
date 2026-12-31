@@ -2,7 +2,7 @@ package com.ditchoom.mqtt.v5
 
 import com.ditchoom.mqtt.client.AckReason
 import com.ditchoom.mqtt.client.MqttViolation
-import com.ditchoom.mqtt.client.PublishResult
+import com.ditchoom.mqtt.client.PublishRefused
 import com.ditchoom.mqtt.client.RequestResult
 import com.ditchoom.mqtt.client.SubscribeResult
 
@@ -14,7 +14,7 @@ import com.ditchoom.mqtt.client.SubscribeResult
 public val AckReason.Given.reason5: PubAckReason get() = PubAckReason.of(code.wire.toInt())
 
 /** The PUBACK/PUBREC failure code the server refused the publish with. */
-public val PublishResult.Refused.reason5: PubAckReason get() = PubAckReason.of(code.wire.toInt())
+public val PublishRefused.reason5: PubAckReason get() = PubAckReason.of(code.wire.toInt())
 
 /** The SUBACK failure code the server refused the filter with. */
 public val SubscribeResult.Refused.reason5: SubAckReason get() = SubAckReason.of(code.wire.toInt())

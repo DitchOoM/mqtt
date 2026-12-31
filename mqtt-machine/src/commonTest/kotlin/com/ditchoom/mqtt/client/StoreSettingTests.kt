@@ -101,28 +101,28 @@ class StoreSettingTests {
         fun step() = test.testScheduler.runCurrent()
 
         suspend fun open(
-            store: MqttStore,
+            store: MqttStore<*>,
             connect: Mqtt5Connect = this@StoreSettingTests.connect,
             limits: Limits = Limits.Default,
-        ): Outcome<Mqtt5, Failure> {
+        ): Outcome<Mqtt5<*>, Failure> {
             transport = VirtualTransport(clock).also { it.watching = watching }
             return scope
                 .connectMqtt5(
                     LeavableDials(transport),
                     connect,
+                    store,
                     MqttSettings.Default
                         .withLimits(
                             limits,
                         ).withObserver(Observer { if (it is MqttStoreRepaired) repaired.complete(it.bytes) }),
                     pump = owner.dispatcher,
-                    store = store,
                 ).also { step() }
         }
 
-        suspend fun opened(store: MqttStore) = open(store).fold({ it }, { error("not opened: $it") })
+        suspend fun opened(store: MqttStore<*>) = open(store).fold({ it }, { error("not opened: $it") })
 
         suspend fun refused(
-            store: MqttStore,
+            store: MqttStore<*>,
             connect: Mqtt5Connect = this@StoreSettingTests.connect,
             limits: Limits = Limits.Default,
         ): StoreFailure.Refusal {
@@ -150,7 +150,7 @@ class StoreSettingTests {
             app.step()
             first.close()
             app.step()
-            assertIs<PublishResult.StillStored>(assertIs<PublishState.Ended.Failed>(handle.state.value).result)
+            assertIs<PublishResult.QueuedInStore>(assertIs<PublishState.Ended.Failed>(handle.state.value).result)
 
             val second = app.opened(store)
             assertEquals(1, second.core.unsettled())
@@ -392,7 +392,7 @@ class StoreSettingTests {
             val first = app.opened(store)
             val handles = List(70) { first.publishTracked(topic, payload("m"), Confirmed.AtLeastOnce) }
             app.step()
-            for (h in handles.dropLast(1)) assertEquals(Retraction.TakenBack, h.takeBack())
+            for (h in handles.dropLast(1)) assertEquals(Cancellation.Cancelled, h.cancel())
             app.step()
             first.close()
             app.step()

@@ -25,7 +25,7 @@ import kotlin.test.assertIs
 
 /** A question is not kept beyond its process: whoever waits for the answer ends with it. */
 class RequestsWithAStoreTests {
-    private val StoredClient<DisconnectReason>.mqtt5 get() = rig.mqtt as Mqtt5
+    private val StoredClient<DisconnectReason>.mqtt5 get() = rig.mqtt as Mqtt5<*>
 
     private suspend fun TestScope.client(
         disk: InMemoryRecords = InMemoryRecords(),
@@ -107,7 +107,7 @@ class RequestsWithAStoreTests {
                 s.rig.link.lose()
                 s.answers()
                 val handle = s.ask(qos)
-                assertEquals(Retraction.TakenBack, handle.takeBack())
+                assertEquals(Cancellation.Cancelled, handle.cancel())
                 assertIs<RequestResult.NotSent>(handle.result(), "$qos: no store to wait for")
             }
         }

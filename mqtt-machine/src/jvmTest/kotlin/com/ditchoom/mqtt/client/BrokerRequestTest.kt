@@ -33,7 +33,7 @@ class BrokerRequestTest {
     private val broker = BrokerAddress.required("BrokerRequestTest")
     private val run = "rr-${System.nanoTime()}"
 
-    private suspend fun ConnectionScope.client(name: String): Mqtt5 =
+    private suspend fun ConnectionScope.client(name: String): Mqtt5<*> =
         connectMqtt5(
             TcpConnection.transport(Dial(broker.first, broker.second), ClientTls.Plaintext, config = TransportConfig.Default),
             Mqtt5Connect("$run-$name").withKeepAlive(KeepAlive.seconds(30)),

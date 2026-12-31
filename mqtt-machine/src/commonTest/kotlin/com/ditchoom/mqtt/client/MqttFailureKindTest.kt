@@ -12,6 +12,8 @@ import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.Limit
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.transport.ScopeEnded
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -42,7 +44,11 @@ class MqttFailureKindTest {
         when (failure) {
             is OfflineNow -> "NoConnection"
             is MessageExpired -> "Declined"
-            is PublishTakenBack -> "Stopped"
+            is PublishCancelled -> "Stopped"
+            is PublishRefused -> word(failure.code.refusalKind())
+            is OwnerEnded -> word(failure.why.kind)
+            is BadAddress -> word(failure.why.kind)
+            is BadMqttAddress -> "WrongCall"
             is PublishQueueFull -> "Busy"
             is SubscribeRefused -> word(failure.code.refusalKind())
             is FilterHeldWithOtherOptions -> "WrongCall"
@@ -78,10 +84,9 @@ class MqttFailureKindTest {
                 }
             is NotAcked ->
                 when (val result = failure.result) {
-                    is PublishResult.Refused -> word(result.code.refusalKind())
-                    is PublishResult.NotSent -> word(result.why.kind)
+                    is PublishResult.Failed -> word(result.why.kind)
                     // It may have arrived, or the store has it: a kind that invites no second try.
-                    is PublishResult.SentNoAck, is PublishResult.StillStored -> "Declined"
+                    is PublishResult.SentNoAck, is PublishResult.QueuedInStore -> "Declined"
                 }
             is SessionEnded -> "Stopped"
             is IdentifiersNotReleased -> "NoConnection"
@@ -91,7 +96,7 @@ class MqttFailureKindTest {
         listOf(
             OfflineNow,
             MessageExpired,
-            PublishTakenBack,
+            PublishCancelled,
             PublishQueueFull(Limit.InFlightOps, 10, 10, 1),
             SubscribeRefused(ReasonCode.NotAuthorized),
             FilterHeldWithOtherOptions(TopicFilter.of("a/#")),
@@ -114,11 +119,21 @@ class MqttFailureKindTest {
             InvalidTopicLevel("a/b"),
             EncodingFailed(IllegalStateException("no")),
             MqttStoreRefused(StoreFailure.InUse),
+            OwnerEnded(ScopeEnded(ScopeEnd.BlockReturned)),
+            BadAddress(BadMqttAddress.NoHost),
+            BadMqttAddress.LoginInAddress,
+            BadMqttAddress.NoScheme,
+            BadMqttAddress.UnknownScheme("tcp"),
+            BadMqttAddress.PathOrQuery,
+            BadMqttAddress.UnbracketedIpv6,
+            BadMqttAddress.BadHost(com.ditchoom.address.HostProblem.Empty),
+            BadMqttAddress.BadPort(com.ditchoom.address.PortProblem.Zero),
+            PublishRefused(ReasonCode.NotAuthorized),
             StoreIsFull(StoreLimit.Entries(1, 1)),
             StoreIsStopped(StoreFailure.Closed),
-            NotAcked(PublishResult.refused(ReasonCode.NotAuthorized) as PublishResult.Unacked),
+            NotAcked(PublishResult.failed(PublishRefused(ReasonCode.NotAuthorized)) as PublishResult.Unacked),
             NotAcked(PublishResult.sentNoAck(OfflineNow) as PublishResult.Unacked),
-            NotAcked(PublishResult.notSent(SessionOverfull(1)) as PublishResult.Unacked),
+            NotAcked(PublishResult.failed(SessionOverfull(1)) as PublishResult.Unacked),
             MqttStoreRefused(StoreFailure.NoClientId),
             StoreIsStopped(StoreFailure.StorageFailed(IllegalStateException("disk"))),
             SessionEnded,

@@ -98,9 +98,9 @@ abstract class OutgoingAfterARestartTests<C : Any> internal constructor(
             val found = second.rig.mqtt.outgoing(order)
             assertEquals(listOf("a", "c", "d"), found.map { it.text() })
             assertEquals(listOf(Origin.BeforeRestart, Origin.BeforeRestart, Origin.ThisRun), found.map { it.origin })
-            assertEquals(Retraction.TakenBack, found[0].takeBack())
+            assertEquals(Cancellation.Cancelled, found[0].cancel())
             assertEquals(OutgoingState.Over, found[0].state)
-            assertEquals(Retraction.TooLate, found[0].takeBack())
+            assertEquals(Cancellation.TooLate, found[0].cancel())
             assertEquals(3, second.rig.mqtt.outgoingCount)
             second.answers()
             assertEquals(listOf("b", "c", "d"), second.texts())
@@ -142,8 +142,8 @@ abstract class OutgoingAfterARestartTests<C : Any> internal constructor(
                 second.rig.mqtt
                     .outgoing(order)
                     .single()
-            assertEquals(PublishState.Open.Written, assertIs<OutgoingState.Open>(found.state).state)
-            assertEquals(Retraction.TooLate, found.takeBack())
+            assertEquals(PublishState.Open.Sent, assertIs<OutgoingState.Open>(found.state).state)
+            assertEquals(Cancellation.TooLate, found.cancel())
             second.rig.reconnect(SessionPresent.Present)
             second.answers()
             assertEquals(
@@ -170,11 +170,11 @@ abstract class OutgoingAfterARestartTests<C : Any> internal constructor(
             val second = StoredClient.open(proto, this, disk)
             second.rig.start()
             assertEquals(
-                Retraction.TooLate,
+                Cancellation.TooLate,
                 second.rig.mqtt
                     .outgoing(order)
                     .single()
-                    .takeBack(),
+                    .cancel(),
             )
         }
 
@@ -191,7 +191,7 @@ abstract class OutgoingAfterARestartTests<C : Any> internal constructor(
             s.rig.reconnect()
             s.answers()
             assertEquals(emptyList(), s.rig.packets())
-            for (h in handles) assertIs<PublishResult.StillStored>(assertIs<PublishState.Ended.Failed>(h.state.value).result)
+            for (h in handles) assertIs<PublishResult.QueuedInStore>(assertIs<PublishState.Ended.Failed>(h.state.value).result)
             assertEquals(1, s.told.size)
             assertEquals(
                 2,

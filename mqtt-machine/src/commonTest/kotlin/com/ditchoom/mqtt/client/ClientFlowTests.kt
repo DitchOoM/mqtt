@@ -76,7 +76,7 @@ abstract class ClientFlowTests<C : Any> internal constructor(
             r.step()
             assertSame(PublishState.Open.Queued, handle().state.value)
             r.live()
-            assertSame(PublishState.Open.Written, handle().state.value)
+            assertSame(PublishState.Open.Sent, handle().state.value)
             val id = r.publishId(r.packets().single(), "t/a")
             r.feed(proto.ack(PacketType.PubRec, id, ok))
             assertIs<PublishState.Open.Acked>(handle().state.value)

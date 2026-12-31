@@ -24,7 +24,7 @@ import kotlin.coroutines.resume
 
 /**
  * Places [draft]'s message, following it with [tracker]. [claim] runs once everything but the queue is settled, with the generation
- * [Retractable.takeBack] names this use by: false means that it was given up meanwhile, and nothing is placed. Answers why nothing
+ * [Retractable.cancel] names this use by: false means that it was given up meanwhile, and nothing is placed. Answers why nothing
  * was placed; null when it was, or was given up. Owns [draft] from here on, however it ends.
  */
 internal suspend fun <C, X> ClientCore<C, X>.placeQuestion(
@@ -91,8 +91,8 @@ internal fun <C, X> ClientCore<C, X>.placeQuestion(
     return place(op)
 }
 
-internal fun <C, X> ClientCore<C, X>.refusedHandle(why: PublishAnswer.Over): PublishHandle =
-    PublishHandle(MutableStateFlow(PublishState.Ended.Failed(why.unacked())), NothingToTakeBack, 0)
+internal fun <C, X> ClientCore<C, X>.refusedHandle(why: PublishAnswer.Over): PublishHandle<PublishResult> =
+    PublishHandle(MutableStateFlow(PublishState.Ended.Failed(why.unacked())), NothingToTakeBack, 0, ResultShape.Stored)
 
 /**
  * Sizes [op]'s PUBLISH over [view] (the message's own bytes) and admits it to the queue: its bytes are counted against

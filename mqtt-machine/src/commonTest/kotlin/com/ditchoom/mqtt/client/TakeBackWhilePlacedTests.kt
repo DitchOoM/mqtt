@@ -72,13 +72,13 @@ class TakeBackWhilePlacedTests {
         val scope = CoroutineScope(Here + Job())
         scope.launch { core.run() }
         val draft = core.draft(ClientRig.payload("hello")) as ClientCore.Draft
-        var takeBack: () -> Retraction = { Retraction.TooLate }
+        var cancel: () -> Cancellation = { Cancellation.TooLate }
         var takenBack = false
         between.reads = 0
         between.at = point
-        between.then = { takenBack = takeBack() == Retraction.TakenBack }
+        between.then = { takenBack = cancel() == Cancellation.Cancelled }
         core.placeQuestionNow(draft, TopicName.of("t"), QoS.AtLeastOnce, Unit, NobodyFollows) { from, generation ->
-            takeBack = { from.takeBack(generation) }
+            cancel = { from.cancel(generation) }
             true
         }
         val reads = between.reads

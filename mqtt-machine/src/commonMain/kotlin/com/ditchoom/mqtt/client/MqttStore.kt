@@ -59,8 +59,8 @@ import kotlin.time.Clock
  * - **A QoS 2 message is handled once, across runs, with one exception:** the process ends, or the client is cut or its close's limit
  *   passes, after a handler began and before "handled" is stored. Then the next run handles the message again, because nobody knows how far
  *   the handler came. What must not happen twice belongs into one transaction with a key of the message, on the application's side.
- * - A publish is stored before it is sent. [PublishResult.NotSent] still means that it never leaves; [PublishResult.StillStored] is the
- *   answer when a later run may send it.
+ * - A publish is stored before it is sent. [PublishResult.Failed] still means that it never leaves; [PublishResult.QueuedInStore] is the
+ *   answer when a later run may send it. Only a client given a store can answer it: the type of the client says so.
  * - A received message whose handler is ready goes straight to it and is acknowledged when the handler is done, as without a store:
  *   it is not written (at QoS 2 its packet identifier is, for as long as the broker may repeat it). One that cannot be handled now is
  *   stored and then acknowledged: with a store, acknowledged means "this side has it safely and answers for it".
@@ -79,9 +79,14 @@ import kotlin.time.Clock
  * without one: the application sees [MqttStoreRefused] and decides. To go on without the session, connect again without a store, knowing
  * that a 5.0 broker then forgets it.
  */
-public sealed interface MqttStore {
-    /** Nothing outlives the client. */
-    public object None : MqttStore {
+public sealed class MqttStore<out R : PublishResult> {
+    /** How a client opened with this store answers a publish: [R]. */
+    internal abstract val shape: ResultShape<R>
+
+    /** Nothing outlives the client. A client given it answers [PublishResult.Settled], which has no case for the store. */
+    public object None : MqttStore<PublishResult.Settled>() {
+        override val shape: ResultShape<PublishResult.Settled> get() = ResultShape.Unstored
+
         override fun toString(): String = "MqttStore.None"
     }
 
@@ -96,7 +101,9 @@ public sealed interface MqttStore {
             public val warnAt: WarnAt = WarnAt.ThreeQuarters,
             /** The calendar that says when an entry was stored. A later run compares with it, so it is the system's; a test gives its own. */
             internal val calendar: Clock = systemCalendar,
-        ) : MqttStore {
+        ) : MqttStore<PublishResult>() {
+            override val shape: ResultShape<PublishResult> get() = ResultShape.Stored
+
             /**
              * Destroys the session [clientId] has in this store, without reading it: its unsent publishes, its unread messages, its subscriptions.
              * For good, and only because the application says so: the client never does it on its own. It is the way out when a client was
@@ -165,7 +172,7 @@ public sealed interface DiscardResult {
  */
 public class MqttStoreRefused(
     public val why: StoreFailure.Refusal,
-) : MqttFailure {
+) : MqttNotOpened {
     override val kind: FailureKind get() = why.failureKind()
 
     override fun toString(): String = "Failure/Mqtt/MqttStoreRefused(why=$why)"
@@ -215,8 +222,8 @@ private class Settler : PlaceSettler {
 internal enum class AsksToKeep { TheSession, Nothing }
 
 /** Opens [store] for the client [clientId] and makes it with what the store held, or says why not. */
-internal suspend fun <M : Mqtt> ConnectionScope.openStored(
-    store: MqttStore,
+internal suspend fun <M : Mqtt<*>> ConnectionScope.openStored(
+    store: MqttStore<*>,
     clientId: String,
     asks: AsksToKeep,
     version: ProtocolVersion,
@@ -225,9 +232,9 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
     onThrow: OnThrow,
     pump: CoroutineDispatcher,
     make: (Records) -> M,
-): Outcome<OwnedMqtt<M>, Failure> {
+): Outcome<OwnedMqtt<M>, MqttNotOpened> {
     if (store !is MqttStore.Kept) return open(make(Records.None), onThrow, pump)
-    refusal()?.let { return Outcome.failed(it) }
+    refusal()?.let { return Outcome.failed(OwnerEnded(it)) }
     if (clientId.isEmpty()) return refused(StoreFailure.NoClientId)
     if (asks == AsksToKeep.Nothing) return refused(StoreFailure.SessionNotKept)
     val settler = Settler()
@@ -281,7 +288,7 @@ internal suspend fun <M : Mqtt> ConnectionScope.openStored(
     }
 }
 
-private fun refused(why: StoreFailure.Refusal): Outcome<Nothing, Failure> = Outcome.failed(MqttStoreRefused(why))
+private fun refused(why: StoreFailure.Refusal): Outcome<Nothing, MqttNotOpened> = Outcome.failed(MqttStoreRefused(why))
 
 private fun refusal(why: StoreFailure): StoreFailure.Refusal =
     when (why) {

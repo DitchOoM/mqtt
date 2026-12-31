@@ -93,7 +93,7 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
             r.step()
             val failure = waiting()
             assertTrue(
-                failure is PublishResult.NotSent && failure.why is PublishQueueFull,
+                failure is PublishResult.Failed && failure.why is PublishQueueFull,
                 "refused like a new caller while offline: $failure",
             )
         }
@@ -126,13 +126,13 @@ abstract class ReviewFindingsTests<C : Any> internal constructor(
             val r = ClientRig(proto, this)
             r.start()
             val handle = r.mqtt.publishTracked(topic, payload("one"), Confirmed.AtLeastOnce, Retain.NotRetained)
-            assertEquals(Retraction.TakenBack, handle.takeBack())
+            assertEquals(Cancellation.Cancelled, handle.cancel())
             r.mqtt.close()
             r.step()
             val failed = assertIs<PublishState.Ended.Failed>(handle.state.value)
             assertSame(
-                PublishTakenBack,
-                assertIs<PublishResult.NotSent>(failed.result).why,
+                PublishCancelled,
+                assertIs<PublishResult.Failed>(failed.result).why,
                 "still the take back, not how the session ended",
             )
         }

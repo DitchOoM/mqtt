@@ -67,7 +67,7 @@ internal class ClientRig<C : Any>(
     val clock = VirtualClock()
     val transport = VirtualTransport(clock, memory)
     private val dialled = LeavableDials(transport, reads(clock))
-    val mqtt: Mqtt =
+    val mqtt: Mqtt<*> =
         if (proto === V311) {
             val connect = Mqtt311Connect("rig").withKeepAlive(KeepAlive.seconds(0))
             Mqtt(dialled, connect311(if (automatic) connect else connect.withSessionPolicy(policy311(start))), settings, drains, records)
@@ -102,7 +102,7 @@ internal class ClientRig<C : Any>(
         }
     val owner = TestOwner(scope)
     var closed: SessionClosed? = null
-    lateinit var owned: OwnedMqtt<Mqtt>
+    lateinit var owned: OwnedMqtt<Mqtt<*>>
     lateinit var link: MachineHarness
 
     fun step() = scope.testScheduler.runCurrent()
@@ -196,7 +196,7 @@ internal class ClientRig<C : Any>(
     suspend fun subscribed(
         request: MqttSubscribe,
         options: SubscriptionOptions,
-    ): MqttSubscription = subscribed(request) { (mqtt as Mqtt5).core.subscribe(it, options.withMaximumQoS(QoS.AtMostOnce).raw) }
+    ): MqttSubscription = subscribed(request) { (mqtt as Mqtt5<*>).core.subscribe(it, options.withMaximumQoS(QoS.AtMostOnce).raw) }
 
     private suspend fun subscribed(
         request: MqttSubscribe,

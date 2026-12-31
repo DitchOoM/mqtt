@@ -52,11 +52,12 @@ class BrokerSessionTest {
 
     private val broker: Pair<String, Int> get() = BrokerAddress.required("BrokerSessionTest")
 
-    private fun transport(to: Pair<String, Int> = broker) = TcpConnection.transport(Dial(to.first, to.second), ClientTls.Plaintext, config = TransportConfig.Default)
+    private fun transport(to: Pair<String, Int> = broker) =
+        TcpConnection.transport(Dial(to.first, to.second), ClientTls.Plaintext, config = TransportConfig.Default)
 
     /** One client on an owner of its own; what the observer was told of its session. */
     private inner class Client(
-        private val open: suspend ConnectionScope.(MqttSettings) -> Outcome<Mqtt, Failure>,
+        private val open: suspend ConnectionScope.(MqttSettings) -> Outcome<Mqtt<*>, Failure>,
     ) {
         private val told = CompletableDeferred<ForgetOutcome>()
         private val settings =
@@ -66,7 +67,7 @@ class BrokerSessionTest {
 
         suspend fun session(
             how: Shutdown,
-            use: suspend (Mqtt) -> Unit = {},
+            use: suspend (Mqtt<*>) -> Unit = {},
         ): BrokerSession {
             var seen: BrokerSession? = null
             connectionScope {

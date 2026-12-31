@@ -82,7 +82,7 @@ internal open class FilterBookModel {
     ) {
         if (!reading.compareAndSet(i, 2, 3)) return
         book.withdraw(routes[i])
-        takeBack()
+        cancel()
     }
 
     /** The application drops the filter: refused while somebody reads it. A reader that comes after asks anew. */
@@ -105,7 +105,7 @@ internal open class FilterBookModel {
                 push(askedQueue, asked)
             }
             Withdrawal.Gone, Withdrawal.Dropped -> Unit
-            is Withdrawal.Restored -> takeBack()
+            is Withdrawal.Restored -> cancel()
             is Withdrawal.Unwinding -> error("never written is never unwound: $withdrawal")
         }
     }
@@ -122,12 +122,12 @@ internal open class FilterBookModel {
             brokerQos.set(asked.held.qos.level)
             book.grant(key, asked.asking)
             // The sender left before taking its answer: the filter may have no reader now.
-            if (reading.get(asked.sender) == 3) takeBack()
+            if (reading.get(asked.sender) == 3) cancel()
         } else {
             val refusal = book.refuse(key, asked.asking)
             if (refusal is Refusal.Dropped) {
                 for (r in refusal.ended) reading.set(routes.indexOf(r), 3)
-                if (refusal.kept !== Held.Absent) takeBack()
+                if (refusal.kept !== Held.Absent) cancel()
             }
         }
     }
@@ -180,7 +180,7 @@ internal open class FilterBookModel {
     }
 
     /** What the last reader leaving, or the answer to a sender that left, does: claims the filter and sends its UNSUBSCRIBE. */
-    protected open fun takeBack() {
+    protected open fun cancel() {
         when (val claim = book.claim(key)) {
             Claim.None -> Unit
             is Claim.Won -> sendUnsubscribe(claim.leaving)
@@ -232,7 +232,7 @@ internal open class FilterBookModel {
 
 /** Control: nobody takes back a filter whose readers are gone (the dropped take-back). The broker keeps it. MUST fail. */
 internal class DroppedTakeBackModel : FilterBookModel() {
-    override fun takeBack() = Unit
+    override fun cancel() = Unit
 }
 
 /**
@@ -256,7 +256,7 @@ internal class LooksThenDropsModel : FilterBookModel() {
 
 /** Control: every reader that leaves sends an UNSUBSCRIBE, not only the last. MUST fail. */
 internal class EveryLeaverUnsubscribesModel : FilterBookModel() {
-    override fun takeBack() {
+    override fun cancel() {
         sendUnsubscribe(Stage.Leaving(kotlinx.coroutines.CompletableDeferred()))
     }
 }

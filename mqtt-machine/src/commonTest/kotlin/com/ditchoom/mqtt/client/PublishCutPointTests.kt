@@ -92,10 +92,9 @@ abstract class PublishCutPointTests<C : Any> internal constructor(
     private fun describe(r: PublishResult): String =
         when (r) {
             is PublishResult.Acked -> "Acked"
-            is PublishResult.Refused -> "Refused(${r.code.name})"
-            is PublishResult.NotSent -> "NotSent(${r.why.short()})"
+            is PublishResult.Failed -> (r.why as? PublishRefused)?.let { "Refused(${it.code.name})" } ?: "NotSent(${r.why.short()})"
             is PublishResult.SentNoAck -> "SentNoAck(${r.why.short()})"
-            is PublishResult.StillStored -> "StillStored(${r.why.short()})"
+            is PublishResult.QueuedInStore -> "StillStored(${r.why.short()})"
         }
 
     private fun describe(c: PublishCompletion): String =

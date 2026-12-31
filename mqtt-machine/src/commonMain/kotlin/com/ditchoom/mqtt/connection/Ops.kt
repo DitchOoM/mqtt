@@ -16,11 +16,11 @@ import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.Retain
 import com.ditchoom.mqtt.TopicName
 import com.ditchoom.mqtt.client.AckReason
+import com.ditchoom.mqtt.client.Cancellation
 import com.ditchoom.mqtt.client.OutgoingOp
 import com.ditchoom.mqtt.client.OutgoingState
 import com.ditchoom.mqtt.client.PublishKey
 import com.ditchoom.mqtt.client.PublishState
-import com.ditchoom.mqtt.client.Retraction
 import com.ditchoom.mqtt.client.SessionEnded
 import com.ditchoom.mqtt.store.Leaves
 import com.ditchoom.outcome.Failure

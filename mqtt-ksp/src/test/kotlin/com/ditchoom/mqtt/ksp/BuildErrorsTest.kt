@@ -117,6 +117,6 @@ class BuildErrorsTest {
                     api("""@Publish("a/{name}", QoS.AtLeastOnce) suspend fun f(@TopicLevel name: String, r: Reading): PublishResult"""),
             )
         assertEquals(OK, built.result.exitCode, built.result.messages)
-        assertTrue(built.generated.contains("return PublishResult.notSent(InvalidTopicLevel(\"name\"))"), built.generated)
+        assertTrue(built.generated.contains("return PublishResult.failed(InvalidTopicLevel(\"name\"))"), built.generated)
     }
 }

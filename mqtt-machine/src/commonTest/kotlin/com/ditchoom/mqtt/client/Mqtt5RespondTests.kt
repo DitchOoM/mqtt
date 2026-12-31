@@ -48,7 +48,7 @@ class Mqtt5RespondTests {
     private suspend fun <T> reader(
         scope: TestScope,
         settings: MqttSettings = MqttSettings.Default,
-        look: (Mqtt5, MqttMessage) -> T,
+        look: (Mqtt5<*>, MqttMessage) -> T,
     ): Reader<T> {
         val r = RequestRig(scope, settings)
         r.rig.live()
@@ -327,11 +327,11 @@ class Mqtt5RespondTests {
             first.cancel()
             r.rig.step()
             assertEquals(
-                Retraction.TakenBack,
+                Cancellation.Cancelled,
                 r.mqtt
                     .outgoing()
                     .single()
-                    .takeBack(),
+                    .cancel(),
             )
             r.rig.step()
             r.rig.clock.advance(60_000_000_000)

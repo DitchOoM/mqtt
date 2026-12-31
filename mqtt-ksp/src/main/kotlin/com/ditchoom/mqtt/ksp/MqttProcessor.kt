@@ -35,7 +35,10 @@ import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LambdaTypeName
 import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterSpec
+import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
+import com.squareup.kotlinpoet.STAR
+import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.TypeVariableName
 import com.squareup.kotlinpoet.joinToCode
@@ -55,9 +58,13 @@ private val requestResult = ClassName(CLIENT, "RequestResult")
 private val qos0RequestResult = ClassName(CLIENT, "Qos0RequestResult")
 private val requestHandle = ClassName(CLIENT, "RequestHandle")
 private val publishResult = ClassName(CLIENT, "PublishResult")
+private val settledResult = publishResult.nestedClass("Settled")
 private val qos0Result = ClassName(CLIENT, "Qos0PublishResult")
 private val topicParsed =
-    ClassName("com.ditchoom.outcome", "Outcome").parameterizedBy(ClassName("com.ditchoom.mqtt", "TopicName"), ClassName("com.ditchoom.mqtt", "InvalidTopic"))
+    ClassName(
+        "com.ditchoom.outcome",
+        "Outcome",
+    ).parameterizedBy(ClassName("com.ditchoom.mqtt", "TopicName"), ClassName("com.ditchoom.mqtt", "InvalidTopic"))
 private val publishHandle = ClassName(CLIENT, "PublishHandle")
 private val subscribeResult = ClassName(CLIENT, "SubscribeResult")
 private val incoming = ClassName(CLIENT, "Incoming")
@@ -71,6 +78,9 @@ private val decodeContext = ClassName("com.ditchoom.buffer.codec", "DecodeContex
 private val incomingExtension = MemberName(CLIENT, "incoming")
 private val incomingFromExtension = MemberName(CLIENT, "incomingFrom")
 private val orReturn = MemberName("com.ditchoom.outcome", "orReturn")
+
+/** Whether this type is [of], or has it as a type argument. */
+private fun TypeName.mentions(of: ClassName): Boolean = this == of || (this is ParameterizedTypeName && typeArguments.contains(of))
 
 /** One piece of a topic template: text as written, `+`, `#`, or the level `{name}`. */
 internal sealed interface Segment {
@@ -114,6 +124,8 @@ internal sealed interface Call {
         val message: KSValueParameter,
         val codec: CodecRef,
         val handle: Boolean,
+        /** What the interface says the call answers: [PublishResult], [PublishResult.Settled] or a handle of one of them. */
+        val answers: TypeName,
     ) : Call
 
     /** A question and its response: [handle] is the form that returns a RequestHandle at once. */
@@ -324,12 +336,8 @@ internal class MqttFront : FrontEnd<MqttModel> {
             )
             return null
         }
-        val handle =
-            fn.returnType
-                ?.resolve()
-                ?.declaration
-                ?.qualifiedName
-                ?.asString() == publishHandle.canonicalName
+        val returnedType = fn.returnType?.resolve()
+        val handle = returnedType?.declaration?.qualifiedName?.asString() == publishHandle.canonicalName
         if (handle && delivery == Delivery.AtMostOnce) {
             kit.diagnostics.error("$name: a QoS 0 publish has no handle: it returns Qos0PublishResult", fn.returnType ?: fn)
             return null
@@ -342,16 +350,34 @@ internal class MqttFront : FrontEnd<MqttModel> {
             } else {
                 publishResult
             }
-        val returned =
-            fn.returnType
-                ?.resolve()
-                ?.declaration
-                ?.qualifiedName
-                ?.asString()
-        if (returned != wanted.canonicalName) {
+        val returned = returnedType?.declaration?.qualifiedName?.asString()
+        if (returned != wanted.canonicalName && !(wanted == publishResult && returned == settledResult.canonicalName)) {
             kit.diagnostics.error("$name is QoS.${delivery.entry}: it returns ${wanted.simpleName}", fn.returnType ?: fn)
             return null
         }
+        // A handle says which results it ends in: PublishHandle<PublishResult> (a store may hold it), PublishHandle<PublishResult.Settled>, or <*>.
+        val answers: TypeName =
+            if (handle) {
+                val argument =
+                    returnedType.arguments
+                        .singleOrNull()
+                        ?.type
+                        ?.resolve()
+                        ?.declaration
+                        ?.qualifiedName
+                        ?.asString()
+                if (argument ==
+                    settledResult.canonicalName
+                ) {
+                    publishHandle.parameterizedBy(settledResult)
+                } else {
+                    publishHandle.parameterizedBy(publishResult)
+                }
+            } else if (returned == settledResult.canonicalName) {
+                settledResult
+            } else {
+                wanted
+            }
         val levels = fixedLevels(fn, segments, kit) ?: return null
         val missing = segments.filterIsInstance<Segment.Level>().map { it.name }.filter { n -> levels.none { it.name == n } }
         if (missing.isNotEmpty()) {
@@ -372,7 +398,7 @@ internal class MqttFront : FrontEnd<MqttModel> {
         val message = rest.single()
         val codec = kit.codecs.find(message.type.resolve(), message, api, message)
         if (codec !is CodecLookupResult.Found) return null
-        return Call.Publishing(fn, delivery, segments, levels, message, codec.codec, handle)
+        return Call.Publishing(fn, delivery, segments, levels, message, codec.codec, handle, answers)
     }
 
     private fun subscribe(
@@ -551,7 +577,22 @@ internal class MqttFront : FrontEnd<MqttModel> {
             )
         val impl = TypeSpec.classBuilder(implName).addModifiers(KModifier.PRIVATE).addSuperinterface(apiName)
         // A request is MQTT 5.0's: an interface with one takes the 5.0 client, so the compiler refuses it on 3.1.1.
-        val client = if (model.calls.any { it is Call.Requesting }) mqtt5Class else mqttClass
+        val settled =
+            model.calls
+                .filterIsInstance<Call.Publishing>()
+                .filter {
+                    it.delivery != Delivery.AtMostOnce
+                }.map { it.answers.mentions(settledResult) }
+                .distinct()
+        if (settled.size > 1) {
+            kit.diagnostics.error(
+                "${api.simpleName.asString()}: its publishes answer both PublishResult.Settled and PublishResult; one client type serves them, so use one of the two",
+                api,
+            )
+        }
+        // A client given no store answers Settled, which has no QueuedInStore: an interface that says Settled takes only such a client.
+        val results: TypeName = if (settled.singleOrNull() == true) settledResult else STAR
+        val client = (if (model.calls.any { it is Call.Requesting }) mqtt5Class else mqttClass).parameterizedBy(results)
         impl.primaryConstructor(FunSpec.constructorBuilder().addParameter("mqtt", client).build())
         impl.addProperty(
             com.squareup.kotlinpoet.PropertySpec
@@ -657,22 +698,22 @@ internal class MqttFront : FrontEnd<MqttModel> {
                 publishResult
             }
         for (p in fn.parameters) b.addParameter(p.name!!.asString(), p.type.resolve().toTypeName())
-        b.returns(result)
+        b.returns(call.answers)
         for (level in call.levels) {
             for (check in code.checks(level.rule, PartPolicy.Topic, level.name)) {
                 b
                     .beginControlFlow(
                         "if (!%L)",
                         check,
-                    ).addStatement("return %T.notSent(%T(%S))", result, invalidLevel, level.name)
+                    ).addStatement("return %T.failed(%T(%S))", result, invalidLevel, level.name)
                     .endControlFlow()
             }
         }
         if (call.levels.isEmpty()) {
-            b.addStatement("val topic = %N.%M { return %T.notSent(it) }", preparedName(call), orReturn, result)
+            b.addStatement("val topic = %N.%M { return %T.failed(it) }", preparedName(call), orReturn, result)
         } else {
             b.addStatement(
-                "val topic = %T.parse(%L).%M { return %T.notSent(it) }",
+                "val topic = %T.parse(%L).%M { return %T.failed(it) }",
                 topicName,
                 topicText(call.segments, call.levels, code),
                 orReturn,

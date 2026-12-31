@@ -66,7 +66,7 @@ class ViolatingBrokerTest {
         net: FakeNetwork,
         config: TransportConfig,
         settings: MqttSettings,
-    ): Mqtt =
+    ): Mqtt<*> =
         owner
             .connectMqtt(
                 net.transport(Dial("broker.test", Port(1883)), ClientTls.Plaintext, config = config),

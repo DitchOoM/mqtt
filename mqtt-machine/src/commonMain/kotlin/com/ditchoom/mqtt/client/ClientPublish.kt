@@ -70,7 +70,7 @@ internal class ClientPublish(
         val state: PublishState.Open =
             when (stage) {
                 Stage.Queued -> if (claimWriting(word)) PublishState.Open.Sending else PublishState.Open.Queued
-                Stage.Sent, Stage.Held -> PublishState.Open.Written
+                Stage.Sent, Stage.Held -> PublishState.Open.Sent
                 Stage.Released -> pubRec
             }
         return if (isUnfinished(generation)) OutgoingState.Open(state) else OutgoingState.Over
@@ -107,18 +107,18 @@ internal class ClientPublish(
     /** Whether the store keeps this use's message. */
     private val mayComeBack: Boolean get() = core.machines.keepsMessages && keeps == Keeps.Message
 
-    override fun takeBack(generation: Long): Retraction {
+    override fun cancel(generation: Long): Cancellation {
         // Read before deciding: once this use is taken back the session may recycle the op at once.
         val bytes = heldBytes
         val handle = tracker
         val mayComeBack = mayComeBack
-        if (!claimForTakeBack(generation)) return Retraction.TooLate
+        if (!claimForTakeBack(generation)) return Cancellation.TooLate
         core.uncounted(this, generation, bytes)
         core.giveBytes(bytes)
         // When the store keeps it, only the lane knows that the message cannot come back ([left]).
-        if (!mayComeBack) handle?.moved(PublishState.Ended.Failed(PublishResult.NotSent(PublishTakenBack)))
+        if (!mayComeBack) handle?.moved(PublishState.Ended.Failed(PublishResult.Failed(PublishCancelled)))
         core.letGo(this, generation)
-        return Retraction.TakenBack
+        return Cancellation.Cancelled
     }
 
     override fun packet(memory: BufferFactory): ByteSegments {
@@ -138,7 +138,7 @@ internal class ClientPublish(
     override fun givenUp() = core.retire(this)
 
     override fun left(outcome: MqttOutcome) {
-        // Told by [takeBack] already.
+        // Told by [cancel] already.
         if (!mayComeBack) tracker = null
         tell(outcome)
         if (isRetired == Retirement.InUse) core.recycle(this)
@@ -162,7 +162,7 @@ internal class ClientPublish(
             return
         }
         if (outcome.kind == MqttOutcome.WRITTEN) {
-            tracker?.moved(PublishState.Open.Written)
+            tracker?.moved(PublishState.Open.Sent)
             if (until === Until.Written) answer(PublishAnswer.Written)
             return
         }
@@ -190,7 +190,7 @@ internal class ClientPublish(
             over == null -> {
                 tracker?.moved(
                     when (o.kind) {
-                        MqttOutcome.WRITTEN -> PublishState.Open.Written
+                        MqttOutcome.WRITTEN -> PublishState.Open.Sent
                         MqttOutcome.ACKED -> core.answers.endedAcked(o.reason)
                         else -> core.answers.completed(pubRec)
                     },
@@ -217,7 +217,7 @@ internal class ClientPublish(
         val over: PublishAnswer.Over =
             when {
                 stage != Stage.Queued -> PublishAnswer.MayHaveArrived(end)
-                isInStore -> PublishAnswer.InTheStore(end)
+                isInStore -> PublishAnswer.InTheStore(end, key)
                 else -> PublishAnswer.NeverLeft(end)
             }
         tracker?.moved(

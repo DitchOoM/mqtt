@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Migration: socket 5.0.0-alpha21 (buffer 7.0.0-alpha15)
+- Moves to socket 5.0.0-alpha21: TLS is written out (`ClientTls.Plaintext`), `Outcome<T, F>` names its failure type, `ConnectionScope` is `com.ditchoom:transport`. See the table in `docs/docs/migration.md`.
+- **Publish results by what is passed in:** `Mqtt<R>` and `MqttStore<R>`. Without a store `PublishResult.Settled` (`Acked`, `SentNoAck`, `Failed`); with one `PublishResult` also has `QueuedInStore`. `NotSent` and `Refused` are `Failed` (a refusal is `Failed(PublishRefused)`), `StillStored` is `QueuedInStore`, QoS 0 answers `Sent` or `Failed`. A handle's `Written` is `Sent`, `takeBack()` is `cancel()` answering `Cancelled` or `TooLate`. Order is promised per topic and QoS only.
+- **Addresses:** `connectMqtt("mqtt://host")` and `mqtts://`; a login in the address is refused (`BadMqttAddress.LoginInAddress`). `connectMqtt` answers `MqttNotOpened`.
+
 ### Migration: socket 5.0.0-alpha19 (from Maven Central)
 - Moves to socket 5.0.0-alpha19 (buffer stays 7.0.0-alpha14). Nothing of this library changes for an app. A test that scripts a network finds `ScriptedNetworkMonitor` and `networkMonitorScript` in `com.ditchoom.testkit` now.
 - This library uses no internal marker of socket any more: the public API, `Experimental…Api` and `EngineApi` are enough. `checkNoSocketInternals` (part of `check`, and of the Linux lane) fails when production code or a build script opts in to one.

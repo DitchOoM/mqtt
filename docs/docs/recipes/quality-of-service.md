@@ -4,36 +4,36 @@ title: Quality of Service
 
 # Quality of Service
 
-MQTT defines three delivery guarantees, exposed via the `QualityOfService` enum:
+MQTT defines three delivery guarantees, chosen per call:
 
-- **`AT_MOST_ONCE`** (QoS 0): fire-and-forget; no acknowledgement, no retry.
-- **`AT_LEAST_ONCE`** (QoS 1): the message is delivered at least once; duplicates are possible.
-- **`EXACTLY_ONCE`** (QoS 2): the message is delivered exactly once via a four-part handshake.
+- **`publishAtMostOnce`** (QoS 0): fire-and-forget; no acknowledgement, no retry.
+- **`publish(..., Confirmed.AtLeastOnce)`** (QoS 1): the message is delivered at least once; duplicates are possible.
+- **`publish(..., Confirmed.ExactlyOnce)`** (QoS 2): the message is delivered exactly once via a four-part handshake.
 
 ## Awaiting delivery
 
-`publish` returns a sealed `PublishResult`. Match on it to observe delivery state:
+What a call may answer is decided by what you passed in. A client opened without a store answers a closed list of three, and the compiler
+checks your `when`:
 
 ```kotlin
-when (val result = client.publish(topicName = "t", qos = QualityOfService.EXACTLY_ONCE, payload = bytes)) {
-    PublishResult.QoS0Sent -> Unit // handed to the transport; nothing to await
-    is PublishResult.QoS1 -> result.state.first { it is QoS1State.Acknowledged || it is QoS1State.SessionDiscarded }
-    is PublishResult.QoS2 -> result.state.first { it is QoS2State.Complete || it is QoS2State.SessionDiscarded }
+when (val result = mqtt.publish(topic, payload, Confirmed.AtLeastOnce)) {
+    is PublishResult.Acked -> println("the broker has it")
+    is PublishResult.SentNoAck -> println("written, and no answer came: ${result.why}") // not a failure; it may have arrived
+    is PublishResult.Failed -> println("not sent: ${result.why}") // a broker refusal is Failed(PublishRefused(code))
 }
 ```
 
-- `QoS1(packetId, state)`: `state: StateFlow<QoS1State>` moves `Queued` → `Sent` → `Acknowledged`
-  on PUBACK.
-- `QoS2(packetId, state)`: `state: StateFlow<QoS2State>` moves `Queued` → `Sent` → `Received` →
-  `Released` → `Complete` on PUBCOMP.
-- `packetId` is a `com.ditchoom.mqtt.controlpacket.PacketId` value class; read the number with
-  `packetId.value`.
+QoS 0 answers `Qos0PublishResult.Sent` or `Qos0PublishResult.Failed`. A client opened with a store (`connectMqtt(address, connect, store)`)
+answers `PublishResult` and the compiler also asks for `QueuedInStore`: the message is in the store and a later run may still send it.
 
-Both state machines have a second terminal state, `SessionDiscarded`. It means the broker started a
-fresh session before the message was acknowledged, so the client will not resend it. Wait for either
-terminal state, as above, or the wait never ends when a session is discarded.
+`publishTracked` gives a handle to watch. Its `state` moves `Queued` → `Sending` → `Sent` → `Acked` → `Completed` (QoS 2), `await()`
+answers as `publish` does, and `cancel()` answers `Cancellation.Cancelled` when nothing of the message was written, or
+`Cancellation.TooLate`. After a restart, `mqtt.outgoing(key).forEach { it.cancel() }` cancels what the store still holds.
 
-Because the state is persisted, an unacknowledged QoS 1/2 publish is resent after a reconnect or
+Order is promised only per topic and QoS: two messages of the same topic and QoS reach the broker in the order they were sent. Nothing is
+promised between topics, or between QoS levels of one topic.
+
+Because the session is kept, an unacknowledged QoS 1/2 publish is resent after a reconnect or
 restart while the broker keeps the session. See [Persistence](../core-concepts/persistence.md) and
 [Reconnection & High Availability](./reconnection-and-high-availability.md).
 

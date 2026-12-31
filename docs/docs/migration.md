@@ -4,6 +4,31 @@ title: Migration
 
 # Migration
 
+## 5.0.0-alpha21: socket's new shape, publish results, addresses
+
+This library moves to socket 5.0.0-alpha21 and buffer 7.0.0-alpha15. What an app changes:
+
+| Before | Now |
+|--------|-----|
+| `TcpConnection.transport(dial, config)` | `TcpConnection.transport(dial, ClientTls.Plaintext, config = config)`; TLS is always written, with `ClientTls.Plaintext` or a `TlsConfig`. `bindTcp(at, ServerTls.Plaintext, ...)` on the server side. |
+| `connectMqtt(TcpConnection.transport(Dial("h", 1883), config), connect)` | `connectMqtt("mqtt://h", connect)`; `mqtts://` is TLS. A connection of your own still goes in: `connectMqtt(transport, connect)`. |
+| `connectMqtt(...)`: `Outcome<Mqtt>` | `Outcome<Mqtt<PublishResult.Settled>, MqttNotOpened>`: `OwnerEnded`, `BadAddress` (text that is no address), `MqttStoreRefused` (with a store) |
+| `Mqtt` / `Mqtt5` as a type | `Mqtt<PublishResult.Settled>` / `Mqtt5<PublishResult.Settled>` (no store), `Mqtt<PublishResult>` (with a store), `Mqtt<*>` for either |
+| `MqttStore` passed as the last argument | `connectMqtt(address, connect, store)`: the store is the third argument and decides the client's type |
+| `PublishResult.NotSent`, `PublishResult.Refused` | `PublishResult.Failed(why)`; a broker refusal is `Failed(PublishRefused(code))` (`.reason5` reads the 5.0 code) |
+| `PublishResult.StillStored` | `PublishResult.QueuedInStore`, only on a client with a store |
+| `Qos0PublishResult.NotSent` | `Qos0PublishResult.Failed` |
+| `PublishHandle` | `PublishHandle<PublishResult.Settled>` (or `<PublishResult>` with a store) |
+| `PublishState.Open.Written`, `RequestState.Open.Written` | `Sent` |
+| `handle.takeBack()`: `Retraction.TakenBack` / `TooLate` | `handle.cancel()`: `Cancellation.Cancelled` / `TooLate`; its failure is `PublishCancelled` (was `PublishTakenBack`) |
+| `Topic.parse` and friends: `Outcome<TopicName>` | `Outcome<TopicName, InvalidTopic>` |
+| `@MqttApi` functions returning `PublishResult` | `PublishResult.Settled` (or `PublishResult` and a `Mqtt<*>` client); one interface cannot ask for both |
+
+Addresses: `mqtt://host[:port]` is clear text (default 1883), `mqtts://host[:port]` is TLS (default 8883), `[::1]` for IPv6, the scheme in
+any case, nothing else. A user or password in the address, a path, a query, a fragment, a percent sign or an unbracketed IPv6 literal with a
+port is refused with a named `BadMqttAddress`. The login is `Mqtt311Connect.withCredentials(...)` / `Mqtt5Connect`. The port never decides
+about TLS: `mqtt://h:8883` is clear text. `MqttAddress.secure(dial, tls)` and `MqttAddress.parse(text)` build one by hand.
+
 ## 5.0: one set of MQTT models
 
 5.0 ships one stack: `mqtt-core`, `mqtt-v311`, `mqtt-v5`, `mqtt-wire` and `mqtt-machine`. The codecs are the ones generated in

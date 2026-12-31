@@ -669,8 +669,8 @@ final class com.ditchoom.mqtt/TopicFilter : com.ditchoom.mqtt/Topic { // com.dit
 
     final object Companion { // com.ditchoom.mqtt/TopicFilter.Companion|null[0]
         final fun of(kotlin/String): com.ditchoom.mqtt/TopicFilter // com.ditchoom.mqtt/TopicFilter.Companion.of|of(kotlin.String){}[0]
-        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicFilter> // com.ditchoom.mqtt/TopicFilter.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
-        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicFilter> // com.ditchoom.mqtt/TopicFilter.Companion.parse|parse(kotlin.String){}[0]
+        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicFilter, com.ditchoom.mqtt/InvalidTopic> // com.ditchoom.mqtt/TopicFilter.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicFilter, com.ditchoom.mqtt/InvalidTopic> // com.ditchoom.mqtt/TopicFilter.Companion.parse|parse(kotlin.String){}[0]
     }
 }
 
@@ -698,8 +698,8 @@ final class com.ditchoom.mqtt/TopicName : com.ditchoom.mqtt/Topic { // com.ditch
 
     final object Companion { // com.ditchoom.mqtt/TopicName.Companion|null[0]
         final fun of(kotlin/String): com.ditchoom.mqtt/TopicName // com.ditchoom.mqtt/TopicName.Companion.of|of(kotlin.String){}[0]
-        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicName> // com.ditchoom.mqtt/TopicName.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
-        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicName> // com.ditchoom.mqtt/TopicName.Companion.parse|parse(kotlin.String){}[0]
+        final fun parse(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicName, com.ditchoom.mqtt/InvalidTopic> // com.ditchoom.mqtt/TopicName.Companion.parse|parse(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+        final fun parse(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.mqtt/TopicName, com.ditchoom.mqtt/InvalidTopic> // com.ditchoom.mqtt/TopicName.Companion.parse|parse(kotlin.String){}[0]
         final inline fun <#A2: kotlin/Any?> lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Function1<com.ditchoom.mqtt/TopicProblem, #A2>, kotlin/Function1<com.ditchoom.mqtt/LentTopicName, #A2>): #A2 // com.ditchoom.mqtt/TopicName.Companion.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Function1<com.ditchoom.mqtt.TopicProblem,0:0>;kotlin.Function1<com.ditchoom.mqtt.LentTopicName,0:0>){0§<kotlin.Any?>}[0]
     }
 }

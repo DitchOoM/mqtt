@@ -178,15 +178,23 @@ internal abstract class TopicTable(
         case: Case<Events>,
         steps: List<Step>,
     ): Events {
-        val all = ArrayList<Byte>()
+        // In blocks: a name of 65 535 bytes comes in every cut, and a list of boxed bytes made this 19 s in a native debug binary.
+        val parts = ArrayList<ByteArray>()
         for (step in steps) {
             if (step !is Step.Peer) continue
             WorkMeter.charge(step.bytes.remaining().toLong())
             val p = step.bytes.position()
-            for (i in 0 until step.bytes.remaining()) all += step.bytes.get(p + i)
+            parts += step.bytes.readByteArray(step.bytes.remaining())
+            step.bytes.position(p)
+        }
+        val all = ByteArray(parts.sumOf { it.size })
+        var at = 0
+        for (part in parts) {
+            part.copyInto(all, at)
+            at += part.size
         }
         val tag = all[0].toInt() and 0xFF
-        val body = all.drop(1).toByteArray()
+        val body = all.copyOfRange(1, all.size)
         return Events(
             when (tag) {
                 0xFE -> "Name(${nameOutcome(body)})"

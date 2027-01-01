@@ -1,0 +1,41 @@
+name: "Publish alpha"
+
+# The entry for a hand-started alpha. GitHub offers a workflow for `workflow_dispatch` only when a file of its name is on the default
+# branch; what runs is the file of the branch it is started on. The alpha branches (integrate/X.Y-alphaNN) hold the real one: a dry run
+# that builds and validates, and a publish run that promotes those files as a prerelease. Started on any other branch it refuses,
+# and nothing is built, published or tagged. Stable releases go through merged.yaml.
+on:
+  workflow_dispatch:
+    inputs:
+      alpha:
+        description: "Alpha number, two digits"
+        required: true
+        type: string
+      dry_run:
+        description: "Build and validate, upload nothing and tag nothing"
+        required: true
+        type: boolean
+        default: true
+      dry_run_id:
+        description: "Publish only: id of the dry run to promote. Empty = the newest successful one at this commit"
+        required: false
+        type: string
+        default: ""
+      accept_runs:
+        description: "Publish only: a run on this commit that is not green but may be published over, `<run id>: <reason>`"
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  refuse:
+    name: "Not an alpha branch"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Say where to start it
+        run: |
+          echo "::error::An alpha is published from its branch integrate/X.Y-alphaNN. Start this workflow there (gh workflow run alpha.yaml --ref integrate/X.Y-alphaNN)."
+          exit 1

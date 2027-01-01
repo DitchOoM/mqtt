@@ -29,7 +29,12 @@ kotlin {
     }
     js {
         browser {
-            testTask { karma() }
+            testTask {
+                karma()
+                // They bind a loopback TCP listener, and there are no sockets here.
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.ByAddressOverTheOperatingSystemTests")
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.TcpOverTheOperatingSystemTests")
+            }
         }
         nodejs {
             testTask { useMocha { timeout = "120s" } }
@@ -38,10 +43,20 @@ kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs {
         browser {
-            testTask { karma() }
+            testTask {
+                karma()
+                // They bind a loopback TCP listener, and there are no sockets here.
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.ByAddressOverTheOperatingSystemTests")
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.TcpOverTheOperatingSystemTests")
+            }
         }
         nodejs {
-            testTask { useMocha { timeout = "120s" } }
+            testTask {
+                useMocha { timeout = "120s" }
+                // They bind a loopback TCP listener, and there are no sockets here.
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.ByAddressOverTheOperatingSystemTests")
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.TcpOverTheOperatingSystemTests")
+            }
         }
     }
 

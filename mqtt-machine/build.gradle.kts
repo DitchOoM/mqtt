@@ -128,6 +128,8 @@ kotlin {
         jsTest.get().dependsOn(socketsTest)
         getByName("nativeTest").dependsOn(socketsTest)
         getByName("androidUnitTest").dependsOn(socketsTest)
+        // The host JVM of the Android unit tests cannot load the device libraries of quic-quiche-android, so it gets the desktop ones.
+        getByName("androidUnitTest").dependencies { runtimeOnly(libs.quic.quiche.natives) }
         jvmTest.dependencies {
             // The hand-written codecs, the allocation gates' baseline (compiled test classes of the model modules).
             implementation(project(mapOf("path" to ":mqtt-v311", "configuration" to "referenceClasses")))
@@ -144,6 +146,12 @@ kotlin {
 
 android {
     compileSdk = 37
+    testOptions {
+        unitTests.all {
+            // quic-quiche on the host JVM of these tests reaches the buffers' native memory (QuicStreamTests).
+            it.jvmArgs("--add-opens", "java.base/java.nio=ALL-UNNAMED")
+        }
+    }
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
     defaultConfig {
         minSdk = 23

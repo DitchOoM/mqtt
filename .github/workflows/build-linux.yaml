@@ -18,6 +18,11 @@ on:
         required: false
         default: ""
         type: string
+      version:
+        description: "Build exactly this version (an alpha run, alpha.yaml): every Gradle call gets -Pversion=, and nothing is looked up on Maven Central. Empty = the next release, derived from Central"
+        required: false
+        default: ""
+        type: string
       gradle-args:
         description: "Extra Gradle arguments (e.g., -PincrementMinor=true)"
         required: false
@@ -79,9 +84,19 @@ jobs:
           key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-linux-
 
+      # With the `version` input the artifacts carry exactly that version (every Gradle call below has -Pversion=), and Central is not asked; without it the next release is derived from Central, as for a merge to main.
       - name: Get version
         id: version
-        run: echo "version=$(./gradlew -q :mqtt-core:nextVersion ${{ inputs.gradle-args }})" >> $GITHUB_OUTPUT
+        env:
+          PINNED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PINNED" ]; then
+            version="$PINNED"
+          else
+            version="$(./gradlew -q :mqtt-core:nextVersion ${{ inputs.gradle-args }})"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: Mosquitto for the broker tests
         uses: ./.github/actions/mosquitto
@@ -94,22 +109,22 @@ jobs:
           testDebugUnitTest
           linuxX64Test
           -PmqttBroker="$MQTT_BROKER"
-          ${{ inputs.gradle-args }}
+          ${{ inputs.gradle-args }} ${{ inputs.version && format('-Pversion={0}', inputs.version) }}
 
       # Footprint probes (decision M17): a 5.0-only app and a 3.1.1-only app, shrunk by R8 and Kotlin/JS DCE; fails if the
       # other version's core survives. The sizes land in the job summary. Runs on a release too: the shrunk app is what ships.
       - name: Footprint probes
         run: >-
           ./gradlew :mqtt-footprint-v5:footprintCheck :mqtt-footprint-v311:footprintCheck
-          ${{ inputs.gradle-args }}
+          ${{ inputs.gradle-args }} ${{ inputs.version && format('-Pversion={0}', inputs.version) }}
 
       # A release resolves every dependency from Maven Central; this fails if one came from mavenLocal.
       - name: Verify dependencies resolved from Maven Central only
         if: inputs.upstream == 'central'
-        run: ./gradlew verifyCentralOnly ${{ inputs.gradle-args }}
+        run: ./gradlew verifyCentralOnly ${{ inputs.gradle-args }} ${{ inputs.version && format('-Pversion={0}', inputs.version) }}
 
       - name: Publish to Maven Local
-        run: ./gradlew publishToMavenLocal --no-build-cache ${{ inputs.gradle-args }}
+        run: ./gradlew publishToMavenLocal --no-build-cache ${{ inputs.gradle-args }} ${{ inputs.version && format('-Pversion={0}', inputs.version) }}
 
       - name: Upload Maven local artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

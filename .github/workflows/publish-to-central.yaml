@@ -11,6 +11,16 @@ on:
         description: "Version being published"
         required: true
         type: string
+      promote-run-id:
+        description: "Promote the bundle a dry run staged (alpha.yaml): the id of that run. Empty = use this run's own maven-local-merged artifact."
+        required: false
+        default: ""
+        type: string
+      promote-alpha:
+        description: "Two-digit alpha number, with promote-run-id: names the staged bundle and manifest."
+        required: false
+        default: ""
+        type: string
     secrets:
       GPG_KEY_CONTENTS:
         required: true
@@ -25,6 +35,10 @@ on:
         description: "Sonatype Central Portal deployment ID"
         value: ${{ jobs.publish.outputs.deployment-id }}
 
+permissions:
+  contents: read
+  actions: read  # a promoted publish downloads the bundle of the dry run (`gh run download`)
+
 jobs:
   publish:
     name: "Sign, Bundle & Upload"
@@ -38,6 +52,10 @@ jobs:
     outputs:
       deployment-id: ${{ steps.upload.outputs.deployment-id }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - name: Require the release environment's secrets
         env:
           GPG_KEY_CONTENTS: ${{ secrets.GPG_KEY_CONTENTS }}
@@ -55,15 +73,48 @@ jobs:
           fi
 
       - name: Download merged artifacts
+        if: ${{ inputs.promote-run-id == '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: maven-local-merged
           path: /tmp/maven-repo
 
+      # Promotion: no rebuild. The bytes signed below are the ones a dry run validated; they are checked against
+      # that run's manifest HERE, in the job that signs them, so nothing can be swapped in between.
+      - name: Download the staged bundle and its manifest
+        if: ${{ inputs.promote-run-id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.promote-run-id }}
+          ALPHA: ${{ inputs.promote-alpha }}
+        run: |
+          set -euo pipefail
+          for kind in manifest bundle; do
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name "alpha-${kind}-alpha${ALPHA}-${GITHUB_SHA}" --dir "/tmp/promote-${kind}" || {
+              echo "::error title=ARTIFACTS_EXPIRED::could not download alpha-${kind}-alpha${ALPHA}-${GITHUB_SHA} from run ${RUN_ID} (expired or removed); re-run the dry run"
+              exit 1
+            }
+          done
+          mv /tmp/promote-bundle /tmp/maven-repo
+
+      - name: Verify the bundle against its manifest
+        if: ${{ inputs.promote-run-id != '' }}
+        env:
+          VERSION: ${{ inputs.version }}
+          ALPHA: ${{ inputs.promote-alpha }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/release-promote.sh verify-manifest /tmp/promote-manifest/manifest.json "$VERSION" "$ALPHA" "$GITHUB_SHA"
+          bash .github/scripts/release-promote.sh verify-files /tmp/promote-manifest/manifest.json /tmp/maven-repo
+
       - name: Clean local metadata
         run: |
           find /tmp/maven-repo -name "maven-metadata-local.xml" -delete
           find /tmp/maven-repo -name "_remote.repositories" -delete
+
+      - name: Refuse artifacts that need a snapshot
+        run: bash .github/scripts/refuse-snapshots.sh /tmp/maven-repo
 
       - name: Import GPG key
         env:
@@ -98,6 +149,13 @@ jobs:
 
       - name: Create bundle
         run: cd /tmp/maven-repo && zip -r /tmp/bundle.zip .
+
+      # The last TOCTOU window: re-ask Central right before the upload, however long the dry run's artifacts sat.
+      - name: Version is still unpublished
+        if: ${{ inputs.promote-run-id != '' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/release-promote.sh central-absent "$VERSION"
 
       - name: Upload bundle to Central Portal
         id: upload

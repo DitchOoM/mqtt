@@ -1,0 +1,132 @@
+name: "Consumer Smoke"
+
+# A REAL downstream consumer of the published artifacts: `.ci/consumer-smoke`, a standalone Gradle build that declares
+# `com.ditchoom:mqtt-machine`, `mqtt-core`, `mqtt-v311`, `mqtt-v5` and `mqtt-testkit` by coordinate and nothing else from this repo.
+#
+# `validate-artifacts.yaml` looks at the SHAPE of the repository (modules present, published targets named, every configuration
+# resolves). This lane COMPILES the code of the Readme against the published API, including SHARED Apple code (an `appleMain`
+# source set, compiled as metadata for macOS, iOS and tvOS together), LINKS a Kotlin/Native test binary against the published klibs
+# and RUNS a test on the JVM. That catches what shape validation cannot see: an API that resolves but does not compile, an API
+# that shared Apple metadata does not show (WebRTC met one in socket alpha21), a klib left out of the publish.
+#
+# TWO SOURCES, one project (`.ci/consumer-smoke/build.gradle.kts` switches on -PcentralOnly / -PmavenRepoPath):
+#   * `maven-local` is the merged repository `validate-artifacts` produced, BEFORE anything is published (the gate);
+#   * `central` is Maven Central and nothing else, AFTER a release.
+# COLD by construction: a throwaway GRADLE_USER_HOME and --no-build-cache, so nothing a warm cache holds can hide a missing variant.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to resolve as a consumer"
+        required: true
+        type: string
+      source:
+        description: "Where to resolve from: maven-local (pre-release, merged repo) | central (post-release)"
+        required: true
+        type: string
+      include-macos:
+        description: "Also run the macOS host: the Apple klibs, and shared Apple code. Costs a cold Kotlin/Native download."
+        required: false
+        default: false
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published version to smoke from Maven Central (e.g. 4.0.0-alpha01)"
+        required: true
+        type: string
+      include-macos:
+        description: "Also run the macOS host"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  consumer-smoke:
+    name: "consumer from ${{ inputs.source || 'central' }} (${{ inputs.version }}, ${{ matrix.host.label }})"
+    runs-on: ${{ matrix.host.runs-on }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(inputs.include-macos && '[{"label":"linuxX64","runs-on":"ubuntu-latest"},{"label":"macosArm64","runs-on":"macos-latest"}]' || '[{"label":"linuxX64","runs-on":"ubuntu-latest"}]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Download merged maven-local
+        if: inputs.source == 'maven-local'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: maven-local-merged
+          path: /tmp/maven-local-merged
+
+      # Central serves a publication some minutes after the upload. Poll rather than race.
+      - name: Wait for Maven Central to serve the version
+        if: inputs.source != 'maven-local'
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -uo pipefail
+          for module in mqtt-machine mqtt-core mqtt-v311 mqtt-v5 mqtt-testkit; do
+            url="https://repo1.maven.org/maven2/com/ditchoom/$module/$VERSION/$module-$VERSION.pom"
+            for attempt in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$url")
+              [ "$code" = "200" ] && { echo "  ok: $module@$VERSION"; break; }
+              if [ "$attempt" = "30" ]; then
+                echo "::error::$module@$VERSION never became servable from Maven Central (last HTTP $code): $url"
+                exit 1
+              fi
+              sleep 30
+            done
+          done
+
+      - name: Consumer build + tests (cold, from ${{ inputs.source || 'central' }})
+        shell: bash
+        env:
+          SOURCE: ${{ inputs.source || 'central' }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          guh="${RUNNER_TEMP}/consumer-smoke-gradle-home"
+          rm -rf "$guh"
+          if [ "$SOURCE" = "maven-local" ]; then
+            repo_arg="-PmavenRepoPath=/tmp/maven-local-merged"
+          else
+            repo_arg="-PcentralOnly=true"
+          fi
+          ./gradlew -p .ci/consumer-smoke -g "$guh" \
+            -PmqttVersion="$VERSION" $repo_arg \
+            build --no-daemon --no-build-cache --console=plain
+
+      # A consumer whose test source set silently stopped being wired would pass for ever.
+      - name: Assert the consumer tests ran
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          results=(.ci/consumer-smoke/build/test-results/*/TEST-*.xml)
+          [ ${#results[@]} -ge 2 ] || { echo "::error::expected a JVM and a Kotlin/Native result, found ${#results[@]}: ${results[*]:-none}"; exit 1; }
+          echo "${#results[@]} consumer test result(s)"
+
+      - name: Upload consumer test reports (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: consumer-smoke-reports-${{ inputs.source || 'central' }}-${{ matrix.host.label }}
+          path: |
+            .ci/consumer-smoke/build/reports/**
+            .ci/consumer-smoke/build/test-results/**
+          retention-days: 14
+          if-no-files-found: ignore

@@ -31,6 +31,10 @@ pr() { # labels... -> PR json
   local l=""; for x in "$@"; do l="$l{\"name\":\"$x\"},"; done
   printf '{"number":7,"title":"t","html_url":"u","merged_at":"2026-01-01T00:00:00Z","base":{"ref":"main"},"labels":[%s]}' "${l%,}"
 }
+# Two catalogs: every case below runs against a stable one unless it says otherwise (the prerelease guard has its own cases).
+printf '[versions]\nbuffer = "7.0.0"\n[libraries]\nbuffer = { module = "com.ditchoom:buffer", version.ref = "buffer" }\n' > "$work/stable.toml"
+printf '[versions]\nbuffer = "7.0.0-alpha12"\nsocket = "5.0.0-SNAPSHOT"\n[libraries]\nbuffer = { module = "com.ditchoom:buffer", version.ref = "buffer" }\nudp = { module = "com.ditchoom:udp", version.ref = "socket" }\n' > "$work/pre.toml"
+export CATALOG="$work/stable.toml"
 export EVENT_NAME=push INPUT_BUMP= INPUT_FLOW=
 FAKE_PR="" run "push without a merged PR -> skip" skip ""
 FAKE_PR="$(pr)" FAKE_FILES="src/A.kt" run "merged PR, code change -> release" release ""
@@ -42,7 +46,15 @@ FAKE_PR="$(pr major)" FAKE_FILES="src/A.kt" run "major label" release "-Pincreme
 FAKE_PR="$(pr minor)" FAKE_FILES="src/A.kt" run "minor label" release "-PincrementMinor=true"
 FAKE_PR="$(pr major minor)" FAKE_FILES="src/A.kt" run "major beats minor" release "-PincrementMajor=true"
 FAKE_PR="$(pr)" FAKE_FILES="src/A.kt" run "no label -> patch" release ""
+# A stable version never depends on a prerelease: the publishing flows refuse (no flow written), the others are untouched.
+CATALOG="$work/pre.toml" FAKE_PR="$(pr)" FAKE_FILES="src/A.kt" run "prerelease dependency: release refused" error ""
+CATALOG="$work/pre.toml" FAKE_PR="$(pr draft-release)" FAKE_FILES="src/A.kt" run "prerelease dependency: draft refused" error ""
+CATALOG="$work/pre.toml" FAKE_PR="$(pr skip-release)" FAKE_FILES="src/A.kt" run "prerelease dependency: skip-release still dry-runs" dry-run ""
+CATALOG="$work/pre.toml" FAKE_PR="$(pr)" FAKE_FILES="README.md" run "prerelease dependency: docs only still skips" skip ""
 export FAKE_PR="" FAKE_FILES=""
+CATALOG="$work/pre.toml" EVENT_NAME=workflow_dispatch INPUT_BUMP=patch INPUT_FLOW=release run "prerelease dependency: dispatch release refused" error ""
+CATALOG="$work/pre.toml" EVENT_NAME=workflow_dispatch INPUT_BUMP=patch INPUT_FLOW=draft run "prerelease dependency: dispatch draft refused" error ""
+CATALOG="$work/pre.toml" EVENT_NAME=workflow_dispatch INPUT_BUMP=patch INPUT_FLOW=dry-run run "prerelease dependency: dispatch dry-run goes on" dry-run ""
 EVENT_NAME=workflow_dispatch INPUT_BUMP=minor INPUT_FLOW=draft run "dispatch minor draft" draft "-PincrementMinor=true"
 EVENT_NAME=workflow_dispatch INPUT_BUMP=patch INPUT_FLOW=release run "dispatch patch release" release ""
 EVENT_NAME=workflow_dispatch INPUT_BUMP=patch INPUT_FLOW=bogus run "dispatch unknown flow fails" error ""

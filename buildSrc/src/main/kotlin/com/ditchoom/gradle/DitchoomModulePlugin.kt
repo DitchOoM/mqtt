@@ -19,7 +19,10 @@ class DitchoomModulePlugin : Plugin<Project> {
 
         @Suppress("UNCHECKED_CAST")
         val getNextVersion = project.extensions.extraProperties["getNextVersion"] as (Boolean) -> Any
-        project.version = getNextVersion(!isRunningOnGithub).toString()
+        // A pinned version (`-Pversion=`, as an alpha run gives it) is used as it is: the artifacts carry exactly that version and
+        // nothing is looked up on Maven Central. Without it the version is derived (the next release, or a SNAPSHOT off CI).
+        val pinnedVersion = project.version.toString().takeIf { it != "unspecified" }
+        project.version = pinnedVersion ?: getNextVersion(!isRunningOnGithub).toString()
 
         project.logger.lifecycle(
             "Version: ${project.version}, isRunningOnGithub: $isRunningOnGithub, isMainBranchGithub: $isMainBranchGithub",
@@ -129,7 +132,7 @@ class DitchoomModulePlugin : Plugin<Project> {
 
         project.tasks.register("nextVersion") {
             doLast {
-                println(getNextVersion(false))
+                println(pinnedVersion ?: getNextVersion(false))
             }
         }
 

@@ -1,7 +1,5 @@
 package com.ditchoom.gradle
 
-import groovy.util.Node
-import groovy.xml.XmlParser
 import java.net.URL
 
 data class Version(
@@ -42,14 +40,28 @@ data class Version(
 object VersionCalculator {
     private var cachedVersion: Version? = null
 
-    @Suppress("UNCHECKED_CAST")
+    private val stable = Regex("""\d+\.\d+\.\d+""")
+
+    /**
+     * The highest STABLE version of [artifact] on Maven Central: an alpha, beta or release candidate is not a release, and
+     * Central's own `<latest>` names whatever was uploaded last, a prerelease included. An artifact Central has never seen
+     * (HTTP 404) has no release: 0.0.0, so the floor decides.
+     */
     fun getLatestVersion(artifact: String): Version {
         cachedVersion?.let { if (!it.isVersionZero()) return it }
         val xml =
-            URL("https://repo1.maven.org/maven2/com/ditchoom/$artifact/maven-metadata.xml").readText()
-        val versioning = XmlParser().parseText(xml)["versioning"] as List<Node>
-        val latestStringList = versioning.first()["latest"] as List<Node>
-        val result = Version((latestStringList.first().value() as List<*>).first().toString(), false)
+            try {
+                URL("https://repo1.maven.org/maven2/com/ditchoom/$artifact/maven-metadata.xml").readText()
+            } catch (e: java.io.FileNotFoundException) {
+                return Version(0u, 0u, 0u, false)
+            }
+        val result =
+            Regex("<version>([^<]+)</version>")
+                .findAll(xml)
+                .map { it.groupValues[1].trim() }
+                .filter { stable.matches(it) }
+                .map { Version(it, false) }
+                .maxOrNull() ?: Version(0u, 0u, 0u, false)
         cachedVersion = result
         return result
     }

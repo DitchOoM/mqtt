@@ -1,0 +1,336 @@
+name: "Publish alpha"
+
+# Publishes com.ditchoom:mqtt-* X.0.0-alphaNN by hand, as a GitHub PRERELEASE that no stable user receives. Manual dispatch only:
+# there is no push, pull_request or schedule trigger, and merged.yaml (stable versions only) is untouched. It refuses to
+# publish a stable version while a dependency is a prerelease (release-flow.sh); this is the way such a version goes out.
+#
+# The version is (X+1).0.0-alphaNN from the newest STABLE tag vX.Y.Z (v3.0.0 -> 4.0.0-alpha01): this line breaks the old API, so it
+# is the next MAJOR. See .github/scripts/alpha-version.sh.
+# The build, validation and signing/upload are the release path's own reusable workflows (build-linux, build-apple,
+# validate-artifacts, consumer-smoke, publish-to-central) with the same secrets and the `release` environment; only the version
+# differs, and it is fixed here instead of coming from Maven Central.
+#
+# BUILD ONCE, PROMOTE. A dry run (the default) builds, tests and validates, uploads nothing and tags nothing, and stages its
+# publish-ready Maven repository as the artifact alpha-bundle-alphaNN-<sha> beside alpha-manifest-alphaNN-<sha> (every file with
+# its SHA-256), kept 5 days. A publish run (dry_run=false, on integrate/X.0-alphaNN) builds nothing: it checks that every run on
+# the commit is green (release-commit-runs.py; accept_runs names one that is not, with a reason), finds that dry run (the input
+# dry_run_id, else the newest successful dry run of this alpha at this commit), verifies the commit is still the head of the ref and
+# the manifest names this version, then signs and uploads exactly the bytes the dry run validated (publish-to-central re-hashes them
+# against the manifest, and refuses snapshots before signing), then tags and creates the prerelease.
+# Refusals are typed: NO_MATCHING_DRY_RUN, ARTIFACTS_EXPIRED, DRY_RUN_NOT_SUCCESSFUL, SHA_MISMATCH, HASH_MISMATCH, REF_MOVED,
+# VERSION_ALREADY_PUBLISHED, BUNDLE_TOO_LARGE (release-promote.sh), COMMIT_NOT_GREEN (release-commit-runs.py).
+
+on:
+  workflow_dispatch:
+    inputs:
+      alpha:
+        description: "Alpha number, two digits (01 publishes the next major's -alpha01, for example 4.0.0-alpha01)"
+        required: true
+        type: string
+      dry_run:
+        description: "Build and validate, print the coordinates, upload nothing and tag nothing"
+        required: true
+        type: boolean
+        default: true
+      dry_run_id:
+        description: "Publish only: id of the dry run whose staged bundle to promote. Empty = the newest successful dry run of this alpha at this commit"
+        required: false
+        type: string
+        default: ""
+      accept_runs:
+        description: "Publish only: a run on this commit that is not green but may be published over, one `<run id>: <reason>` a line (`;` separates). Empty = every run must be green"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: "Plan"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      alpha: ${{ steps.plan.outputs.alpha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          sparse-checkout: .github/scripts/alpha-version.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Validate inputs
+        id: plan
+        env:
+          ALPHA: ${{ inputs.alpha }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          derived=$(bash .github/scripts/alpha-version.sh "$ALPHA")
+          version=$(sed -n 's/^version=//p' <<<"$derived")
+          branch=$(sed -n 's/^branch=//p' <<<"$derived")
+          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "refs/heads/${branch}" ]; then
+            echo "::error::${version} publishes only from ${branch}; this run is on ${REF}. Dispatch it there, or set dry_run."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "alpha=${ALPHA}" >> "$GITHUB_OUTPUT"
+          mode=$([ "$DRY_RUN" = "true" ] && echo "dry run, nothing uploaded" || echo "PUBLISH to Maven Central")
+          echo "### Alpha: \`${version}\` (${mode})" >> "$GITHUB_STEP_SUMMARY"
+
+  build-linux:
+    needs: plan
+    if: inputs.dry_run
+    uses: ./.github/workflows/build-linux.yaml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      # Maven Central only for socket, buffer and websocket: an alpha never ships against a build from source (verifyCentralOnly).
+      upstream: central
+
+  build-apple:
+    needs: plan
+    if: inputs.dry_run
+    uses: ./.github/workflows/build-apple.yaml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      # Maven Central only for socket, buffer and websocket: an alpha never ships against a build from source (verifyCentralOnly).
+      upstream: central
+
+  validate:
+    needs: [plan, build-linux, build-apple]
+    if: inputs.dry_run
+    uses: ./.github/workflows/validate-artifacts.yaml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  # The same pre-publish consumer gate as the release path: a real downstream project resolves the merged repo.
+  consumer-smoke:
+    needs: [plan, build-linux, validate]
+    if: inputs.dry_run
+    uses: ./.github/workflows/consumer-smoke.yaml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      source: maven-local
+      include-macos: true
+
+  coordinates:
+    name: "Coordinates"
+    needs: [plan, validate, consumer-smoke]
+    if: inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download merged artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: maven-local-merged
+          path: merged
+
+      # An alpha must never be anyone's `latest.release`: every .module of a prerelease has to say "milestone"
+      # (settings.gradle.kts rewrites it; Gradle writes "release" for every non-SNAPSHOT publication).
+      - name: Check every module is marked milestone
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' module; do
+            count=$((count + 1))
+            if ! grep -q '"org.gradle.status": "milestone"' "$module"; then
+              echo "::error::${module} is not marked milestone"
+              exit 1
+            fi
+          done < <(find merged/com/ditchoom -path "*/${VERSION}/*.module" -print0)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no .module files found for ${VERSION}"
+            exit 1
+          fi
+          echo "${count} modules marked milestone"
+
+      - name: Print the coordinates
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Coordinates this run would publish"
+            echo '```'
+            for dir in merged/com/ditchoom/*/"${VERSION}"; do
+              [ -d "$dir" ] && echo "com.ditchoom:$(basename "$(dirname "$dir")"):${VERSION}"
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Dry run only: the validated, publish-ready repository, staged for promotion. Runs after `coordinates`, so a bundle exists only
+  # for a run whose every lane, validation and milestone check passed (and the run's own conclusion is checked again by the
+  # publish run).
+  stage:
+    name: "Stage the bundle for promotion"
+    needs: [plan, coordinates]
+    if: inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/scripts/release-promote.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download merged artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: maven-local-merged
+          path: staged/repo
+
+      # Fails here, before the upload, with the size and the limit named.
+      - name: Write the manifest
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          ALPHA: ${{ needs.plan.outputs.alpha }}
+          REF: ${{ github.ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p staged/manifest
+          bash .github/scripts/release-promote.sh manifest staged/repo staged/manifest/manifest.json \
+            "$VERSION" "$ALPHA" "$GITHUB_SHA" "$REF" "$RUN_ID" 2>&1 || exit 1
+          {
+            echo "### Staged for promotion"
+            echo "Publish with \`dry_run=false\` on the integration branch of this alpha while it is still at \`${GITHUB_SHA}\` (run id \`${RUN_ID}\`, kept 5 days)."
+            echo "Files: $(jq -r .file_count staged/manifest/manifest.json), bytes: $(jq -r .total_bytes staged/manifest/manifest.json)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: alpha-manifest-alpha${{ needs.plan.outputs.alpha }}-${{ github.sha }}
+          path: staged/manifest/manifest.json
+          retention-days: 5
+          if-no-files-found: error
+
+      # The bundle goes up last: the manifest is what a publish run looks for, so a manifest never names a bundle that is not there.
+      - name: Upload the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: alpha-bundle-alpha${{ needs.plan.outputs.alpha }}-${{ github.sha }}
+          path: staged/repo
+          retention-days: 5
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # Publish run only: nothing is built. Every check that can refuse does so here, before any secret is used.
+  promote-verify:
+    name: "Find and verify the dry run"
+    needs: plan
+    if: inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: |
+            .github/scripts/release-promote.sh
+            .github/scripts/release-commit-runs.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # The dry run is one run of several on this commit: the others are looked at too, by name.
+      - name: Every run on this commit is green, or named with a reason
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCEPT_RUNS: ${{ inputs.accept_runs }}
+        run: |
+          python3 -I .github/scripts/release-commit-runs.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" \
+            --self "$GITHUB_RUN_ID" --accept "$ACCEPT_RUNS"
+
+      - name: Find the dry run
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALPHA: ${{ needs.plan.outputs.alpha }}
+          NAMED: ${{ inputs.dry_run_id }}
+        run: |
+          set -euo pipefail
+          run_id=$(bash .github/scripts/release-promote.sh find "$ALPHA" "$GITHUB_SHA" "$NAMED")
+          echo "run-id=${run_id}" >> "$GITHUB_OUTPUT"
+          echo "Promoting the bundle of dry run ${run_id}"
+          echo "### Promoting dry run \`${run_id}\` (no rebuild)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: This commit is still the head of the ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release-promote.sh head-matches "$GITHUB_REF" "$GITHUB_SHA"
+
+      - name: Download the manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.find.outputs.run-id }}
+          ALPHA: ${{ needs.plan.outputs.alpha }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "alpha-manifest-alpha${ALPHA}-${GITHUB_SHA}" --dir manifest || {
+            echo "::error title=ARTIFACTS_EXPIRED::could not download the manifest of run ${RUN_ID} (expired or removed); re-run the dry run"
+            exit 1
+          }
+
+      - name: The manifest names this version and commit
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          ALPHA: ${{ needs.plan.outputs.alpha }}
+        run: bash .github/scripts/release-promote.sh verify-manifest manifest/manifest.json "$VERSION" "$ALPHA" "$GITHUB_SHA"
+
+      - name: The version is not already on Central
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash .github/scripts/release-promote.sh central-absent "$VERSION"
+
+  publish:
+    name: "Publish"
+    needs: [plan, promote-verify]
+    if: inputs.dry_run == false
+    uses: ./.github/workflows/publish-to-central.yaml
+    with:
+      publishing-type: AUTOMATIC
+      version: ${{ needs.plan.outputs.version }}
+      promote-run-id: ${{ needs.promote-verify.outputs.run-id }}
+      promote-alpha: ${{ needs.plan.outputs.alpha }}
+    # `inherit`, not by-name expressions: an expression here is read in this (environment-less) job, so it could only
+    # ever hold a repository or organization secret. The called job sets `environment: release`, which is where
+    # GitHub resolves the same names, with the environment's value winning (and its approval rule applying).
+    secrets: inherit
+
+  tag:
+    name: "Tag the prerelease"
+    needs: [plan, publish]
+    if: inputs.dry_run == false && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # `gh release create --target` creates the prerelease and its tag through the REST API
+    timeout-minutes: 5
+    steps:
+      - name: Create the prerelease and its tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "v${VERSION}" \
+            --repo="$GITHUB_REPOSITORY" \
+            --target="$GITHUB_SHA" \
+            --prerelease \
+            --title="v${VERSION}" \
+            --notes="**Maven Central:** [com.ditchoom:mqtt-core:${VERSION}](https://central.sonatype.com/artifact/com.ditchoom/mqtt-core/${VERSION})"

@@ -10,9 +10,18 @@
 #
 # A push with no merged PR (a direct push), or a PR labelled skip-release, never publishes: the
 # first yields `skip`, the second `dry-run` (build and validate only).
+#
+# A flow that publishes (release, draft) is refused, with no `flow` written, while a library of gradle/libs.versions.toml is a
+# prerelease (refuse-prerelease-deps.sh; CATALOG overrides the path): a stable x.y.z must not make a user resolve an alpha.
+# Such a version goes out through alpha.yaml.
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
 out() { echo "$1" >> "$GITHUB_OUTPUT"; }
+publishing_flow() { # <flow>: writes it, after the prerelease guard for the two flows that publish
+  bash "$here/refuse-prerelease-deps.sh" ${CATALOG:+"$CATALOG"} || exit 1
+  out "flow=$1"
+}
 
 if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
   case "${INPUT_BUMP:-}" in
@@ -21,7 +30,8 @@ if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
     *) out "gradle-args=" ;;
   esac
   case "${INPUT_FLOW:-}" in
-    release | draft | dry-run) out "flow=${INPUT_FLOW}" ;;
+    release | draft) publishing_flow "${INPUT_FLOW}" ;;
+    dry-run) out "flow=dry-run" ;;
     *) echo "::error::unknown flow '${INPUT_FLOW:-}'"; exit 1 ;;
   esac
   exit 0
@@ -61,7 +71,7 @@ if has_label skip-release; then
 fi
 
 if has_label draft-release; then
-  out "flow=draft"
+  publishing_flow draft
   exit 0
 fi
 
@@ -73,7 +83,7 @@ for file in $changed_files; do
     .github/* | *.md | .gitignore | .editorconfig | CLAUDE.md | LICENSE | *.txt) ;;
     *)
       echo "Code file changed: $file"
-      out "flow=release"
+      publishing_flow release
       exit 0
       ;;
   esac

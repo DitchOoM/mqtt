@@ -173,3 +173,5 @@ if (!project.hasProperty("fuzzTests")) {
         filter { excludeTestsMatching("com.ditchoom.mqtt.wire.fuzz.DecoderFuzzTest") }
     }
 }
+
+apply(from = rootProject.file("gradle/allocation-gates.gradle.kts"))

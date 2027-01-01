@@ -5,6 +5,7 @@ package com.ditchoom.mqtt.v311
 import com.ditchoom.mqtt.MqttCodecInternals
 import com.ditchoom.mqtt.QoS
 import com.ditchoom.mqtt.TopicFilter
+import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.WireCode
 
 /** One topic filter of a 3.1.1 SUBSCRIBE and the QoS it asks for. */
@@ -25,6 +26,15 @@ sealed interface SubAckReturnCode : WireCode {
     override val wire: Long get() = raw.toLong()
 
     override val name: String get() = toString()
+
+    /** What the answer asks of the caller: [Failure] is a no, a byte 3.1.1 does not define is a server that broke the protocol. */
+    override val kind: FailureKind
+        get() =
+            when (this) {
+                is Granted -> FailureKind.noConnection
+                Failure -> FailureKind.declined
+                is Unrecognized -> FailureKind.peerBroken
+            }
 
     /** The subscription is in place at this maximum QoS. */
     sealed interface Granted : SubAckReturnCode {

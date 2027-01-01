@@ -191,3 +191,5 @@ tasks.named<Test>("jvmTest") {
     // A real broker for BrokerEndToEndTest: -PmqttBroker=host:port (skipped, loudly, without it).
     providers.gradleProperty("mqttBroker").orNull?.let { systemProperty("mqtt.broker", it) }
 }
+
+apply(from = rootProject.file("gradle/allocation-gates.gradle.kts"))

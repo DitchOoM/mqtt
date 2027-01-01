@@ -8,6 +8,7 @@ import com.ditchoom.mqtt.connection.MqttEngineApi
 import com.ditchoom.mqtt.store.StoreFailure
 import com.ditchoom.mqtt.store.StoreLimit
 import com.ditchoom.mqtt.v311.ConnectReturnCode
+import com.ditchoom.mqtt.v311.SubAckReturnCode
 import com.ditchoom.mqtt.v5.ConnAckReason
 import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.FailureKind
@@ -223,5 +224,12 @@ class MqttFailureKindTest {
                 255 to "PeerBroken",
             )
         for ((raw, word) in table) assertEquals(word, word(ConnectReturnCode.of(raw).refusalKind()), "$raw")
+    }
+
+    @Test
+    fun aRefusedSubscriptionOf311IsANo() {
+        for ((raw, word) in mapOf(0x80 to "Declined", 0x87 to "PeerBroken", 0x03 to "PeerBroken")) {
+            assertEquals(word, word(SubAckReturnCode.of(raw).refusalKind()), "0x${raw.toString(16)}")
+        }
     }
 }

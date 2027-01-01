@@ -1,8 +1,6 @@
 package com.ditchoom.mqtt.client
 
 import com.ditchoom.mqtt.store.StoreFailure
-import com.ditchoom.mqtt.v311.ConnectReturnCode
-import com.ditchoom.mqtt.v5.ReasonCode
 import com.ditchoom.outcome.FailureKind
 import com.ditchoom.outcome.WireCode
 
@@ -41,12 +39,12 @@ internal fun StoreFailure.AtWork.failureKind(): FailureKind =
  * banned client does not dial for ever. Of a refusal only: the kind of a server's DISCONNECT ([com.ditchoom.outcome.End.PeerClosed]) is the
  * code's own, which asks for a new link as before.
  */
-internal fun WireCode.refusalKind(): FailureKind =
-    when (this) {
-        is ReasonCode -> reasonRefusalKind(raw)
-        is ConnectReturnCode -> returnRefusalKind(raw)
-        else -> kind
-    }
+internal fun WireCode.refusalKind(): FailureKind {
+    // No version's code type is named here: an app of one version alone would carry the other's class for the question (footprintCheck).
+    // 3.1.1's codes are refusals and nothing else, so each says its kind itself; 5.0's leave it at the default of a code that ends a link.
+    val own = kind
+    return if (own is FailureKind.NoConnection && wire >= 0x80) reasonRefusalKind(wire.toInt()) else own
+}
 
 private fun reasonRefusalKind(raw: Int): FailureKind =
     when (raw) {
@@ -54,13 +52,5 @@ private fun reasonRefusalKind(raw: Int): FailureKind =
         0x88, 0x8B -> FailureKind.noConnection
         0x89, 0x96, 0x97, 0x9F -> FailureKind.busy
         0x81, 0x82, 0x91, 0x92, 0x93, 0x94 -> FailureKind.peerBroken
-        else -> if (raw >= 0x80) FailureKind.declined else FailureKind.noConnection
-    }
-
-private fun returnRefusalKind(raw: Int): FailureKind =
-    when (raw) {
-        1, 2 -> FailureKind.declined
-        3 -> FailureKind.noConnection
-        4, 5 -> FailureKind.loginNeeded
-        else -> if (raw == 0) FailureKind.noConnection else FailureKind.peerBroken
+        else -> FailureKind.declined
     }

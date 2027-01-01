@@ -1,5 +1,6 @@
 public abstract interface class com/ditchoom/mqtt/v311/ConnectReturnCode : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/mqtt/v311/ConnectReturnCode$Companion;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public abstract fun getRaw ()I
 	public fun getWire ()J
@@ -160,6 +161,7 @@ public final class com/ditchoom/mqtt/v311/Mqtt311Will$None : com/ditchoom/mqtt/v
 
 public abstract interface class com/ditchoom/mqtt/v311/SubAckReturnCode : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/mqtt/v311/SubAckReturnCode$Companion;
+	public fun getKind ()Lcom/ditchoom/outcome/FailureKind;
 	public fun getName ()Ljava/lang/String;
 	public abstract fun getRaw ()I
 	public fun getWire ()J

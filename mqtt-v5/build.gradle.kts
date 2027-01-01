@@ -116,3 +116,5 @@ kotlin.jvm().compilations["test"].let { test ->
         builtBy(test.compileTaskProvider)
     }
 }
+
+apply(from = rootProject.file("gradle/allocation-gates.gradle.kts"))

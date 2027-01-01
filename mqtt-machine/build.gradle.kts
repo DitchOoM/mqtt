@@ -126,7 +126,8 @@ kotlin {
         }
         jvmTest.get().dependsOn(socketsTest)
         jsTest.get().dependsOn(socketsTest)
-        getByName("nativeTest").dependsOn(socketsTest)
+        // A host with no Kotlin/Native target of ours (Linux on arm64) has no such source set.
+        findByName("nativeTest")?.dependsOn(socketsTest)
         getByName("androidUnitTest").dependsOn(socketsTest)
         // The host JVM of the Android unit tests cannot load the device libraries of quic-quiche-android, so it gets the desktop ones.
         getByName("androidUnitTest").dependencies { runtimeOnly(libs.quic.quiche.natives) }

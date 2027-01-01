@@ -11,12 +11,12 @@ import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.seconds
 
 /** The same set over the operating system's sockets on the loopback: real time, a port the system picks. */
 private object RealTcp : Ground {
@@ -31,7 +31,7 @@ private object RealTcp : Ground {
                         val served =
                             bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext, config = config) {
                                 bound.complete(port)
-                                serve { broker.serve(this) }
+                                serve { broker.serve(TcpWire(this)) }
                             }
                         // A bind that fails says so here; whoever waits for the port would wait for ever.
                         served.fold({ }, { bound.completeExceptionally(AssertionError("not bound: $it")) })

@@ -1,17 +1,11 @@
 package com.ditchoom.mqtt.transports
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.bytes
-import com.ditchoom.io.readEach
-import com.ditchoom.io.write
-import com.ditchoom.tcp.TcpConnection
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * A small MQTT 3.1.1 broker for the transport tests: one handler per accepted byte connection, which any network can give it (the fake
- * network's, the operating system's). It keeps sessions by client id (subscriptions, and the messages that came while the client was away),
+ * A small MQTT 3.1.1 broker for the transport tests: one handler per accepted byte connection, which any carrier can give it as a [BrokerWire] (TCP on the
+ * fake network's or the operating system's, a WebSocket, a QUIC stream). It keeps sessions by client id (subscriptions, and the messages that came while the client was away),
  * answers PUBLISH at the three QoS, SUBSCRIBE, PINGREQ and DISCONNECT, and sends every publish to the matching subscribers, the sender
  * too. It knows nothing of timers or limits: what the tests ask of the client is the only thing it is for.
  */
@@ -30,7 +24,7 @@ internal class MiniBroker {
     )
 
     private class Link(
-        val connection: TcpConnection,
+        val wire: BrokerWire,
     )
 
     private val sessions = HashMap<String, Held>()
@@ -51,7 +45,7 @@ internal class MiniBroker {
             lane.withLock {
                 sessions.values.mapNotNull { held -> held.link.also { held.link = null } }
             }
-        for (link in open) link.connection.close()
+        for (link in open) link.wire.close()
     }
 
     /**
@@ -63,21 +57,19 @@ internal class MiniBroker {
             for (held in sessions.values) {
                 val link = held.link ?: continue
                 held.link = null
-                link.connection.abort()
+                link.wire.abort()
             }
             if (whileAway != null) route(whileAway.first, whileAway.third, whileAway.second.encodeToByteArray())
         }
     }
 
     /** What an accepted connection runs. */
-    suspend fun serve(connection: TcpConnection) {
-        val link = Link(connection)
+    suspend fun serve(wire: BrokerWire) {
+        val link = Link(wire)
         var held: Held? = null
         var buffered = ByteArray(0)
         try {
-            connection.readEach {
-                val chunk = ByteArray(remaining)
-                for (i in chunk.indices) chunk[i] = readByte()
+            wire.receive { chunk ->
                 buffered += chunk
                 while (true) {
                     val frame = frameAt(buffered) ?: break
@@ -138,7 +130,7 @@ internal class MiniBroker {
             12 -> send(link, 13 shl 4, ByteArray(0)) // PINGREQ: PINGRESP
             14 -> {
                 held?.link = null
-                link.connection.close()
+                link.wire.close()
             }
         }
         return held
@@ -163,7 +155,7 @@ internal class MiniBroker {
         val present = before != null && !clean
         val held = if (present) before!! else Held().also { sessions[id] = it }
         // A link of this client that the broker still holds is the old one: this CONNECT takes the session over (MQTT-3.1.4-2).
-        held.link?.connection?.abort()
+        held.link?.wire?.abort()
         held.link = link
         connects += id to present
         send(link, 2 shl 4, byteArrayOf(if (present) 1 else 0, 0))
@@ -256,10 +248,7 @@ internal class MiniBroker {
             length += digit.toByte()
         } while (rest > 0)
         val frame = byteArrayOf(first.toByte()) + length.toByteArray() + body
-        val out = BufferFactory.Default.allocate(frame.size.bytes)
-        for (b in frame) out.writeByte(b)
-        out.resetForRead()
-        val _ = link.connection.write(out)
+        link.wire.send(frame)
     }
 
     private fun matches(

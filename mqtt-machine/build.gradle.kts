@@ -34,10 +34,16 @@ kotlin {
                 // They bind a loopback TCP listener, and there are no sockets here.
                 filter.excludeTestsMatching("com.ditchoom.mqtt.transports.ByAddressOverTheOperatingSystemTests")
                 filter.excludeTestsMatching("com.ditchoom.mqtt.transports.TcpOverTheOperatingSystemTests")
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.WebSocketOverTheOperatingSystemTests")
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.QuicStreamTests")
             }
         }
         nodejs {
-            testTask { useMocha { timeout = "120s" } }
+            testTask {
+                useMocha { timeout = "120s" }
+                // quic-quiche is there to compile and answers a refusal: this platform has no QUIC.
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.QuicStreamTests")
+            }
         }
     }
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
@@ -48,6 +54,8 @@ kotlin {
                 // They bind a loopback TCP listener, and there are no sockets here.
                 filter.excludeTestsMatching("com.ditchoom.mqtt.transports.ByAddressOverTheOperatingSystemTests")
                 filter.excludeTestsMatching("com.ditchoom.mqtt.transports.TcpOverTheOperatingSystemTests")
+                // quic-quiche is there to compile and answers a refusal: this platform has no QUIC.
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.QuicStreamTests")
             }
         }
         nodejs {
@@ -56,6 +64,8 @@ kotlin {
                 // They bind a loopback TCP listener, and there are no sockets here.
                 filter.excludeTestsMatching("com.ditchoom.mqtt.transports.ByAddressOverTheOperatingSystemTests")
                 filter.excludeTestsMatching("com.ditchoom.mqtt.transports.TcpOverTheOperatingSystemTests")
+                // quic-quiche is there to compile and answers a refusal: this platform has no QUIC.
+                filter.excludeTestsMatching("com.ditchoom.mqtt.transports.QuicStreamTests")
             }
         }
     }
@@ -106,12 +116,25 @@ kotlin {
             implementation(libs.testkit)
             // The engine contract suites, run over the existing client machines (ContractSuites.kt).
             implementation(project(":mqtt-testkit"))
+            // MQTT over ONE QUIC stream (QuicStreamTests): the engine, the quic contract and the certificate types come with it. Tests only.
+            implementation(libs.quic.quiche)
         }
+        // Where the WebSocket client is published: every target but wasmJs. WebSocketTests run MQTT over `WebSocket.over(tcp, request)` here.
+        val socketsTest by creating {
+            dependsOn(commonTest.get())
+            dependencies { implementation(libs.websocket) }
+        }
+        jvmTest.get().dependsOn(socketsTest)
+        jsTest.get().dependsOn(socketsTest)
+        getByName("nativeTest").dependsOn(socketsTest)
+        getByName("androidUnitTest").dependsOn(socketsTest)
         jvmTest.dependencies {
             // The hand-written codecs, the allocation gates' baseline (compiled test classes of the model modules).
             implementation(project(mapOf("path" to ":mqtt-v311", "configuration" to "referenceClasses")))
             implementation(project(mapOf("path" to ":mqtt-v5", "configuration" to "referenceClasses")))
             implementation(libs.lincheck)
+            // The JVM backend's native libraries for every host, so QuicStreamTests finds the one of the machine it runs on.
+            runtimeOnly(libs.quic.quiche.natives)
             implementation(libs.socket.sansio)
             // The compiler itself, to prove that tolerating a refused rule does not compile (OnlyLateDuplicateAckIsTolerableTest).
             implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")

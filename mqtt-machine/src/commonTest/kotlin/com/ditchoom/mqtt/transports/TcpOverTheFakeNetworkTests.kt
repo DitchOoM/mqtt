@@ -29,7 +29,7 @@ private object FakeTcp : Ground {
                 launch {
                     net.bindTcp(BindTo.anyAddress(Port(1883)), ServerTls.Plaintext, config = config) {
                         bound.complete(Unit)
-                        serve { broker.serve(this) }
+                        serve { broker.serve(TcpWire(this)) }
                     }
                 }
             }

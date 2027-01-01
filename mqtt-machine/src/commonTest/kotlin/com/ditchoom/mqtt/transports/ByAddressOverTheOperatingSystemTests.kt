@@ -20,10 +20,6 @@ import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.TransportConfig
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -31,6 +27,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
 
 /** A client opened with the text of an address, over the operating system's sockets on the loopback. */
 internal class ByAddressOverTheOperatingSystemTests {
@@ -45,7 +45,7 @@ internal class ByAddressOverTheOperatingSystemTests {
                         val served =
                             bindTcp(BindTo.loopback(LocalPort.Ephemeral), ServerTls.Plaintext, config = config) {
                                 bound.complete(port)
-                                serve { broker.serve(this) }
+                                serve { broker.serve(TcpWire(this)) }
                             }
                         // A bind that fails says so here; whoever waits for the port would wait for ever.
                         served.fold({ }, { bound.completeExceptionally(AssertionError("not bound: $it")) })

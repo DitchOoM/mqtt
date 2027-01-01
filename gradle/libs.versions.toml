@@ -13,6 +13,8 @@ ksp = "2.3.13"
 # The sans-io contract and its error model (socket 5.0 alphas), from Maven Central. mqtt itself never depends on a socket
 # transport outside its tests; the 4.x client (mqtt-client) was retired and stays on its 4.26-based releases.
 sansio = "5.0.0-alpha21"
+# The WebSocket client (socket 5.0 alpha, the same train). mqtt never depends on it outside its tests: MQTT over WebSocket is the transport set over `WebSocket.over`.
+websocket = "5.0.0-alpha21"
 # Lincheck model-checks the client's shared state (JVM tests only). Group id is org.jetbrains.lincheck as of 3.x.
 lincheck = "3.7"
 kotlinxBenchmark = "0.5.0"
@@ -35,6 +37,9 @@ socket-sansio = { module = "com.ditchoom:tcp", version.ref = "sansio" }
 socket-tcp = { module = "com.ditchoom:tcp", version.ref = "sansio" }
 socket-transport = { module = "com.ditchoom:transport", version.ref = "sansio" }
 socket-network = { module = "com.ditchoom:transport-network", version.ref = "sansio" }
+websocket = { module = "com.ditchoom:websocket", version.ref = "websocket" }
+quic-quiche-natives = { module = "com.ditchoom:quic-quiche-natives-all", version.ref = "sansio" }
+quic-quiche = { module = "com.ditchoom:quic-quiche", version.ref = "sansio" }
 testkit = { module = "com.ditchoom:testkit", version.ref = "sansio" }
 network-monitor = { module = "com.ditchoom:network-monitor", version.ref = "sansio" }
 lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck" }

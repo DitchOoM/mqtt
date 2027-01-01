@@ -1,74 +1,44 @@
 ---
-title: Reconnection & High Availability
+title: Reconnecting
 ---
 
-# Reconnection & High Availability
+# Reconnecting
 
-The client stays connected for you. You never call "reconnect": once started, it re-establishes the
-session after a drop and works through its endpoints for failover.
+You never call "reconnect". A link that ends leaves the client, its subscriptions and its queued publishes in place, and the client dials
+again by its plan. `Mqtt.state` is `Waiting` while it does.
 
-## Automatic reconnection
+## The plan
 
-After a connection drop the client reconnects on its own and resumes the session. Unacknowledged
-QoS 1/2 messages are resent once connectivity returns, because their delivery state is tracked (and
-persisted where you use durable storage). See [Quality of Service](./quality-of-service.md) and
-[Persistence](../core-concepts/persistence.md).
+`MqttSettings.reconnect` decides. The default, `MqttReconnect.Default`, backs off exponentially within a budget of 30 dials a minute, and
+dials again after:
 
-While the client is offline, a QoS 1/2 `publish` suspends until a session exists and the send quota
-has room; see [Quality of Service](./quality-of-service.md#send-quota).
+- a lost link, a missed deadline, a server DISCONNECT;
+- an overrun bound on 3.1.1 (the server redelivers);
+- a CONNACK refused for a reason that may pass: server unavailable or busy, quota or connection rate exceeded.
 
-You can wait for connectivity at any time:
+It gives up on a CONNACK whose reason does not pass (bad credentials, a banned or refused client id), on a protocol violation and on our own
+close. Every failure has a `kind`, and `kind.retry` says whether the same call may work.
 
-```kotlin
-client.awaitConnectivity() // suspends until the session is live and returns the CONNACK
+```kotlin region=settings
+val settings =
+    MqttSettings.Default
+        .withConnAckWithin(5.seconds)
+        .withCloseWithin(2.seconds)
+val mqtt =
+    connectMqtt("mqtt://broker.example.com", Mqtt311Connect("sensor-7"), settings)
+        .fold({ it }, { error("not opened: $it") })
 ```
 
-Reconnect attempts use a short fixed delay. Network-aware retry, such as switching from QUIC to
-WebSocket when UDP is blocked, belongs in the endpoint's transport, for example a
-[`FallbackTransport`](./transports.md#fallbacktransport).
+## What a reconnect does to messages
 
-## Failover across endpoints
+- A QoS 1 or 2 publish made while the link is down waits and leaves when a link is up, also when the call that made it is cancelled.
+  QoS 0 is never queued: it answers `Failed` at once.
+- An unfinished QoS 1 or 2 publish is sent again after the link is back, as long as the broker kept the session. If it did not
+  (Session Present 0), the publish is `Failed(SessionDiscarded)`: the broker has a new session and the message is not sent again.
+- A network change can speed a redial: a `TransportConfig` with `withNetworkMonitor { ... }` (socket's `transport-network`) makes the client
+  dial at once instead of waiting out the backoff. It is a hint, never a reason to close a link.
 
-Pass a primary `endpoint` and an ordered `failover` list to `MqttClient.start`:
+## Failover across brokers
 
-```kotlin
-import com.ditchoom.mqtt.client.MqttClient
-import com.ditchoom.mqtt.client.MqttEndpoint
-import com.ditchoom.socket.TransportConfig
-
-val client =
-    MqttClient.start(
-        scope = scope,
-        broker = broker,
-        persistence = persistence,
-        endpoint = MqttEndpoint("primary.example.com", 8883, config = TransportConfig.tlsDefault()),
-        failover = listOf(MqttEndpoint("fallback.example.com", 1883)),
-    )
-```
-
-- Each connection pass dials `endpoint` first, then each failover endpoint in order, and stops at the
-  first endpoint that returns a CONNACK.
-- An endpoint fails when its transport handshake exceeds `config.connectTimeout`, when the CONNACK
-  does not arrive within `connackTimeout`, or when the dial throws.
-- `start` returns after the first pass: either a CONNACK arrived, or every endpoint was tried. The
-  client keeps retrying in the background, so call `awaitConnectivity()` if you need a live session.
-- Every later pass starts again from `endpoint`, so the client returns to the primary once it is
-  reachable.
-
-Endpoints are not stored with the broker in persistence. Pass the list you want each time you call
-`start`.
-
-## Clean session vs persistent session
-
-The CONNECT controls whether the broker keeps session state for you between connections:
-
-- **v4**: `ConnectionRequest(..., cleanSession = ...)`. `cleanSession = true` starts fresh each time;
-  `false` asks the broker to keep the session (queued messages, subscriptions).
-- **v5**: `ConnectionRequest(..., cleanStart = ...)` plus the session-expiry property.
-  `cleanStart = false` resumes an existing session where possible.
-
-If the broker starts a fresh session while QoS 1/2 messages are still unacknowledged, those messages
-are not resent and their state ends in `QoS1State.SessionDiscarded` or `QoS2State.SessionDiscarded`.
-
-For durable delivery across restarts, pair a persistent session with durable
-[persistence](../core-concepts/persistence.md).
+The client dials the one address it was given. To fall back to another broker, open a second client on the other address when the first
+gives up (`state` is `Closed`), or give `connectMqtt` a `Transport` of your own that tries your list of addresses.

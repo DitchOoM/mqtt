@@ -4,6 +4,8 @@ title: Migration
 
 # Migration
 
+The code blocks under the older headings (5.0 and 2.x to 3.0.0) show APIs that no longer exist, so they are plain text and are not compiled.
+
 ## 5.0.0-alpha21: socket's new shape, publish results, addresses
 
 This library moves to socket 5.0.0-alpha21 and buffer 7.0.0-alpha15. What an app changes:
@@ -65,7 +67,7 @@ The old tree wrongly matched `a/#` against `b`; the byte-wise matcher does not.
 
 To read a received topic without copying it, lend the bytes:
 
-```kotlin
+```text
 val hits =
     TopicName.lend(buffer, at, length, invalid = { problem -> 0 }) { lent ->
         subscriptions.count { it.matches(lent) } // no allocation; `lent` is valid only in this block
@@ -109,7 +111,7 @@ it to `MqttClient.start`. Any socket `Transport` works: TCP, TLS, WebSocket, QUI
 
 Before:
 
-```kotlin
+```text
 val connection = MqttConnectionOptions.SocketConnection(host = "broker.example.com", port = 1883)
 val broker = persistence.addBroker(connection, connectionRequest)
 val client = MqttClient.start(scope = scope, broker = broker, persistence = persistence)
@@ -117,7 +119,7 @@ val client = MqttClient.start(scope = scope, broker = broker, persistence = pers
 
 After:
 
-```kotlin
+```text
 import com.ditchoom.mqtt.client.MqttEndpoint
 
 val broker = persistence.addBroker(connectionRequest)
@@ -137,7 +139,7 @@ TLS is on only when `config.tls` is set.
 
 Before:
 
-```kotlin
+```text
 val secure = MqttConnectionOptions.SocketConnection(host = "broker.example.com", port = 8883)
 
 val selfSigned =
@@ -152,7 +154,7 @@ val selfSigned =
 
 After:
 
-```kotlin
+```text
 import com.ditchoom.mqtt.client.MqttEndpoint
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
@@ -174,7 +176,7 @@ val selfSigned =
 
 Before:
 
-```kotlin
+```text
 val connection =
     MqttConnectionOptions.SocketConnection(
         host = "broker.example.com",
@@ -186,7 +188,7 @@ val connection =
 
 After:
 
-```kotlin
+```text
 import com.ditchoom.mqtt.client.MqttEndpoint
 import com.ditchoom.socket.TransportConfig
 import kotlin.time.Duration.Companion.seconds
@@ -209,7 +211,7 @@ Add `com.ditchoom:websocket-tcp:2.1.1`. `mqtt-client` no longer brings it.
 
 Before:
 
-```kotlin
+```text
 val ws =
     MqttConnectionOptions.WebSocketConnectionOptions(
         host = "broker.example.com",
@@ -221,7 +223,7 @@ val ws =
 
 After:
 
-```kotlin
+```text
 import com.ditchoom.mqtt.client.MqttEndpoint
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.websocket.tcp.WebSocketTransport
@@ -244,7 +246,7 @@ Add `com.ditchoom:socket-quic-default:4.26.0`. `mqtt-client` no longer brings it
 
 Before:
 
-```kotlin
+```text
 val quic =
     MqttConnectionOptions.QuicConnectionOptions(
         host = "broker.example.com",
@@ -255,7 +257,7 @@ val quic =
 
 After:
 
-```kotlin
+```text
 import com.ditchoom.mqtt.client.MqttEndpoint
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTransport
@@ -277,7 +279,7 @@ Add `com.ditchoom:socket-webtransport:4.26.0`. `mqtt-client` no longer brings it
 
 Before:
 
-```kotlin
+```text
 val wt =
     MqttConnectionOptions.WebTransportConnectionOptions(
         host = "broker.example.com",
@@ -288,7 +290,7 @@ val wt =
 
 After:
 
-```kotlin
+```text
 import com.ditchoom.mqtt.client.MqttEndpoint
 import com.ditchoom.socket.webtransport.WebTransportTransport
 
@@ -299,7 +301,7 @@ val wt = MqttEndpoint("broker.example.com", 443, transport = WebTransportTranspo
 
 Before:
 
-```kotlin
+```text
 val broker =
     persistence.addBroker(
         listOf(
@@ -313,7 +315,7 @@ val client = MqttClient.start(scope = scope, broker = broker, persistence = pers
 
 After:
 
-```kotlin
+```text
 val broker = persistence.addBroker(connectionRequest)
 val client =
     MqttClient.start(
@@ -333,7 +335,7 @@ stored in persistence, so pass them each time you call `start`.
 Before, a custom transport was an `MqttTransport`, an `MqttTransportResolver`, or a `connectSingle`
 lambda that returned a `Connection<ControlPacket>` built with `MqttCodec`:
 
-```kotlin
+```text
 val client =
     MqttClient.start(
         scope = scope,
@@ -346,7 +348,7 @@ val client =
 After, implement socket's `Transport`, which returns a plain `ByteStream`. The client does the MQTT
 framing:
 
-```kotlin
+```text
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.mqtt.client.MqttEndpoint
 import com.ditchoom.socket.TransportConfig
@@ -379,7 +381,7 @@ To route the same endpoint over several transports (for example QUIC, then WebSo
 - `mqtt-client` no longer depends on `websocket`, `socket-quic-default` or `socket-webtransport`. Add
   the ones you use:
 
-```kotlin
+```text
 dependencies {
     implementation("com.ditchoom:mqtt-client:3.0.0")
     implementation("com.ditchoom:websocket-tcp:2.1.1")

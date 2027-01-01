@@ -1,61 +1,49 @@
 ---
-title: Persistence
+title: Stores
 ---
 
-# Persistence
+# Stores
 
-`Persistence` is where in-flight messages and subscriptions live. It backs the client's reliability
-guarantees: QoS 1/2 delivery state and subscriptions can survive a process restart when you use
-durable storage.
+A store keeps the session when the client is gone. It is the third argument of `connectMqtt`, after the CONNECT.
 
-## Choosing a persistence
+## Without a store
 
-The recommended way is to ask the CONNECT's control-packet factory for the right implementation, so
-you get the protocol-matched (v4 or v5) store:
+`MqttStore.None` is the default. Nothing outlives the client: a message is held and acknowledged once its handler is done, and
+`close()` ends the session at the broker. Publishes answer `PublishResult.Settled`.
 
-```kotlin
-// In-memory (available on every platform):
-val persistence = connectionRequest.controlPacketFactory.defaultPersistence(inMemory = true)
+## With a store
 
-// Durable, where supported (SQLDelight-backed):
-val persistence = connectionRequest.controlPacketFactory.defaultPersistence(inMemory = false)
+```kotlin region=store
+val store = MqttStore.inMemory(BrokerEndpoint("broker.example.com"))
+val connect = Mqtt311Connect("sensor-7").withSessionPolicy(SessionPolicy.AlwaysResume)
+val mqtt =
+    connectMqtt("mqtt://broker.example.com", connect, store)
+        .fold({ it }, { error("not opened: $it") })
+when (val result = mqtt.publish(TopicName.of("sensors/7/temp"), "21.5".toReadBuffer(), Confirmed.AtLeastOnce)) {
+    is PublishResult.Acked -> println("the broker has it")
+    is PublishResult.SentNoAck -> println("sent, no answer: it may have arrived")
+    is PublishResult.Failed -> println("it never left: ${result.why}")
+    is PublishResult.QueuedInStore -> println("not sent now, a later run sends it: ${result.why}")
+}
 ```
 
-`InMemoryPersistence()` is also available directly if you always want the volatile store.
+A store keeps the QoS 1 and 2 publishes that are not finished, the subscriptions, and the received messages nobody could handle yet.
+The next client with the same store, broker and client id goes on where this one stopped, however it ended.
 
-## Registering a broker
+- `close()` means away: the broker keeps the session and queues for it. `endSession()` ends it for good (see [The client](./mqtt-client.md#ending)).
+- A publish is stored before it is sent. `Failed` still means it never leaves. `QueuedInStore` means a later run may send it, and
+  you must not publish it again. The type of the client says it can happen.
+- A QoS 2 message is handled once across runs, with one exception: the process ends after a handler began and before "handled" was stored.
+  What must not happen twice belongs in one transaction with a key of the message, on your side.
+- A message for a subscription nobody has made yet waits, in order, and holds no other topic. `Mqtt.kept` shows what the store holds,
+  `MqttStoreNearlyFull` warns the observer, and `KeptSession.drop` ends it.
+- One client at a time: a second one is refused (`StoreFailure.InUse`). A store that cannot be opened is `MqttStoreRefused`, never a silent
+  start without one. `discardSession` destroys a session that cannot be opened, for good, when you say so.
 
-Register the broker in the persistence you'll pass to `MqttClient.start`. `addBroker` takes the
-CONNECT and returns an `MqttBroker`, the session identity that the stored state is keyed by:
+## What ships
 
-```kotlin
-val broker = persistence.addBroker(connectionRequest)
-```
+`MqttStore.inMemory(broker)` is the store of this library. It outlives the client and not the process, and it is available on every
+platform. `bounds` limits what it holds (64 MiB of messages by default) and `warnAt` says when the observer is warned.
 
-The broker does not record how it is reached. Pass the [`MqttEndpoint`](./connection-options.md)
-(and any failover endpoints) to `MqttClient.start` each time you start the client. Use
-`allBrokers()`, `brokerWithId(identifier)` and `removeBroker(identifier)` to find or delete stored
-brokers.
-
-## What survives a restart
-
-With durable persistence, the following are stored and reloaded:
-
-- **In-flight QoS 1 and QoS 2 messages** — unacknowledged publishes are resent after a reconnect or
-  restart, so at-least-once / exactly-once semantics hold across process boundaries.
-- **Subscriptions** — restored so the session continues where it left off.
-
-In-memory persistence keeps the same state only for the life of the process.
-
-## Per-platform availability
-
-| Platform | Persistence |
-|----------|-------------|
-| JVM / Android | SQLite via SQLDelight |
-| iOS / macOS / tvOS / watchOS | SQLite via SQLDelight (`-lsqlite3`) |
-| Linux x64 / arm64 | SQLite via SQLDelight (`-lsqlite3`) |
-| Browser | IndexedDB (SQLite-wasm planned) |
-| Node.JS | In-memory (disk-backed planned) |
-
-An in-memory `Persistence` is available on **every** platform. See the [platform pages](../platforms/jvm.md)
-for details.
+A store that survives the process is an engine behind `MqttStore.Kept`. The engine seam is `MqttEngineApi`, and `mqtt-testkit` has the contract
+suite (`StoreEngineContract`) that an engine runs. This library has no durable engine yet; the SQLDelight persistence of 3.x is gone.

@@ -1,72 +1,57 @@
 ---
-title: The MqttClient API
+title: The client
 ---
 
-# The MqttClient API
+# The client
 
-`MqttClient` is the in-process API you interact with. You start one against a registered broker, and
-it keeps itself connected for you — automatic reconnection plus failover across the endpoints you
-pass — while tracking QoS 1/2 delivery state. There is no background service or IPC to
-manage; the client lives in your process and coroutine scope.
+`Mqtt<R>` is one session: one client id at one broker. You get it from `connectMqtt` (3.1.1) or `connectMqtt5` (5.0), which open it on
+a `ConnectionScope`. `R` is what a publish answers, and it is decided by what you passed in: without a store `PublishResult.Settled`,
+with one `PublishResult` (it also has `QueuedInStore`). `Mqtt<*>` is either.
 
-## Lifecycle
+## Opening
 
-```kotlin
-val client =
-    MqttClient.start(
-        scope = scope,
-        broker = broker,
-        persistence = persistence,
-        endpoint = MqttEndpoint("broker.example.com", 1883),
-    )
-client.awaitConnectivity() // suspends until CONNACK; returns IConnectionAcknowledgment
+There are two forms of each call. The plain form answers the client at once; the block form runs a block on it and ends it with the
+block. Both take an address (`"mqtt://host"`, an `MqttAddress`) or a `Transport` of your own, then the CONNECT, then, in this order,
+a store and `MqttSettings`.
 
-// ... publish / subscribe / observe ...
+The open answers `MqttNotOpened`: `BadAddress` (text that is no address), `OwnerEnded` (the scope was ending, nothing was dialled) or
+`MqttStoreRefused`.
 
-client.shutdown(sendDisconnect = true, drain = true)
+## Watching it
+
+```kotlin region=watch
+val live = mqtt.connection.first { it is MqttConnection.Connected }
+println("connected, the broker says the session is: ${(live as MqttConnection.Connected).session}")
+mqtt.close()
+mqtt.state.first { it is SessionState.Closed }
 ```
 
-- **`start(...)`** — creates the client and begins connecting. The client stays connected until you
-  shut it down or cancel `scope`. Its parameters:
+- `state` is the session's life: `Idle`, `Connecting`, `Live`, `Waiting` (to dial again), `Closing`, `Closed`.
+- `connection` says whether a link is accepted and what the broker holds of the session (`BrokerSession.Kept` or `Fresh`). A
+  subscription never reports missed messages; a lost session shows here.
+- `outgoing()` lists the QoS 1 and 2 publishes that are not finished, and `outgoingCount` and `outgoingBytes` count them without building the list.
+- `handlerFailures` tells of a handler that threw or ran too long. Its message was acknowledged with a failure and is not redelivered.
 
-  | Parameter | Default | Meaning |
-  |-----------|---------|---------|
-  | `scope` | `CoroutineScope(Dispatchers.Default + CoroutineName("MQTT Client"))` | Owns the connection; cancelling it stops the client. |
-  | `broker` | | The `MqttBroker` returned by `persistence.addBroker(connectionRequest)`. |
-  | `persistence` | | The `Persistence` the broker was registered in. |
-  | `endpoint` | | The [`MqttEndpoint`](./connection-options.md) dialled first. |
-  | `failover` | `emptyList()` | Endpoints dialled in order when `endpoint` fails. See [failover](../recipes/reconnection-and-high-availability.md#failover-across-endpoints). |
-  | `bufferFactory` | `BufferFactory.Default` | Allocates outgoing payload buffers. |
-  | `inFlightLimit` | `InFlightLimit.ProtocolMaximum` | Upper bound on unacknowledged QoS 1/2 publishes. See [send quota](../recipes/quality-of-service.md#send-quota). |
-  | `timeSource` | `TimeSource.Monotonic` | Clock for keep-alive timing. |
+## Publishing and subscribing
 
-  `start` suspends until the first connection pass ends: a CONNACK arrived, or every endpoint was
-  tried.
-- **`awaitConnectivity()`** — suspends until the client has a live session and returns the
-  `IConnectionAcknowledgment` (CONNACK).
-- **`sendDisconnect()`** — sends an MQTT DISCONNECT without tearing the client down.
-- **`shutdown(sendDisconnect = true, drain = false)`** — stops the client. With `drain = true` it
-  first waits for in-flight QoS 1/2 acknowledgements; see [Quality of Service](../recipes/quality-of-service.md).
+- `publish`, `publishAtMostOnce` and `publishTracked`: [Quality of service](../recipes/quality-of-service.md).
+- `subscribe`: the block form of the [Readme](https://github.com/DitchOoM/mqtt#subscribe). A message is valid inside the block that reads it;
+  it is lent, so copy what you keep.
+- Payloads that are values: [Typed payloads](../recipes/typed-payloads.md).
 
-## The publish / subscribe surface
+## Ending
 
-The client exposes four operations, all generic over a payload type `P` with a `Codec<P>`:
+`close()` ends this client and not its owner. It says DISCONNECT and does not reconnect. With a store it means "away": the broker keeps
+the session. `endSession` is the other way, for a user who logs out:
 
-- **`publish(...)`** — returns a [`PublishResult`](../recipes/quality-of-service.md) you can await to
-  completion. There is an untyped overload taking a raw `ReadBuffer`, and a typed overload taking
-  `payload: P` + `payloadCodec: Codec<P>`. QoS 1/2 publishes suspend while the client is offline or
-  the [send quota](../recipes/quality-of-service.md#send-quota) is full.
-- **`subscribe(topicFilter, payloadCodec, maxQos)`** — returns a `SubscribeOperation<P>`; await
-  `subAck.await()` for the SUBACK. A handler overload delivers messages via
-  `suspend (PublishMessage, P) -> Unit`.
-- **`observe(filter, payloadCodec)`** — returns a `Flow<Pair<PublishMessage, P>>` of decoded messages.
-- **`unsubscribe(topicFilter)`** — returns an `UnsubscribeOperation`; await `unsubAck.await()`.
+```kotlin region=leave
+when (val end = mqtt.endSession(5.seconds)) {
+    is SessionEnd.Ended -> println("the session is gone here and at the broker, or may remain there: $end")
+    else -> println("it was over already: $end")
+}
+```
 
-See the full connect → subscribe → publish loop in [Getting Started](../getting-started.md).
+`endSession` empties the store first and then tells the broker (on 3.1.1, which has no way to say it, with a short second connection). If
+the broker cannot be told in time, the answer says the session may remain at the broker.
 
-## Where to next
-
-- [Connection options](./connection-options.md) — `MqttEndpoint`: how and where the client connects.
-- [Transports](../recipes/transports.md) — TCP, TLS, WebSocket, QUIC, WebTransport and custom transports.
-- [Persistence](./persistence.md) — what state the client keeps across restarts.
-- [Typed payloads](../recipes/typed-payloads.md) — defining and using your own `Codec<P>`.
+Every call is safe from any thread, the main thread included. Nothing blocks.

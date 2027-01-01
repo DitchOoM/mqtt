@@ -1,350 +1,210 @@
-[![Contributors][contributors-shield]][contributors-url]
-[![Forks][forks-shield]][forks-url]
-[![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
-[![LinkedIn][linkedin-shield]][linkedin-url]
+# MQTT for Kotlin
 
+[![License](https://img.shields.io/github/license/DitchOoM/mqtt.svg)](LICENSE)
 
-<!-- PROJECT LOGO -->
-<!--suppress ALL -->
+An MQTT 3.1.1 and 5.0 client for Kotlin Multiplatform. It is built on [socket](https://github.com/DitchOoM/socket) and
+[buffer](https://github.com/DitchOoM/buffer), and it runs on any reliable byte stream: TCP, TLS, WebSocket, one QUIC stream,
+or a transport you write.
 
-<br />
-<p align="center">
-<h3 align="center">MQTT Kotlin Multiplatform</h3>
+- One coroutines API on the JVM, Android, Apple platforms, Node.js and Linux.
+- QoS 0, 1 and 2, with the session kept across reconnects.
+- Every call answers with a result you match on. What you can act on is a result, not an exception.
+- Payloads are buffers. The library does not copy them into `ByteArray`s.
 
-<p align="center">Coroutines-based Kotlin Multiplatform MQTT 3.1.1 (v4) &amp; 5.0 client. Buffer-backed, zero-copy, backed by 5000+ tests.</p>
-<br />
-See the [project website][docs] for guides and API reference.
-<br />
-<br />
-<a href="https://github.com/DitchOoM/mqtt/issues">Report Bug</a>
-·
-<a href="https://github.com/DitchOoM/mqtt/issues">Request Feature</a>
-</p>
+This is an alpha. The API can still change between alphas, and the [changelog](CHANGELOG.md) says how.
 
+## Install
 
-<details open="open">
-  <summary>Table of Contents</summary>
-  <ol>
-    <li>
-      <a href="#about-the-project">About The Project</a>
-      <ul>
-        <li><a href="#runtime-dependencies">Runtime Dependencies</a></li>
-        <li><a href="#supported-platforms">Supported Platforms</a></li>
-      </ul>
-    </li>
-    <li><a href="#installation">Installation</a></li>
-    <li><a href="#usage">Usage</a></li>
-    <li><a href="#transports">Transports</a></li>
-    <li><a href="#building-locally">Building Locally</a></li>
-    <li><a href="#roadmap">Roadmap</a></li>
-    <li><a href="#contributing">Contributing</a></li>
-    <li><a href="#license">License</a></li>
-  </ol>
-</details>
+This stack is built on socket `5.0.0-alpha21`, buffer `7.0.0-alpha15` and Kotlin `2.5.0`. It has not been released yet: 3.0.0
+(`mqtt-client`) is the old client, and [the migration page](docs/docs/migration.md) says what changed. The coordinates are:
 
-## About The Project
-
-This project simplifies managing an MQTT client across multiple platforms with a single Kotlin API.
-
-### Why MQTT (this library)?
-
-| Concern | Without | With `com.ditchoom:mqtt-client` |
-|---------|---------|---------------------------------|
-| **Platform I/O** | Separate MQTT stacks per platform | One coroutines API on JVM, Android, iOS/macOS/tvOS/watchOS, JS (browser + Node), Linux |
-| **Protocol** | Pick a v3.1.1 *or* v5 library | Both MQTT 3.1.1 (v4) and 5.0 behind one client |
-| **Reliability** | Hand-roll reconnect + QoS state | Automatic reconnection, QoS 0/1/2 state machines, message persistence, offline buffering |
-| **Payloads** | `ByteArray` copies everywhere | Zero-copy `ReadBuffer` + typed `Codec<P>` payloads |
-| **Transport** | Rewrite for TCP vs WebSocket | Inject any socket `Transport`: TCP, TLS, WebSocket, QUIC, WebTransport, a fallback chain, or your own |
-| **High availability** | Manual failover | Pass an ordered list of failover endpoints and the client works through them |
-
-### Implementation notes
-
-* A fully asynchronous, coroutines-based implementation with a minimal memory footprint for low-memory devices.
-* Domain models are annotation-driven codecs (`@ProtocolMessage`) — no hand-written wire layer — allowing customization or custom protocols derived from MQTT without a full rewrite.
-* Buffers are native and passed straight to the socket, avoiding `ByteArray` copies on the hot path.
-
-Buffer uses native buffers to pass to the socket:
-
-|        Platform        |       Native Buffer Type        |
-|:----------------------:|:-------------------------------:|
-|     Android / JVM      |           ByteBuffer            |
-| iOS/macOS/tvOS/watchOS |             NSData              |
-|    BrowserJS/NodeJS    | ArrayBuffer / SharedArrayBuffer |
-|    Linux x64/arm64     |          NativeBuffer           |
-
-Socket uses native socket APIs:
-
-|        Platform        |                  Native Socket Impl                  |
-|:----------------------:|:----------------------------------------------------:|
-|      Android/JVM       | AsynchronousSocketChannel (fallback SocketChannel)   |
-| iOS/macOS/tvOS/watchOS |                     NWConnection                     |
-|         NodeJS         |                      Net module                      |
-|       BrowserJS        |          unavailable (use WebSocket / WebTransport)  |
-|    Linux x64/arm64     |                   io_uring / epoll                   |
-
-Persistence uses:
-
-|        Platform        |                Persistence Impl                 |
-|:----------------------:|:-----------------------------------------------:|
-|      Android/JVM       |             SQLite via SQLDelight               |
-| iOS/macOS/tvOS/watchOS |     SQLite via SQLDelight using `-lsqlite3`      |
-|         NodeJS         |                    In-memory                    |
-|       BrowserJS        | IndexedDB (SQLite-wasm upcoming)                |
-|    Linux x64/arm64     |     SQLite via SQLDelight using `-lsqlite3`      |
-
-An in-memory `Persistence` is available on every platform.
-
-### Runtime Dependencies
-
-DitchOoM Kotlin Multiplatform runtime dependencies:
-
-* [Buffer](https://github.com/DitchOoM/buffer) — native buffer allocation/management, the `Codec` framework, and the `buffer-flow` byte layer.
-* [Socket](https://github.com/DitchOoM/socket) — the `Transport` interface, TCP and TLS. Exposed as an `api` dependency of `mqtt-client`. QUIC (`socket-quic-default`) and WebTransport (`socket-webtransport`) are separate, optional artifacts.
-* [websocket](https://github.com/DitchOoM/websocket) — optional WebSocket transport (`websocket-tcp`, with TLS and permessage-deflate compression).
-
-Official Kotlin Multiplatform runtime dependencies:
-
-* [kotlinx-coroutines](https://github.com/Kotlin/kotlinx.coroutines) — coroutines with multiplatform support.
-
-Other runtime dependencies:
-
-* [SQLDelight](https://github.com/cashapp/sqldelight) — typesafe Kotlin APIs for SQLite persistence.
-
-### [Supported Platforms](https://kotlinlang.org/docs/multiplatform.html)
-
-| Platform  | MQTT 3.1.1 (v4) | MQTT 5.0 | LWT | SSL / TLS | Persistence | Auto Reconnect | Offline Buffering | TCP | WebSocket | Coroutines API | High Availability |
-|:---------:|:---------------:|:--------:|:---:|:---------:|:-----------:|:--------------:|:-----------------:|:---:|:---------:|:--------------:|:-----------------:|
-|   `JVM`   |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-| `Browser` |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | ⛔  |    ⛔     |       🚀       |        🚀         |
-| `Node.JS` |       🚀        |    🚀    | 🚀  |    🚀     |     📝      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-| `Android` |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-|   `iOS`   |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-|  `macOS`  |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-| `watchOS` |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-|  `tvOS`   |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-|  `Linux`  |       🚀        |    🚀    | 🚀  |    🚀     |     🚀      |       🚀       |        🚀         | 🚀  |    🚀     |       🚀       |        🚀         |
-
-> 🚀 = Ready &nbsp; 📝 = Planned &nbsp; ⛔ = Unavailable (platform API limits)
-
-The WebSocket transport (`websocket-tcp`) runs over a TCP socket, so it is not available in the
-browser. In the browser, use WebTransport or a custom
-`Transport`.
-
-## Installation
-
-Published to Maven Central under `com.ditchoom`.
-
-```kotlin
+```kts
 dependencies {
-    // The client. Exposes com.ditchoom:socket (TCP + TLS) as an api dependency.
-    implementation("com.ditchoom:mqtt-client:3.0.0")
-
-    // The protocol version(s) you need, or both:
-    implementation("com.ditchoom:mqtt-4-models:3.0.0") // MQTT 3.1.1 (v4)
-    implementation("com.ditchoom:mqtt-5-models:3.0.0") // MQTT 5.0
-
-    // Only for the transports you use:
-    implementation("com.ditchoom:websocket-tcp:2.1.1")         // WebSocket
-    implementation("com.ditchoom:socket-quic-default:4.26.0")  // QUIC (experimental)
-    implementation("com.ditchoom:socket-webtransport:4.26.0")  // WebTransport (experimental)
+    implementation("com.ditchoom:mqtt-machine:<version>")
 }
 ```
 
-Find the latest version on [Maven Central](https://search.maven.org/artifact/com.ditchoom/mqtt-client).
+`mqtt-machine` brings `mqtt-core`, `mqtt-v311`, `mqtt-v5` and the TCP and TLS transport. For the other carriers, add the module
+that makes them, at the socket version above:
 
-## Usage
+```kts
+dependencies {
+    implementation("com.ditchoom:websocket:5.0.0-alpha21")    // MQTT over WebSocket
+    implementation("com.ditchoom:quic-quiche:5.0.0-alpha21")   // MQTT over a QUIC stream
+}
+```
 
-The client is **in-process**: you create a `Persistence`, register a broker, and start an `MqttClient`
-with an `MqttEndpoint` that says how to reach the broker. It connects, keeps itself connected
-(automatic reconnection, plus failover across any extra endpoints), and persists in-flight QoS 1/2
-messages.
+`mqtt-machine` itself never depends on them.
 
-```kotlin
-import com.ditchoom.mqtt.client.MqttClient
-import com.ditchoom.mqtt.client.MqttEndpoint
-import com.ditchoom.mqtt.controlpacket.QualityOfService
-import com.ditchoom.mqtt.controlpacket.TopicFilter
-import com.ditchoom.mqtt.controlpacket.OpaquePublishPayloadCodec
-import com.ditchoom.mqtt3.controlpacket.ConnectionRequest // v4; use com.ditchoom.mqtt5.* for v5
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.codec.asReadBuffer
-import com.ditchoom.buffer.toReadBuffer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.take
+## Connect
 
-val scope = CoroutineScope(Dispatchers.Default)
+A client belongs to a `ConnectionScope`. It ends when the scope ends: it says DISCONNECT and closes the link. Connect with the
+address of the broker. `mqtt://` is clear text (port 1883) and `mqtts://` is TLS (port 8883).
 
-// 1. The session (CONNECT) and how to reach the broker (endpoint).
-val connectionRequest = ConnectionRequest(clientId = "my-client", keepAliveSeconds = 60, cleanSession = true)
-val endpoint = MqttEndpoint(host = "test.mosquitto.org", port = 1883)
+```kotlin region=connect
+connectionScope {
+    val mqtt =
+        connectMqtt("mqtt://broker.example.com", Mqtt311Connect("sensor-7"))
+            .fold({ it }, { error("not opened: $it") })
+    // It dials in the background, and dials again when the link is lost.
+}
+```
 
-// 2. Choose persistence (in-memory here) and register the broker.
-val persistence = connectionRequest.controlPacketFactory.defaultPersistence(inMemory = true)
-val broker = persistence.addBroker(connectionRequest)
+`connectMqtt` answers at once. The client dials in the background and dials again when the link is lost. It answers a failure
+if the address is not an address or the scope is already ending. The login is not part of an address, because addresses end up in
+logs. It goes in the CONNECT:
 
-// 3. Start the client (stays connected until you shut it down).
-val client = MqttClient.start(scope = scope, broker = broker, persistence = persistence, endpoint = endpoint)
-client.awaitConnectivity()
+```kotlin region=connectTls
+val login =
+    Mqtt311Connect("sensor-7")
+        .withCredentials(Mqtt311Credentials.UsernameAndPassword("sensor", "secret".toReadBuffer()))
+val mqtt =
+    connectMqtt("mqtts://broker.example.com", login)
+        .fold({ it }, { error("not opened: $it") })
+```
 
-// 4. Observe messages on a topic filter. A Codec<P> decodes the payload; OpaquePublishPayloadCodec
-//    hands you the raw bytes. Register the observer before/at subscribe time.
-val messages = client.observe(TopicFilter.of("test/+"), OpaquePublishPayloadCodec)
-scope.launch {
-    messages.take(1).collect { (publish, payload) ->
-        val text = payload.handle.asReadBuffer().let { it.readString(it.remaining(), Charset.UTF8) }
-        println("Received on ${publish.topic}: $text")
+For MQTT 5.0 use `connectMqtt5` and `Mqtt5Connect`.
+
+## Publish
+
+`publish` waits for the broker's first answer and tells you which one it got:
+
+```kotlin region=publish
+val topic = TopicName.of("sensors/7/temp")
+when (val result = mqtt.publish(topic, "21.5".toReadBuffer(), Confirmed.AtLeastOnce)) {
+    is PublishResult.Acked -> println("the broker has it")
+    is PublishResult.SentNoAck -> println("sent, no answer: it may have arrived (${result.why})")
+    is PublishResult.Failed -> println("it never left: ${result.why}")
+}
+```
+
+- `Acked`: the broker has it (PUBACK, or PUBREC at QoS 2).
+- `SentNoAck`: it was written and nothing came back. It may have arrived, so sending it again may send it twice.
+- `Failed`: it never left, or the broker refused it. Sending it again cannot duplicate it.
+
+A publish made while the link is down waits in the client and leaves when a link is up. QoS 0 is never queued:
+
+```kotlin region=publishQos0
+val topic = TopicName.of("sensors/7/temp")
+when (val result = mqtt.publishAtMostOnce(topic, "21.5".toReadBuffer())) {
+    Qos0PublishResult.Sent -> println("written to the link")
+    is Qos0PublishResult.Failed -> println("not written: ${result.why}")
+}
+```
+
+To take a publish back, ask for a handle. `cancel()` says whether it was in time:
+
+```kotlin region=cancel
+val topic = TopicName.of("sensors/7/temp")
+val handle = mqtt.publishTracked(topic, "21.5".toReadBuffer(), Confirmed.ExactlyOnce)
+when (handle.cancel()) {
+    Cancellation.Cancelled -> println("nothing of it was written, and nothing will be")
+    Cancellation.TooLate -> println("it is on its way; await() says how it ended")
+}
+```
+
+## Subscribe
+
+The subscription lives as long as the block. When the block ends, the filter is unsubscribed. The message is valid inside
+`readEach`; copy what you need to keep. The acknowledgement leaves after your code for the message has returned.
+
+```kotlin region=subscribe
+val result =
+    mqtt.subscribe(TopicFilter.of("sensors/+/temp"), QoS.AtLeastOnce) {
+        readEach { message ->
+            println(message.payload.readText(message.payload.remaining(), Charset.UTF8))
+        }
     }
+if (result !is SubscribeResult.Acked) println("not subscribed: $result")
+```
+
+## Keep the session
+
+Give the client a store and it keeps its session: the publishes that are not finished, the subscriptions, and the messages nobody
+could handle yet. A later client with the same store, broker and client id goes on where this one stopped. The client's type changes
+with the store: its publishes can now answer `QueuedInStore`, and the compiler asks you to handle it.
+
+```kotlin region=store
+val store = MqttStore.inMemory(BrokerEndpoint("broker.example.com"))
+val connect = Mqtt311Connect("sensor-7").withSessionPolicy(SessionPolicy.AlwaysResume)
+val mqtt =
+    connectMqtt("mqtt://broker.example.com", connect, store)
+        .fold({ it }, { error("not opened: $it") })
+when (val result = mqtt.publish(TopicName.of("sensors/7/temp"), "21.5".toReadBuffer(), Confirmed.AtLeastOnce)) {
+    is PublishResult.Acked -> println("the broker has it")
+    is PublishResult.SentNoAck -> println("sent, no answer: it may have arrived")
+    is PublishResult.Failed -> println("it never left: ${result.why}")
+    is PublishResult.QueuedInStore -> println("not sent now, a later run sends it: ${result.why}")
 }
-
-// 5. Subscribe, then publish.
-client.subscribe("test/+", OpaquePublishPayloadCodec, QualityOfService.AT_LEAST_ONCE).subAck.await()
-client.publish(
-    topicName = "test/123",
-    qos = QualityOfService.EXACTLY_ONCE,
-    payload = "hello".toReadBuffer(Charset.UTF8),
-)
-
-// 6. Clean up (drain = true waits for in-flight QoS 1/2 acks first).
-client.unsubscribe("test/+").unsubAck.await()
-client.shutdown(sendDisconnect = true, drain = true)
 ```
 
-### Typed payloads
+The store that ships is in memory: it outlives the client and not the process. A store that is refused is an error you see, never
+a silent start without one.
 
-`publish`, `subscribe`, and `observe` are generic over a payload type `P` and take a `Codec<P>`:
+## Over WebSocket
 
-```kotlin
-// Untyped / raw bytes:
-client.publish(topicName = "t", payload = bytes /* ReadBuffer */, qos = QualityOfService.AT_LEAST_ONCE)
+MQTT goes in binary WebSocket messages with the subprotocol `mqtt`. Put the WebSocket on a TCP transport, and the result is a
+transport like any other. For `wss`, give the TCP transport a `TlsConfig` where the sample has `ClientTls.Plaintext`.
 
-// Typed — supply a Codec<P> (hand-written or KSP-generated via @ProtocolMessage):
-client.publish(topic = "t", payload = myValue, payloadCodec = MyCodec, qos = QualityOfService.AT_LEAST_ONCE)
-client.observe(TopicFilter.of("t"), MyCodec).collect { (publish, value) -> /* value: P */ }
+```kotlin region=websocket
+val request = WsRequest("broker.example.com", "/mqtt").withSubprotocol(Subprotocol.Mqtt)
+val tcp = TcpConnection.transport(Dial("broker.example.com", Port(80)), ClientTls.Plaintext, config = config)
+val mqtt =
+    connectMqtt(WebSocket.over(tcp, request), Mqtt311Connect("sensor-7"))
+        .fold({ it }, { error("not opened: $it") })
 ```
 
-`OpaquePublishPayloadCodec` is the built-in codec for raw application bytes. See the
-[typed payloads guide][docs] for defining your own.
+## Over a QUIC stream
 
-## Transports
+One QUIC connection, and MQTT on one of its bidirectional streams. After a lost link the client opens the next stream on the same
+connection. The broker must speak MQTT on a QUIC stream (EMQX does) and agree on the ALPN `mqtt`.
 
-An `MqttEndpoint` carries any socket `Transport`. The client frames MQTT on whatever byte stream the
-transport returns, so TCP, TLS, WebSocket, QUIC, WebTransport, a `FallbackTransport` chain and your own
-`Transport` implementations all work the same way. TLS is set on the endpoint's `TransportConfig`.
-
-```kotlin
-import com.ditchoom.mqtt.client.MqttEndpoint
-import com.ditchoom.socket.TransportConfig
-import com.ditchoom.websocket.tcp.WebSocketTransport
-
-val tcp = MqttEndpoint("broker.example.com", 1883)
-val tls = MqttEndpoint("broker.example.com", 8883, config = TransportConfig.tlsDefault())
-val wss =
-    MqttEndpoint(
-        host = "broker.example.com",
-        port = 443,
-        transport = WebSocketTransport(websocketEndpoint = "/mqtt", protocols = listOf("mqtt")),
-        config = TransportConfig.tlsDefault(),
-    )
-
-val client =
-    MqttClient.start(scope = scope, broker = broker, persistence = persistence, endpoint = tls, failover = listOf(wss))
+```kotlin region=quic
+val connection =
+    connectQuic(Quiche, Dial("broker.example.com", Port(14567)), Alpn("mqtt"))
+        .fold({ it }, { error("not connected: $it") })
+val mqtt =
+    connectMqtt(connection.streamTransport(), Mqtt311Connect("sensor-7"))
+        .fold({ it }, { error("not opened: $it") })
 ```
 
-| Transport | Class | Artifact | Status |
-|-----------|-------|----------|--------|
-| TCP, TLS | `TcpTransport` (default) | `socket` (included) | Supported |
-| WebSocket (`ws` / `wss`) | `com.ditchoom.websocket.tcp.WebSocketTransport` | `websocket-tcp` | Supported |
-| QUIC | `com.ditchoom.socket.quic.QuicTransport` | `socket-quic-default` | Experimental. MQTT over QUIC is non-standard but implemented by EMQX. Not available on JS. |
-| WebTransport | `com.ditchoom.socket.webtransport.WebTransportTransport` | `socket-webtransport` | Experimental. Works in the browser. |
-| Fallback chain | `FallbackTransport` | `socket` (included) | Supported |
+## Modules
 
-See the [transports guide][docs] for QUIC, WebTransport, fallback chains and custom transports.
+| Module | What it is |
+|---|---|
+| `mqtt-core` | Topic names and filters, QoS, keep alive, session policy. No coroutines, no sockets. |
+| `mqtt-v311`, `mqtt-v5` | The CONNECT settings, reason codes and properties of each version. |
+| `mqtt-machine` | The client, the protocol machines, the in-memory store. Sans-io: bytes and time in, bytes out. |
+| `mqtt-testkit` | The contract suites that a client machine or a store engine runs. |
+| `mqtt-wire` | The packet codecs, generated from schemas. Internal to `mqtt-machine`. |
 
-## Building Locally
+Not published: `mqtt-ksp` (generates an interface from `@MqttApi`), `mqtt-ksp-e2e`, the benchmarks and the footprint probes.
 
-- `git clone git@github.com:DitchOoM/mqtt.git`
-- Open the cloned directory with [IntelliJ IDEA](https://www.jetbrains.com/idea/download) ([import as a Gradle project](https://www.jetbrains.com/help/idea/gradle.html#gradle_import_project_start)).
+## Platforms
 
-### Build Commands
+The tests run on the JVM, Android (on the host), Node.js (`js` and `wasmJs`), macOS, iOS simulator and Linux x64. QUIC needs a
+platform that has it: not Node.js, not a browser. A browser has no sockets, so the tests that need one are left out there, and
+the build file says so next to each.
+
+## Build
 
 ```bash
-# Build & test all platforms
-./gradlew allTests
-
-# Run specific platform tests
-./gradlew jvmTest                 # JVM tests
-./gradlew jsNodeTest              # Node.js tests
-./gradlew jsBrowserTest           # Browser tests
-./gradlew testDebugUnitTest       # Android unit tests
-./gradlew linuxX64Test            # Linux native tests
-./gradlew macosArm64Test          # macOS tests (requires macOS)
-./gradlew iosSimulatorArm64Test   # iOS tests (requires macOS)
-
-# Linting
-./gradlew ktlintCheck             # Check code style
-./gradlew ktlintFormat            # Auto-format code
-
-# Public ABI gate (run updateKotlinAbi on macOS after an intentional API change)
-./gradlew checkKotlinAbi
-./gradlew updateKotlinAbi
-
-# Wire-format snapshot gate (fails on breaking MQTT wire-format drift)
-./gradlew checkCodecSchema        # Verify against committed baseline
-./gradlew updateCodecSchema       # Accept an intentional wire change
-
-# Publish to local maven
-./gradlew publishToMavenLocal
-
-# Get next version
-./gradlew -q :mqtt-client:nextVersion
+./gradlew jvmTest                 # JVM
+./gradlew jsNodeTest              # Node.js
+./gradlew wasmJsNodeTest          # wasmJs on Node.js
+./gradlew testDebugUnitTest       # Android, on the host
+./gradlew macosArm64Test          # needs a Mac
+./gradlew iosSimulatorArm64Test   # needs a Mac
+./gradlew linuxX64Test            # on Linux
+./gradlew ktlintCheck checkKotlinAbi
 ```
 
-## Roadmap
+`BrokerEndToEndTest` needs a real broker and is skipped without one: start mosquitto with
+`mosquitto -c .github/mosquitto/broker-tests.conf` and add `-PmqttBroker=127.0.0.1:1883`.
 
-See the [open issues](https://github.com/DitchOoM/mqtt/issues) for proposed features and known issues,
-and `TODO.md` for tracked follow-ups.
-
-## Contributing
-
-Contributions are what make the open-source community such an amazing place to learn, inspire, and
-create. Any contributions you make are **greatly appreciated**.
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+The code in this file is in `mqtt-machine/src/socketsTest/kotlin/com/ditchoom/mqtt/docs/ReadmeSamples.kt`, and a test fails when the
+two differ. The project website is at <https://ditchoom.github.io/mqtt/>.
 
 ## License
 
-Distributed under the MIT License. See [`LICENSE`](LICENSE) for more information.
-
-[docs]: https://ditchoom.github.io/mqtt/
-
-[contributors-shield]: https://img.shields.io/github/contributors/DitchOoM/mqtt.svg?style=for-the-badge
-
-[contributors-url]: https://github.com/DitchOoM/mqtt/graphs/contributors
-
-[forks-shield]: https://img.shields.io/github/forks/DitchOoM/mqtt.svg?style=for-the-badge
-
-[forks-url]: https://github.com/DitchOoM/mqtt/network/members
-
-[stars-shield]: https://img.shields.io/github/stars/DitchOoM/mqtt.svg?style=for-the-badge
-
-[stars-url]: https://github.com/DitchOoM/mqtt/stargazers
-
-[issues-shield]: https://img.shields.io/github/issues/DitchOoM/mqtt.svg?style=for-the-badge
-
-[issues-url]: https://github.com/DitchOoM/mqtt/issues
-
-[license-shield]: https://img.shields.io/github/license/DitchOoM/mqtt.svg?style=for-the-badge
-
-[license-url]: https://github.com/DitchOoM/mqtt/blob/main/LICENSE
-
-[linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=for-the-badge&logo=linkedin&colorB=555
-
-[linkedin-url]: https://www.linkedin.com/in/thebehera
+MIT. See [LICENSE](LICENSE).

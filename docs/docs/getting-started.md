@@ -7,113 +7,66 @@ title: Getting Started
 
 ## Install
 
-Add the client plus the protocol version(s) you need. `mqtt-client` exposes `com.ditchoom:socket`
-as an `api` dependency, which gives you TCP and TLS. Other transports (WebSocket, QUIC, WebTransport)
-are separate artifacts; see [Transports](./recipes/transports.md#dependencies).
-
-```kotlin
+```kts
 dependencies {
-    implementation("com.ditchoom:mqtt-client:3.0.0")
-    implementation("com.ditchoom:mqtt-4-models:3.0.0") // MQTT 3.1.1 (v4)
-    implementation("com.ditchoom:mqtt-5-models:3.0.0") // MQTT 5.0
+    implementation("com.ditchoom:mqtt-machine:<version>")
 }
 ```
 
-The latest version is on [Maven Central](https://search.maven.org/artifact/com.ditchoom/mqtt-client).
+`mqtt-machine` brings `mqtt-core`, `mqtt-v311`, `mqtt-v5` and socket's TCP and TLS transport. This stack has not been released yet:
+3.0.0 (`mqtt-client`) is the old client. It is built on socket `5.0.0-alpha21`, buffer `7.0.0-alpha15` and Kotlin `2.5.0`, and
+the JVM build uses JDK 21. For WebSocket and QUIC add the module that makes them;
+see [Transports](./recipes/transports.md).
 
 ## Connect, subscribe, publish
 
-The client is **in-process**: create a `Persistence`, register a broker, and start an `MqttClient`
-with an `MqttEndpoint` that says how to reach the broker. It connects and keeps itself connected
-(automatic reconnection, plus failover across any extra endpoints you pass), and persists in-flight
-QoS 1/2 messages.
-
-```kotlin
-import com.ditchoom.mqtt.client.MqttClient
-import com.ditchoom.mqtt.client.MqttEndpoint
-import com.ditchoom.mqtt.controlpacket.QualityOfService
-import com.ditchoom.mqtt.controlpacket.TopicFilter
-import com.ditchoom.mqtt.controlpacket.OpaquePublishPayloadCodec
-import com.ditchoom.mqtt3.controlpacket.ConnectionRequest // v4
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.codec.asReadBuffer
-import com.ditchoom.buffer.toReadBuffer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.take
-
-suspend fun run(scope: CoroutineScope) {
-    // 1. The session (CONNECT) and how to reach the broker (endpoint).
-    val connectionRequest = ConnectionRequest(clientId = "my-client", keepAliveSeconds = 60, cleanSession = true)
-    val endpoint = MqttEndpoint(host = "test.mosquitto.org", port = 1883)
-
-    // 2. Persistence + broker registration.
-    val persistence = connectionRequest.controlPacketFactory.defaultPersistence(inMemory = true)
-    val broker = persistence.addBroker(connectionRequest)
-
-    // 3. Start the client and wait for CONNACK.
-    val client = MqttClient.start(scope = scope, broker = broker, persistence = persistence, endpoint = endpoint)
-    client.awaitConnectivity()
-
-    // 4. Observe messages. A Codec<P> decodes the payload; OpaquePublishPayloadCodec = raw bytes.
-    val messages = client.observe(TopicFilter.of("test/+"), OpaquePublishPayloadCodec)
-    scope.launch {
-        messages.take(1).collect { (publish, payload) ->
-            val text = payload.handle.asReadBuffer().let { it.readString(it.remaining(), Charset.UTF8) }
-            println("Received on ${publish.topic}: $text")
-        }
+```kotlin region=gettingStarted
+connectionScope {
+    val mqtt =
+        connectMqtt("mqtt://test.mosquitto.org", Mqtt311Connect("my-client"))
+            .fold({ it }, { error("not opened: $it") })
+    mqtt.subscribe(TopicFilter.of("test/+"), QoS.AtLeastOnce) {
+        val sent = mqtt.publish(TopicName.of("test/123"), "hello".toReadBuffer(), Confirmed.AtLeastOnce)
+        check(sent is PublishResult.Acked) { "not acknowledged: $sent" }
+        read { message -> message.payload.readText(message.payload.remaining(), Charset.UTF8) }
+            .fold({ println("received: $it") }, { println("the subscription ended: $it") })
     }
-
-    // 5. Subscribe (await SUBACK), then publish.
-    client.subscribe("test/+", OpaquePublishPayloadCodec, QualityOfService.AT_LEAST_ONCE).subAck.await()
-    client.publish(
-        topicName = "test/123",
-        qos = QualityOfService.EXACTLY_ONCE,
-        payload = "hello".toReadBuffer(Charset.UTF8),
-    )
-
-    // 6. Clean up (drain = true waits for in-flight QoS 1/2 acks).
-    client.unsubscribe("test/+").unsubAck.await()
-    client.shutdown(sendDisconnect = true, drain = true)
 }
 ```
 
-### MQTT 5.0 instead of v4
+- `connectionScope` is the owner. When its block returns, the client says DISCONNECT and the link closes.
+- `connectMqtt` answers at once; it dials in the background. It fails only when the address is no address, the scope is ending or a
+  store was refused.
+- `subscribe` runs its block while the subscription lives. Leaving the block unsubscribes.
+- `publish` answers how far the message got: `Acked`, `SentNoAck` or `Failed`. See [Quality of service](./recipes/quality-of-service.md).
 
-Swap the CONNECT import — the client API is identical:
+## MQTT 5.0
 
-```kotlin
-import com.ditchoom.mqtt5.controlpacket.ConnectionRequest // v5
+Use `connectMqtt5` and `Mqtt5Connect`. The client is an `Mqtt5`, which is an `Mqtt` with the 5.0 verbs (requests and responses, for one).
 
-val connectionRequest = ConnectionRequest(clientId = "my-client", keepAliveSeconds = 60, cleanStart = true)
+```kotlin region=version5
+val mqtt =
+    connectMqtt5("mqtt://broker.example.com", Mqtt5Connect("sensor-7"))
+        .fold({ it }, { error("not opened: $it") })
 ```
 
-### TLS
+## TLS
 
-Put a TLS config on the endpoint:
+`mqtts://` is TLS, and nothing else decides it: a port never does. The login goes in the CONNECT, never in the address.
 
-```kotlin
-import com.ditchoom.socket.TransportConfig
-
-val endpoint = MqttEndpoint("test.mosquitto.org", 8886, config = TransportConfig.tlsDefault())
+```kotlin region=connectTls
+val login =
+    Mqtt311Connect("sensor-7")
+        .withCredentials(Mqtt311Credentials.UsernameAndPassword("sensor", "secret".toReadBuffer()))
+val mqtt =
+    connectMqtt("mqtts://broker.example.com", login)
+        .fold({ it }, { error("not opened: $it") })
 ```
 
-See [Connection options](./core-concepts/connection-options.md) for TLS rules and timeouts, and
-[Transports](./recipes/transports.md) for WebSocket, QUIC and WebTransport.
+See [Addresses and settings](./core-concepts/connection-options.md).
 
-## What you get for free
+## Next
 
-- **Automatic reconnection** — the client re-establishes the session and resends unacknowledged
-  QoS 1/2 messages after a drop. See [Reconnection & High Availability](./recipes/reconnection-and-high-availability.md).
-- **QoS 0/1/2 delivery state** — `publish` returns a `PublishResult` you can await to completion. See
-  [Quality of Service](./recipes/quality-of-service.md).
-- **Persistence** — in-memory everywhere, or durable SQLDelight-backed storage so in-flight messages
-  survive a process restart. See [Persistence](./core-concepts/persistence.md).
-
-## Next steps
-
-- [The MqttClient API](./core-concepts/mqtt-client.md)
-- [Connection options](./core-concepts/connection-options.md) (`MqttEndpoint`, TLS, timeouts)
-- [Transports](./recipes/transports.md) (WebSocket, QUIC, WebTransport, custom transports)
-- [Typed payloads](./recipes/typed-payloads.md) with your own `Codec<P>`
+- [The client](./core-concepts/mqtt-client.md)
+- [Transports](./recipes/transports.md): WebSocket, a QUIC stream, your own
+- [Stores](./core-concepts/persistence.md): keep the session

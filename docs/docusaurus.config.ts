@@ -83,20 +83,20 @@ const config: Config = {
           position: 'left',
           items: [
             {
-              href: 'pathname:///api/mqtt-client/index.html',
-              label: 'MQTT Client',
+              href: 'pathname:///api/mqtt-machine/index.html',
+              label: 'The client (mqtt-machine)',
             },
             {
-              href: 'pathname:///api/mqtt-base-models/index.html',
-              label: 'Base Models',
+              href: 'pathname:///api/mqtt-core/index.html',
+              label: 'Topics and values (mqtt-core)',
             },
             {
-              href: 'pathname:///api/mqtt-4-models/index.html',
-              label: 'MQTT 3.1.1 (v4) Models',
+              href: 'pathname:///api/mqtt-v311/index.html',
+              label: 'MQTT 3.1.1 (mqtt-v311)',
             },
             {
-              href: 'pathname:///api/mqtt-5-models/index.html',
-              label: 'MQTT 5.0 Models',
+              href: 'pathname:///api/mqtt-v5/index.html',
+              label: 'MQTT 5.0 (mqtt-v5)',
             },
           ],
         },
@@ -121,7 +121,7 @@ const config: Config = {
           title: 'Resources',
           items: [
             {label: 'GitHub', href: 'https://github.com/DitchOoM/mqtt'},
-            {label: 'Maven Central', href: 'https://search.maven.org/artifact/com.ditchoom/mqtt-client'},
+            {label: 'Maven Central', href: 'https://central.sonatype.com/artifact/com.ditchoom/mqtt-machine'},
           ],
         },
         {

@@ -4,18 +4,11 @@ title: Android
 
 # Android
 
-Fully supported, sharing the JVM code paths.
+Supported, and it shares the JVM code.
 
-- **In-process client** — the current `MqttClient` runs **in your process**. There is no AIDL service
-  or foreground-service IPC to bind; you start the client directly like on any other platform. (See
-  [Migration](../migration.md) if you used the old service-based architecture.)
-- **Transport** — TCP with TLS via `AsynchronousSocketChannel`: the default `TcpTransport` of an
-  [`MqttEndpoint`](../core-concepts/connection-options.md). WebSocket, QUIC and WebTransport are
-  available as separate artifacts; see [transports](../recipes/transports.md).
-- **Persistence** — SQLite via SQLDelight (durable), or in-memory. See
-  [Persistence](../core-concepts/persistence.md).
-- **Buffers** — native `ByteBuffer`, no `ByteArray` copies on the hot path.
-- **minSdk** — 23. The library is compiled against SDK 37.
+- **Transport**: TCP and TLS through socket, on owned selector loops. WebSocket and QUIC are separate modules, see [Transports](../recipes/transports.md).
+- **Store**: in memory, see [Stores](../core-concepts/persistence.md).
+- **minSdk** 23. Compiled against SDK 37.
+- The unit tests run on the host JVM (`./gradlew testDebugUnitTest`). The QUIC test there uses the desktop natives of `quic-quiche`.
 
-Usage matches the [main example](../getting-started.md). Manage the client from a coroutine scope tied
-to whatever component owns its lifetime.
+Every call is safe from the main thread. Tie the scope you open the client on to whatever owns its lifetime.

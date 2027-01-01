@@ -15,11 +15,12 @@ MQTT defines three delivery guarantees, chosen per call:
 What a call may answer is decided by what you passed in. A client opened without a store answers a closed list of three, and the compiler
 checks your `when`:
 
-```kotlin
-when (val result = mqtt.publish(topic, payload, Confirmed.AtLeastOnce)) {
+```kotlin region=publish
+val topic = TopicName.of("sensors/7/temp")
+when (val result = mqtt.publish(topic, "21.5".toReadBuffer(), Confirmed.AtLeastOnce)) {
     is PublishResult.Acked -> println("the broker has it")
-    is PublishResult.SentNoAck -> println("written, and no answer came: ${result.why}") // not a failure; it may have arrived
-    is PublishResult.Failed -> println("not sent: ${result.why}") // a broker refusal is Failed(PublishRefused(code))
+    is PublishResult.SentNoAck -> println("sent, no answer: it may have arrived (${result.why})")
+    is PublishResult.Failed -> println("it never left: ${result.why}")
 }
 ```
 
@@ -33,46 +34,22 @@ answers as `publish` does, and `cancel()` answers `Cancellation.Cancelled` when 
 Order is promised only per topic and QoS: two messages of the same topic and QoS reach the broker in the order they were sent. Nothing is
 promised between topics, or between QoS levels of one topic.
 
-Because the session is kept, an unacknowledged QoS 1/2 publish is resent after a reconnect or
-restart while the broker keeps the session. See [Persistence](../core-concepts/persistence.md) and
-[Reconnection & High Availability](./reconnection-and-high-availability.md).
+Because the session is kept, an unacknowledged QoS 1 or 2 publish is sent again after a reconnect while the broker keeps the session. See
+[Stores](../core-concepts/persistence.md) and [Reconnecting](./reconnection-and-high-availability.md).
 
-## Send quota
+## How many at once
 
-QoS 1/2 `publish` suspends until two things are true: a session exists, and the send quota has room.
-The quota is the smaller of the client's `InFlightLimit` and the broker's Receive Maximum from the
-CONNACK. It is read again on every connection, so a broker that lowers its Receive Maximum is honored
-after a reconnect. MQTT 3.1.1 has no Receive Maximum, so there only `InFlightLimit` applies.
-
-```kotlin
-import com.ditchoom.mqtt.client.InFlightLimit
-
-val client =
-    MqttClient.start(
-        scope = scope,
-        broker = broker,
-        persistence = persistence,
-        endpoint = endpoint,
-        inFlightLimit = InFlightLimit(32),
-    )
-```
-
-The default is `InFlightLimit.ProtocolMaximum` (65,535), so the broker's Receive Maximum usually
-decides.
+`MqttSettings.limits` bounds the publishes and subscribes that wait for an answer (`maxInFlightOps`, at least 3) and the inbound window
+(`maxHeldMessages`; on 5.0 at most the Receive Maximum that CONNECT announced). The broker's own Receive Maximum applies too on 5.0.
+A small window is reached soon: with a store, a handler that is behind has its oldest messages stored so that it does not stop the other topics.
 
 ## QoS on subscribe
 
-`subscribe` takes a `maxQos` (default `AT_LEAST_ONCE`): the maximum QoS at which the broker will
-deliver matching messages to you. The broker may downgrade delivery to this ceiling.
+`subscribe(filter, qos, atLeast)` asks for a QoS. The broker may grant less, and `granted` says what it did, inside the block
+(`MqttSubscription.granted`) and in `SubscribeResult.Acked`. `atLeast` is the lowest grant you accept: below it the answer is
+`SubscribeResult.GrantedTooLow`, the filter is unsubscribed again and the block never runs.
 
-```kotlin
-client.subscribe("t", OpaquePublishPayloadCodec, maxQos = QualityOfService.EXACTLY_ONCE).subAck.await()
-```
+## Ending
 
-## Draining on shutdown
-
-To make sure in-flight QoS 1/2 messages finish before you stop, shut down with `drain = true`:
-
-```kotlin
-client.shutdown(sendDisconnect = true, drain = true)
-```
+A graceful end (the scope's, or `close()`) sends DISCONNECT and waits, within `closeWithin`, so that a publish on its way can finish.
+An immediate end cuts the link: a publish not yet acknowledged is cut with it and told in the report as `MqttUnfinished`.

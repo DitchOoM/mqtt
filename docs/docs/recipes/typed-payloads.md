@@ -4,50 +4,48 @@ title: Typed Payloads
 
 # Typed Payloads
 
-`publish`, `subscribe`, and `observe` are generic over a payload type `P` and take a `Codec<P>` that
-encodes/decodes it on the wire — zero-copy. This lets you work with your domain types directly instead
-of hand-marshalling bytes.
+A payload is a buffer. To work with your own types, give the publish an `Encoder<T>` of buffer and read with a decoder. The library
+does not copy the payload into a `ByteArray` on either side.
 
-## Raw bytes with `OpaquePublishPayloadCodec`
+## Publish a value
 
-`OpaquePublishPayloadCodec` is the built-in codec for raw application bytes. It decodes to an
-`OpaquePublishPayload` whose `.handle.asReadBuffer()` gives you the bytes — decode them however you
-like. There is no built-in string codec, so read the buffer directly:
+The client encodes the value with the encoder straight into the memory of the message. A value with an exact `WireSize` is allocated
+once; otherwise the message starts at its likely size and doubles until the value fits, up to the server's Maximum Packet Size. An encoder that
+throws is `Failed(EncodingFailed)` and nothing is sent.
 
-```kotlin
-client.subscribe("t", OpaquePublishPayloadCodec, QualityOfService.AT_LEAST_ONCE).subAck.await()
+```kotlin region=typedPublish
+val celsius =
+    object : Encoder<Double> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Double,
+            context: EncodeContext,
+        ) {
+            buffer.writeText(value.toString(), Charset.UTF8)
+        }
+    }
+val result = mqtt.publish(TopicName.of("sensors/7/temp"), 21.5, celsius, Confirmed.AtLeastOnce)
+```
 
-client.observe(TopicFilter.of("t"), OpaquePublishPayloadCodec).collect { (publish, payload) ->
-    val text = payload.handle.asReadBuffer().let { it.readString(it.remaining(), Charset.UTF8) }
-    println("Received on ${publish.topic}: $text")
+`publishAtMostOnce` and `publishTracked` have the same form.
+
+## Read values
+
+`readEach` with a decoder runs for every message until the subscription ends. A message that does not decode does not end the
+subscription: it goes to `unreadable` (or is counted in `MqttSubscription.unreadable`) and is acknowledged, so the broker does not send it again.
+
+```kotlin region=typedRead
+mqtt.subscribe(TopicFilter.of("sensors/+/temp"), QoS.AtLeastOnce) {
+    readEach(
+        decode = { payload -> payload.readText(payload.remaining(), Charset.UTF8).toDouble() },
+        unreadable = { println("not a number: ${it.why}") },
+    ) { celsius ->
+        println("$celsius degrees")
+    }
 }
 ```
 
-To publish raw bytes, use the untyped `publish` overload with a `ReadBuffer`:
+## Generated
 
-```kotlin
-client.publish(topicName = "t", payload = "hello".toReadBuffer(Charset.UTF8))
-```
-
-## Your own `Codec<P>`
-
-For a typed payload, supply a `Codec<P>` (where `P : Payload`) to the typed overloads:
-
-```kotlin
-// Publish a typed value:
-client.publish(topic = "t", payload = myValue, payloadCodec = MyCodec, qos = QualityOfService.AT_LEAST_ONCE)
-
-// Observe decoded values:
-client.observe(TopicFilter.of("t"), MyCodec).collect { (publish, value) -> /* value: P */ }
-
-// Or handle them at subscribe time:
-client.subscribe("t", MyCodec, QualityOfService.AT_LEAST_ONCE) { publish, value -> /* value: P */ }
-```
-
-Codecs can be **hand-written** or **KSP-generated** from a model annotated with buffer's
-`@ProtocolMessage`, which produces the encode/decode logic with no hand-written wire layer.
-
-## Where to next
-
-- [Quality of Service](./quality-of-service.md) — the `PublishResult` returned by `publish`.
-- [The MqttClient API](../core-concepts/mqtt-client.md) — the full operation surface.
+Codecs of messages marked `@ProtocolMessage` are written by buffer's processor. A whole API (topics, QoS, payload types) can be generated
+from an interface: see [Generated APIs](./generated-apis.md).

@@ -4,46 +4,29 @@ slug: /
 title: Introduction
 ---
 
-# MQTT Kotlin Multiplatform
+# MQTT for Kotlin
 
-A coroutines-based **MQTT 3.1.1 (v4)** and **5.0** client for Kotlin Multiplatform. One API on JVM,
-Android, iOS/macOS/tvOS/watchOS, JS (browser + Node), and Linux — buffer-backed and zero-copy, backed
-by 5000+ tests.
+An MQTT 3.1.1 and 5.0 client for Kotlin Multiplatform. It runs on the JVM, Android, Apple platforms, Node.js and Linux, and on any
+reliable byte stream: TCP, TLS, WebSocket, one QUIC stream, or a transport you write.
 
-## Why this library?
-
-| Concern | Without | With `com.ditchoom:mqtt-client` |
-|---------|---------|---------------------------------|
-| **Platform I/O** | A different MQTT stack per platform | One coroutines API everywhere |
-| **Protocol** | Choose v3.1.1 *or* v5 | Both, behind one client |
-| **Reliability** | Hand-roll reconnect + QoS state | Automatic reconnection, QoS 0/1/2 state machines, persistence, offline buffering |
-| **Payloads** | `ByteArray` copies | Zero-copy `ReadBuffer` + typed `Codec<P>` |
-| **Transport** | Rewrite for TCP vs WebSocket | Inject any socket `Transport`: TCP, TLS, WebSocket, QUIC, WebTransport, a fallback chain, or your own |
-| **High availability** | Manual failover | Pass an ordered list of failover endpoints and the client works through them |
+This is an alpha, on socket `5.0.0-alpha21` and buffer `7.0.0-alpha15`. The API can still change between alphas; the
+[changelog](https://github.com/DitchOoM/mqtt/blob/main/CHANGELOG.md) says how, and [Migration](./migration.md) says what changed
+from 3.0.0.
 
 ## How it fits together
 
-```
-your code ──> MqttClient ──> ConnectivityManager ──> MqttEndpoint.transport ──> ByteStream
-                  │                                     (TCP / TLS / WS / QUIC / WebTransport / yours)
-                  └──> Persistence (in-memory or SQLDelight)  ·  Codec<P> for typed payloads
-```
+- `connectMqtt` opens a client on a `ConnectionScope`, the owner that socket gives every connection. The client ends when the scope ends.
+- The client (`Mqtt`) dials in the background, keeps its session across reconnects and answers every call with a result you match on.
+- The protocol is a sans-io machine: bytes and time go in, bytes come out. The transport under it is a `Transport` of socket. Nothing
+  in the client names TCP, so the same client runs on a WebSocket or a QUIC stream.
+- A store (`MqttStore`) keeps the session when the client ends: the publishes not finished, the subscriptions and the received messages
+  nobody could handle yet.
 
-- **`MqttClient`** — the in-process API you call: `publish`, `subscribe`, `observe`, `unsubscribe`.
-  It stays connected for you (reconnect + failover) and tracks QoS 1/2 delivery state.
-- **`Persistence`** — where in-flight messages and subscriptions live (in-memory on every platform,
-  SQLDelight-backed on JVM/Android/Apple/Linux).
-- **`MqttEndpoint`** — host, port, a socket `Transport` and its `TransportConfig` (TLS, connect
-  timeout). The client frames MQTT on whatever byte stream the transport returns, so everything above
-  it is transport-neutral.
-- **`Codec<P>`** — how a payload type is encoded/decoded on the wire, zero-copy.
+## Where next
 
-## Where to next
-
-- [Getting Started](./getting-started.md) — install and run a connect → subscribe → publish loop.
-- Core Concepts — [the client](./core-concepts/mqtt-client.md), [connection options (`MqttEndpoint`)](./core-concepts/connection-options.md), [persistence](./core-concepts/persistence.md).
-- Recipes — [typed payloads](./recipes/typed-payloads.md), [quality of service](./recipes/quality-of-service.md), [reconnection & HA](./recipes/reconnection-and-high-availability.md), [transports](./recipes/transports.md).
-
-> **Status note:** TCP, TLS and WebSocket are supported and tested against mosquitto, EMQX and HiveMQ.
-> QUIC and WebTransport are experimental: MQTT over QUIC is non-standard (EMQX implements it) and
-> MQTT over WebTransport is unspecified.
+- [Getting started](./getting-started.md): install, connect, subscribe, publish.
+- Core concepts: [the client](./core-concepts/mqtt-client.md), [addresses and settings](./core-concepts/connection-options.md),
+  [stores](./core-concepts/persistence.md), [sessions](./core-concepts/sessions.md).
+- Recipes: [transports](./recipes/transports.md), [quality of service](./recipes/quality-of-service.md),
+  [reconnecting](./recipes/reconnection-and-high-availability.md), [typed payloads](./recipes/typed-payloads.md),
+  [generated APIs](./recipes/generated-apis.md).

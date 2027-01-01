@@ -5,7 +5,7 @@ This file guides Claude Code (claude.ai/code) in this repository.
 ## What this is
 
 An MQTT 3.1.1 and 5.0 client for Kotlin Multiplatform, package `com.ditchoom.mqtt`. It is an alpha on socket `5.0.0-alpha21` and buffer
-`7.0.0-alpha15` (both from Maven Central; versions in `gradle/libs.versions.toml`). The 3.x client (`mqtt-client`, `MqttClient`,
+`7.0.0-alpha16` (both from Maven Central; versions in `gradle/libs.versions.toml`). The 3.x client (`mqtt-client`, `MqttClient`,
 `MqttEndpoint`, SQLDelight persistence) is gone; 3.0.0 is the last release of it. `docs/docs/migration.md` says what changed.
 
 ## Modules

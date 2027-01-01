@@ -14,7 +14,7 @@ dependencies {
 ```
 
 `mqtt-machine` brings `mqtt-core`, `mqtt-v311`, `mqtt-v5` and socket's TCP and TLS transport. This stack is an alpha, published beside the stable
-3.0.0 (`mqtt-client`, the old client): a build receives `4.0.0-alpha01` only when it names that version. It is built on socket `5.0.0-alpha21`, buffer `7.0.0-alpha15` and Kotlin `2.5.0`, and
+3.0.0 (`mqtt-client`, the old client): a build receives `4.0.0-alpha01` only when it names that version. It is built on socket `5.0.0-alpha21`, buffer `7.0.0-alpha16` and Kotlin `2.5.0`, and
 the JVM build uses JDK 21. For WebSocket and QUIC add the module that makes them;
 see [Transports](./recipes/transports.md).
 

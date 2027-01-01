@@ -8,7 +8,7 @@ The code blocks under the older headings (5.0 and 2.x to 3.0.0) show APIs that n
 
 ## 5.0.0-alpha21: socket's new shape, publish results, addresses
 
-This library moves to socket 5.0.0-alpha21 and buffer 7.0.0-alpha15. What an app changes:
+This library moves to socket 5.0.0-alpha21 and buffer 7.0.0-alpha16. What an app changes:
 
 | Before | Now |
 |--------|-----|

@@ -15,7 +15,7 @@ This is an alpha. The API can still change between alphas, and the [changelog](C
 
 ## Install
 
-This stack is built on socket `5.0.0-alpha21`, buffer `7.0.0-alpha15` and Kotlin `2.5.0`. It is published as an alpha, `4.0.0-alpha01`, beside the stable
+This stack is built on socket `5.0.0-alpha21`, buffer `7.0.0-alpha16` and Kotlin `2.5.0`. It is published as an alpha, `4.0.0-alpha01`, beside the stable
 3.0.0 (`mqtt-client`, the old client): no build receives an alpha unless it names the version, and `latest.release` stays on 3.0.0.
 [The migration page](docs/docs/migration.md) says what changed. The coordinates are:
 

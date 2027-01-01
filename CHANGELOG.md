@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format is based on
 ### Publishing: alphas
 - `com.ditchoom:mqtt-*` goes out as `4.0.0-alpha01` (the next major after the stable 3.0.0) with the workflow "Publish alpha" (`alpha.yaml`): a dry run builds and validates once, and the publish run promotes exactly those bytes. Every `.module` of an alpha says `org.gradle.status: milestone`, so no build takes it as `latest.release`. A stable release is refused while a dependency is a prerelease.
 
-### Migration: socket 5.0.0-alpha21 (buffer 7.0.0-alpha15)
+### Migration: socket 5.0.0-alpha21 (buffer 7.0.0-alpha16)
 - Moves to socket 5.0.0-alpha21: TLS is written out (`ClientTls.Plaintext`), `Outcome<T, F>` names its failure type, `ConnectionScope` is `com.ditchoom:transport`. See the table in `docs/docs/migration.md`.
 - **Publish results by what is passed in:** `Mqtt<R>` and `MqttStore<R>`. Without a store `PublishResult.Settled` (`Acked`, `SentNoAck`, `Failed`); with one `PublishResult` also has `QueuedInStore`. `NotSent` and `Refused` are `Failed` (a refusal is `Failed(PublishRefused)`), `StillStored` is `QueuedInStore`, QoS 0 answers `Sent` or `Failed`. A handle's `Written` is `Sent`, `takeBack()` is `cancel()` answering `Cancelled` or `TooLate`. Order is promised per topic and QoS only.
 - **Addresses:** `connectMqtt("mqtt://host")` and `mqtts://`; a login in the address is refused (`BadMqttAddress.LoginInAddress`). `connectMqtt` answers `MqttNotOpened`.

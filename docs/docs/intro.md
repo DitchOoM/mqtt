@@ -9,7 +9,7 @@ title: Introduction
 An MQTT 3.1.1 and 5.0 client for Kotlin Multiplatform. It runs on the JVM, Android, Apple platforms, Node.js and Linux, and on any
 reliable byte stream: TCP, TLS, WebSocket, one QUIC stream, or a transport you write.
 
-This is an alpha, on socket `5.0.0-alpha21` and buffer `7.0.0-alpha15`. The API can still change between alphas; the
+This is an alpha, on socket `5.0.0-alpha21` and buffer `7.0.0-alpha16`. The API can still change between alphas; the
 [changelog](https://github.com/DitchOoM/mqtt/blob/main/CHANGELOG.md) says how, and [Migration](./migration.md) says what changed
 from 3.0.0.
 
